@@ -200,23 +200,46 @@ ipcMain.handle('vault:read', async (_e, vaultPath) => {
   catch (err) { return { ok: false, error: String(err.message || err), notes: [] }; }
 });
 
-// Shared memory write: append to Memory/journal/YYYY-MM-DD.md inside the vault only
-ipcMain.handle('vault:appendJournal', async (_e, payload) => {
-  try {
-    const { vaultPath, dateISO, entry } = payload || {};
-    if (!vaultPath || !/^\d{4}-\d{2}-\d{2}$/.test(dateISO || '') || typeof entry !== 'string' || entry.length > 5000)
-      return { ok: false, error: 'Invalid journal payload' };
-    const dir = path.join(vaultPath, 'Memory', 'journal');
-    const file = path.join(dir, dateISO + '.md');
-    // stay inside the vault
-    if (!path.resolve(file).startsWith(path.resolve(vaultPath) + path.sep))
-      return { ok: false, error: 'Path outside vault' };
-    await fs.mkdir(dir, { recursive: true });
-    let header = '';
-    try { await fs.access(file); } catch { header = '# ' + dateISO + '\n'; }
-    await fs.appendFile(file, header + entry, 'utf8');
-    return { ok: true, file: path.relative(vaultPath, file) };
-  } catch (err) { return { ok: false, error: String(err.message || err) }; }
+// Vault daily-note writes (journal + second-brain capture) share
+// one hardened append-only writer (vaultappend.js): the vault must
+// already exist, the subfolder is fixed here (never a renderer
+// path), the filename comes from a real calendar date, symlinks
+// are refused at every step so an append can never be redirected
+// outside the vault, entries are bounded, and errors never carry
+// absolute paths back to the renderer. Only our own window may
+// write. Secrets are redacted again here in main (the renderer
+// redacts first) so a buggy/compromised renderer cannot file a
+// key into the private vault.
+const { appendDailyNote } = require('./vaultappend');
+const { redactSecrets } = require('./renderer/brain');
+function isOurSender(e) {
+  return !!(mainWin && !mainWin.isDestroyed() && e &&
+    e.sender === mainWin.webContents);
+}
+ipcMain.handle('vault:appendJournal', async (e, payload) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  const { vaultPath, dateISO, entry } = payload || {};
+  return appendDailyNote({
+    vaultPath, dateISO, subdirParts: ['Memory', 'journal'],
+    header: '# ' + dateISO + '\n',
+    entry: typeof entry === 'string' ? redactSecrets(entry) : entry
+  });
+});
+
+// Second-brain capture: append to Inbox/YYYY-MM-DD.md. The renderer
+// calls this only on Leo's explicit "capture: <thought>" command
+// with vault writing on; the entry must be exactly one bullet line
+// (secondbrain.js captureEntry shape), so a thought can never
+// break out into headings/frontmatter or smuggle extra notes.
+ipcMain.handle('vault:appendInbox', async (e, payload) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  const { vaultPath, dateISO, entry } = payload || {};
+  return appendDailyNote({
+    vaultPath, dateISO, subdirParts: ['Inbox'],
+    header: '# Inbox ' + dateISO + '\n',
+    entry: typeof entry === 'string' ? redactSecrets(entry) : entry,
+    entryPattern: /^\n- (?:\d{2}:\d{2} )?[^\n\r\0]{1,2100}\n$/
+  });
 });
 
 // Vault info for "system check": path exists? git repo? sync remote?

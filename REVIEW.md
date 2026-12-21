@@ -248,3 +248,44 @@ count 18 -> 19 suites. Verified: npm test (19 suites, mock-only),
 node --check on all JS, secret scan (prefixes/fixtures only) and
 personal-data scan clean. Known limits: first live mini-mode test
 is Leo's on his Mac; keys remain in localStorage (Keychain later).
+
+## v0.10.0 second brain + capture (21 Dec 2026)
+Senior Dev review, every line: renderer/secondbrain.js + test,
+vault-template Templates/Inbox/Wiki/Home, main.js/preload.js
+vault:appendInbox, app.js chip/typed/realtime wiring,
+brain.js Templates exclusion, personality/changelog/README/
+package.json. Remote base v0.9.0 (cf78e5f).
+Confirmed good: anchored EN+PT capture syntax (ordinary chat
+passes through), showcase counts-only with capture thought + ack
+captions off camera (partial transcripts suppressed), counts only
+from real vault files read (first-200 cap labelled), template list
+present/missing, wiki AI-proposed/Leo-approved with no vault
+rewrite/delete path, Templates/ excluded from brain memory.
+Fixed: the new IPC write surface was lexical-path-only — a
+symlinked Inbox/ or daily file could redirect the append outside
+the vault, impossible dates (2026-02-30) filed, a missing vault
+folder was silently recreated by mkdir, errors carried absolute
+paths, and any webContents could call it. Journal + inbox now
+share vaultappend.js: vault must already exist, fixed subfolder,
+real calendar date, symlink refused at every step + O_NOFOLLOW,
+single-bullet entry shape for capture, sender checked, main
+redacts secrets again, generic path-free errors, new files 0600;
+real-filesystem tests cover symlink/date/shape attacks.
+Redaction strengthened (password/senha/api-key phrases, card,
+IBAN, URL key params) and persisted history now carries the
+redacted capture thought (typed + realtime), never the raw one.
+Capture filed by Leo's local date (was UTC — wrong day after
+midnight in summer; journal likewise), exact thought no longer
+loses trailing please/Jarvis, >2000-char thoughts flagged as
+trimmed in the saved line, quiet-realtime refusals always shown
+in chat (ack is never the only word when nothing was saved),
+empty-but-real vault reads connected with zero counts (capture
+ready), capped template state says "not seen in first 200" not
+"missing", Wiki README and Templates/ links no longer inflate
+wiki/link counts, vault toggles normalised on boot and the hands
+journal respects writeMemory. Verified: npm test (20 suites,
+mock-only), node --check on all JS, secret + personal-data scans.
+Known limits: symlinked vault subfolders are refused (capture
+fails honestly rather than following them); keys remain in
+localStorage (Keychain later); first live capture/second-brain
+test is Leo's on his Mac.

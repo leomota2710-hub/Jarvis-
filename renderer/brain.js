@@ -354,7 +354,11 @@
       seenPaths.add(n.path); return true;
     });
     const always = all.filter(n => /(^|\/)Memory\/(profile|decisions)\.md$/i.test(n.path));
-    const rest = all.filter(n => !always.includes(n));
+    // Templates/ is generic second-brain boilerplate (placeholders),
+    // never Leo's facts: it must not take a relevant-notes slot or be
+    // mistaken for memory. Inbox/Wiki notes stay eligible.
+    const rest = all.filter(n => !always.includes(n) &&
+      !/(^|\/)Templates\//i.test(n.path));
     const relevant = relevantNotes(rest, query, 3, Math.max(0, maxChars - 4000));
     let used = 0; const out = [];
     for (const n of [...always, ...relevant]) {
@@ -385,7 +389,16 @@
       .replace(/\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{8,}/g, '[redacted key]')
       .replace(/\bek_[A-Za-z0-9_-]{8,}/g, '[redacted key]')
       .replace(/\bgh[pousr]_[A-Za-z0-9]{8,}/g, '[redacted key]')
-      .replace(/\bBearer\s+[A-Za-z0-9._-]{8,}/gi, 'Bearer [redacted]');
+      .replace(/\bgithub_pat_[A-Za-z0-9_]{8,}/g, '[redacted key]')
+      .replace(/\bBearer\s+[A-Za-z0-9._-]{4,}/gi, 'Bearer [redacted]')
+      // "password is X" / "senha: X" / "api key = X" (EN + PT):
+      // the value never lands in the journal or the capture inbox.
+      .replace(/\b(password|passphrase|senha|api[_ -]?key|access[_ -]?token|token|secret|segredo)\s*(?:[:=]|\bis\b|\bé\b)\s*\S+/gi,
+        '$1: [redacted]')
+      .replace(/([?&](?:key|token|access_token|api_key)=)[^&\s]+/gi, '$1[redacted]')
+      // Card / IBAN shapes (same patterns as showcase captions).
+      .replace(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,6}(?:[ ]?[A-Z0-9]{1,3})?\b/g, '[redacted iban]')
+      .replace(/\b(?:\d[ -]?){12,18}\d\b/g, '[redacted number]');
   }
 
   function journalEntry(opts) {

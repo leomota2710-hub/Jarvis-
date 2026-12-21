@@ -6,6 +6,14 @@ const store = {
   // at boot (settings simply will not persist that time).
   set(k, v) { try { localStorage.setItem('jarvis.' + k, JSON.stringify(v)); return true; } catch { return false; } }
 };
+// Daily vault files (journal/inbox) are filed by Leo's LOCAL date:
+// toISOString() is UTC and would file a 00:30 capture under
+// yesterday for half the year in Galway.
+function localDateISO(d) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' +
+    pad(d.getDate());
+}
 const savedSettingsRaw = store.get('settings', {});
 const savedSettings = (savedSettingsRaw && typeof savedSettingsRaw === 'object' &&
   !Array.isArray(savedSettingsRaw)) ? savedSettingsRaw : {};
@@ -33,6 +41,11 @@ settings.personality = (typeof JarvisPersonality !== 'undefined')
 // explicit false is off; a corrupted value normalises to formal-on
 // and the Settings checkbox shows Leo the true state.
 settings.formalPersona = settings.formalPersona !== false;
+// Same one-rule normalisation for the vault toggles, so a corrupt
+// stored value can never make the checkbox and the capture/journal
+// gates disagree about whether vault writing is on.
+settings.writeMemory = settings.writeMemory !== false;
+settings.useVault = settings.useVault !== false;
 // Reply-language pin persists as settings.replyLanguage; normalise
 // on boot so only auto/en-GB/pt-BR can ever reach a prompt.
 settings.replyLanguage = (typeof JarvisPersonality !== 'undefined')
@@ -153,12 +166,13 @@ function addMsg(role, text, brainLabel, opts) {
 
 async function loadVault() {
   vaultNotes = [];
-  if (!settings.vaultPath || !window.jarvisAPI) return;
+  if (!settings.vaultPath || !window.jarvisAPI) return false;
   try {
     const r = await window.jarvisAPI.readVault(settings.vaultPath);
-    if (r.ok) { vaultNotes = r.notes; $('#vaultStatus').textContent = 'Vault loaded: ' + vaultNotes.length + ' notes.'; }
-    else $('#vaultStatus').textContent = 'Vault error: ' + r.error;
+    if (r.ok) { vaultNotes = r.notes; $('#vaultStatus').textContent = 'Vault loaded: ' + vaultNotes.length + ' notes.'; return true; }
+    $('#vaultStatus').textContent = 'Vault error: ' + r.error;
   } catch (err) { $('#vaultStatus').textContent = 'Vault error: ' + err.message; }
+  return false;
 }
 
 // Voice out: OpenAI TTS audio playback first (Electron speechSynthesis
@@ -298,7 +312,7 @@ async function ask(text, opts) {
     // Shared memory write: journal this exchange so every brain reads it next time
     if (settings.writeMemory && settings.vaultPath && window.jarvisAPI && window.jarvisAPI.appendJournal) {
       const now = new Date();
-      const dateISO = now.toISOString().slice(0, 10);
+      const dateISO = localDateISO(now);
       const entry = JarvisBrain.journalEntry({
         dateISO, time: now.toTimeString().slice(0, 5), user: text, assistant: r.text,
         brainLabel: r.brain.label, facts: JarvisBrain.extractFacts(text)
@@ -332,6 +346,8 @@ document.querySelectorAll('.chip[data-chip]').forEach(c => c.addEventListener('c
   else if (c.dataset.chip === 'office' && typeof JarvisOffice !== 'undefined')
     runOffice({ type: 'office', lang: lastLang }, {});
   else if (c.dataset.chip === 'watchtower') runWatchtower(lastLang, {});
+  else if (c.dataset.chip === 'secondbrain' && typeof JarvisSecondBrain !== 'undefined')
+    runSecondBrain({ type: 'second-brain', lang: lastLang }, {});
   else if (c.dataset.chip === 'hands') runHandsMode(lastLang, {});
   else if (c.dataset.chip === 'system') runSystemCheck(lastLang, {});
   else if (chipPrompts[c.dataset.chip]) ask(chipPrompts[c.dataset.chip]);
@@ -497,8 +513,9 @@ function addressName() { return settings.formalPersona === false ? 'Leo' : 'Sir'
 let realtimeGen = 0, pendingRealtimeUser = null;
 // Lang of a council turn awaiting its realtime ack: that ack's
 // caption is suppressed in showcase (it might repeat the idea).
-// Same for a team-mission turn (the ack might repeat the goal).
-let councilAckLang = null, officeAckLang = null;
+// Same for a team-mission turn (the ack might repeat the goal)
+// and a capture turn (the ack might repeat the thought).
+let councilAckLang = null, officeAckLang = null, captureAckLang = null;
 function realtimeInstructions() {
   const base = (typeof JarvisPersonality !== 'undefined')
     ? JarvisPersonality.buildVoiceInstructions(null, {
@@ -539,7 +556,7 @@ async function startRealtime() {
       setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
       return true; // handled; do not fall through to legacy loop
     }
-    pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null;
+    pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null; captureAckLang = null;
     setOrb('thinking', 'Connecting real-time voice…'); setTalk('⏹ Stop conversation');
     const client = new JarvisRealtime.RealtimeVoiceClient({
       apiKey: key,
@@ -569,7 +586,9 @@ async function startRealtime() {
             ? JarvisCouncil.detectCommand(clean) : null;
           const oc = (!sc && !wt && !hm && !cc && typeof JarvisOffice !== 'undefined')
             ? JarvisOffice.detectCommand(clean) : null;
-          const fc = (!sc && !wt && !hm && !cc && !oc && typeof JarvisFloating !== 'undefined')
+          const sb = (!sc && !wt && !hm && !cc && !oc && typeof JarvisSecondBrain !== 'undefined')
+            ? JarvisSecondBrain.detectCommand(clean) : null;
+          const fc = (!sc && !wt && !hm && !cc && !oc && !sb && typeof JarvisFloating !== 'undefined')
             ? JarvisFloating.detectCommand(clean) : null;
           // A mission line carries Leo's goal: same off-camera
           // caption treatment as a council idea.
@@ -577,8 +596,15 @@ async function startRealtime() {
             : cc ? { captionText: JarvisCouncil.showcaseUserCaption(cc.lang) }
             : (oc && oc.type === 'mission')
               ? { captionText: JarvisOffice.showcaseUserCaption(oc.lang) }
+            : (sb && sb.type === 'capture')
+              ? { captionText: JarvisSecondBrain.showcaseUserCaption(sb.lang) }
               : null);
-          history.push({ role: 'user', content: clean });
+          // A capture thought is filed redacted; persisted history
+          // (sent to brains on later turns) gets the redacted form
+          // too, never the raw secret Leo may have dictated.
+          history.push({ role: 'user', content:
+            (sb && sb.type === 'capture' && JarvisBrain.redactSecrets)
+              ? JarvisBrain.redactSecrets(clean) : clean });
           history = history.slice(-40); store.set('history', history);
           pendingRealtimeUser = clean; // journalled once, with the reply
           if (sc) { lastLang = sc.lang; applyShowcaseCommandUi(sc); }
@@ -601,6 +627,15 @@ async function startRealtime() {
             if (oc.type === 'mission') officeAckLang = oc.lang;
             runOffice(oc, { quiet: true });
           }
+          // Second brain / capture likewise: HUD renders (counts-
+          // only in showcase); a capture appends Leo's exact thought
+          // to the vault inbox, realtime only acks in one short line
+          // without repeating the thought (personality.js).
+          if (sb) {
+            lastLang = sb.lang;
+            if (sb.type === 'capture') captureAckLang = sb.lang;
+            runSecondBrain(sb, { quiet: true });
+          }
           // Mini/connections likewise: UI moves quietly, realtime
           // speaks the acknowledgement itself.
           if (fc) { lastLang = fc.lang; runFloatingCommand(fc, { quiet: true }); }
@@ -613,8 +648,12 @@ async function startRealtime() {
           const partialMissionLang = (!partialCc && showcaseState.active &&
               typeof JarvisOffice !== 'undefined')
             ? JarvisOffice.missionCaptionLang(text) : null;
+          const partialCaptureLang = (!partialCc && !partialMissionLang &&
+              showcaseState.active && typeof JarvisSecondBrain !== 'undefined')
+            ? JarvisSecondBrain.captureCaptionLang(text) : null;
           const caption = partialCc ? JarvisCouncil.showcaseUserCaption(partialCc.lang)
             : partialMissionLang ? JarvisOffice.showcaseUserCaption(partialMissionLang)
+            : partialCaptureLang ? JarvisSecondBrain.showcaseUserCaption(partialCaptureLang)
             : text;
           if (particleFace) particleFace.setCaption('user', caption);
           setShowcaseCaption('user', caption);
@@ -632,14 +671,19 @@ async function startRealtime() {
               ? { captionText: JarvisCouncil.showcaseAckCaption(councilAckLang) }
             : (officeAckLang && typeof JarvisOffice !== 'undefined')
               ? { captionText: JarvisOffice.showcaseAckCaption(officeAckLang) }
+            : (captureAckLang && typeof JarvisSecondBrain !== 'undefined')
+              ? { captionText: JarvisSecondBrain.showcaseAckCaption(captureAckLang) }
               : null);
-          councilAckLang = null; officeAckLang = null;
-          history.push({ role: 'assistant', content: clean });
+          const wasCaptureAck = !!captureAckLang;
+          councilAckLang = null; officeAckLang = null; captureAckLang = null;
+          history.push({ role: 'assistant', content:
+            (wasCaptureAck && JarvisBrain.redactSecrets)
+              ? JarvisBrain.redactSecrets(clean) : clean });
           history = history.slice(-40); store.set('history', history);
           // Journal each exchange exactly once: only with its user turn.
           if (pendingRealtimeUser && settings.writeMemory && settings.vaultPath &&
               window.jarvisAPI && window.jarvisAPI.appendJournal) {
-            const now = new Date(), dateISO = now.toISOString().slice(0, 10);
+            const now = new Date(), dateISO = localDateISO(now);
             const userTurn = pendingRealtimeUser;
             window.jarvisAPI.appendJournal({ vaultPath: settings.vaultPath, dateISO,
               entry: JarvisBrain.journalEntry({ dateISO, time: now.toTimeString().slice(0, 5),
@@ -655,6 +699,8 @@ async function startRealtime() {
               ? JarvisCouncil.showcaseAckCaption(councilAckLang)
             : (officeAckLang && typeof JarvisOffice !== 'undefined')
               ? JarvisOffice.showcaseAckCaption(officeAckLang)
+            : (captureAckLang && typeof JarvisSecondBrain !== 'undefined')
+              ? JarvisSecondBrain.showcaseAckCaption(captureAckLang)
               : text;
           if (particleFace) particleFace.setCaption('assistant', caption);
           setShowcaseCaption('assistant', caption);
@@ -671,7 +717,7 @@ async function startRealtime() {
       onFallback: (err) => {
         if (realtimeClient !== client) return;
         const was = realtimeActive;
-        realtimeActive = false; realtimeClient = null; pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null;
+        realtimeActive = false; realtimeClient = null; pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null; captureAckLang = null;
         setRealtimeDuck(false);
         setTalk('🎙 Talk'); setOrb('idle', 'Systems online');
         if (!was) return;
@@ -701,7 +747,7 @@ async function startRealtime() {
 }
 function stopRealtime(quiet) {
   realtimeGen++; // invalidate any in-flight start
-  realtimeActive = false; pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null; setRealtimeDuck(false);
+  realtimeActive = false; pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null; captureAckLang = null; setRealtimeDuck(false);
   if (realtimeClient) { try { realtimeClient.disconnect(); } catch {} realtimeClient = null; }
   setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
   if (!quiet) addMsg('assistant', 'Voice conversation stopped, ' + addressName() + '. Tap Talk when you want me again.');
@@ -957,8 +1003,10 @@ else addMsg('assistant', 'Good evening, Leo. Jarvis online' + (Object.values(set
 // is journalled to the vault.
 const gb = kb => (kb / 1048576).toFixed(1) + ' GB';
 async function logAction(text) {
-  if (settings.vaultPath && window.jarvisAPI?.appendJournal) {
-    const dateISO = new Date().toISOString().slice(0, 10);
+  // Vault-writing toggle gates every journal write, hands included.
+  if (settings.writeMemory !== false && settings.vaultPath &&
+      window.jarvisAPI?.appendJournal) {
+    const dateISO = localDateISO(new Date());
     await window.jarvisAPI.appendJournal({ vaultPath: settings.vaultPath, dateISO,
       entry: '\n- [hands] ' + new Date().toISOString() + ' ' + text + '\n' }).catch(() => {});
   }
@@ -1057,6 +1105,13 @@ ask = async function (text, opts) {
     addMsg('user', text, null, (showcaseState.active && oc.type === 'mission')
       ? { captionText: JarvisOffice.showcaseUserCaption(oc.lang) } : null);
     await runOffice(oc, opts);
+  } else if (typeof JarvisSecondBrain !== 'undefined' && JarvisSecondBrain.detectCommand(text)) {
+    const sb = JarvisSecondBrain.detectCommand(text);
+    lastLang = sb.lang;
+    // Leo's own capture line contains the thought: caption off camera.
+    addMsg('user', text, null, (showcaseState.active && sb.type === 'capture')
+      ? { captionText: JarvisSecondBrain.showcaseUserCaption(sb.lang) } : null);
+    await runSecondBrain(sb, opts);
   } else {
   const cmd = (typeof JarvisRituals !== 'undefined') ? JarvisRituals.detectCommand(text) : null;
   if (cmd) {
@@ -1558,7 +1613,7 @@ async function runResearch(topic, lang, opts) {
                  { role: 'assistant', content: r.text });
     history = history.slice(-40); store.set('history', history);
     if (settings.writeMemory && settings.vaultPath && window.jarvisAPI && window.jarvisAPI.appendJournal) {
-      const now = new Date(), dateISO = now.toISOString().slice(0, 10);
+      const now = new Date(), dateISO = localDateISO(now);
       window.jarvisAPI.appendJournal({ vaultPath: settings.vaultPath, dateISO,
         entry: JarvisBrain.journalEntry({ dateISO, time: now.toTimeString().slice(0, 5),
           user: (pt ? 'Pesquisa: ' : 'Research: ') + topic, assistant: r.text,
@@ -1644,7 +1699,7 @@ async function runCouncil(cmd, opts) {
                  { role: 'assistant', content: fullText });
     history = history.slice(-40); store.set('history', history);
     if (settings.writeMemory && settings.vaultPath && window.jarvisAPI && window.jarvisAPI.appendJournal) {
-      const now = new Date(), dateISO = now.toISOString().slice(0, 10);
+      const now = new Date(), dateISO = localDateISO(now);
       window.jarvisAPI.appendJournal({ vaultPath: settings.vaultPath, dateISO,
         entry: JarvisBrain.journalEntry({ dateISO, time: now.toTimeString().slice(0, 5),
           user: (pt ? 'Conselho: ' : 'Council: ') + cmd.idea, assistant: fullText,
@@ -1678,8 +1733,11 @@ async function runOffice(cmd, opts) {
   // Quiet mode: the realtime ack is the ONE chat/spoken reply — the
   // summary here would duplicate it. If Leo stopped realtime while
   // this ran, deliver the summary instead of leaving silence.
-  const deliver = async (msg, forceSpeak) => {
-    if (quiet && realtimeActive) return;
+  const deliver = async (msg, forceSpeak, alwaysShow) => {
+    // Quiet (realtime) success stays silent — the realtime ack is
+    // the reply. A refusal/failure is ALWAYS shown in chat: the
+    // ack must never be the only word when nothing was saved.
+    if (quiet && realtimeActive && !alwaysShow) return;
     addMsg('assistant', msg);
     await speak(msg, forceSpeak);
   };
@@ -1721,7 +1779,7 @@ async function runOffice(cmd, opts) {
       history = history.slice(-40); store.set('history', history);
       if (settings.writeMemory && settings.vaultPath && window.jarvisAPI &&
           window.jarvisAPI.appendJournal) {
-        const now = new Date(), dateISO = now.toISOString().slice(0, 10);
+        const now = new Date(), dateISO = localDateISO(now);
         window.jarvisAPI.appendJournal({ vaultPath: settings.vaultPath, dateISO,
           entry: JarvisBrain.journalEntry({ dateISO,
             time: now.toTimeString().slice(0, 5),
@@ -1774,6 +1832,107 @@ async function runOffice(cmd, opts) {
   body.append(hudEl('p', 'hudNote', view.honesty));
   const summary = JarvisOffice.officeSummary(view, cmd.lang, settings.formalPersona);
   await deliver(summary, true);
+  setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
+}
+
+// Second brain / capture (pure logic in secondbrain.js): honest
+// vault counts from the real files vault:read returned (paths and
+// wikilink occurrences only — note titles/text never render), the
+// shipped template list with present/missing state, and capture
+// guidance. "capture: <thought>" appends Leo's exact thought to
+// Inbox/YYYY-MM-DD.md via the journal-mirroring bridge, only on
+// that explicit command and only while vault writing is on; any
+// failure is an honest refusal, never a fake "saved". Showcase is
+// counts-only and the thought stays off camera.
+async function runSecondBrain(cmd, opts) {
+  const pt = cmd.lang === 'pt';
+  const quiet = !!(opts && opts.quiet); // realtime speaks its own ack
+  // Quiet mode: the realtime ack is the ONE chat/spoken reply. If
+  // Leo stopped realtime while this ran, deliver instead of silence.
+  const deliver = async (msg, forceSpeak) => {
+    if (quiet && realtimeActive) return;
+    addMsg('assistant', msg);
+    await speak(msg, forceSpeak);
+  };
+  if (cmd.type === 'capture') {
+    if (!cmd.thought) {
+      await deliver(JarvisSecondBrain.askThoughtLine(cmd.lang, settings.formalPersona),
+        !!(opts && opts.voice) || quiet, true);
+      return;
+    }
+    // Safety gates, in order: Mac app bridge, vault chosen, vault
+    // writing on. Leo's explicit command is the approval for this
+    // exact thought; secrets are redacted before anything is filed.
+    let refusal = null;
+    if (!window.jarvisAPI || !window.jarvisAPI.appendInbox) refusal = 'no-bridge';
+    else if (!settings.vaultPath) refusal = 'no-vault';
+    else if (settings.writeMemory === false) refusal = 'write-off';
+    if (refusal) {
+      await deliver(JarvisSecondBrain.captureRefusedLine(
+        cmd.lang, settings.formalPersona, refusal),
+        !!(opts && opts.voice) || quiet, true);
+      return;
+    }
+    const now = new Date();
+    const dateISO = localDateISO(now);
+    const thought = (typeof JarvisBrain !== 'undefined' && JarvisBrain.redactSecrets)
+      ? JarvisBrain.redactSecrets(cmd.thought) : cmd.thought;
+    try {
+      const r = await window.jarvisAPI.appendInbox({
+        vaultPath: settings.vaultPath, dateISO,
+        entry: JarvisSecondBrain.captureEntry({
+          time: now.toTimeString().slice(0, 5), thought }) });
+      if (!r || !r.ok) throw new Error((r && r.error) || 'inbox append failed');
+      await loadVault(); // counts stay real after the write
+      if (!quiet) {
+        // The inbox file is the record; history keeps the exchange
+        // for follow-ups. No journal duplicate of the thought.
+        history.push(
+          { role: 'user', content: (pt ? 'Captura: ' : 'Capture: ') + thought },
+          { role: 'assistant', content: JarvisSecondBrain.captureSavedLine(
+              cmd.lang, settings.formalPersona, r.file, false,
+              cmd.truncated) });
+        history = history.slice(-40); store.set('history', history);
+      }
+      await deliver(JarvisSecondBrain.captureSavedLine(
+        cmd.lang, settings.formalPersona, r.file, showcaseState.active,
+        cmd.truncated), true);
+    } catch (err) {
+      await deliver(JarvisSecondBrain.captureRefusedLine(
+        cmd.lang, settings.formalPersona, 'failed'),
+        !!(opts && opts.voice) || quiet, true);
+    }
+    setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
+    return;
+  }
+  const readOk = await loadVault();
+  // Honest connection state: no path, folder gone (vault:info),
+  // unreadable, or a real-but-empty vault (connected, zero counts)
+  // are different answers — none gets invented counts.
+  let vaultState = 'none';
+  if (settings.vaultPath) {
+    vaultState = readOk ? 'connected' : 'unreadable';
+    if (window.jarvisAPI && window.jarvisAPI.vaultInfo) {
+      try {
+        const info = await window.jarvisAPI.vaultInfo(settings.vaultPath);
+        if (info && info.ok && info.exists === false) vaultState = 'missing';
+        else if (info && info.ok && info.exists && readOk)
+          vaultState = 'connected';
+      } catch { /* keep the read-based state */ }
+    }
+  }
+  const view = JarvisSecondBrain.composeSecondBrain({
+    notes: vaultNotes, vaultState,
+    captureReady: vaultState === 'connected' &&
+      settings.writeMemory !== false &&
+      !!(window.jarvisAPI && window.jarvisAPI.appendInbox),
+    lang: cmd.lang, formal: settings.formalPersona,
+    showcase: showcaseState.active
+  });
+  const body = showHud(pt ? 'Segundo cérebro' : 'Second brain');
+  for (const sec of view.sections) hudSection(body, sec.title, sec.lines);
+  body.append(hudEl('p', 'hudNote', view.honesty));
+  await deliver(view.summary, true);
   setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
 }
 

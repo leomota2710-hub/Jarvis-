@@ -86,6 +86,9 @@ JarvisVault/
     journal/
       2026-12-20.md ← one file per day, appended by the app
   Channel/  Training/  Money/  Jarvis/
+  Inbox/            ← capture: loose thoughts land here first
+  Wiki/             ← linked one-idea notes + index (AI proposes, you approve)
+  Templates/        ← daily / zettel / source / decision / project shapes
 ```
 
 How it works:
@@ -177,7 +180,7 @@ Honest limits, read before enabling:
 ## Rituals — say it or type it (EN + PT)
 
 The reel-inspired commands work identically spoken via **Talk** or typed,
-and also from the **Briefing / Agents / Office / Watchtower / Hands / System check** chips:
+and also from the **Briefing / Agents / Office / Watchtower / Hands / Second brain / System check** chips:
 
 | Say / type | What happens |
 |---|---|
@@ -239,6 +242,52 @@ and the team works via Muse chat. A mission needs explicit syntax
 "team mission accomplished" stays ordinary chat. In showcase mode
 vault reports and mission goal details stay off camera, including
 your own command-line caption and Jarvis's acknowledgement caption.
+
+## Second brain — Obsidian vault upgrade (v0.10.0)
+
+Inspired by the Obsidian second-brain repos reel (vault templates,
+agent skills for notes, AI-maintained linked wiki notes,
+Zettelkasten templates, plugin/theme lists) — built as an honest
+original: **no third-party code, skills or template text is
+installed or copied**. `vault-template/` gains:
+
+- **`Templates/`** — daily note, zettel/atomic note, source note
+  (book/article/video), decision and project, each with YAML
+  frontmatter (`type`, `created`, `tags`, `status`) and
+  `[[wikilinks]]`. Point Obsidian's Templates folder here.
+- **`Inbox/`** — the capture folder. Say/type
+  **`capture: <thought>`** (PT: `captura: <pensamento>`,
+  `anota isto: <pensamento>`) and Jarvis appends the exact thought,
+  timestamped, to `Inbox/YYYY-MM-DD.md` (your local date) in your
+  private vault — only on that explicit command, only while vault
+  writing is on in Settings, secrets redacted first, thoughts over
+  2,000 characters trimmed and labelled as trimmed. No vault
+  connected (or the vault folder is gone) = Jarvis says so and
+  saves nothing; it never fakes a capture and never recreates a
+  missing vault folder. Process the
+  inbox weekly: delete, promote to a zettel/source/decision/project
+  note, link it in the wiki.
+- **`Wiki/`** — `index.md` (the map) plus the rules: linked
+  one-idea notes distilled from your reading, summarised in your
+  own words with sources cited. The AI **proposes**; you approve.
+  Nothing is created, rewritten, merged or deleted in the wiki
+  without your OK on the exact change.
+
+`second brain` / `show me my second brain` — PT: `segundo cérebro`
+/ `mostra o meu segundo cérebro` — or the **Second brain** chip
+opens the HUD beside the humanoid, typed, classic Talk or real-time
+voice: vault connected or honestly not (no path / folder missing /
+nothing readable / real-but-empty vault are different answers),
+counts **only from
+real vault files the app just read** (notes, inbox capture days,
+templates present x/5, wiki notes, `[[wikilinks]]` — the bridge
+reads the first 200 notes and the cap is labelled), the template
+list with present/missing state, and capture guidance. Note titles
+and text never render in the HUD. In showcase mode it is
+**counts-only**, and a capture thought (plus Jarvis's
+acknowledgement caption) stays off camera. The vault stays private
+— never in a public repo; if you sync it, use the private
+`jarvis-memory` bridge above.
 
 ## Watchtower — operation view (v0.6.0)
 
@@ -401,7 +450,7 @@ the only source of the briefing's improvements count.
 ## Develop / test
 
 ```sh
-npm test        # 19 unit suites: brain, hands, sync, keys, models, voice, particles, rituals, personality, realtime, showcase, watchtower, wakemusic, handsmode, localvoice, council, office, motion, floating
+npm test        # 20 unit suites: brain, hands, sync, keys, models, voice, particles, rituals, personality, realtime, showcase, watchtower, wakemusic, handsmode, localvoice, council, office, motion, floating, secondbrain
 npm start       # run the app
 ```
 
@@ -535,7 +584,7 @@ its sarcasm slider and serious flag were adopted in this stronger
 form; its en-GB default was not — Auto preserves language-matching.)
 
 ### Rollback
-Previous working version is v0.8.0 — the commit before v0.9.0 on GitHub. If you
+Previous working version is v0.9.0 — the commit before v0.10.0 on GitHub. If you
 installed from a git clone, roll back by quitting Jarvis (Cmd+Q), then in
 Terminal paste separately: `git log --oneline -5`, note the previous
 commit, `git checkout <commit>`, `npm start`. To return:
