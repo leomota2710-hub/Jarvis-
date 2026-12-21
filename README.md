@@ -116,12 +116,16 @@ stored). Full design + Muse-side rules: [MEMORY-BRIDGE.md](MEMORY-BRIDGE.md).
 
 ## Voice
 
-Tap **Talk**, speak, tap **Stop & send** (auto-stops at 60s). Jarvis
-records, transcribes with your ChatGPT (OpenAI) key
-(`gpt-transcribe`, auto-fallback), sends it as a chat message, and speaks
-the reply aloud (British voice if available). English and Portuguese both
-work — language is auto-detected. Transcription costs about half a cent
-per minute on your OpenAI credits.
+Tap **Talk** once and just talk. Jarvis listens, ends your turn when you
+pause (~2s silence, or tap **Stop & send**), transcribes with your ChatGPT
+(OpenAI) key (`gpt-transcribe`), sends it to the brain, shows the reply as
+a caption, speaks it aloud (OpenAI TTS, British-leaning `fable` voice;
+system voice fallback), then listens again — hands-free until you tap
+**Stop conversation**. English and Portuguese both work. Costs: about
+half a cent per minute transcription plus a fraction of a cent per spoken
+reply, on your OpenAI credits. Note: OpenAI shuts its Speech API models
+down 6 Jan 2027 (replacement: Realtime API); the system-voice fallback
+covers replies after that until the Realtime migration.
 
 First Talk click shows the one-time macOS microphone prompt — click
 **Allow**. If it was ever denied: System Settings → Privacy & Security →

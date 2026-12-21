@@ -63,5 +63,60 @@ const blob = (type) => ({ size: 1234, type });
   const msg = V.micDeniedMessage('denied', 'Electron');
   assert.ok(msg.includes('Privacy & Security') && msg.includes('"Electron"') && msg.includes('Cmd+Q'));
   assert.ok(V.micDeniedMessage('restricted', 'Jarvis').includes('restricted'));
+  // --- speech out ---
+  assert.strictEqual(V.cleanForSpeech('**Hey** Leo [link](https://x.com) `code`'), 'Hey Leo link code');
+  assert.deepStrictEqual(V.chunkForSpeech('One. Two.'), ['One. Two.']);
+  assert.ok(V.chunkForSpeech('word '.repeat(400)).every(c => c.length <= 901));
+  let ttsSeen;
+  const ttsOk = async (url, opts) => {
+    ttsSeen = { url, auth: opts.headers.authorization, body: JSON.parse(opts.body) };
+    return { ok: true, status: 200, headers: { get: () => 'audio/mpeg' },
+             arrayBuffer: async () => new Uint8Array([1,2,3]).buffer };
+  };
+  const sp = await V.synthesizeSpeech({ text: 'Hello Leo', apiKey: 'sk-test', fetchImpl: ttsOk });
+  assert.strictEqual(ttsSeen.url, 'https://api.openai.com/v1/audio/speech');
+  assert.strictEqual(ttsSeen.body.model, 'gpt-4o-mini-tts');
+  assert.strictEqual(ttsSeen.body.voice, 'fable');
+  assert.ok(/British/.test(ttsSeen.body.instructions));
+  assert.strictEqual(sp.audio.byteLength, 3);
+  // model gone -> tts-1 fallback (no instructions field); 429 no retry
+  const ttsModels = [];
+  const ttsGone = async (url, opts) => {
+    const b = JSON.parse(opts.body); ttsModels.push(b);
+    if (ttsModels.length === 1)
+      return { ok: false, status: 404, json: async () => ({ error: { code: 'model_not_found', message: 'deprecated' } }) };
+    return { ok: true, status: 200, headers: { get: () => 'audio/mpeg' },
+             arrayBuffer: async () => new Uint8Array([9]).buffer };
+  };
+  await V.synthesizeSpeech({ text: 'Hi', apiKey: 'k', fetchImpl: ttsGone });
+  assert.deepStrictEqual(ttsModels.map(b => b.model), ['gpt-4o-mini-tts', 'tts-1']);
+  assert.strictEqual(ttsModels[1].instructions, undefined);
+  let ttsCalls = 0;
+  await assert.rejects(V.synthesizeSpeech({ text: 'Hi', apiKey: 'k',
+    fetchImpl: async () => { ttsCalls++; return { ok: false, status: 429, json: async () => ({ error: { message: 'x' } }) }; } }), /429/);
+  assert.strictEqual(ttsCalls, 1);
+  await assert.rejects(V.synthesizeSpeech({ text: 'Hi', apiKey: '' }), /key/);
+
+  // --- hands-free loop state machine ---
+  const events = [];
+  const loop = V.createVoiceLoop({
+    listen: () => events.push('listen'),
+    stopAndSend: () => events.push('send'),
+    stopAll: () => events.push('stop')
+  });
+  assert.strictEqual(loop.tap(), 'listen');        // start conversation
+  assert.strictEqual(loop.tap(), 'send');          // tap while listening = send, stay in loop
+  loop.setPhase('speaking');
+  assert.strictEqual(loop.replyDone(), 'listen');  // auto-listen after reply
+  assert.strictEqual(loop.tap(), 'send');
+  loop.setPhase('speaking');
+  assert.strictEqual(loop.tap(), 'stop');          // tap while speaking = stop all
+  assert.strictEqual(loop.active, false);
+  assert.strictEqual(loop.replyDone(), 'idle');    // no auto-listen after stop
+  assert.deepStrictEqual(events, ['listen', 'send', 'listen', 'send', 'stop']);
+  const loop2 = V.createVoiceLoop({});
+  loop2.tap(); loop2.fail();
+  assert.strictEqual(loop2.active, false);
+
   console.log('voice.test.js PASS');
 })().catch(e => { console.error(e); process.exit(1); });

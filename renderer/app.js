@@ -61,15 +61,75 @@ async function loadVault() {
   else $('#vaultStatus').textContent = 'Vault error: ' + r.error;
 }
 
-function speak(text, force) {
-  if ((!settings.speakReplies && !force) || !('speechSynthesis' in window)) return;
-  const u = new SpeechSynthesisUtterance(text);
-  const voices = speechSynthesis.getVoices();
-  u.voice = voices.find(v => /en[-_]GB/i.test(v.lang)) || voices.find(v => /^en/i.test(v.lang)) || null;
-  u.lang = u.voice ? u.voice.lang : 'en-GB';
-  u.onstart = () => setOrb('speaking', 'Speaking');
-  u.onend = () => setOrb('idle', 'Systems online');
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+// Voice out: OpenAI TTS audio playback first (Electron speechSynthesis
+// is silent on macOS - no voices - which is why she only typed).
+// Falls back to speechSynthesis, and failures are shown, never silent.
+let currentAudio = null, currentAudioUrl = null, speakingNow = false;
+function stopSpeaking() {
+  if (currentAudio) { try { currentAudio.pause(); } catch {} currentAudio = null; }
+  if (currentAudioUrl) { URL.revokeObjectURL(currentAudioUrl); currentAudioUrl = null; }
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  speakingNow = false;
+}
+function playAudioBuffer(audio, contentType) {
+  return new Promise((resolve, reject) => {
+    const blob = new Blob([audio], { type: contentType || 'audio/mpeg' });
+    currentAudioUrl = URL.createObjectURL(blob);
+    const el = new Audio(currentAudioUrl);
+    currentAudio = el;
+    el.onended = () => { if (currentAudio === el) stopSpeaking(); resolve(); };
+    el.onerror = () => { if (currentAudio === el) stopSpeaking(); reject(new Error('audio playback failed')); };
+    el.play().catch(reject);
+  });
+}
+function speakViaSynthesis(text) {
+  return new Promise((resolve, reject) => {
+    if (!('speechSynthesis' in window)) return reject(new Error('no speech engine in this build'));
+    const voices = speechSynthesis.getVoices();
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = voices.find(v => /en[-_]GB/i.test(v.lang)) || voices.find(v => /^en/i.test(v.lang)) || null;
+    u.lang = u.voice ? u.voice.lang : 'en-GB';
+    let started = false;
+    const timer = setTimeout(() => { if (!started) reject(new Error('system voice did not start')); }, 2500);
+    u.onstart = () => { started = true; clearTimeout(timer); };
+    u.onend = () => { clearTimeout(timer); resolve(); };
+    u.onerror = (e) => { clearTimeout(timer); reject(new Error('system voice error: ' + (e.error || 'unknown'))); };
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  });
+}
+async function speak(text, force) {
+  if (!settings.speakReplies && !force) return;
+  const chunks = JarvisVoice.chunkForSpeech(text);
+  if (!chunks.length) return;
+  stopSpeaking();
+  speakingNow = true;
+  if (voiceLoop) voiceLoop.setPhase('speaking');
+  setOrb('speaking', 'Speaking');
+  setTalk(voiceLoop && voiceLoop.active ? '⏹ Stop conversation' : '🎙 Talk');
+  try {
+    const key = JarvisBrain.normalizeKeys(settings.keys).keys.openai;
+    for (const chunk of chunks) {
+      if (!speakingNow) return; // Leo tapped stop
+      if (key) {
+        try {
+          const r = await JarvisVoice.synthesizeSpeech({ text: chunk, apiKey: key });
+          if (!speakingNow) return;
+          await playAudioBuffer(r.audio, r.contentType);
+          continue;
+        } catch (err) {
+          if (err.status === 401 || err.status === 429) throw err; // visible, no silent fallback
+          // model gone / playback issue: try system voice below
+        }
+      }
+      await speakViaSynthesis(chunk);
+    }
+  } catch (err) {
+    addMsg('assistant', 'I could not speak that reply aloud, Leo: ' + err.message);
+    setOrb('idle', 'Voice reply failed — see chat');
+  } finally {
+    speakingNow = false;
+    if (!voiceLoop || !voiceLoop.active) { setOrb('idle', 'Systems online'); setTalk('🎙 Talk'); }
+  }
 }
 
 async function ask(text, opts) {
@@ -88,7 +148,7 @@ async function ask(text, opts) {
     history.push({ role: 'assistant', content: r.text });
     history = history.slice(-40); store.set('history', history);
     setOrb('idle', r.demo ? 'Demo mode' : 'Systems online');
-    speak(r.text, !!(opts && opts.voice)); // voice in -> voice out
+    await speak(r.text, !!(opts && opts.voice)); // voice in -> voice out, awaited
     // Shared memory write: journal this exchange so every brain reads it next time
     if (settings.writeMemory && settings.vaultPath && window.jarvisAPI && window.jarvisAPI.appendJournal) {
       const now = new Date();
@@ -102,8 +162,10 @@ async function ask(text, opts) {
         .catch(() => {});
     }
   } catch (err) {
-    addMsg('assistant', 'Brain error: ' + err.message + '\nCheck Settings (provider, model, key). Nothing was sent anywhere else.');
+    const msg = 'Brain error: ' + err.message + '\nCheck Settings (provider, model, key). Nothing was sent anywhere else.';
+    addMsg('assistant', msg);
     setOrb('idle', 'Error — check Settings');
+    if (opts && opts.voice) await speak('Sorry Leo, brain error. Check Settings for the key and model.', true);
   }
 }
 
@@ -124,78 +186,126 @@ document.querySelectorAll('.chip[data-chip]').forEach(c => c.addEventListener('c
   $('#input').focus();
 }));
 
-// Voice input: tap Talk -> record -> tap again (or 60s) -> transcribe
-// with Leo's OpenAI key -> send as chat -> spoken reply. Web Speech
-// recognition cannot work in Electron (needs Google Chrome's backend),
-// which is why the old button flashed Listening then died.
+// Voice conversation: tap Talk once -> listen -> transcribe -> brain ->
+// spoken reply (STATUS: SPEAKING) -> auto-listen again, hands-free.
+// Tap Talk again to stop. Silence detection ends each utterance.
 let recorder = null, recStream = null, recChunks = [], recTimer = null, transcribing = false;
+let vadCtx = null, vadTimer = null;
 function setTalk(label) { $('#talkBtn').textContent = label; }
+const voiceLoop = JarvisVoice.createVoiceLoop({
+  listen: () => { startRecording(); },
+  stopAndSend: () => { if (recorder && recorder.state === 'recording') recorder.stop(); },
+  stopAll: () => {
+    stopSpeaking();
+    if (recorder && recorder.state === 'recording') { recorder.onstop = () => stopTracks(); recorder.stop(); recorder = null; }
+    setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
+    addMsg('assistant', 'Voice conversation stopped, Leo. Tap Talk when you want me again.');
+  }
+});
 function stopTracks() {
   if (recTimer) { clearTimeout(recTimer); recTimer = null; }
+  if (vadTimer) { clearInterval(vadTimer); vadTimer = null; }
+  if (vadCtx) { vadCtx.close().catch(() => {}); vadCtx = null; }
   if (recStream) { recStream.getTracks().forEach(t => t.stop()); recStream = null; }
+}
+// End utterance after speech + ~1.8s silence; give up after 20s no speech.
+function watchSilence(stream) {
+  try {
+    vadCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = vadCtx.createMediaStreamSource(stream);
+    const analyser = vadCtx.createAnalyser(); analyser.fftSize = 512;
+    src.connect(analyser);
+    const buf = new Uint8Array(analyser.fftSize);
+    let heardSpeech = false, silentSince = null; const startedAt = Date.now();
+    vadTimer = setInterval(() => {
+      if (!recorder || recorder.state !== 'recording') return;
+      analyser.getByteTimeDomainData(buf);
+      let sum = 0; for (const v of buf) sum += (v - 128) * (v - 128);
+      const rms = Math.sqrt(sum / buf.length);
+      if (rms > 6) { heardSpeech = true; silentSince = null; }
+      else if (heardSpeech) {
+        if (!silentSince) silentSince = Date.now();
+        else if (Date.now() - silentSince > 1800) recorder.stop();
+      } else if (Date.now() - startedAt > 20000) {
+        voiceLoop.fail(); recorder.onstop = () => stopTracks(); recorder.stop(); recorder = null;
+        setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
+        addMsg('assistant', 'I did not hear anything, Leo, so I stopped listening. Tap Talk to try again.');
+      }
+    }, 150);
+  } catch { /* VAD optional: tap-to-send + 60s cap still work */ }
 }
 async function finishRecording() {
   const rec = recorder; recorder = null;
   if (!rec) return;
   transcribing = true;
-  setOrb('thinking', 'Transcribing…'); setTalk('🎙 Talk');
+  voiceLoop.setPhase('thinking');
+  setOrb('thinking', 'Transcribing…'); setTalk('⏹ Stop conversation');
   const blob = new Blob(recChunks, { type: rec.mimeType || 'audio/webm' });
   recChunks = [];
   try {
     const key = JarvisBrain.normalizeKeys(settings.keys).keys.openai;
     const r = await JarvisVoice.transcribeAudio({ blob, apiKey: key });
-    setOrb('idle', 'Systems online');
-    ask(r.text, { voice: true });
+    await ask(r.text, { voice: true }); // reply caption + spoken aloud
+    transcribing = false;
+    if (voiceLoop.active) {
+      setTalk('⏹ Stop & send');
+      setTimeout(() => voiceLoop.replyDone(), 350); // avoid hearing own echo
+    }
   } catch (err) {
+    transcribing = false;
+    voiceLoop.fail();
     addMsg('assistant', err.message);
-    setOrb('idle', 'Voice error — type instead');
-  } finally { transcribing = false; }
+    setOrb('idle', 'Voice error — type instead'); setTalk('🎙 Talk');
+  }
 }
 async function startRecording() {
-  // macOS gate first: one-time system prompt on first Talk click.
+  if (recorder || transcribing || speakingNow) return;
   if (window.jarvisAPI && window.jarvisAPI.requestMic) {
     const perm = await window.jarvisAPI.requestMic().catch(() => null);
     if (perm && !perm.ok) {
+      voiceLoop.fail();
       addMsg('assistant', JarvisVoice.micDeniedMessage(perm.status, perm.appName));
-      setOrb('idle', 'Mic blocked — see steps above');
+      setOrb('idle', 'Mic blocked — see steps above'); setTalk('🎙 Talk');
       if (perm.status !== 'restricted' && window.jarvisAPI.openMicSettings)
         window.jarvisAPI.openMicSettings().catch(() => {});
       return;
     }
   }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+    voiceLoop.fail();
     addMsg('assistant', 'Recording is not available in this build, Leo. Type to me instead.');
+    setTalk('🎙 Talk');
     return;
   }
   try {
     recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (err) {
+    voiceLoop.fail();
     const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
     addMsg('assistant', denied
       ? JarvisVoice.micDeniedMessage('denied', window.jarvisAPI ? 'Electron' : 'Jarvis')
       : 'Microphone error: ' + (err.message || err) + '. Type to me instead, Leo.');
-    setOrb('idle', 'Mic unavailable — type instead');
+    setOrb('idle', 'Mic unavailable — type instead'); setTalk('🎙 Talk');
     if (denied && window.jarvisAPI && window.jarvisAPI.openMicSettings)
       window.jarvisAPI.openMicSettings().catch(() => {});
     return;
   }
+  if (!voiceLoop.active) { stopTracks(); return; } // Leo stopped while mic opened
   const mimeType = JarvisVoice.pickMimeType(
     typeof MediaRecorder.isTypeSupported === 'function' ? MediaRecorder.isTypeSupported.bind(MediaRecorder) : null);
   recChunks = [];
   recorder = new MediaRecorder(recStream, mimeType ? { mimeType } : undefined);
   recorder.ondataavailable = (e) => { if (e.data && e.data.size) recChunks.push(e.data); };
   recorder.onstop = () => { stopTracks(); finishRecording(); };
-  recorder.onerror = () => { stopTracks(); recorder = null; setTalk('🎙 Talk'); setOrb('idle', 'Mic error — type instead'); };
+  recorder.onerror = () => { stopTracks(); recorder = null; voiceLoop.fail(); setTalk('🎙 Talk'); setOrb('idle', 'Mic error — type instead'); };
   recorder.start();
-  setOrb('listening', 'Listening… tap Talk to send');
+  voiceLoop.setPhase('listening');
+  setOrb('listening', 'Listening… speak, then pause');
   setTalk('⏹ Stop & send');
+  watchSilence(recStream);
   recTimer = setTimeout(() => { if (recorder && recorder.state === 'recording') recorder.stop(); }, 60000);
 }
-$('#talkBtn').addEventListener('click', () => {
-  if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
-  if (recorder || transcribing) return;
-  startRecording();
-});
+$('#talkBtn').addEventListener('click', () => voiceLoop.tap());
 
 // Panels toggle: cards/Mac health stay out of the humanoid's way until asked
 $('#cardsBtn')?.addEventListener('click', () => $('#cards').classList.toggle('open'));
@@ -332,7 +442,7 @@ ask = async function (text, opts) {
   const turn = (typeof JarvisParticles !== 'undefined') ? JarvisParticles.headTurnDirection(text) : null;
   if (turn !== null && particleFace) { addMsg('user', text); particleFace.turnHead(turn);
     const reply = turn === 1 ? 'Right.' : turn === -1 ? 'Left.' : 'Centre.';
-    addMsg('assistant', reply); speak(reply, !!(opts && opts.voice)); return; }
+    addMsg('assistant', reply); await speak(reply, !!(opts && opts.voice)); return; }
   const s = String(text).trim().match(/^search (?:the web )?for (.+)$/i);
   if (s && window.jarvisAPI?.hands) { addMsg('user', text);
     await window.jarvisAPI.hands.searchWeb(s[1]); await logAction('Web search: ' + s[1]);

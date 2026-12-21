@@ -82,7 +82,101 @@
       'I opened that Settings page for you. Typing works meanwhile.';
   }
 
-  const api = { TRANSCRIBE_MODELS, extensionForMime, pickMimeType, transcribeAudio, micDeniedMessage };
+  // Speech out. Dec 2026: OpenAI Speech API models (gpt-4o-mini-tts,
+  // tts-1) are deprecated, shutdown 6 Jan 2027, replacement is Realtime.
+  // They still answer today; app falls back to speechSynthesis after.
+  const TTS_MODELS = ['gpt-4o-mini-tts', 'tts-1'];
+  const TTS_VOICE = 'fable'; // warm, British-leaning built-in voice
+  const TTS_INSTRUCTIONS = 'Speak in a calm, clear British English accent, like a helpful assistant. Natural pace.';
+
+  // Make brain text speakable: drop markdown, links, code, emoji noise.
+  function cleanForSpeech(text) {
+    return String(text || '')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/https?:\/\/\S+/g, ' ')
+      .replace(/[*_#>`~]/g, '')
+      .replace(/^\s*[-+]\s+/gm, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  function chunkForSpeech(text, max) {
+    const limit = max || 900, clean = cleanForSpeech(text), chunks = [];
+    let rest = clean;
+    while (rest.length > limit) {
+      let cut = rest.lastIndexOf('. ', limit);
+      if (cut < limit * 0.4) cut = rest.lastIndexOf(' ', limit);
+      if (cut <= 0) cut = limit;
+      chunks.push(rest.slice(0, cut + 1).trim());
+      rest = rest.slice(cut + 1).trim();
+    }
+    if (rest) chunks.push(rest);
+    return chunks;
+  }
+
+  // opts: {text, apiKey, fetchImpl, voice, models}
+  // Returns {audio: ArrayBuffer, contentType, modelUsed}.
+  async function synthesizeSpeech(opts) {
+    const text = cleanForSpeech(opts && opts.text);
+    if (!text) throw new Error('Nothing to say out loud, Leo.');
+    if (!opts.apiKey) throw new Error('Voice replies need your ChatGPT (OpenAI) key, Leo. Add it in Settings.');
+    const fetchImpl = opts.fetchImpl || global.fetch;
+    const models = (opts.models && opts.models.length) ? opts.models : TTS_MODELS;
+    let lastErr;
+    for (let i = 0; i < models.length; i++) {
+      const body = { model: models[i], voice: opts.voice || TTS_VOICE, input: text, response_format: 'mp3' };
+      if (models[i].includes('gpt-')) body.instructions = TTS_INSTRUCTIONS;
+      const res = await fetchImpl('https://api.openai.com/v1/audio/speech', {
+        method: 'POST',
+        headers: { 'authorization': 'Bearer ' + opts.apiKey, 'content-type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (res.ok) {
+        const audio = await res.arrayBuffer();
+        if (!audio || !audio.byteLength) throw new Error('OpenAI sent back empty audio, Leo.');
+        const ct = (res.headers && res.headers.get) ? res.headers.get('content-type') : null;
+        return { audio, contentType: ct || 'audio/mpeg', modelUsed: models[i] };
+      }
+      const data = await res.json().catch(() => ({}));
+      const msg = (data.error && data.error.message) || 'check key/model';
+      const e = new Error(
+        res.status === 401 ? 'OpenAI rejected that key (401) for voice replies. Check the ChatGPT key in Settings.' :
+        res.status === 429 ? 'OpenAI says no credits / rate limit (429), so I cannot speak. Add credits at platform.openai.com.' :
+        'Voice reply error ' + res.status + ': ' + msg);
+      e.status = res.status; e.code = data.error && data.error.code;
+      lastErr = e;
+      if (!isModelGone(e) || i === models.length - 1) throw e;
+    }
+    throw lastErr;
+  }
+
+  // Hands-free conversation state machine (pure, tested).
+  // tap: idle -> listen; listening -> stop-and-send (stay in loop);
+  // thinking/speaking -> stop everything. replyDone -> listen again.
+  function createVoiceLoop(hooks) {
+    let active = false, phase = 'idle';
+    const h = hooks || {};
+    return {
+      get active() { return active; },
+      get phase() { return phase; },
+      tap() {
+        if (!active) { active = true; phase = 'listening'; if (h.listen) h.listen(); return 'listen'; }
+        if (phase === 'listening') { phase = 'thinking'; if (h.stopAndSend) h.stopAndSend(); return 'send'; }
+        active = false; phase = 'idle'; if (h.stopAll) h.stopAll(); return 'stop';
+      },
+      setPhase(p) { phase = p; },
+      replyDone() {
+        if (!active) { phase = 'idle'; return 'idle'; }
+        phase = 'listening'; if (h.listen) h.listen(); return 'listen';
+      },
+      fail() { active = false; phase = 'idle'; return 'idle'; }
+    };
+  }
+
+  const api = { TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, extensionForMime, pickMimeType,
+    transcribeAudio, synthesizeSpeech, cleanForSpeech, chunkForSpeech,
+    createVoiceLoop, micDeniedMessage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisVoice = api;
 })(typeof window !== 'undefined' ? window : globalThis);
