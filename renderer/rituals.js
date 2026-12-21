@@ -17,7 +17,9 @@
     return /\b(bom dia|boa noite|boa tarde|senhor|pesquisa|pesquise|verificacao|dividam|agentes|sistema|obrigado|amanha|hoje)\b/.test(norm(text));
   }
   function address(lang, formal) {
-    if (!formal) return 'Leo';
+    // Same rule as personality.js/app.js: only an explicit false
+    // turns the formal persona off; undefined/corrupt stays formal.
+    if (formal === false) return 'Leo';
     return lang === 'pt' ? 'senhor' : 'sir';
   }
 

@@ -157,5 +157,10 @@ const Brain = require('../renderer/brain.js');
   });
   assert.ok(seenBody.messages[0].content.includes('Address Leo as sir.'));
 
+  // One formal rule everywhere: only explicit false is off
+  assert.strictEqual(R.address('en', false), 'Leo');
+  assert.strictEqual(R.address('en', undefined), 'sir');
+  assert.strictEqual(R.address('pt', undefined), 'senhor');
+
   console.log('rituals.test.js PASS');
 })().catch(e => { console.error(e); process.exit(1); });

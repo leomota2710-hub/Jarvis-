@@ -151,7 +151,8 @@ Personality: silence mid voice-session gets one dry line before Jarvis goes
 quiet; working after 01:00 gets one gentle comment per session. Settings has
 a **formal butler persona** toggle (senhor/sir) that applies to rituals,
 brain replies and real-time voice; turning it off means Jarvis addresses
-Leo by name.
+Leo by name. Settings also has **personality trait sliders** (see v0.4.0
+below) that tune Jarvis's character everywhere at once.
 
 Vault files behind this (templates in `vault-template/Memory/`):
 `briefing.md` (Muse writes it from Gmail/Calendar/Garmin/commitments and
@@ -247,8 +248,54 @@ Leo as "Sir" / "senhor", English by default, Portuguese understood and
 answered in Portuguese, concise, challenges respectfully, never invents
 or claims actions not performed, approval gates unchanged.
 
+### Advanced personality (v0.4.0)
+
+Jarvis's character is now the full spec — dry British humour inspired by
+Tony Stark's JARVIS: intelligent, sophisticated and composed, subtle
+British sarcasm, quiet confidence, impeccable manners, loyal, observant
+and occasionally cheeky, emotionally aware, respectfully challenging,
+never excessively agreeable or artificially enthusiastic. Sarcasm is
+natural, sparing and straight-faced (never explained unless asked);
+witty observations about Leo's habits, decisions and ambitions may draw
+on relevant memories; accuracy and usefulness always outrank humour,
+and emergencies, health worries and emotional distress get a calm,
+serious, supportive Jarvis with the wit switched off. The voice is a
+refined British, calm, mature, masculine delivery with controlled
+pacing, natural pauses and subtle intonation — sarcasm deadpan, never
+exaggerated or theatrical.
+
+**Settings → Jarvis personality** has one slider (0–10) per trait,
+saved on the Mac in local storage (`settings.personality`) so they
+survive restarts, with a **Reset personality defaults** button:
+
+| Trait | Default | Trait | Default |
+|---|---|---|---|
+| Intelligence | 10 | Humour | 5 |
+| Professionalism | 9 | Proactivity | 8 |
+| Confidence | 9 | Emotional awareness | 9 |
+| Sarcasm | 4 | | |
+
+The same centralised instruction (core character + your trait levels)
+goes to **every provider** (Muse, Claude, ChatGPT — chat, briefing
+addendum and research alike) and to **real-time voice**; classic
+**TTS** gets delivery-only instructions from the same module, so the
+sliders steer voice and intonation while the written reply is read
+faithfully, with no added words (only the delivery traits —
+professionalism, confidence, sarcasm, humour, emotional awareness —
+steer TTS; intelligence/proactivity shape what Jarvis says, not how
+a written reply is read). Changing personality, the formal
+senhor/sir toggle, or vault sharing during a live real-time session
+ends that session so the next Talk uses the new character and never
+keeps vault notes you just stopped sharing. Sliders tune flavour
+only: a trait line (e.g. Sarcasm 0) wins over the general style
+description, but sliders can never switch off honesty, the approval
+gates, or the serious-topic rules, and stored values are
+validated/clamped on load so a corrupted settings blob falls back
+to the defaults above. The formal toggle also covers Jarvis's own
+app messages (no stray "Sir" when it is off).
+
 ### Rollback
-Previous working version is the commit before v0.3.0 on GitHub. If you
+Previous working version is the commit before v0.4.0 on GitHub. If you
 installed from a git clone, roll back by quitting Jarvis (Cmd+Q), then in
 Terminal paste separately: `git log --oneline -5`, note the previous
 commit, `git checkout <commit>`, `npm start`. To return:

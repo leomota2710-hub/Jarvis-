@@ -85,6 +85,20 @@
     <label class="check"><input type="checkbox" id="realtimeVoice" checked> Real-time voice (interruptible, British butler) — falls back to classic Talk if unavailable</label>
     <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (British voice if available)</label>
     <label class="check"><input type="checkbox" id="formalPersona"> Formal butler persona — address me as senhor / sir</label>
+    <fieldset id="personalityTraits">
+      <legend>Jarvis personality</legend>
+      <p class="hint">Dry British humour, quiet confidence, impeccable manners — tune the flavour.
+      Applies to every brain (Muse, Claude, ChatGPT), real-time voice and spoken replies,
+      and is saved on this Mac. Honesty, approval gates and serious-topic rules always win over sliders. Changes apply when you Save.</p>
+      <label class="traitRow" for="trait-intelligence"><span>Intelligence <output data-trait-value="intelligence" for="trait-intelligence">10/10</output></span><input type="range" min="0" max="10" step="1" value="10" data-trait="intelligence" id="trait-intelligence" aria-label="Intelligence" aria-valuetext="10 of 10"></label>
+      <label class="traitRow" for="trait-professionalism"><span>Professionalism <output data-trait-value="professionalism" for="trait-professionalism">9/10</output></span><input type="range" min="0" max="10" step="1" value="9" data-trait="professionalism" id="trait-professionalism" aria-label="Professionalism" aria-valuetext="9 of 10"></label>
+      <label class="traitRow" for="trait-confidence"><span>Confidence <output data-trait-value="confidence" for="trait-confidence">9/10</output></span><input type="range" min="0" max="10" step="1" value="9" data-trait="confidence" id="trait-confidence" aria-label="Confidence" aria-valuetext="9 of 10"></label>
+      <label class="traitRow" for="trait-sarcasm"><span>Sarcasm <output data-trait-value="sarcasm" for="trait-sarcasm">4/10</output></span><input type="range" min="0" max="10" step="1" value="4" data-trait="sarcasm" id="trait-sarcasm" aria-label="Sarcasm" aria-valuetext="4 of 10"></label>
+      <label class="traitRow" for="trait-humour"><span>Humour <output data-trait-value="humour" for="trait-humour">5/10</output></span><input type="range" min="0" max="10" step="1" value="5" data-trait="humour" id="trait-humour" aria-label="Humour" aria-valuetext="5 of 10"></label>
+      <label class="traitRow" for="trait-proactivity"><span>Proactivity <output data-trait-value="proactivity" for="trait-proactivity">8/10</output></span><input type="range" min="0" max="10" step="1" value="8" data-trait="proactivity" id="trait-proactivity" aria-label="Proactivity" aria-valuetext="8 of 10"></label>
+      <label class="traitRow" for="trait-emotionalAwareness"><span>Emotional awareness <output data-trait-value="emotionalAwareness" for="trait-emotionalAwareness">9/10</output></span><input type="range" min="0" max="10" step="1" value="9" data-trait="emotionalAwareness" id="trait-emotionalAwareness" aria-label="Emotional awareness" aria-valuetext="9 of 10"></label>
+      <span class="row"><button type="button" id="resetPersonality">Reset personality defaults</button></span>
+    </fieldset>
     <p class="hint">Memory bridge: point the vault at your cloned <b>private</b> jarvis-memory repo.
     Sync pulls Muse's updates and pushes yours, using your normal git login. No tokens stored.</p>
     <span class="row"><button type="button" id="syncVault">Sync memory now</button></span>

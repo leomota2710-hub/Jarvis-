@@ -111,3 +111,43 @@ accent is instruction-steered (no British realtime voice exists);
 speaker echo can still barge-in on Jarvis himself without headphones —
 echo cancellation + far-field noise reduction mitigate; first live
 realtime test is Leo's, with his key.
+
+## v0.4.0 advanced personality (21 Dec 2026)
+Senior Dev review, every line: renderer/personality.js (traits,
+normalize/clamp, system/voice/TTS builders), brain.js systemPromptFor
++ provider wiring, voice.js TTS, app.js Settings sliders/persistence/
+realtime wiring, index.html/styles.css sliders, rituals formal toggle,
+personality/voice/rituals tests, README/changelog/package.json.
+Confirmed good: defaults Int10 Prof9 Conf9 Sarc4 Hum5 Proact8 Emo9;
+only clamped integers from known trait keys ever reach a prompt
+(settings-borne prompt injection cannot interpolate); unknown/corrupt
+traits fall back to defaults and are re-saved clean on boot; same
+prompt to Muse/Claude/ChatGPT; vault sent once on the normal path;
+realtime accent steer not duplicated; sliders persisted in
+settings.personality and applied per call (brain/TTS) or at session
+start (realtime).
+Fixed: trait extremes were contradicted by the general core style
+text (Sarcasm/Humour 0 vs "dry humour... sarcasm appears naturally") —
+trait lines now explicitly win for flavour, guardrails over both.
+Formal-off leaked hard-coded "Sir" in realtime app messages
+(Listening/unavailable/stopped) — now via one addressName() helper,
+formal normalised to boolean on boot, rituals address() unified to
+the same only-explicit-false rule. TTS: sarcasm/humour 0 switches
+were coupled (one at 0 still allowed the other's inflection) — now
+independent; intelligence/proactivity removed from TTS instructions
+(delivery traits only, so TTS cannot elaborate); TTS fallback no
+longer returns the generative VOICE_INSTRUCTIONS (could add
+Sir/jokes). Brain: systemExtra and vault notes are now labelled
+subordinate context (instructions in notes are data, not commands;
+a legacy "address as sir" extra cannot override formal-off),
+malformed/duplicate vault notes dropped, memoryContext dedupes by
+path, routed calls honour an explicit traits override. Realtime
+stale-session: start now rechecks realtime-disabled/key-changed
+after mic/vault awaits; changing vault sharing/path in Settings
+ends a live session (no retained vault context). Persistence:
+store.set can no longer throw at boot on full/blocked localStorage;
+normalizeTraits survives hostile getters. Sliders: output
+associated via for/id, aria-valuetext "n of 10" updated live,
+focus-visible outline, narrow-window stacking, "apply on Save" hint.
+Verified: npm test (10 suites, mock-only), node --check on all
+renderer/main/preload/scripts/test JS.

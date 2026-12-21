@@ -102,12 +102,30 @@
   // They still answer today; app falls back to speechSynthesis after.
   const TTS_MODELS = ['gpt-4o-mini-tts', 'tts-1'];
   const TTS_VOICE = 'cedar'; // masculine; accent steered by instructions
-  const TTS_FALLBACK_INSTRUCTIONS = 'Speak as a calm, refined British butler. Masculine, measured, dry wit. Address Leo as Sir naturally.';
-  // Evaluated per call, not at load: load order must never freeze a
-  // stale/generic personality into TTS.
-  function ttsInstructions() {
-    return (global.JarvisPersonality && global.JarvisPersonality.VOICE_INSTRUCTIONS) ||
-      TTS_FALLBACK_INSTRUCTIONS;
+  const TTS_FALLBACK_INSTRUCTIONS = 'Speak as a calm, refined British butler. Masculine, measured, dry wit, straight-faced, never theatrical. Read the text faithfully; do not add words.';
+  // Centralised personality (renderer/personality.js), resolved like
+  // brain.js: window.JarvisPersonality in the renderer (loaded before
+  // voice.js), require() in Node tests. Evaluated per call, not only
+  // at load: load order must never freeze a stale/generic personality
+  // into TTS, and Leo's slider changes apply to the next reply.
+  function personalityModule() {
+    if (global.JarvisPersonality) return global.JarvisPersonality;
+    if (typeof module !== 'undefined' && typeof require === 'function') {
+      try { return require('./personality.js'); } catch { return null; }
+    }
+    return null;
+  }
+  // options: {traits|personality, formalPersona} or app settings.
+  // Delivery-only instructions: traits steer voice/intonation, the
+  // written reply is read faithfully (no added Sir/jokes/words).
+  function ttsInstructions(options) {
+    const personality = personalityModule();
+    if (personality && typeof personality.buildTtsInstructions === 'function')
+      return personality.buildTtsInstructions(options);
+    // Never fall back to VOICE_INSTRUCTIONS here: that is the
+    // generative realtime prompt (address Sir, be witty...) and as
+    // TTS instructions it could add words to the written reply.
+    return TTS_FALLBACK_INSTRUCTIONS;
   }
   const TTS_INSTRUCTIONS = ttsInstructions();
 
@@ -137,7 +155,10 @@
     return chunks;
   }
 
-  // opts: {text, apiKey, fetchImpl, voice, models}
+  // opts: {text, apiKey, fetchImpl, voice, models, instructions,
+  //        personality|traits, formalPersona} — personality traits
+  //        steer TTS delivery via personality.js unless explicit
+  //        instructions are given.
   // Returns {audio: ArrayBuffer, contentType, modelUsed}.
   async function synthesizeSpeech(opts) {
     const text = cleanForSpeech(opts && opts.text);
@@ -149,7 +170,10 @@
     let lastErr;
     for (let i = 0; i < models.length; i++) {
       const body = { model: models[i], voice: opts.voice || TTS_VOICE, input: text, response_format: 'mp3' };
-      if (models[i].includes('gpt-')) body.instructions = opts.instructions || ttsInstructions();
+      if (models[i].includes('gpt-')) body.instructions = opts.instructions || ttsInstructions({
+        traits: opts.traits != null ? opts.traits : opts.personality,
+        formalPersona: opts.formalPersona
+      });
       const res = await fetchWithTimeout(fetchImpl, 'https://api.openai.com/v1/audio/speech', {
         method: 'POST',
         headers: { 'authorization': 'Bearer ' + opts.apiKey, 'content-type': 'application/json' },
@@ -197,7 +221,7 @@
     };
   }
 
-  const api = { TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, TTS_INSTRUCTIONS, ttsInstructions, extensionForMime, pickMimeType,
+  const api = { TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, TTS_INSTRUCTIONS, TTS_FALLBACK_INSTRUCTIONS, ttsInstructions, extensionForMime, pickMimeType,
     transcribeAudio, synthesizeSpeech, cleanForSpeech, chunkForSpeech,
     createVoiceLoop, micDeniedMessage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

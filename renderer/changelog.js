@@ -7,6 +7,7 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-21', title: 'Advanced Jarvis personality: adjustable trait sliders (Settings) across every brain, real-time voice and TTS' },
     { date: '2026-12-21', title: 'Real-time interruptible voice (OpenAI Realtime WebRTC) with classic Talk fallback' },
     { date: '2026-12-21', title: 'Centralised British butler personality: Sir, dry ironic humour, EN default / PT understood' },
     { date: '2026-12-21', title: 'Spoken "Bom dia, Jarvis" morning briefing ritual' },

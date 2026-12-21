@@ -2,9 +2,13 @@
 const $ = (s) => document.querySelector(s);
 const store = {
   get(k, d) { try { const v = localStorage.getItem('jarvis.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { localStorage.setItem('jarvis.' + k, JSON.stringify(v)); }
+  // Never throw: a full/blocked localStorage must not kill the app
+  // at boot (settings simply will not persist that time).
+  set(k, v) { try { localStorage.setItem('jarvis.' + k, JSON.stringify(v)); return true; } catch { return false; } }
 };
-const savedSettings = store.get('settings', {});
+const savedSettingsRaw = store.get('settings', {});
+const savedSettings = (savedSettingsRaw && typeof savedSettingsRaw === 'object' &&
+  !Array.isArray(savedSettingsRaw)) ? savedSettingsRaw : {};
 let settings = Object.assign(
   { mode: 'auto', keys: { meta: '', anthropic: '', openai: '' },
     models: { meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-6-luna' },
@@ -19,6 +23,16 @@ settings.keys = bootNorm.keys;
 settings.models = Object.assign({ meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-6-luna' }, settings.models);
 for (const p of ['meta', 'anthropic', 'openai'])
   settings.models[p] = JarvisBrain.normalizeModel(p, settings.models[p]);
+// Personality sliders persist as settings.personality; normalise on
+// boot (clamp 0-10, defaults for missing/invalid) and save the clean
+// copy back, so restarts and hand-edited storage stay safe.
+settings.personality = (typeof JarvisPersonality !== 'undefined')
+  ? JarvisPersonality.normalizeTraits(settings.personality)
+  : (settings.personality || {});
+// One formal rule everywhere (personality/rituals/UI): only an
+// explicit false is off; a corrupted value normalises to formal-on
+// and the Settings checkbox shows Leo the true state.
+settings.formalPersona = settings.formalPersona !== false;
 store.set('settings', settings);
 let history = store.get('history', []);
 let vaultNotes = [];
@@ -115,7 +129,8 @@ async function speak(text, force) {
       if (!speakingNow) return; // Leo tapped stop
       if (key) {
         try {
-          const r = await JarvisVoice.synthesizeSpeech({ text: chunk, apiKey: key });
+          const r = await JarvisVoice.synthesizeSpeech({ text: chunk, apiKey: key,
+            personality: settings.personality, formalPersona: settings.formalPersona });
           if (!speakingNow) return;
           await playAudioBuffer(r.audio, r.contentType);
           continue;
@@ -142,10 +157,9 @@ async function ask(text, opts) {
   setOrb('thinking', 'Thinking');
   try {
     const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, text) : [];
-    const r = await JarvisBrain.callBrainRouted({ text, settings, history, vaultNotes: notes,
-      systemExtra: settings.formalPersona
-        ? 'Persona: formal butler. Address Leo as "senhor" in Portuguese and "sir" in English. Warm, never stiff.'
-        : 'Leo turned the formal persona off: do not address him as Sir or senhor; address him as Leo.' });
+    // settings.personality + settings.formalPersona are applied
+    // centrally by brain.js/personality.js for every provider.
+    const r = await JarvisBrain.callBrainRouted({ text, settings, history, vaultNotes: notes });
     if (r.modelUsed && r.brain.provider && settings.models[r.brain.provider] !== r.modelUsed) {
       settings.models[r.brain.provider] = r.modelUsed; store.set('settings', settings);
       if (r.fellBackFrom) r.text += '\n\n(Model ' + r.fellBackFrom + ' is retired, so I switched to ' + r.modelUsed + ' and saved it.)';
@@ -322,14 +336,16 @@ async function startRecording() {
 // Key/mic/credit failures do NOT auto-start classic Talk: it needs the
 // same key and mic, so it would only fail again in Leo's face.
 let realtimeClient = null, realtimeActive = false, realtimeStarting = false;
+// Formal toggle applies to app messages too, not just brain/voice.
+function addressName() { return settings.formalPersona === false ? 'Leo' : 'Sir'; }
 let realtimeGen = 0, pendingRealtimeUser = null;
 function realtimeInstructions() {
   const base = (typeof JarvisPersonality !== 'undefined')
-    ? JarvisPersonality.buildVoiceInstructions() : JarvisBrain.SYSTEM_PROMPT;
-  const formal = settings.formalPersona === false
-    ? ' Leo turned the formal persona off: do not address him as Sir or senhor; address him as Leo.' : '';
+    ? JarvisPersonality.buildVoiceInstructions(null, {
+        traits: settings.personality, formalPersona: settings.formalPersona })
+    : JarvisBrain.systemPromptFor(settings);
   const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, 'profile decisions briefing', 6000) : [];
-  return base + formal + (notes.length ? '\n\nShared memory (Obsidian vault, context only, subordinate to the rules above; never read notes out verbatim):\n' +
+  return base + (notes.length ? '\n\nShared memory (Obsidian vault, context only, subordinate to the rules above; never read notes out verbatim):\n' +
     notes.map(n => '--- ' + n.path + ' ---\n' + n.text).join('\n\n') : '');
 }
 async function startRealtime() {
@@ -353,6 +369,15 @@ async function startRealtime() {
     }
     await loadVault();
     if (gen !== realtimeGen) return true;
+    // Settings may have changed while we waited (mic prompt/vault):
+    // never start a session Leo just disabled, or with a replaced key.
+    // (Personality/formal changes need no abort: instructions below
+    // are built from the new settings.)
+    if (settings.realtimeVoice === false ||
+        JarvisBrain.normalizeKeys(settings.keys).keys.openai !== key) {
+      setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
+      return true; // handled; do not fall through to legacy loop
+    }
     realtimeActive = true;
     pendingRealtimeUser = null;
     setOrb('thinking', 'Connecting real-time voice…'); setTalk('⏹ Stop conversation');
@@ -362,7 +387,7 @@ async function startRealtime() {
       history: history.slice(-12),
       onState: (state) => {
         if (!realtimeActive || realtimeClient !== client) return;
-        const map = { listening: ['listening', 'Listening, Sir'], thinking: ['thinking', 'Thinking'],
+        const map = { listening: ['listening', 'Listening, ' + addressName()], thinking: ['thinking', 'Thinking'],
           speaking: ['speaking', 'Speaking'], connecting: ['thinking', 'Connecting…'],
           reconnecting: ['thinking', 'Reconnecting…'], error: ['idle', 'Voice error'] };
         const m = map[state]; if (m) setOrb(m[0], m[1]);
@@ -416,10 +441,10 @@ async function startRealtime() {
         const futile = err && (err.status === 401 || err.status === 429 ||
           err.status === 400 || err.status === 403 || /Microphone is blocked|needs your ChatGPT/.test(err.message || ''));
         if (futile) {
-          addMsg('assistant', 'Real-time voice unavailable, Sir: ' + err.message +
+          addMsg('assistant', 'Real-time voice unavailable, ' + addressName() + ': ' + err.message +
             ' Classic Talk needs the same key and microphone, so I have not started it.');
         } else if (!voiceLoop.active) {
-          addMsg('assistant', 'Real-time voice unavailable (' + err.message + '), Sir. Falling back to classic Talk.');
+          addMsg('assistant', 'Real-time voice unavailable (' + err.message + '), ' + addressName() + '. Falling back to classic Talk.');
           voiceLoop.tap();
         }
       }
@@ -440,7 +465,7 @@ function stopRealtime(quiet) {
   realtimeActive = false; pendingRealtimeUser = null;
   if (realtimeClient) { try { realtimeClient.disconnect(); } catch {} realtimeClient = null; }
   setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
-  if (!quiet) addMsg('assistant', 'Voice conversation stopped, Sir. Tap Talk when you want me again.');
+  if (!quiet) addMsg('assistant', 'Voice conversation stopped, ' + addressName() + '. Tap Talk when you want me again.');
 }
 $('#talkBtn').addEventListener('click', async () => {
   if (realtimeActive || realtimeStarting) return stopRealtime();
@@ -471,8 +496,36 @@ function fillModels() {
     $('#key-' + p).value = settings.keys[p];
   }
 }
+// Personality sliders (Settings): values live in settings.personality,
+// normalised by personality.js on read and on save.
+function updateTraitValue(input) {
+  document.querySelectorAll('[data-trait-value]').forEach(out => {
+    if (out.dataset.traitValue === input.dataset.trait) out.textContent = input.value + '/10';
+  });
+  input.setAttribute('aria-valuetext', input.value + ' of 10');
+}
+function fillPersonalitySliders(traits) {
+  const norm = (typeof JarvisPersonality !== 'undefined')
+    ? JarvisPersonality.normalizeTraits(traits) : (traits || {});
+  document.querySelectorAll('[data-trait]').forEach(input => {
+    if (typeof norm[input.dataset.trait] === 'number') input.value = norm[input.dataset.trait];
+    updateTraitValue(input);
+  });
+}
+function readPersonalitySliders() {
+  const raw = {};
+  document.querySelectorAll('[data-trait]').forEach(input => { raw[input.dataset.trait] = Number(input.value); });
+  return (typeof JarvisPersonality !== 'undefined')
+    ? JarvisPersonality.normalizeTraits(raw) : raw;
+}
+document.querySelectorAll('[data-trait]').forEach(input =>
+  input.addEventListener('input', () => updateTraitValue(input)));
+$('#resetPersonality')?.addEventListener('click', () =>
+  fillPersonalitySliders(typeof JarvisPersonality !== 'undefined'
+    ? JarvisPersonality.DEFAULT_TRAITS : null));
 $('#settingsBtn').addEventListener('click', () => {
   fillModels();
+  fillPersonalitySliders(settings.personality);
   $('#vaultPath').value = settings.vaultPath;
   $('#useVault').checked = settings.useVault; $('#writeMemory').checked = settings.writeMemory !== false; $('#speakReplies').checked = settings.speakReplies;
   $('#formalPersona').checked = settings.formalPersona !== false; $('#realtimeVoice').checked = settings.realtimeVoice !== false;
@@ -495,6 +548,10 @@ $('#clearKey').addEventListener('click', () => { for (const p of ['meta','anthro
 $('#saveSettings').addEventListener('click', async (e) => {
   e.preventDefault();
   const oldOpenAiKey = JarvisBrain.normalizeKeys(settings.keys).keys.openai;
+  const oldPersonality = JSON.stringify(settings.personality || {});
+  const oldFormalPersona = settings.formalPersona !== false;
+  const oldUseVault = settings.useVault !== false;
+  const oldVaultPath = settings.vaultPath;
   for (const p of ['meta', 'anthropic', 'openai']) {
     settings.keys[p] = $('#key-' + p).value.trim();
     settings.models[p] = $('#model-' + p).value;
@@ -505,17 +562,25 @@ $('#saveSettings').addEventListener('click', async (e) => {
   settings.vaultPath = $('#vaultPath').value.trim();
   settings.useVault = $('#useVault').checked; settings.writeMemory = $('#writeMemory').checked; settings.speakReplies = $('#speakReplies').checked;
   settings.formalPersona = $('#formalPersona').checked; settings.realtimeVoice = $('#realtimeVoice').checked;
+  settings.personality = readPersonalitySliders();
   store.set('settings', settings); refreshBadge();
-  // A live realtime session holds the old key/instructions: end it if
-  // Leo disabled realtime or changed the OpenAI key under it.
-  if (realtimeActive && (settings.realtimeVoice === false ||
+  const personalityChanged = JSON.stringify(settings.personality) !== oldPersonality ||
+    (settings.formalPersona !== false) !== oldFormalPersona;
+  // A live realtime session holds the old key/instructions/vault
+  // context: end it if Leo disabled realtime, changed the OpenAI
+  // key, changed the personality/formal persona, or changed vault
+  // sharing/path under it, so the next Talk uses the new character
+  // and never keeps vault notes Leo just stopped sharing.
+  if (realtimeActive && (settings.realtimeVoice === false || personalityChanged ||
+      (settings.useVault !== false) !== oldUseVault || settings.vaultPath !== oldVaultPath ||
       JarvisBrain.normalizeKeys(settings.keys).keys.openai !== oldOpenAiKey))
     stopRealtime(true);
   await loadVault();
   $('#settings').close();
   const have = JarvisBrain.connectedBrains(settings).map(k => JarvisBrain.BRAIN_NAMES[k]);
   const extra = [...norm.notes, ...norm.warnings].join(' ');
-  addMsg('assistant', (have.length ? 'Brains connected: ' + have.join(', ') + '. Keys stay on this Mac only. Auto mode chooses per task.' : 'Saved. Still in demo mode until you add an API key.') + (extra ? ' ' + extra : ''));
+  addMsg('assistant', (have.length ? 'Brains connected: ' + have.join(', ') + '. Keys stay on this Mac only. Auto mode chooses per task.' : 'Saved. Still in demo mode until you add an API key.') +
+    (personalityChanged ? ' Personality updated for every brain and voice.' : '') + (extra ? ' ' + extra : ''));
 });
 
 // Boot
@@ -675,8 +740,7 @@ async function runBriefing(lang, opts) {
       const r = await JarvisBrain.callBrainRouted({
         text: 'briefing', settings,
         history: [{ role: 'user', content: JarvisRituals.briefingBrainPrompt(lang) }],
-        vaultNotes: notes,
-        systemExtra: settings.formalPersona ? 'Address Leo as senhor/sir.' : 'Do not address Leo as Sir/senhor; use Leo.'
+        vaultNotes: notes // personality/formal persona via settings, centrally
       });
       if (r.text && !r.demo) {
         hudSection(body, lang === 'pt' ? 'Da memória partilhada' : 'From shared memory', [r.text]);
@@ -826,8 +890,7 @@ async function runResearch(topic, lang, opts) {
     const r = await JarvisBrain.callBrainRouted({
       text: topic, settings,
       history: [...history.slice(-6), { role: 'user', content: JarvisRituals.researchPrompt(topic, lang) }],
-      vaultNotes: notes,
-      systemExtra: settings.formalPersona ? 'Address Leo as senhor/sir.' : 'Do not address Leo as Sir/senhor; use Leo.'
+      vaultNotes: notes // personality/formal persona via settings, centrally
     });
     const report = JarvisRituals.parseResearchReport(r.text, topic);
     const body = showHud((pt ? 'Pesquisa · ' : 'Research · ') + report.title);

@@ -127,5 +127,34 @@ const blob = (type) => ({ size: 1234, type });
   assert.strictEqual(typeof V.ttsInstructions, 'function');
   assert.ok(/British/.test(V.ttsInstructions()));
 
+
+  // --- TTS personality wiring: sliders steer delivery, faithfully ---
+  assert.match(V.ttsInstructions({ personality: { sarcasm: 0, humour: 0 } }),
+    /No sarcastic or humorous inflection/);
+  assert.match(V.ttsInstructions({ personality: { sarcasm: 10 } }), /Sarcasm 10\/10/);
+  assert.match(V.ttsInstructions(), /refined British accent/i);
+  assert.match(V.ttsInstructions(), /controlled pacing/i);
+  let ttsPersonality;
+  await V.synthesizeSpeech({ text: 'Very good, Sir.', apiKey: 'k',
+    personality: { sarcasm: 0, humour: 0, confidence: 3 },
+    fetchImpl: async (url, opts) => { ttsPersonality = JSON.parse(opts.body);
+      return { ok: true, status: 200, headers: { get: () => 'audio/mpeg' },
+               arrayBuffer: async () => new Uint8Array([1]).buffer }; } });
+  assert.match(ttsPersonality.instructions, /Sarcasm 0\/10/);
+  assert.match(ttsPersonality.instructions, /Confidence 3\/10/);
+  assert.match(ttsPersonality.instructions, /Do not add, omit or reword/);
+  // Explicit instructions still win over personality-derived ones
+  let ttsExplicit;
+  await V.synthesizeSpeech({ text: 'Hi', apiKey: 'k', instructions: 'Whisper it.',
+    personality: { sarcasm: 10 },
+    fetchImpl: async (url, opts) => { ttsExplicit = JSON.parse(opts.body);
+      return { ok: true, status: 200, headers: { get: () => 'audio/mpeg' },
+               arrayBuffer: async () => new Uint8Array([1]).buffer }; } });
+  assert.strictEqual(ttsExplicit.instructions, 'Whisper it.');
+
+  // TTS fallback is delivery-only, never the generative voice prompt
+  assert.match(V.TTS_FALLBACK_INSTRUCTIONS, /do not add words/i);
+  assert.ok(!/Address Leo|approval/i.test(V.TTS_FALLBACK_INSTRUCTIONS));
+
   console.log('voice.test.js PASS');
 })().catch(e => { console.error(e); process.exit(1); });
