@@ -114,10 +114,19 @@ stored). Full design + Muse-side rules: [MEMORY-BRIDGE.md](MEMORY-BRIDGE.md).
 
 ## Voice
 
-Tap **Talk**: uses the Web Speech API where available (British voice
-preferred for replies if "Speak replies" is on in Settings). Electron/macOS
-speech recognition support varies; if the mic is unavailable, type, or use
-macOS dictation (press Fn twice) in the message box.
+Tap **Talk**, speak, tap **Stop & send** (auto-stops at 60s). Jarvis
+records, transcribes with your ChatGPT (OpenAI) key
+(`gpt-transcribe`, auto-fallback), sends it as a chat message, and speaks
+the reply aloud (British voice if available). English and Portuguese both
+work — language is auto-detected. Transcription costs about half a cent
+per minute on your OpenAI credits.
+
+First Talk click shows the one-time macOS microphone prompt — click
+**Allow**. If it was ever denied: System Settings → Privacy & Security →
+Microphone → turn on **Electron** (dev runs via `npm start`; packaged
+builds show **Jarvis**), then quit (Cmd+Q) and restart. Jarvis opens that
+Settings page for you and shows the steps in chat. Web Speech recognition
+cannot work in Electron, which is why Talk records + transcribes instead.
 
 ## Security notes
 

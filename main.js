@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, systemPreferences, shell: electronShell } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 
@@ -15,7 +15,50 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
-app.whenReady().then(createWindow);
+// ---------- Microphone permission (Talk button) ----------
+// Two gates must both open or getUserMedia fails instantly:
+// 1. Chromium session permission: Electron asks the embedder, and with
+//    no handler it denies by default. Grant media only to our own
+//    local renderer (file://), deny everything else.
+// 2. macOS TCC: askForMediaAccess shows the one-time system prompt.
+//    Packaged builds declare NSMicrophoneUsageDescription (package.json
+//    build.mac.extendInfo) + audio-input entitlement; dev runs via
+//    npm start inherit Electron.app's plist and appear as "Electron"
+//    in System Settings > Privacy & Security > Microphone.
+function configureMediaPermissions() {
+  const ses = session.defaultSession;
+  const isOurRenderer = (url) => typeof url === 'string' && url.startsWith('file://');
+  ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    callback(permission === 'media' && isOurRenderer(details && details.requestingUrl));
+  });
+  ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) =>
+    permission === 'media' && isOurRenderer(requestingOrigin));
+}
+function micStatus() {
+  if (process.platform !== 'darwin') return 'granted';
+  try { return systemPreferences.getMediaAccessStatus('microphone'); }
+  catch { return 'unknown'; }
+}
+// Renderer calls this on Talk click (lazy: prompt appears where Leo
+// clicked, never at launch, macOS only ever asks once).
+ipcMain.handle('mic:request', async () => {
+  const appName = app.isPackaged ? app.getName() : 'Electron';
+  if (process.platform !== 'darwin') return { ok: true, status: 'granted', appName };
+  let status = micStatus();
+  if (status === 'not-determined') {
+    try { await systemPreferences.askForMediaAccess('microphone'); } catch { /* fall through to status */ }
+    status = micStatus();
+  }
+  return { ok: status === 'granted', status, appName };
+});
+ipcMain.handle('mic:openSettings', async () => {
+  if (process.platform !== 'darwin') return { ok: false };
+  await electronShell.openExternal(
+    'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone');
+  return { ok: true };
+});
+
+app.whenReady().then(() => { configureMediaPermissions(); createWindow(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 

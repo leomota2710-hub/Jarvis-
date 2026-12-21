@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   readVault: (vaultPath) => ipcRenderer.invoke('vault:read', vaultPath),
   appendJournal: (payload) => ipcRenderer.invoke('vault:appendJournal', payload),
   syncVault: (vaultPath) => ipcRenderer.invoke('vault:sync', vaultPath),
+  requestMic: () => ipcRenderer.invoke('mic:request'),
+  openMicSettings: () => ipcRenderer.invoke('mic:openSettings'),
   hands: {
     systemInfo: () => ipcRenderer.invoke('hands:systemInfo'),
     listApps: () => ipcRenderer.invoke('hands:listApps'),

@@ -7,7 +7,7 @@
   "name": "jarvis",
   "scripts": {
     "start": "node scripts/start.js",
-    "test": "node test/brain.test.js && node test/hands.test.js && node test/sync.test.js && node test/keys.test.js && node test/models.test.js"
+    "test": "node test/brain.test.js && node test/hands.test.js && node test/sync.test.js && node test/keys.test.js && node test/models.test.js && node test/voice.test.js"
   },
   "version": "0.1.0",
   "engines": {
@@ -15,5 +15,18 @@
   },
   "allowScripts": {
     "electron@39.8.10": true
+  },
+  "build": {
+    "appId": "com.leo.jarvis",
+    "productName": "Jarvis",
+    "mac": {
+      "category": "public.app-category.productivity",
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Jarvis uses the microphone so Leo can talk to his assistant."
+      }
+    }
   }
 }
