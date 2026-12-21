@@ -31,8 +31,9 @@
   }
   // "turn your head to the right/left", PT: "vira a cabeça para a direita/esquerda"
   function headTurnDirection(text) {
-    const s = String(text || '').toLowerCase();
-    if (!/(head|cabe[çc]a)/.test(s)) return null;
+    const s = String(text || '').toLowerCase().trim();
+    if (!/^(please )?(turn|vira|look|olha|move|mexe)\b/.test(s)) return null;
+    if (!/\b(head|cabe[çc]a)\b/.test(s)) return null;
     if (/\b(right|direita)\b/.test(s)) return 1;
     if (/\b(left|esquerda)\b/.test(s)) return -1;
     if (/\b(centre|center|centro|frente)\b/.test(s)) return 0;
@@ -140,7 +141,7 @@
     let state = 'idle', raf = 0, start = 0, destroyed = false;
     let turn = 0, turnTarget = 0, turnUntil = 0;
     function resize() {
-      const dpr = Math.min(2, global.devicePixelRatio || 1);
+      const dpr = Math.min(1.5, global.devicePixelRatio || 1);
       canvas.width = Math.round((canvas.clientWidth || 900) * dpr);
       canvas.height = Math.round((canvas.clientHeight || 700) * dpr);
     }
@@ -183,7 +184,7 @@
       ctx.restore(); ctx.globalAlpha = 1;
       // Figure geometry: dominant, centred left of chat panel
       const scale = Math.min(h * 0.50, w * 0.34) * (0.92 + 0.08 * ease);
-      const cx = w > 1000 ? w * 0.36 : w * 0.5, cy = h * 0.52;
+      const cssW = canvas.clientWidth || w; const cx = cssW > 900 ? w * 0.36 : w * 0.5, cy = h * 0.52;
       const breathe = reduced ? 1 : 1 + Math.sin(t * p.speed) * 0.008;
       const X = (x, y) => {
         const headWeight = Math.max(0, Math.min(1, (-0.05 - y) / 0.7));
@@ -224,7 +225,7 @@
           ctx.globalAlpha = pass[1] * path.a * ease * pulse;
           ctx.strokeStyle = pass[0] > 2 ? p.violet : p.bright;
           ctx.lineWidth = Math.max(0.7, path.w * pass[0] * scale / 520 * p.glow);
-          ctx.shadowColor = p.main; ctx.shadowBlur = pass[0] > 2 ? 18 * p.glow : 7 * p.glow;
+          ctx.shadowBlur = 0;
           ctx.beginPath();
           path.pts.forEach(([x,y], i) => i ? ctx.lineTo(X(x,y), Y(y)) : ctx.moveTo(X(x,y), Y(y)));
           ctx.stroke();
@@ -245,6 +246,8 @@
     }
     function onResize() { resize(); if (reduced) kick(); }
     resize();
+    let ro = null;
+    if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(onResize); ro.observe(canvas); }
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
     if (typeof global.addEventListener === 'function') global.addEventListener('resize', onResize);
     kick();
@@ -254,10 +257,10 @@
         if (reduced) kick(); return state; },
       setCaption(role, text) { if (captionEl) captionEl.textContent = formatCaption(role, text); },
       turnHead(dir) { turnTarget = Math.max(-1, Math.min(1, Number(dir) || 0));
-        turnUntil = turnTarget ? Date.now() + 2600 : 0; if (reduced) { turn = turnTarget; kick(); }
+        turnUntil = turnTarget ? performance.now() + 2600 : 0; if (reduced) { turn = turnTarget; kick(); if (turnTarget) setTimeout(() => { turnTarget = 0; turn = 0; kick(); }, 2600); }
         return turnTarget; },
       getState() { return state; },
-      destroy() { destroyed = true; if (raf) global.cancelAnimationFrame(raf);
+      destroy() { destroyed = true; if (raf) global.cancelAnimationFrame(raf); if (ro) ro.disconnect();
         if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
         if (typeof global.removeEventListener === 'function') global.removeEventListener('resize', onResize); }
     };

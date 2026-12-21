@@ -47,6 +47,8 @@ assert.ok(P.contourPaths().length > 20);
 assert.strictEqual(P.headTurnDirection('turn your head to the right'), 1);
 assert.strictEqual(P.headTurnDirection('vira a cabeça para a esquerda'), -1);
 assert.strictEqual(P.headTurnDirection('hello'), null);
+assert.strictEqual(P.headTurnDirection('I bought headphones, right?'), null);
+assert.strictEqual(P.headTurnDirection('my head hurts on the right side'), null);
 assert.strictEqual(P.makeParticles(99999).length, 2000); // perf cap
 
 // branches: deterministic segments starting near the neck
