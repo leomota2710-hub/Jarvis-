@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src https://api.anthropic.com https://api.openai.com https://api.meta.ai">
+<title>Jarvis</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot"></span> JARVIS <span id="modeBadge" class="badge">demo mode</span></div>
+  <nav id="chips">
+    <button class="chip active" data-chip="chat">Chat</button>
+    <button class="chip" data-chip="briefing">Briefing</button>
+    <button class="chip" data-chip="training">Training</button>
+    <button class="chip" data-chip="channel">Channel</button>
+    <button class="chip" data-chip="flights">Flights</button>
+    <button class="chip" data-chip="snus">Snus</button>
+    <button class="chip" data-chip="vault">Obsidian</button>
+    <button class="chip" id="settingsBtn">Settings</button>
+  </nav>
+</header>
+
+<main>
+  <section id="left">
+    <div id="orbWrap">
+      <div id="orb" class="idle"><div class="ring r1"></div><div class="ring r2"></div><div class="core"></div></div>
+      <div id="orbState">Systems online</div>
+      <button id="talkBtn" title="Talk to Jarvis">🎙 Talk</button>
+    </div>
+    <div id="cards">
+      <article class="card"><h3>Training · demo</h3><p>Readiness — · Body Battery —<br>Your goal · from your vault</p><small>Demo data — edit in app.js</small></article>
+      <article class="card"><h3>Flights · demo</h3><p>Next trip · from your notes<br>not booked</p><small>Demo data — edit in app.js</small></article>
+      <article class="card"><h3>Snus · demo</h3><p>Step down gradually<br>from your tracker</p><small>Demo data — edit in app.js</small></article>
+      <article class="card" id="macCard"><h3>Mac health</h3><p id="macInfo">Not scanned yet.</p><div class="row"><button id="checkMac">Check my Mac</button></div><div class="row"><button data-hands="apps">What apps do I have?</button></div><div class="row"><button data-hands="storage">What's eating my storage?</button></div><div class="row"><button data-hands="caches">Show caches I can clear</button></div><small>Read-only scans. Deleting always asks first, exact target shown, goes to Trash.</small></article>
+      <article class="card"><h3>Briefing · demo</h3><p>Day off / shift, weather,<br>news: AI · geopolitics · markets</p><small>Demo data — edit in app.js</small></article>
+    </div>
+  </section>
+
+  <section id="chatPanel">
+    <div id="brainBar" title="Jarvis chooses the best brain per task in Auto mode">
+      <span>Brain:</span>
+      <button class="brainBtn active" data-mode="auto">Auto</button>
+      <button class="brainBtn" data-mode="meta">Muse</button>
+      <button class="brainBtn" data-mode="anthropic">Claude</button>
+      <button class="brainBtn" data-mode="openai">ChatGPT</button>
+      <span id="brainHint">Auto: Claude for code/writing · ChatGPT for review · Muse for your life</span>
+    </div>
+    <div id="messages"></div>
+    <form id="composer">
+      <input id="input" type="text" placeholder="Ask Jarvis…" autocomplete="off">
+      <button type="submit" id="sendBtn">Send</button>
+    </form>
+  </section>
+</main>
+
+<dialog id="settings">
+  <form method="dialog" id="settingsForm">
+    <h2>Settings</h2>
+    <p class="hint">Add keys for any brains you have. In Auto mode Jarvis chooses per task:
+    Claude for code/writing, ChatGPT for review, Muse for personal/life context.
+    Keys are stored only on this Mac, never in code or a repo.</p>
+    <label>Muse (Meta Model API) key <input id="key-meta" type="password" placeholder="dev.meta.ai key"></label>
+    <label>Muse model <select id="model-meta"></select></label>
+    <label>Claude (Anthropic) key <input id="key-anthropic" type="password" placeholder="console.anthropic.com key"></label>
+    <label>Claude model <select id="model-anthropic"></select></label>
+    <label>ChatGPT (OpenAI) key <input id="key-openai" type="password" placeholder="platform.openai.com key"></label>
+    <label>ChatGPT model <select id="model-openai"></select></label>
+    <label>Obsidian vault folder
+      <span class="row"><input id="vaultPath" type="text" placeholder="/Users/you/Documents/JarvisVault">
+      <button type="button" id="pickVault">Choose…</button></span>
+    </label>
+    <label class="check"><input type="checkbox" id="useVault" checked> Shared memory: include Memory/profile + decisions + relevant notes in every brain call</label>
+    <label class="check"><input type="checkbox" id="writeMemory" checked> Shared memory: journal each conversation to Memory/journal/ (all brains read it)</label>
+    <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (British voice if available)</label>
+    <p class="hint" id="vaultStatus"></p>
+    <div class="row end">
+      <button type="button" id="clearKey">Remove all keys</button>
+      <button value="cancel">Close</button>
+      <button id="saveSettings" value="save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="brain.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

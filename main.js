@@ -1,0 +1,141 @@
+const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs/promises');
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1280, height: 860, minWidth: 900, minHeight: 640,
+    backgroundColor: '#000000', title: 'Jarvis',
+    titleBarStyle: 'hiddenInset',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true
+    }
+  });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+}
+
+app.whenReady().then(createWindow);
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+
+// Obsidian vault: pick a folder
+ipcMain.handle('vault:pick', async () => {
+  const r = await dialog.showOpenDialog({ properties: ['openDirectory'], title: 'Choose your Obsidian vault folder' });
+  return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+});
+
+// Read markdown notes (bounded: max 200 files, 20k chars each) for context search
+ipcMain.handle('vault:read', async (_e, vaultPath) => {
+  if (!vaultPath || typeof vaultPath !== 'string') return { ok: false, error: 'No vault path set', notes: [] };
+  const notes = [];
+  async function walk(dir, depth) {
+    if (depth > 6 || notes.length >= 200) return;
+    let entries;
+    try { entries = await fs.readdir(dir, { withFileTypes: true }); } catch (err) { throw err; }
+    for (const ent of entries) {
+      if (notes.length >= 200) break;
+      if (ent.name.startsWith('.')) continue;
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) await walk(full, depth + 1);
+      else if (ent.isFile() && ent.name.toLowerCase().endsWith('.md')) {
+        try {
+          const text = await fs.readFile(full, 'utf8');
+          notes.push({ path: path.relative(vaultPath, full), text: text.slice(0, 20000) });
+        } catch { /* skip unreadable */ }
+      }
+    }
+  }
+  try { await walk(vaultPath, 0); return { ok: true, notes }; }
+  catch (err) { return { ok: false, error: String(err.message || err), notes: [] }; }
+});
+
+// Shared memory write: append to Memory/journal/YYYY-MM-DD.md inside the vault only
+ipcMain.handle('vault:appendJournal', async (_e, payload) => {
+  try {
+    const { vaultPath, dateISO, entry } = payload || {};
+    if (!vaultPath || !/^\d{4}-\d{2}-\d{2}$/.test(dateISO || '') || typeof entry !== 'string' || entry.length > 5000)
+      return { ok: false, error: 'Invalid journal payload' };
+    const dir = path.join(vaultPath, 'Memory', 'journal');
+    const file = path.join(dir, dateISO + '.md');
+    // stay inside the vault
+    if (!path.resolve(file).startsWith(path.resolve(vaultPath) + path.sep))
+      return { ok: false, error: 'Path outside vault' };
+    await fs.mkdir(dir, { recursive: true });
+    let header = '';
+    try { await fs.access(file); } catch { header = '# ' + dateISO + '\n'; }
+    await fs.appendFile(file, header + entry, 'utf8');
+    return { ok: true, file: path.relative(vaultPath, file) };
+  } catch (err) { return { ok: false, error: String(err.message || err) }; }
+});
+
+// ---------- Jarvis hands: Mac actions with approval gates ----------
+const { shell } = require('electron');
+const { execFile } = require('child_process');
+const os = require('os');
+const hands = require('./hands');
+const run = (cmd, args) => new Promise(res => execFile(cmd, args, { timeout: 60000, maxBuffer: 4e6 },
+  (err, stdout) => res({ ok: !err, out: String(stdout || '') })));
+
+ipcMain.handle('hands:systemInfo', async () => {
+  const [sw, df] = await Promise.all([run('/usr/bin/sw_vers', []), run('/bin/df', ['-k', '/'])]);
+  return { ok: true, macos: hands.parseSwVers(sw.out), chip: os.cpus()[0]?.model || os.arch(),
+    ramGB: Math.round(os.totalmem() / 1073741824), disk: hands.parseDf(df.out), user: os.userInfo().username };
+});
+ipcMain.handle('hands:listApps', async () => {
+  const apps = [];
+  for (const dir of hands.APP_DIRS()) {
+    let names = []; try { names = (await fs.readdir(dir)).filter(n => n.endsWith('.app')).slice(0, 300); } catch {}
+    for (const n of names) {
+      const p = path.join(dir, n);
+      const d = await run('/usr/bin/du', ['-sk', p]);
+      const parsed = hands.parseDu(d.out);
+      apps.push({ name: n.replace(/\.app$/, ''), path: p, sizeKB: parsed[0]?.sizeKB || 0,
+        trashable: hands.isTrashableApp(p) });
+    }
+  }
+  return { ok: true, apps: apps.sort((a, b) => b.sizeKB - a.sizeKB) };
+});
+ipcMain.handle('hands:largeFiles', async () => {
+  const home = os.homedir();
+  const r = await run('/usr/bin/du', ['-sk', ...['Downloads','Documents','Desktop','Movies','Library/Caches'].map(d => path.join(home, d))]);
+  return { ok: true, items: hands.parseDu(r.out) };
+});
+ipcMain.handle('hands:loginItems', async () => {
+  const r = await run('/usr/bin/osascript', ['-e', 'tell application "System Events" to get the name of every login item']);
+  return { ok: r.ok, items: hands.parseLoginItems(r.out) };
+});
+ipcMain.handle('hands:caches', async () => {
+  const root = path.join(os.homedir(), 'Library', 'Caches');
+  let names = []; try { names = (await fs.readdir(root)).slice(0, 200); } catch {}
+  const items = [];
+  for (const n of names) { const p = path.join(root, n);
+    const d = await run('/usr/bin/du', ['-sk', p]); const parsed = hands.parseDu(d.out);
+    if (parsed[0]?.sizeKB > 10240) items.push({ name: n, path: p, sizeKB: parsed[0].sizeKB }); }
+  return { ok: true, items: items.sort((a, b) => b.sizeKB - a.sizeKB).slice(0, 20) };
+});
+ipcMain.handle('hands:openUrl', async (_e, url) => {
+  if (typeof url !== 'string' || !/^https:\/\//.test(url)) return { ok: false, error: 'Only https URLs' };
+  await shell.openExternal(url); return { ok: true };
+});
+ipcMain.handle('hands:searchWeb', async (_e, q) => {
+  if (typeof q !== 'string' || !q.trim() || q.length > 200) return { ok: false };
+  await shell.openExternal('https://duckduckgo.com/?q=' + encodeURIComponent(q.trim()));
+  return { ok: true };
+});
+ipcMain.handle('hands:openApp', async (_e, p) => {
+  if (!hands.isInstalledApp(p)) return { ok: false, error: 'Only apps in /Applications can be opened' };
+  const err = await shell.openPath(p); return { ok: !err, error: err || undefined };
+});
+// Destructive: renderer must show exact target + confirmation first.
+// Re-validated here; Trash only (recoverable), never permanent delete.
+ipcMain.handle('hands:trashApp', async (_e, p) => {
+  if (!hands.isTrashableApp(p)) return { ok: false, error: 'Refused: not a user-installed app in /Applications' };
+  try { await shell.trashItem(p); return { ok: true, trashed: p }; }
+  catch (err) { return { ok: false, error: String(err.message || err) }; }
+});
+ipcMain.handle('hands:trashCache', async (_e, p) => {
+  if (!hands.isTrashableCache(p)) return { ok: false, error: 'Refused: not inside ~/Library/Caches' };
+  try { await shell.trashItem(p); return { ok: true, trashed: p }; }
+  catch (err) { return { ok: false, error: String(err.message || err) }; }
+});

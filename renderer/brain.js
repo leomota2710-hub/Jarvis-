@@ -1,0 +1,195 @@
+// Jarvis brain: provider calls + demo mode. Works in renderer and Node (tests).
+(function (global) {
+  'use strict';
+
+  const SYSTEM_PROMPT = [
+    'You are Jarvis, Leo\'s personal AI assistant. Warm, direct, practical. One reply, never two messages for the same thing.',
+    'Match Leo\'s language: he moves between English and Portuguese.',
+    'Personal facts about Leo live in his private Obsidian vault (Memory/profile.md), included as context when set. Never assume facts not in the vault or this conversation.',
+    'Approval gates: never spend Leo\'s money, cancel/delete anything, sign him up, publish anything public,',
+    'or message other people without his explicit approval of the exact action and exact total first.',
+    'Money content is education only, with disclaimers; never personalised investment advice or promised returns.',
+    'Be honest about what you know vs guess. Never invent prices, bookings, training data or rota shifts.',
+    'Prefer one clear recommendation with the total price over long option lists.',
+    'You share ONE memory with the other brains (Muse, Claude, ChatGPT) via Leo\'s Obsidian vault:',
+    'Memory/profile.md, Memory/decisions.md and Memory/journal/ daily notes are included as context when relevant.',
+    'Respect recorded decisions; if Leo states a new fact or decision, acknowledge it so it is journalled.'
+  ].join(' ');
+
+  const PROVIDERS = {
+    anthropic: { label: 'Anthropic Claude', models: ['claude-sonnet-4-5', 'claude-opus-4-5', 'claude-haiku-4-5'] },
+    openai: { label: 'OpenAI ChatGPT', models: ['gpt-5', 'gpt-5-mini', 'gpt-4o', 'gpt-4o-mini'] },
+    meta: { label: 'Meta Model API', models: ['muse-spark-1.3', 'muse-wonder-1.0'] }
+  };
+
+  function demoReply(text) {
+    const t = String(text || '').toLowerCase();
+    if (/flight|voo|paris|sardinia|sardenha/.test(t))
+      return 'Demo mode, Leo. Once you add an API key in Settings I can reason properly; bookings still need your approval of the exact total first.';
+    if (/train|treino|mont blanc|run|corr/.test(t))
+      return 'Demo mode. Follow your coach plan and protect sleep. Add an API key for real answers.';
+    if (/snus/.test(t))
+      return 'Demo mode. Gum, water, short walk; teeth brushed early at night. You have already done the hardest drop.';
+    if (/video|channel|canal|youtube|instagram/.test(t))
+      return 'Demo mode. Film the 45-second test video, hook first line, and the editor pipeline does captions and B-roll. Add an API key and I will help script it.';
+    if (/hello|hi|hey|ola|oi\b/.test(t))
+      return 'Good evening, Leo. Jarvis online in demo mode. Add your API key in Settings and I wake up properly.';
+    return 'Demo mode reply: I heard "' + String(text || '').slice(0, 120) + '". Add an Anthropic, OpenAI or Meta API key in Settings for real Jarvis answers.';
+  }
+
+  // Pick vault notes relevant to the query (simple keyword overlap)
+  function relevantNotes(notes, query, maxNotes, maxChars) {
+    maxNotes = maxNotes || 3; maxChars = maxChars || 6000;
+    const words = String(query || '').toLowerCase().split(/[^a-z0-9à-ÿ]+/).filter(w => w.length > 3);
+    if (!words.length || !notes || !notes.length) return [];
+    const scored = notes.map(n => {
+      const hay = (n.path + ' ' + n.text).toLowerCase();
+      let score = 0;
+      for (const w of words) if (hay.includes(w)) score++;
+      return { n, score };
+    }).filter(s => s.score > 0).sort((a, b) => b.score - a.score).slice(0, maxNotes);
+    let used = 0; const out = [];
+    for (const s of scored) {
+      const chunk = s.n.text.slice(0, Math.max(0, maxChars - used));
+      if (!chunk) break;
+      out.push({ path: s.n.path, text: chunk }); used += chunk.length;
+    }
+    return out;
+  }
+
+  async function callBrain(opts) {
+    // opts: {provider, apiKey, model, history:[{role,content}], vaultNotes:[{path,text}], fetchImpl}
+    const fetchImpl = opts.fetchImpl || global.fetch;
+    if (!opts.apiKey) {
+      const last = [...(opts.history || [])].reverse().find(m => m.role === 'user');
+      return { text: demoReply(last ? last.content : ''), demo: true };
+    }
+    let system = SYSTEM_PROMPT;
+    if (opts.vaultNotes && opts.vaultNotes.length) {
+      system += '\n\nRelevant notes from Leo\'s Obsidian vault:\n' +
+        opts.vaultNotes.map(n => '--- ' + n.path + ' ---\n' + n.text).join('\n\n');
+    }
+    const history = (opts.history || []).slice(-20);
+
+    if (opts.provider === 'anthropic') {
+      const res = await fetchImpl('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json', 'x-api-key': opts.apiKey,
+          'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'
+        },
+        body: JSON.stringify({ model: opts.model, max_tokens: 1024, system, messages: history })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error('Anthropic error ' + res.status + ': ' + ((data.error && data.error.message) || 'check key/model'));
+      const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+      return { text: text || '(empty reply)', demo: false };
+    }
+
+    // OpenAI + Meta are OpenAI-compatible chat completions
+    const base = opts.provider === 'meta' ? 'https://api.meta.ai/v1' : 'https://api.openai.com/v1';
+    const res = await fetchImpl(base + '/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + opts.apiKey },
+      body: JSON.stringify({ model: opts.model, messages: [{ role: 'system', content: system }, ...history] })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((opts.provider === 'meta' ? 'Meta' : 'OpenAI') + ' error ' + res.status + ': ' + ((data.error && data.error.message) || 'check key/model'));
+    const text = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+    return { text: (text || '(empty reply)').trim(), demo: false };
+  }
+
+  // Brain router: Jarvis chooses per task in Auto mode.
+  // Rules: code/writing -> Claude; review/second opinion -> ChatGPT; personal/life -> Muse (Meta).
+  const ROUTES = [
+    { provider: 'openai', reason: 'review / second opinion', re: /\b(review|revisa|revisar|audit|audita|check (this|my|the)|second opinion|critique|find (the )?bug|what('s| is) wrong)\b/i },
+    { provider: 'anthropic', reason: 'code / writing', re: /\b(code|código|codigo|program|debug|script|roteiro|write|escreve|escrever|essay|app|repo|github|function|error|bug fix|refactor|python|javascript|typescript|html|css)\b/i },
+    { provider: 'meta', reason: 'personal / life context', re: /\b(train|treino|mont blanc|snus|flight|voo|briefing|shift|turno|rota|sleep|dormir|brother|irmão|irmao|channel idea|ideia|money|dinheiro|invest|galway|chef|work|trabalho)\b/i }
+  ];
+  const FALLBACK = {
+    anthropic: ['anthropic', 'meta', 'openai'],
+    openai: ['openai', 'anthropic', 'meta'],
+    meta: ['meta', 'anthropic', 'openai']
+  };
+  const BRAIN_NAMES = { anthropic: 'Claude', openai: 'ChatGPT', meta: 'Muse' };
+
+  function chooseBrain(text, settings) {
+    // settings: {mode:'auto'|'anthropic'|'openai'|'meta', keys:{...}, models:{...}}
+    const keys = (settings && settings.keys) || {};
+    const models = (settings && settings.models) || {};
+    let wanted = 'meta', reason = 'personal / life context (default)';
+    if (settings && settings.mode && settings.mode !== 'auto') {
+      wanted = settings.mode; reason = 'manual override';
+    } else {
+      for (const r of ROUTES) if (r.re.test(String(text || ''))) { wanted = r.provider; reason = r.reason; break; }
+    }
+    const order = FALLBACK[wanted] || FALLBACK.meta;
+    const provider = order.find(p => keys[p]) || null;
+    if (!provider) return { provider: null, model: null, reason, demo: true, label: 'Demo' };
+    return {
+      provider, model: models[provider] || PROVIDERS[provider].models[0],
+      reason: provider === wanted ? reason : reason + ' (fallback: no ' + BRAIN_NAMES[wanted] + ' key)',
+      demo: false, label: BRAIN_NAMES[provider]
+    };
+  }
+
+  async function callBrainRouted(opts) {
+    // opts: {text, settings, history, vaultNotes, fetchImpl}
+    const choice = chooseBrain(opts.text, opts.settings);
+    if (choice.demo) {
+      const last = [...(opts.history || [])].reverse().find(m => m.role === 'user');
+      return { text: demoReply(last ? last.content : opts.text), demo: true, brain: choice };
+    }
+    const r = await callBrain({
+      provider: choice.provider, apiKey: opts.settings.keys[choice.provider],
+      model: choice.model, history: opts.history, vaultNotes: opts.vaultNotes, fetchImpl: opts.fetchImpl
+    });
+    return { text: r.text, demo: false, brain: choice };
+  }
+
+  // Shared memory: ONE Obsidian vault every brain reads/writes.
+  // Memory/profile.md + Memory/decisions.md always included (truncated);
+  // plus journal/other notes relevant to the query.
+  function memoryContext(notes, query, maxChars) {
+    maxChars = maxChars || 9000;
+    const all = notes || [];
+    const always = all.filter(n => /(^|\/)Memory\/(profile|decisions)\.md$/i.test(n.path));
+    const rest = all.filter(n => !always.includes(n));
+    const relevant = relevantNotes(rest, query, 3, Math.max(0, maxChars - 4000));
+    let used = 0; const out = [];
+    for (const n of [...always, ...relevant]) {
+      const chunk = n.text.slice(0, Math.max(0, maxChars - used));
+      if (!chunk) break;
+      out.push({ path: n.path, text: chunk }); used += chunk.length;
+    }
+    return out;
+  }
+
+  // Local fact extraction (no extra API call): explicit remember/decide/prefer statements.
+  function extractFacts(text) {
+    const facts = [];
+    const sentences = String(text || '').split(/(?<=[.!?])\s+/);
+    for (const s of sentences) {
+      const t = s.trim();
+      if (!t || t.length > 240) continue;
+      if (/\b(remember|lembra|don't forget|nao esquece|não esquece|i decided|decidi|i prefer|prefiro|i want|eu quero|my .{2,30} is|meu .{2,30} é|minha .{2,30} é|from now on|a partir de agora)\b/i.test(t))
+        facts.push(t.replace(/\s+/g, ' '));
+    }
+    return [...new Set(facts)].slice(0, 5);
+  }
+
+  function journalEntry(opts) {
+    // opts: {dateISO, time, user, assistant, brainLabel, facts}
+    const clip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
+    let md = '\n## ' + (opts.time || '') + ' · ' + (opts.brainLabel || 'Jarvis') + '\n' +
+      '- Leo: ' + clip(opts.user, 500) + '\n' +
+      '- Jarvis: ' + clip(opts.assistant, 800) + '\n';
+    if (opts.facts && opts.facts.length)
+      md += '- Facts: ' + opts.facts.map(f => clip(f, 240)).join(' | ') + '\n';
+    return md;
+  }
+
+  const api = { SYSTEM_PROMPT, PROVIDERS, BRAIN_NAMES, ROUTES, demoReply, relevantNotes, memoryContext, extractFacts, journalEntry, callBrain, chooseBrain, callBrainRouted };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.JarvisBrain = api;
+})(typeof window !== 'undefined' ? window : globalThis);

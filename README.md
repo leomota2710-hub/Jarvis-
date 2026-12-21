@@ -1,0 +1,178 @@
+# Jarvis — Mac app prototype
+
+Leo's Jarvis interface installed on his MacBook: black HUD, glowing orb, chat,
+voice, Obsidian vault context, and a **brain router** that chooses between
+Muse (Meta), Claude (Anthropic) and ChatGPT (OpenAI) per task.
+
+## Install on your Mac (5 minutes)
+
+1. Install Node.js LTS from https://nodejs.org (click the LTS macOS installer,
+   open it, Continue through it).
+2. Get the code — clone from GitHub, or unzip `jarvis-app.zip` into Downloads.
+3. In Terminal, paste each line separately and press Enter after each:
+
+```sh
+cd ~/Downloads/jarvis-app
+```
+
+```sh
+npm install
+```
+
+```sh
+npm start
+```
+
+Notes that save tears:
+
+- `npm install` downloads Electron (~100 MB) the first time; wait for it to finish.
+- Newer npm blocks install scripts for safety. This repo pre-approves only
+  Electron's script (`allowScripts` in `package.json`), so a fresh install
+  works first try. If you ever see "Electron failed to install correctly",
+  `npm start` now repairs it automatically; if that fails it prints the one
+  line to paste.
+- Versions are pinned (Electron 39.8.10) so installs are reproducible.
+
+Jarvis opens. Without any API key it runs in **demo mode** so you can test the UI.
+
+## Connect the brains
+
+Open **Settings** in the app and paste keys for any brains you have
+(one is enough; all three unlocks full Auto routing):
+
+| Brain | Get a key | Notes |
+|---|---|---|
+| Muse (Meta Model API) | https://dev.meta.ai → API keys | Models `muse-spark-1.3` (fast/cheap), `muse-wonder-1.0` (strongest). Pay-per-use, billing required. |
+| Claude (Anthropic) | https://console.anthropic.com → API keys | Separate from Claude Pro subscription; pay-per-use. |
+| ChatGPT (OpenAI) | https://platform.openai.com → API keys | Separate from ChatGPT Plus; pay-per-use. |
+
+Keys are stored **only on your Mac** (app local storage). They are never in
+the code, never in this folder, and must never be committed to GitHub.
+Each chat call goes directly from your Mac to that provider.
+
+## Brain router — Jarvis chooses
+
+**Auto mode (default)** picks the best brain for the task:
+
+| Task type | Brain | Examples |
+|---|---|---|
+| Code / writing | **Claude** | "write code…", "escreve o roteiro…", debug, app, repo |
+| Review / second opinion | **ChatGPT** | "review this…", "find the bug", audit, critique |
+| Personal / life context | **Muse** | training, snus, flights, briefing, shifts, channel ideas, money |
+| Everything else | **Muse** | default Jarvis brain |
+
+Rules and fallbacks:
+
+- The **Brain bar** above the chat forces a brain: Auto / Muse / Claude / ChatGPT.
+- Every Jarvis reply is labelled with the brain that answered and why,
+  e.g. `Jarvis · Claude — code / writing`.
+- If the chosen brain has no key, Jarvis falls back to the next available
+  brain and says so in the label. With no keys at all: demo mode.
+- Routing rules live in `renderer/brain.js` (`ROUTES`) — easy to tweak.
+
+## Shared memory — all brains, one memory
+
+Leo's rule: **Muse, Claude and ChatGPT share the SAME memory.** No brain
+keeps private memory. The memory is plain markdown in your Obsidian vault:
+
+```
+JarvisVault/
+  Memory/
+    profile.md      ← who Leo is (small, stable, always read)
+    decisions.md    ← dated decisions every brain must respect (always read)
+    journal/
+      2026-12-20.md ← one file per day, appended by the app
+  Channel/  Training/  Money/  Jarvis/
+```
+
+How it works:
+
+1. Copy `vault-template/` to e.g. `~/Documents/JarvisVault`, open it in
+   Obsidian, and in Jarvis Settings **Choose…** that folder.
+2. **Read:** every brain call — whichever brain Auto/manual routing picks —
+   includes `Memory/profile.md` + `Memory/decisions.md` plus the most
+   relevant journal/other notes for your question, as context.
+3. **Write:** after each conversation the app appends a dated entry to
+   `Memory/journal/YYYY-MM-DD.md`: time, which brain answered, your message,
+   Jarvis's reply summary, and extracted facts (sentences like "remember…",
+   "I decided…", "prefiro…" — extracted locally, no extra API cost).
+4. Next time, a different brain reads that same journal. Tell Claude a fact
+   in the morning; Muse knows it in the evening. That is the shared memory.
+5. You own it: edit or delete any note in Obsidian; toggles in Settings can
+   pause memory reading or journal writing. Keep the vault private — it is
+   your life, never commit it to a public repo.
+
+Sync tip: put the vault in iCloud Drive or a **private** Git repo to share it
+between Mac and phone. Never a public repo.
+
+## Voice
+
+Tap **Talk**: uses the Web Speech API where available (British voice
+preferred for replies if "Speak replies" is on in Settings). Electron/macOS
+speech recognition support varies; if the mic is unavailable, type, or use
+macOS dictation (press Fn twice) in the message box.
+
+## Package as a real .app later
+
+```sh
+npm run dist
+```
+
+Uses electron-builder (config in `package.json`) to produce a `.dmg`/`.app`
+in `dist/`. Unsigned builds: first launch needs right-click → Open.
+Code signing/notarisation needs an Apple Developer account — later step.
+
+## Security notes
+
+- API keys: local only, never commit, never paste into chats or repos.
+- Personal vault notes: keep the vault private; code can be public, your
+  life never goes in a public repo.
+- Approval gates are in Jarvis's system prompt (spending, deleting,
+  publishing, messaging others need Leo's explicit approval) — but this
+  prototype only chats; it cannot book, buy or send anything.
+
+## Honest limits of this prototype
+
+- Quick-glance cards (training/flights/snus/briefing) are **demo data** —
+  edit `renderer/index.html`/`app.js`; live Garmin/email data stays in Muse.
+- Chat history and settings persist locally; no cloud sync.
+- Model names may change; pick from the dropdowns or edit `renderer/brain.js`.
+- API usage costs money per message on your provider accounts. Start with
+  one cheap model (e.g. Muse Spark or GPT mini) and watch usage.
+
+## Develop / test
+
+```sh
+npm test        # brain + router unit tests (mocked APIs, no keys needed)
+npm start       # run the app
+```
+
+## Jarvis hands: acting on your Mac (approval-gated)
+
+Yes, Jarvis can access your MacBook — through this app, with rules:
+
+**Read-only, runs freely** (buttons on the Mac health card):
+- **Check my Mac** — macOS version, chip, RAM, disk used/free, largest home
+  folders, login items; the scan is fed to the brain for recommendations.
+- **What apps do I have?** — every app in /Applications and ~/Applications
+  with sizes, largest first.
+- **What's eating my storage?** — disk summary + biggest folders.
+- **Show caches I can clear** — ~/Library/Caches entries over 10 MB.
+- Type `search the web for ...` to open a web search.
+
+**Destructive, always asks first:** type `delete app 3` or `delete cache 2`
+from a list Jarvis just showed. Jarvis displays the **exact path and size**
+and waits for your confirmation. Items go to the **Trash** (recoverable),
+never permanent deletion, never `rm -rf`. System apps and anything outside
+/Applications or ~/Library/Caches are refused in code, even if asked.
+Documents/photos are never deleted by Jarvis. Every action is logged to
+your vault journal (`Memory/journal/`).
+
+**Route chosen:** intent buttons + typed commands, not brain-issued tool
+calls — the brain recommends, Leo decides, the app executes. Safer and robust.
+
+**macOS permissions:** first scan may prompt for access to folders
+(Downloads/Documents/Desktop) — allow what you want scanned. Login-items
+listing uses System Events automation (macOS may ask to allow Jarvis to
+control System Events). Full Disk Access (System Settings → Privacy &
+Security) is optional and only widens scans; Jarvis works without it.
