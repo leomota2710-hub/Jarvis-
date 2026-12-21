@@ -20,21 +20,25 @@ Nothing publishes without Leo's explicit approval.
 
 3. **Leo:** Jarvis, system check.  
    **Jarvis (expected):** Real checklist panel + spoken summary. Counts are the real checks; “all clear” only if every check passes.  
-   *Note:* In showcase the vault path is redacted on screen. Check the panel once off-camera first. (~16s)
+   *Note:* In showcase the vault path is redacted on screen. Check the panel once off-camera first. (~12s)
 
 4. **Leo:** Jarvis, split up.  
    **Jarvis (expected):** Agent nodes appear with honest status (ready / needs your OK) and today’s scheduled-jobs timeline.  
-   *Note:* Honest roster only — never claim agents are live-working if they are not. (~16s)
+   *Note:* Honest roster only — never claim agents are live-working if they are not. (~12s)
 
-5. **Leo:** Jarvis, what happens tomorrow morning?  
+5. **Leo:** Jarvis, what have you noticed?  
+   **Jarvis (expected):** Watchtower operation view: Calendar / Tasks / Inbox / Memory / Conflicts / next-step approval cards, counts only on camera — details stay hidden in showcase, and approval cards are local only.  
+   *Note:* Real vault data (Memory/briefing.md + Memory/agents.md) or an honest “not connected” — never staged. Do not approve a card on camera; approving only records the decision in the app. (~12s)
+
+6. **Leo:** Jarvis, what happens tomorrow morning?  
    **Jarvis (expected):** Jarvis explains the morning briefing ritual (greeting, honest improvements count, agenda/health/inbox from the vault note) without reading personal data aloud.  
-   *Note:* Do NOT run the real briefing on camera unless you have checked Memory/briefing.md first — it can contain personal data. This teaser question is the safe version. (~16s)
+   *Note:* Do NOT run the real briefing on camera unless you have checked Memory/briefing.md first — it can contain personal data. This teaser question is the safe version. (~12s)
 
-6. **Leo:** Jarvis, where do you live?  
+7. **Leo:** Jarvis, where do you live?  
    **Jarvis (expected):** The watch-post above Galway Bay line — playful fiction, labelled as invented in the line itself.  
    *Note:* Personality beat. Let it land; do not explain the joke. (~12s)
 
-7. **Leo:** Good night, Jarvis.  
+8. **Leo:** Good night, Jarvis.  
    **Jarvis (expected):** Closing line + the scene dims: “Good night, Sir. I will keep watch over the house and the mountain road…”  
    *Note:* Hold the dimmed shot 2 seconds, then CTA to camera: “Follow for day two of building Jarvis.” Nothing publishes without Leo. (~10s)
 
@@ -50,20 +54,24 @@ Nothing publishes without Leo's explicit approval.
 
 3. **Leo:** Jarvis, verificação do sistema.  
    **Jarvis (expected):** Painel real de verificações + resumo falado. As contagens são as verificações reais; “tudo certo” só se tudo passar.  
-   *Note:* No modo cinema o caminho do cofre fica escondido no ecrã. Vê o painel uma vez fora de câmara primeiro. (~16s)
+   *Note:* No modo cinema o caminho do cofre fica escondido no ecrã. Vê o painel uma vez fora de câmara primeiro. (~12s)
 
 4. **Leo:** Jarvis, dividam-se.  
    **Jarvis (expected):** Os nós dos agentes aparecem com estado honesto (ready / precisa do teu OK) e a linha do tempo das tarefas de hoje.  
-   *Note:* Roster honesto apenas — nunca dizer que agentes estão a trabalhar ao vivo se não estão. (~16s)
+   *Note:* Roster honesto apenas — nunca dizer que agentes estão a trabalhar ao vivo se não estão. (~12s)
 
-5. **Leo:** Jarvis, o que acontece amanhã de manhã?  
+5. **Leo:** Jarvis, o que você percebeu?  
+   **Jarvis (expected):** Torre de vigia: Calendário / Tarefas / Caixa de entrada / Memória / Conflitos / cartões de aprovação dos próximos passos, só contagens em câmara — os detalhes ficam escondidos no modo cinema e os cartões são só locais.  
+   *Note:* Dados reais do cofre (Memory/briefing.md + Memory/agents.md) ou um honesto “ainda não ligado” — nunca encenado. Não aproves um cartão em câmara; aprovar só regista a decisão na app. (~12s)
+
+6. **Leo:** Jarvis, o que acontece amanhã de manhã?  
    **Jarvis (expected):** O Jarvis explica o ritual do briefing da manhã (saudação, contagem honesta de melhorias, agenda/saúde/inbox da nota do cofre) sem ler dados pessoais em voz alta.  
-   *Note:* NÃO corras o briefing real em câmara sem veres primeiro o Memory/briefing.md — pode ter dados pessoais. Esta pergunta teaser é a versão segura. (~16s)
+   *Note:* NÃO corras o briefing real em câmara sem veres primeiro o Memory/briefing.md — pode ter dados pessoais. Esta pergunta teaser é a versão segura. (~12s)
 
-6. **Leo:** Jarvis, onde vives?  
+7. **Leo:** Jarvis, onde vives?  
    **Jarvis (expected):** A linha do posto de vigia sobre a baía de Galway — ficção divertida, assumida como inventada na própria frase.  
    *Note:* Momento de personalidade. Deixa a frase pousar; não expliques a piada. (~12s)
 
-7. **Leo:** Boa noite, Jarvis.  
+8. **Leo:** Boa noite, Jarvis.  
    **Jarvis (expected):** Frase de fecho + a cena escurece: “Boa noite, senhor. Fico de vigia sobre a casa e a estrada da montanha…”  
    *Note:* Segura o plano escurecido 2 segundos, depois CTA para a câmara: “Segue para o dia dois a construir o Jarvis.” Nada é publicado sem o Leo. (~10s)

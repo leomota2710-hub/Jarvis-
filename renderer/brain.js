@@ -48,7 +48,8 @@
         traits: o.traits != null ? o.traits : o.personality,
         formalPersona: o.formalPersona,
         replyLanguage: o.replyLanguage,
-        serious: o.serious === true
+        serious: o.serious === true,
+        greatMen: o.greatMen
       });
     // Personality module unavailable: fallback character, but still
     // honour formal-persona-off, a pinned reply language, and the
@@ -60,6 +61,8 @@
       prompt += ' Reply in British English (en-GB) even if Leo writes Portuguese, unless he explicitly asks for another language in that request.';
     else if (o.replyLanguage === 'pt-BR')
       prompt += ' Reply in Brazilian Portuguese (pt-BR) even if Leo writes English, unless he explicitly asks for another language in that request.';
+    if (o.greatMen !== false && o.serious !== true)
+      prompt += ' Great-men inspiration (Alexander, Caesar, Napoleon, Churchill): audacity, decisiveness, preparation, endurance. Quote only verified lines with attribution, sparingly; never invent attributions.';
     if (o.serious === true)
       prompt += ' Serious context for this reply: no sarcasm, no humour, no witty observations; be calm, clear, serious and supportive, practical first.';
     return prompt;
@@ -153,6 +156,7 @@
       traits: opts.traits != null ? opts.traits : opts.personality,
       formalPersona: opts.formalPersona,
       replyLanguage: opts.replyLanguage,
+      greatMen: opts.greatMen,
       serious: seriousForTurn(opts.serious, lastUser ? lastUser.content : '')
     });
     // systemExtra/vault are context, never a second system prompt:
@@ -325,6 +329,8 @@
         : (opts.settings && opts.settings.formalPersona),
       replyLanguage: opts.replyLanguage !== undefined ? opts.replyLanguage
         : (opts.settings && opts.settings.replyLanguage),
+      greatMen: opts.greatMen !== undefined ? opts.greatMen
+        : (opts.settings && opts.settings.greatMen),
       serious: seriousForTurn(opts.serious, opts.text)
     });
     return { text: r.text, demo: false, brain: { ...choice, model: r.modelUsed || choice.model }, modelUsed: r.modelUsed, fellBackFrom: r.fellBackFrom };

@@ -1,0 +1,86 @@
+'use strict';
+const assert = require('assert');
+const W = require('../renderer/wakemusic.js');
+
+let n = 0;
+function ok(cond, msg) { assert(cond, msg); n++; }
+
+// Settings normalisation
+assert.deepStrictEqual(W.normalizeWakeMusic(undefined), { enabled: true, volume: 35 }); n++;
+assert.deepStrictEqual(W.normalizeWakeMusic({ enabled: false, volume: 80 }), { enabled: false, volume: 80 }); n++;
+assert.deepStrictEqual(W.normalizeWakeMusic({ enabled: 'yes', volume: 250 }), { enabled: true, volume: 100 }); n++;
+assert.deepStrictEqual(W.normalizeWakeMusic({ volume: -5 }), { enabled: true, volume: 0 }); n++;
+assert.deepStrictEqual(W.normalizeWakeMusic({ volume: 'loud' }), { enabled: true, volume: 35 }); n++;
+assert.deepStrictEqual(W.normalizeWakeMusic([1, 2]), { enabled: true, volume: 35 }); n++;
+ok(W.normalizeWakeMusic({ volume: 33.6 }).volume === 34, 'volume rounds');
+
+// Gain mapping: silent at 0, capped recording-safe at 100, monotonic
+ok(W.gainForVolume(0) === 0, 'zero volume is silent');
+ok(W.gainForVolume(100) === 0.5, 'full volume capped at 0.5');
+ok(W.gainForVolume(35) > 0 && W.gainForVolume(35) < W.gainForVolume(70), 'gain monotonic');
+ok(W.gainForVolume('junk') === W.gainForVolume(35), 'corrupt volume uses default gain');
+
+// Composition: original generated notes only, bounded, sane
+const notes = W.schedule();
+ok(notes.length >= 8, 'a real piece, not a beep');
+for (const note of notes) {
+  ok(note.freq > 40 && note.freq < 2000, 'freq in musical range: ' + note.freq);
+  ok(note.start >= 0 && note.dur > 0, 'note timing sane');
+  ok(note.start + note.dur <= W.DURATION_SECONDS + 0.001, 'note ends within piece');
+  ok(note.gain > 0 && note.gain <= 0.5, 'note gain bounded');
+  ok(note.attack > 0 && note.attack < note.dur, 'attack inside duration');
+  ok(['sine', 'triangle'].includes(note.type), 'soft oscillator only');
+}
+ok(Math.max(...notes.map(x => x.start + x.dur)) >= 14, 'piece breathes (~16s)');
+// schedule() returns copies
+notes[0].freq = 1;
+ok(W.schedule()[0].freq !== 1, 'composition cannot be mutated by callers');
+
+// Ritual gating
+ok(W.shouldPlay('wake', { enabled: true, volume: 35 }), 'wake plays');
+ok(!W.shouldPlay('wake', { enabled: false, volume: 35 }), 'toggle off silences wake');
+ok(!W.shouldPlay('wake', { enabled: true, volume: 0 }), 'volume 0 silences wake');
+ok(W.shouldPlay('wake', undefined), 'defaults play (Leo asked for music)');
+for (const t of ['goodnight', 'exit', 'enter', 'guide', 'demo', 'lore', null, undefined])
+  ok(!W.shouldPlay(t, { enabled: true, volume: 35 }), 'no music for ' + t);
+ok(W.shouldStop('goodnight') && W.shouldStop('exit'), 'goodnight/exit stop music');
+ok(!W.shouldStop('wake') && !W.shouldStop('demo'), 'wake/demo do not stop music');
+ok(W.DUCK_FACTOR > 0 && W.DUCK_FACTOR < 0.5, 'ducking is real but not mute');
+
+// Player is inert and honest without WebAudio (Node)
+(async () => {
+  const p = W.createPlayer({});
+  ok(await p.play({ enabled: true, volume: 35 }) === false, 'no WebAudio -> honest false');
+  ok(p.isPlaying() === false, 'not playing');
+  p.stop(); p.duck(true); p.setVolume(10); // must not throw
+  ok(await p.play({ enabled: false, volume: 35 }) === false, 'disabled -> false');
+
+  // Fake WebAudio: verify scheduling, duck, stop without a browser
+  const made = { osc: 0, gains: [] };
+  class FakeParam {
+    constructor() { this.value = 0; this.ramps = []; }
+    setValueAtTime(v) { this.value = v; }
+    linearRampToValueAtTime(v) { this.ramps.push(v); this.value = v; }
+    cancelScheduledValues() {}
+  }
+  class FakeCtx {
+    constructor() { this.currentTime = 0; this.state = 'running'; this.destination = {}; }
+    createGain() { const g = { gain: new FakeParam(), connect() {}, disconnect() {} }; made.gains.push(g); return g; }
+    createBiquadFilter() { return { type: '', frequency: new FakeParam(), connect() {} }; }
+    createOscillator() {
+      made.osc++;
+      return { type: '', frequency: new FakeParam(), connect() {}, disconnect() {},
+        start() {}, stop() {} };
+    }
+    async resume() { this.state = 'running'; }
+  }
+  const p2 = W.createPlayer({ AudioContext: FakeCtx });
+  ok(await p2.play({ enabled: true, volume: 40 }) === true, 'plays with WebAudio');
+  ok(p2.isPlaying() === true, 'playing state');
+  ok(made.osc === W.schedule().length, 'every composed note scheduled');
+  p2.duck(true); p2.duck(false); p2.setVolume(60);
+  ok(await p2.play({ enabled: true, volume: 40 }) === true, 're-Rise restarts cleanly');
+  p2.stop(0.1);
+  ok(p2.isPlaying() === false, 'stop fades out');
+  console.log('wakemusic.test.js: ' + n + ' assertions passed');
+})().catch(e => { console.error(e); process.exit(1); });

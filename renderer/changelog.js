@@ -7,6 +7,9 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-21', title: 'Wake music on "Rise, Jarvis": original ambient swell generated live (no copyrighted track), Settings toggle/volume/preview, ducked under speech, fades on good-night' },
+    { date: '2026-12-21', title: 'Great-men personality layer: Alexander, Caesar, Napoleon and Churchill bearing with a verified-quote bank (Settings toggle), misattributions banned' },
+    { date: '2026-12-21', title: 'Watchtower operation view ("what have you noticed?" / "o que você percebeu?"): Calendar/Tasks/Inbox/Memory/Conflicts HUD from the vault briefing+agents notes only, possible-conflict flags from dated/timed lines, local-only next-step approval cards, counts-only in showcase' },
     { date: '2026-12-21', title: 'Reply-language selector (Auto / British English / Brazilian Portuguese) and serious-turn mode that switches sarcasm and humour off automatically' },
     { date: '2026-12-21', title: 'Showcase/cinematic mode for recording: hidden chrome, big redacted captions, 9:16 guide, Rise/Good-night rituals, Galway Bay lore, guided 86s demo teleprompter (EN+PT)' },
     { date: '2026-12-21', title: 'Advanced Jarvis personality: adjustable trait sliders (Settings) across every brain, real-time voice and TTS' },

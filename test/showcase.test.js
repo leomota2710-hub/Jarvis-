@@ -125,15 +125,20 @@ for (const lang of ['en', 'pt']) {
   const total = S.demoTotalSeconds(lang);
   assert.ok(total >= 60 && total <= 90, lang + ' script is ' + total + 's, want 60-90');
   assert.deepStrictEqual(steps.map(s => s.id),
-    ['hook', 'wake', 'system-check', 'agents', 'briefing-teaser', 'lore', 'closing']);
+    ['hook', 'wake', 'system-check', 'agents', 'watchtower', 'briefing-teaser', 'lore', 'closing']);
   for (const step of steps) {
     assert.ok(step.leo && step.expected && step.note && step.seconds > 0,
       lang + '/' + step.id + ' incomplete');
     assert.ok(!/sk-|@gmail|\/Users\//.test(step.leo + step.expected + step.note),
       lang + '/' + step.id + ' carries a secret shape');
   }
-  assert.ok(/personal data|dados pessoais/.test(steps[4].note),
+  assert.ok(/personal data|dados pessoais/.test(
+    steps.find(s => s.id === 'briefing-teaser').note),
     lang + ' briefing teaser must warn about personal data');
+  const wt = steps.find(s => s.id === 'watchtower');
+  assert.ok(/counts only|só contagens/.test(wt.expected) &&
+    /not connected|ainda não ligado/.test(wt.note),
+    lang + ' watchtower step must promise counts-only + honest empty state');
   assert.strictEqual(S.demoStep(lang, 99).index, steps.length - 1);
   assert.strictEqual(S.demoStep(lang, -3).index, 0);
 }

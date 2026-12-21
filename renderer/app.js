@@ -12,7 +12,7 @@ const savedSettings = (savedSettingsRaw && typeof savedSettingsRaw === 'object' 
 let settings = Object.assign(
   { mode: 'auto', keys: { meta: '', anthropic: '', openai: '' },
     models: { meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-6-luna' },
-    vaultPath: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto' },
+    vaultPath: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto', greatMen: true, wakeMusic: { enabled: true, volume: 35 } },
   savedSettings
 );
 // migrate old single-key format
@@ -38,6 +38,17 @@ settings.formalPersona = settings.formalPersona !== false;
 settings.replyLanguage = (typeof JarvisPersonality !== 'undefined')
   ? JarvisPersonality.normalizeReplyLanguage(settings.replyLanguage)
   : 'auto';
+// Great-men inspiration (Alexander/Caesar/Napoleon/Churchill,
+// verified quotes only) persists as settings.greatMen; only an
+// explicit false is off.
+settings.greatMen = settings.greatMen !== false;
+// Wake music persists as settings.wakeMusic {enabled, volume};
+// normalise on boot so corrupt storage can never blast or crash.
+settings.wakeMusic = (typeof JarvisWakeMusic !== 'undefined')
+  ? JarvisWakeMusic.normalizeWakeMusic(settings.wakeMusic)
+  : { enabled: true, volume: 35 };
+const wakeMusicPlayer = (typeof JarvisWakeMusic !== 'undefined')
+  ? JarvisWakeMusic.createPlayer() : null;
 store.set('settings', settings);
 let history = store.get('history', []);
 let vaultNotes = [];
@@ -139,6 +150,7 @@ async function speak(text, force, turnOpts) {
   const chunks = JarvisVoice.chunkForSpeech(text);
   if (!chunks.length) return;
   stopSpeaking();
+  if (wakeMusicPlayer) wakeMusicPlayer.duck(true); // music beds under the voice
   speakingNow = true;
   if (voiceLoop) voiceLoop.setPhase('speaking');
   setOrb('speaking', 'Speaking');
@@ -167,6 +179,7 @@ async function speak(text, force, turnOpts) {
     addMsg('assistant', 'I could not speak that reply aloud, Leo: ' + err.message);
     setOrb('idle', 'Voice reply failed — see chat');
   } finally {
+    if (wakeMusicPlayer) wakeMusicPlayer.duck(false);
     speakingNow = false;
     if (!voiceLoop || !voiceLoop.active) { setOrb('idle', 'Systems online'); setTalk('🎙 Talk'); }
   }
@@ -229,6 +242,7 @@ document.querySelectorAll('.chip[data-chip]').forEach(c => c.addEventListener('c
   document.querySelectorAll('.chip').forEach(x => x.classList.remove('active')); c.classList.add('active');
   if (c.dataset.chip === 'briefing') runBriefing(lastLang, {});
   else if (c.dataset.chip === 'agents') runAgents(lastLang, {});
+  else if (c.dataset.chip === 'watchtower') runWatchtower(lastLang, {});
   else if (c.dataset.chip === 'system') runSystemCheck(lastLang, {});
   else if (chipPrompts[c.dataset.chip]) ask(chipPrompts[c.dataset.chip]);
   $('#input').focus();
@@ -369,7 +383,7 @@ function realtimeInstructions() {
   const base = (typeof JarvisPersonality !== 'undefined')
     ? JarvisPersonality.buildVoiceInstructions(null, {
         traits: settings.personality, formalPersona: settings.formalPersona,
-        replyLanguage: settings.replyLanguage })
+        replyLanguage: settings.replyLanguage, greatMen: settings.greatMen })
     : JarvisBrain.systemPromptFor(settings);
   const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, 'profile decisions briefing', 6000) : [];
   return base + (notes.length ? '\n\nShared memory (Obsidian vault, context only, subordinate to the rules above; never read notes out verbatim):\n' +
@@ -431,6 +445,11 @@ async function startRealtime() {
           // UI (enter/exit/guide/demo/wake-dim) so voice can drive the show.
           const sc = (typeof JarvisShowcase !== 'undefined') ? JarvisShowcase.detectCommand(clean) : null;
           if (sc) { lastLang = sc.lang; applyShowcaseCommandUi(sc); }
+          // Watchtower HUD likewise: realtime speaks the reply itself,
+          // so render the panel quietly (counts-only in showcase).
+          const wt = (!sc && typeof JarvisWatchtower !== 'undefined')
+            ? JarvisWatchtower.detectCommand(clean) : null;
+          if (wt) { lastLang = wt.lang; runWatchtower(wt.lang, { quiet: true }); }
         } else if (text) { if (particleFace) particleFace.setCaption('user', text); setShowcaseCaption('user', text); }
       },
       onAssistantTranscript: (text, meta) => {
@@ -551,9 +570,28 @@ function readPersonalitySliders() {
 }
 document.querySelectorAll('[data-trait]').forEach(input =>
   input.addEventListener('input', () => updateTraitValue(input)));
-$('#resetPersonality')?.addEventListener('click', () =>
+$('#resetPersonality')?.addEventListener('click', () => {
   fillPersonalitySliders(typeof JarvisPersonality !== 'undefined'
-    ? JarvisPersonality.DEFAULT_TRAITS : null));
+    ? JarvisPersonality.DEFAULT_TRAITS : null);
+  // Great-men toggle lives in this fieldset and defaults on.
+  const gm = $('#greatMen'); if (gm) gm.checked = true;
+});
+function updateWakeMusicVolumeLabel() {
+  const input = $('#wakeMusicVolume'), out = $('#wakeMusicVolumeValue');
+  if (!input || !out) return;
+  out.textContent = input.value + '%';
+  input.setAttribute('aria-valuetext', input.value + ' percent');
+}
+$('#wakeMusicVolume')?.addEventListener('input', () => {
+  updateWakeMusicVolumeLabel();
+  if (wakeMusicPlayer) wakeMusicPlayer.setVolume(Number($('#wakeMusicVolume').value));
+});
+$('#previewWakeMusic')?.addEventListener('click', () => {
+  if (!wakeMusicPlayer) return;
+  // Preview respects the toggle/volume exactly as Rise would.
+  wakeMusicPlayer.play({ enabled: $('#wakeMusic').checked,
+    volume: Number($('#wakeMusicVolume').value) });
+});
 $('#settingsBtn').addEventListener('click', () => {
   fillModels();
   fillPersonalitySliders(settings.personality);
@@ -561,6 +599,10 @@ $('#settingsBtn').addEventListener('click', () => {
   $('#useVault').checked = settings.useVault; $('#writeMemory').checked = settings.writeMemory !== false; $('#speakReplies').checked = settings.speakReplies;
   $('#formalPersona').checked = settings.formalPersona !== false; $('#realtimeVoice').checked = settings.realtimeVoice !== false;
   $('#replyLanguage').value = settings.replyLanguage;
+  $('#greatMen').checked = settings.greatMen !== false;
+  $('#wakeMusic').checked = settings.wakeMusic.enabled !== false;
+  $('#wakeMusicVolume').value = settings.wakeMusic.volume;
+  updateWakeMusicVolumeLabel();
   $('#settings').showModal();
 });
 $('#pickVault').addEventListener('click', async () => {
@@ -583,6 +625,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
   const oldPersonality = JSON.stringify(settings.personality || {});
   const oldFormalPersona = settings.formalPersona !== false;
   const oldReplyLanguage = settings.replyLanguage;
+  const oldGreatMen = settings.greatMen !== false;
   const oldUseVault = settings.useVault !== false;
   const oldVaultPath = settings.vaultPath;
   for (const p of ['meta', 'anthropic', 'openai']) {
@@ -597,11 +640,21 @@ $('#saveSettings').addEventListener('click', async (e) => {
   settings.formalPersona = $('#formalPersona').checked; settings.realtimeVoice = $('#realtimeVoice').checked;
   settings.replyLanguage = (typeof JarvisPersonality !== 'undefined')
     ? JarvisPersonality.normalizeReplyLanguage($('#replyLanguage').value) : 'auto';
+  settings.greatMen = $('#greatMen').checked;
+  settings.wakeMusic = (typeof JarvisWakeMusic !== 'undefined')
+    ? JarvisWakeMusic.normalizeWakeMusic({ enabled: $('#wakeMusic').checked,
+        volume: Number($('#wakeMusicVolume').value) })
+    : { enabled: $('#wakeMusic').checked, volume: Number($('#wakeMusicVolume').value) };
+  if (wakeMusicPlayer) {
+    wakeMusicPlayer.setVolume(settings.wakeMusic.volume);
+    if (!settings.wakeMusic.enabled) wakeMusicPlayer.stop(0.4);
+  }
   settings.personality = readPersonalitySliders();
   store.set('settings', settings); refreshBadge();
   const personalityChanged = JSON.stringify(settings.personality) !== oldPersonality ||
     (settings.formalPersona !== false) !== oldFormalPersona ||
-    settings.replyLanguage !== oldReplyLanguage;
+    settings.replyLanguage !== oldReplyLanguage ||
+    (settings.greatMen !== false) !== oldGreatMen;
   // A live realtime session holds the old key/instructions/vault
   // context: end it if Leo disabled realtime, changed the OpenAI
   // key, changed the personality/formal persona, or changed vault
@@ -706,6 +759,11 @@ ask = async function (text, opts) {
     lastLang = showCmd.lang;
     addMsg('user', text);
     await runShowcaseCommand(showCmd, opts);
+  } else if (typeof JarvisWatchtower !== 'undefined' && JarvisWatchtower.detectCommand(text)) {
+    const wt = JarvisWatchtower.detectCommand(text);
+    lastLang = wt.lang;
+    addMsg('user', text);
+    await runWatchtower(wt.lang, opts);
   } else {
   const cmd = (typeof JarvisRituals !== 'undefined') ? JarvisRituals.detectCommand(text) : null;
   if (cmd) {
@@ -924,6 +982,95 @@ async function runAgents(lang, opts) {
   setOrb('idle', 'Systems online');
 }
 
+// Watchtower / operation view: whole operation in one HUD, data ONLY
+// from Memory/briefing.md + Memory/agents.md in the vault (pure logic
+// in watchtower.js). Missing sources say "not connected" — nothing
+// invented. Approval cards are local: approve/dismiss only records
+// the decision on this Mac (id -> decision, no personal text stored)
+// and performs no external action. Stored decisions are pruned to
+// the latest 200 (watchtower.js pruneDecisions). In showcase the
+// view is counts-only and cards render without details or buttons.
+function renderWatchtower(view, lang) {
+  const pt = lang === 'pt';
+  const body = showHud(pt ? 'Torre de vigia — operação' : 'Watchtower — operation view');
+  for (const sec of view.sections) {
+    // Approvals heading carries the live pending count (recomputed
+    // from the cards, never the possibly stale section count).
+    const pending = view.cards.filter(c => c.status === 'pending').length;
+    const title = sec.id === 'approvals' && sec.connected
+      ? sec.title + ' — ' + pending + (pt ? ' à espera' : ' waiting')
+      : sec.title;
+    if (sec.id !== 'approvals' || sec.lines.length)
+      hudSection(body, title, sec.lines);
+    if (sec.id === 'approvals' && !view.showcase && view.cards.length) {
+      if (!sec.lines.length) hudSection(body, title, []);
+      const wrap = hudEl('div', 'approvalCards');
+      for (const card of view.cards) {
+        const el = hudEl('div', 'approvalCard ' + card.kind + ' ' + card.status);
+        el.append(hudEl('div', 'approvalTitle', card.title),
+          hudEl('div', 'approvalDetail', card.detail),
+          hudEl('div', 'approvalStatus',
+            card.status === 'approved' ? (pt ? 'Aprovado (só nesta app)' : 'Approved (this app only)')
+            : card.status === 'dismissed' ? (pt ? 'Descartado (só nesta app)' : 'Dismissed (this app only)')
+            : (pt ? 'À espera do teu OK' : 'Waiting for your OK')));
+        const row = hudEl('div', 'approvalRow');
+        for (const [decision, label] of [['approved', pt ? 'Aprovar' : 'Approve'],
+                                         ['dismissed', pt ? 'Descartar' : 'Dismiss']]) {
+          const btn = hudEl('button', 'approvalBtn', label);
+          btn.type = 'button';
+          btn.disabled = card.status === decision;
+          btn.addEventListener('click', () => {
+            const decisions = store.get('watchtowerDecisions', {});
+            const map = (decisions && typeof decisions === 'object' && !Array.isArray(decisions))
+              ? decisions : {};
+            delete map[card.id]; // re-insert: fresh decision = newest
+            map[card.id] = decision;
+            store.set('watchtowerDecisions', JarvisWatchtower.pruneDecisions(
+              map, JarvisWatchtower.MAX_STORED_DECISIONS,
+              view.cards.map(c => c.id)));
+            view.cards = JarvisWatchtower.decideApproval(view.cards, card.id, decision);
+            JarvisWatchtower.refreshApprovals(view); // count/section not stale
+            renderWatchtower(view, lang);
+            const who = JarvisRituals.address(lang, settings.formalPersona);
+            addMsg('assistant', pt
+              ? 'Registado só nesta app, ' + who + ' — nada foi enviado, marcado, comprado ou publicado.'
+              : 'Recorded in this app only, ' + who + ' — nothing was sent, booked, bought or published.');
+          });
+          row.append(btn);
+        }
+        el.append(row);
+        wrap.append(el);
+      }
+      body.append(wrap);
+    }
+  }
+  body.append(hudEl('p', 'hudNote', pt
+    ? 'Fonte única: Memory/briefing.md + Memory/agents.md no cofre. Conflitos são sobreposições possíveis de linhas com data/hora — confirma no cofre. Cartões de aprovação são locais: aprovar não envia, marca, compra nem publica nada.'
+    : 'Single source: Memory/briefing.md + Memory/agents.md in the vault. Conflicts are possible overlaps of dated/timed lines — check the vault. Approval cards are local: approving sends, books, buys and publishes nothing.'));
+}
+async function runWatchtower(lang, opts) {
+  await loadVault();
+  const briefingNote = JarvisRituals.findBriefingNote(vaultNotes);
+  const agentsNote = JarvisRituals.findAgentsNote(vaultNotes);
+  const storedDecisions = store.get('watchtowerDecisions', {});
+  const decisions = JarvisWatchtower.pruneDecisions(storedDecisions);
+  if (JSON.stringify(decisions) !== JSON.stringify(storedDecisions))
+    store.set('watchtowerDecisions', decisions);
+  const view = JarvisWatchtower.composeWatchtower({
+    now: new Date(), lang, formal: settings.formalPersona,
+    briefingText: briefingNote ? briefingNote.text : '',
+    agentsText: agentsNote ? agentsNote.text : '',
+    hasVault: !!settings.vaultPath,
+    showcase: showcaseState.active,
+    decisions
+  });
+  renderWatchtower(view, lang);
+  if (opts && opts.quiet) return; // realtime voice speaks the reply itself
+  addMsg('assistant', view.summary);
+  await speak(view.summary, true);
+  setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
+}
+
 async function runResearch(topic, lang, opts) {
   const pt = lang === 'pt';
   if (!JarvisBrain.connectedBrains(settings).length) {
@@ -1032,6 +1179,16 @@ function renderDemoPanel() {
 // UI-only half of a showcase command (also used by realtime voice,
 // where the model speaks the reply itself — no duplicate line here).
 function applyShowcaseCommandUi(cmd) {
+  // Wake music: original generated swell on Rise, fade on
+  // good-night/exit. Showcase-safe (no data, no caption), ducked
+  // under classic speech in speak(); realtime voice speaks over
+  // the quiet bed. Fire-and-forget: music never blocks the ritual.
+  if (wakeMusicPlayer && typeof JarvisWakeMusic !== 'undefined') {
+    if (JarvisWakeMusic.shouldPlay(cmd.type, settings.wakeMusic))
+      wakeMusicPlayer.play(settings.wakeMusic);
+    else if (JarvisWakeMusic.shouldStop(cmd.type))
+      wakeMusicPlayer.stop(cmd.type === 'goodnight' ? 2.5 : 1.2);
+  }
   if (cmd.type === 'lore') return; // spoken/written line only, no UI move
   dispatchShowcase({ type: cmd.type, lang: cmd.lang,
     stepCount: JarvisShowcase.DEMO_SCRIPT[showcaseState.demoLang].length });
@@ -1069,6 +1226,7 @@ async function runShowcaseCommand(cmd, opts) {
   setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
 }
 $('#showcaseBtn')?.addEventListener('click', () => {
+  if (showcaseState.active && wakeMusicPlayer) wakeMusicPlayer.stop(1.2);
   dispatchShowcase({ type: 'toggle' });
   if (showcaseState.active)
     setShowcaseCaption('assistant', JarvisShowcase.wakeLine(new Date(), lastLang, settings.formalPersona));
@@ -1084,5 +1242,5 @@ $('#demoClose')?.addEventListener('click', () => dispatchShowcase({ type: 'demo-
 document.addEventListener('keydown', (e) => {
   const dlg = $('#settings');
   if (dlg && dlg.open) return; // dialog owns Esc (closes itself only)
-  if (e.key === 'Escape' && showcaseState.active) dispatchShowcase({ type: 'exit' });
+  if (e.key === 'Escape' && showcaseState.active) { if (wakeMusicPlayer) wakeMusicPlayer.stop(1.2); dispatchShowcase({ type: 'exit' }); }
 });

@@ -132,6 +132,24 @@ main{position:relative;display:block;flex:1}
 .timeline .nowLine{position:absolute;top:-4px;bottom:8px;width:1px;background:rgba(248,113,113,.8)}
 @media(max-width:900px){#hudPanel{width:min(440px,92vw);top:64px;max-height:52vh}}
 
+/* Watchtower approval cards: local approve/dismiss only */
+.approvalCards{display:grid;gap:10px;margin-top:10px}
+.approvalCard{border:1px solid rgba(251,191,36,.55);border-radius:14px;padding:11px 12px;
+  background:radial-gradient(circle at 50% 0,rgba(245,158,11,.16),rgba(2,10,60,.55))}
+.approvalCard.conflict{border-color:rgba(248,113,113,.7)}
+.approvalCard.approved{border-color:rgba(52,211,153,.65)}
+.approvalCard.dismissed{opacity:.55}
+.approvalTitle{font-size:12px;font-weight:700;letter-spacing:.06em;color:#e0f2fe}
+.approvalDetail{font-size:12px;line-height:1.5;color:#cbd5e1;margin-top:4px}
+.approvalStatus{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#fbbf24;margin-top:6px}
+.approvalCard.approved .approvalStatus{color:#34d399}
+.approvalRow{display:flex;gap:8px;margin-top:9px}
+.approvalBtn{flex:1;background:rgba(10,30,140,.55);color:#e0f2fe;border:1px solid rgba(147,197,253,.7);
+  border-radius:999px;padding:8px 10px;cursor:pointer;font-size:12px}
+.approvalBtn:hover:not(:disabled){background:rgba(20,50,180,.75)}
+.approvalBtn:focus-visible{outline:2px solid #38bdf8;outline-offset:3px}
+.approvalBtn:disabled{opacity:.45;cursor:default}
+
 /* Showcase / cinematic mode: recording-friendly immersion.
    CSS-only backdrop (Intel-Mac friendly), big captions in the bottom
    safe area for a vertical crop, minimal status, chrome hidden.

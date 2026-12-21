@@ -18,6 +18,7 @@
     <button class="chip" data-chip="snus">Snus</button>
     <button class="chip" data-chip="vault">Obsidian</button>
     <button class="chip" data-chip="agents">Agents</button>
+    <button class="chip" data-chip="watchtower">Watchtower</button>
     <button class="chip" data-chip="system">System check</button>
     <button class="chip" id="cardsBtn">Panels</button>
     <button class="chip" id="showcaseBtn" title="Cinematic showcase mode for recording (Esc exits)">Showcase</button>
@@ -109,6 +110,9 @@
     <label class="check"><input type="checkbox" id="realtimeVoice" checked> Real-time voice (interruptible, British butler) — falls back to classic Talk if unavailable</label>
     <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (British voice if available)</label>
     <label class="check"><input type="checkbox" id="formalPersona"> Formal butler persona — address me as senhor / sir</label>
+    <label class="check"><input type="checkbox" id="wakeMusic" checked> Wake music — original ambient swell when Jarvis rises ("Rise, Jarvis"), generated live, no copyrighted track</label>
+    <label class="traitRow" for="wakeMusicVolume"><span>Wake music volume <output id="wakeMusicVolumeValue" for="wakeMusicVolume">35%</output></span><input type="range" min="0" max="100" step="1" value="35" id="wakeMusicVolume" aria-label="Wake music volume" aria-valuetext="35 percent"></label>
+    <span class="row"><button type="button" id="previewWakeMusic">Preview wake music</button></span>
     <label>Reply language
       <select id="replyLanguage">
         <option value="auto" selected>Auto — match my language (English default, Portuguese in kind)</option>
@@ -122,6 +126,7 @@
       Applies to every brain (Muse, Claude, ChatGPT), real-time voice and spoken replies,
       and is saved on this Mac. Honesty, approval gates and serious-topic rules always win over sliders —
       on a serious turn (health, emergency, distress) sarcasm and humour switch off automatically. Changes apply when you Save.</p>
+      <label class="check"><input type="checkbox" id="greatMen" checked> Great-men inspiration — Alexander, Caesar, Napoleon, Churchill (verified quotes only, used sparingly)</label>
       <label class="traitRow" for="trait-intelligence"><span>Intelligence <output data-trait-value="intelligence" for="trait-intelligence">10/10</output></span><input type="range" min="0" max="10" step="1" value="10" data-trait="intelligence" id="trait-intelligence" aria-label="Intelligence" aria-valuetext="10 of 10"></label>
       <label class="traitRow" for="trait-professionalism"><span>Professionalism <output data-trait-value="professionalism" for="trait-professionalism">9/10</output></span><input type="range" min="0" max="10" step="1" value="9" data-trait="professionalism" id="trait-professionalism" aria-label="Professionalism" aria-valuetext="9 of 10"></label>
       <label class="traitRow" for="trait-confidence"><span>Confidence <output data-trait-value="confidence" for="trait-confidence">9/10</output></span><input type="range" min="0" max="10" step="1" value="9" data-trait="confidence" id="trait-confidence" aria-label="Confidence" aria-valuetext="9 of 10"></label>
@@ -150,6 +155,8 @@
 <script src="changelog.js"></script>
 <script src="rituals.js"></script>
 <script src="showcase.js"></script>
+<script src="wakemusic.js"></script>
+<script src="watchtower.js"></script>
 <script src="particles.js"></script>
 <script src="app.js"></script>
 </body>

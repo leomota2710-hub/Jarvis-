@@ -138,7 +138,7 @@ cannot work in Electron, which is why Talk records + transcribes instead.
 ## Rituals — say it or type it (EN + PT)
 
 The reel-inspired commands work identically spoken via **Talk** or typed,
-and also from the **Briefing / Agents / System check** chips:
+and also from the **Briefing / Agents / Watchtower / System check** chips:
 
 | Say / type | What happens |
 |---|---|
@@ -155,6 +155,34 @@ Leo by name. Settings also has **personality trait sliders** (see v0.4.0
 below) that tune Jarvis's character everywhere at once, plus a
 **reply-language selector** (Auto / en-GB / pt-BR, v0.4.1 below).
 
+## Watchtower — operation view (v0.6.0)
+
+`Jarvis, what have you noticed?` / `o que você percebeu?` (also
+`operation view`, `watchtower`, `show me the watchtower`,
+`torre de vigia`, `vista da operação`, `mostra-me a torre de vigia`,
+or the **Watchtower** chip) opens the whole operation in one HUD beside
+the humanoid — typed, classic Talk, or real-time voice (panel renders,
+Jarvis answers in character):
+
+| Section | Source (vault only) |
+|---|---|
+| Calendar | `Memory/briefing.md` → Agenda |
+| Tasks | `Memory/briefing.md` → Commitments/Pendências |
+| Inbox | `Memory/briefing.md` → Inbox |
+| Memory | `Memory/agents.md` agent roster + last reports |
+| Conflicts | Possible overlaps parsed from dated/timed lines in Agenda/Commitments/Health (e.g. `2026-12-22 14:00-22:20 Shift`, `tomorrow 09:00 dentist`, `das 14h às 22h turno`; a single time assumes 60 minutes, no date assumes today — assumptions are labelled) |
+| Next steps — approval | Cards carried for Leo: conflicts first, then pending commitments, then agents with an explicit `[needs-ok]` status in `Memory/agents.md` (max 5; roster defaults alone never invent a waiting card) |
+
+Honesty rules: the app has no Gmail/calendar access of its own — data
+comes **only** from those two vault notes, and a missing source shows
+an explicit "not connected" line instead of invented numbers.
+**Approval cards are local only:** Approve/Dismiss records the decision
+on this Mac (card id → decision; no personal text stored; only the
+latest 200 decisions are kept) and performs no external action —
+nothing is sent, booked, bought, published or deleted. In showcase mode the Watchtower is **counts-only** (numbers
+per section, card details and buttons hidden), so it is safe to run on
+camera; it is step 5 of the demo script below.
+
 ## Showcase / cinematic mode — record Jarvis (v0.5.0)
 
 For showing Jarvis to the world: a recording-friendly scene with the
@@ -166,11 +194,11 @@ UI moves too and Jarvis answers in character):
 | Say / type | What happens |
 |---|---|
 | `showcase mode` / `modo cinema` / `modo apresentação` | Cinematic mode: header, Settings, keys, chat and cards hidden; vignette + mountain ridges; big captions bottom-centre (vertical-crop safe); minimal `READY / LISTENING / THINKING / SPEAKING` status. |
-| `Rise, Jarvis` / `Acorda, Jarvis` | Wake ritual: humanoid materialises, greeting by time of day — "At your service, Sir. Good evening. What do you need, Sir?" |
+| `Rise, Jarvis` / `Acorda, Jarvis` | Wake ritual: humanoid materialises over an original ambient swell generated live in the app (no copyrighted track — safe to record; Settings toggle/volume/preview, ducked under speech, fades out alone or on good-night), greeting by time of day — "At your service, Sir. Good evening. What do you need, Sir?" |
 | `Good night, Jarvis` / `Boa noite, Jarvis` | Closing ritual: calm sign-off line and the scene dims for the final shot. (A bare `boa noite` without "Jarvis" is still the briefing.) |
 | `Jarvis, where do you live?` / `onde vives?` | Lore beat: the fictional watch-post above Galway Bay, on the road to Mont Blanc — labelled as invented in the line itself, never presented as fact. |
 | `9:16 guide` / `mostra a guia vertical` | Dashed 9:16 safe-frame overlay for vertical crops (also the **9:16 guide** button in the top-right, which fades until hovered). |
-| `demo script` / `roteiro de demonstração` | Guided 60–90s teleprompter (EN/PT): hook → wake → system check → split up → briefing teaser → lore → closing. Leo says each line for real; `next line` / `próxima linha` or the buttons advance. Full text: [SHOWCASE-SCRIPT.md](SHOWCASE-SCRIPT.md). |
+| `demo script` / `roteiro de demonstração` | Guided 60–90s teleprompter (EN/PT): hook → wake → system check → split up → watchtower ("what have you noticed?", counts-only on camera) → briefing teaser → lore → closing. Leo says each line for real; `next line` / `próxima linha` or the buttons advance. Full text: [SHOWCASE-SCRIPT.md](SHOWCASE-SCRIPT.md). |
 | `exit showcase` / `sair do modo cinema` / **Esc** | Back to the normal interface. |
 
 Privacy on camera, by design: entering showcase closes Settings and
@@ -214,7 +242,7 @@ the only source of the briefing's improvements count.
 ## Develop / test
 
 ```sh
-npm test        # 11 unit suites: brain, hands, sync, keys, models, voice, particles, rituals, personality, realtime, showcase
+npm test        # 13 unit suites: brain, hands, sync, keys, models, voice, particles, rituals, personality, realtime, showcase, watchtower, wakemusic
 npm start       # run the app
 ```
 
@@ -348,7 +376,7 @@ its sarcasm slider and serious flag were adopted in this stronger
 form; its en-GB default was not — Auto preserves language-matching.)
 
 ### Rollback
-Previous working version is the commit before v0.5.0 on GitHub (v0.4.0; v0.4.1 reply-language/serious-turns shipped inside the v0.5.0 push). If you
+Previous working version is v0.5.0 — the commit before v0.6.0 on GitHub. If you
 installed from a git clone, roll back by quitting Jarvis (Cmd+Q), then in
 Terminal paste separately: `git log --oneline -5`, note the previous
 commit, `git checkout <commit>`, `npm start`. To return:

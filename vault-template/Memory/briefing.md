@@ -10,6 +10,15 @@
 > `updated: 2026-12-22 07:35` when refreshing. Headings work in English
 > or Portuguese (Inbox/Caixa de entrada, Commitments/Pendências,
 > Weather/Tempo, News/Notícias, Agenda/Hoje, Health/Saúde).
+>
+> Watchtower ("what have you noticed?" / "o que você percebeu?") reads
+> this same file: Agenda → Calendar, Commitments → Tasks, Inbox →
+> Inbox, plus Memory/agents.md → Memory. For conflict warnings, write
+> dated/timed lines in Agenda/Commitments/Health, e.g.
+> `- 2026-12-22 14:00-22:20 Shift` or `- tomorrow 09:00 dentist`.
+> A single time assumes a 60-minute block; no date assumes today.
+> Overlapping blocks are flagged as possible conflicts, and pending
+> commitments become local approve/dismiss cards (no external action).
 
 ## Agenda
 > Example: - Shift today, finishing late; tomorrow off.
