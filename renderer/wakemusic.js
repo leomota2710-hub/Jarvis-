@@ -17,7 +17,8 @@
   // corrupt values fall back to the default rather than blasting.
   function normalizeWakeMusic(raw) {
     const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
-    let volume = Number(src.volume);
+    let volume = (src.volume === null || src.volume === undefined ||
+      src.volume === '' || typeof src.volume === 'boolean') ? NaN : Number(src.volume);
     if (!Number.isFinite(volume)) volume = DEFAULT_VOLUME;
     volume = Math.min(100, Math.max(0, Math.round(volume)));
     return { enabled: src.enabled !== false, volume };
@@ -71,36 +72,49 @@
   // ---------- player (browser only; inert in Node) ----------
   function createPlayer(env) {
     const host = env || global;
-    let ctx = null, master = null, nodes = [], playing = false;
-    let baseGain = gainForVolume(DEFAULT_VOLUME), ducked = false;
-    let stopTimer = null;
+    let ctx = null, master = null, nodes = [], playing = false, fading = false;
+    let baseGain = gainForVolume(DEFAULT_VOLUME), duckCount = 0;
+    let stopTimer = null, generation = 0;
 
+    function targetGain() { return duckCount > 0 ? baseGain * DUCK_FACTOR : baseGain; }
     function applyGain(rampSeconds) {
-      if (!ctx || !master) return;
-      const target = ducked ? baseGain * DUCK_FACTOR : baseGain;
+      if (!ctx || !master || (!playing && !fading)) return;
       const t = ctx.currentTime;
       try {
         master.gain.cancelScheduledValues(t);
         master.gain.setValueAtTime(master.gain.value, t);
-        master.gain.linearRampToValueAtTime(target, t + (rampSeconds || 0.4));
+        master.gain.linearRampToValueAtTime(targetGain(), t + (rampSeconds || 0.4));
       } catch { /* a closing context must never break the ritual */ }
     }
     function teardown() {
       if (stopTimer) { clearTimeout(stopTimer); stopTimer = null; }
-      for (const n of nodes) { try { n.stop(); } catch {} try { n.disconnect(); } catch {} }
-      nodes = []; playing = false; ducked = false;
+      for (const n of nodes) {
+        try { n.osc.stop(); } catch {}
+        try { n.osc.disconnect(); } catch {}
+        try { n.gain.disconnect(); } catch {}
+      }
+      nodes = []; playing = false; fading = false;
+      // duckCount survives: speech/mic may still own a duck when
+      // the piece ends or restarts; owners release it themselves.
     }
     // Returns true only if music actually started; autoplay-policy
     // or missing WebAudio failures are silent here and honest in
     // the return value — callers never claim music they did not hear.
     async function play(settings) {
       const s = normalizeWakeMusic(settings);
-      if (!s.enabled || s.volume <= 0) return false;
+      const gen = ++generation; // any play() call invalidates pending ones
+      if (!s.enabled || s.volume <= 0) {
+        // Disabled/silent play is an instruction to be quiet:
+        // cancel a pending start and fade anything playing.
+        if (playing) stop(0.4);
+        return false;
+      }
       const AC = host.AudioContext || host.webkitAudioContext;
       if (!AC) return false;
       try {
-        if (!ctx) {
+        if (!ctx || !master || ctx.state === 'closed') {
           ctx = new AC();
+          if (ctx.state === 'closed') ctx = new AC(); // born-closed: retry once
           master = ctx.createGain();
           // Gentle low-pass keeps it warm and mystic, not fizzy,
           // and keeps laptop speakers from rattling on camera.
@@ -108,13 +122,21 @@
           filter.type = 'lowpass'; filter.frequency.value = 2400;
           master.connect(filter); filter.connect(ctx.destination);
         }
-        if (ctx.state === 'suspended') await ctx.resume();
+        if (ctx.state === 'suspended') {
+          // Bounded wait: a hung resume must not start music
+          // minutes later on Leo's next unrelated click.
+          await Promise.race([ctx.resume(),
+            new Promise(r => setTimeout(r, 3000))]);
+        }
+        if (gen !== generation) return false; // stopped while resuming
         if (ctx.state !== 'running') return false;
         teardown(); // restart cleanly if Rise is said twice
         baseGain = gainForVolume(s.volume);
         master.gain.cancelScheduledValues(ctx.currentTime);
         master.gain.setValueAtTime(0, ctx.currentTime);
-        master.gain.linearRampToValueAtTime(baseGain, ctx.currentTime + 1.2);
+        // Ramp to the (possibly ducked) target: if Jarvis is
+        // already speaking, the greeting keeps its quiet bed.
+        master.gain.linearRampToValueAtTime(targetGain(), ctx.currentTime + 1.2);
         const t0 = ctx.currentTime + 0.05;
         for (const note of NOTES) {
           const osc = ctx.createOscillator();
@@ -129,16 +151,19 @@
           g.gain.linearRampToValueAtTime(0, end);
           osc.connect(g); g.connect(master);
           osc.start(start); osc.stop(end + 0.1);
-          nodes.push(osc);
+          nodes.push({ osc, gain: g });
         }
         playing = true;
         stopTimer = setTimeout(teardown, (DURATION_SECONDS + 1) * 1000);
         return true;
-      } catch { teardown(); return false; }
+      } catch { if (gen === generation) teardown(); return false; }
     }
     function stop(fadeSeconds) {
+      generation++; // cancel any pending play() still resuming
+      if (fading) return; // second stop must not chop the fade
       if (!playing || !ctx || !master) { teardown(); return; }
       const fade = Math.min(4, Math.max(0.1, Number(fadeSeconds) || 1.5));
+      playing = false; fading = true;
       try {
         const t = ctx.currentTime;
         master.gain.cancelScheduledValues(t);
@@ -147,17 +172,22 @@
       } catch {}
       if (stopTimer) clearTimeout(stopTimer);
       stopTimer = setTimeout(teardown, fade * 1000 + 150);
-      playing = false;
     }
     function setVolume(volume) {
+      if (volume === null || volume === undefined || volume === '' ||
+          typeof volume === 'boolean' ||
+          !Number.isFinite(Number(volume))) return; // no-op, not reset
       baseGain = gainForVolume(volume);
       if (playing) applyGain(0.25);
     }
+    // Refcounted: speech, classic recording and a realtime session
+    // can each hold a duck; music rises only when all release.
     function duck(on) {
-      ducked = !!on;
+      duckCount = Math.max(0, duckCount + (on ? 1 : -1));
       if (playing) applyGain(on ? 0.25 : 0.8);
     }
-    return { play, stop, setVolume, duck, isPlaying: () => playing };
+    return { play, stop, setVolume, duck,
+      isPlaying: () => playing, isFading: () => fading };
   }
 
   const api = {

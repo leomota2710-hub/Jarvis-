@@ -56,7 +56,7 @@ ok(W.DUCK_FACTOR > 0 && W.DUCK_FACTOR < 0.5, 'ducking is real but not mute');
   ok(await p.play({ enabled: false, volume: 35 }) === false, 'disabled -> false');
 
   // Fake WebAudio: verify scheduling, duck, stop without a browser
-  const made = { osc: 0, gains: [] };
+  const made = { osc: 0, gains: [], oscStops: 0, disconnects: 0 };
   class FakeParam {
     constructor() { this.value = 0; this.ramps = []; }
     setValueAtTime(v) { this.value = v; }
@@ -65,12 +65,12 @@ ok(W.DUCK_FACTOR > 0 && W.DUCK_FACTOR < 0.5, 'ducking is real but not mute');
   }
   class FakeCtx {
     constructor() { this.currentTime = 0; this.state = 'running'; this.destination = {}; }
-    createGain() { const g = { gain: new FakeParam(), connect() {}, disconnect() {} }; made.gains.push(g); return g; }
+    createGain() { const g = { gain: new FakeParam(), connect() {}, disconnect() { made.disconnects++; } }; made.gains.push(g); return g; }
     createBiquadFilter() { return { type: '', frequency: new FakeParam(), connect() {} }; }
     createOscillator() {
       made.osc++;
-      return { type: '', frequency: new FakeParam(), connect() {}, disconnect() {},
-        start() {}, stop() {} };
+      return { type: '', frequency: new FakeParam(), connect() {},
+        disconnect() { made.disconnects++; }, start() {}, stop() { made.oscStops++; } };
     }
     async resume() { this.state = 'running'; }
   }
@@ -80,7 +80,57 @@ ok(W.DUCK_FACTOR > 0 && W.DUCK_FACTOR < 0.5, 'ducking is real but not mute');
   ok(made.osc === W.schedule().length, 'every composed note scheduled');
   p2.duck(true); p2.duck(false); p2.setVolume(60);
   ok(await p2.play({ enabled: true, volume: 40 }) === true, 're-Rise restarts cleanly');
+  const stopsBeforeFade = made.oscStops;
   p2.stop(0.1);
   ok(p2.isPlaying() === false, 'stop fades out');
+  ok(p2.isFading() === true, 'fading state during fade');
+  p2.stop(0.1); // second stop must not chop the fade
+  ok(made.oscStops === stopsBeforeFade, 'second stop does not teardown mid-fade');
+  await new Promise(r => setTimeout(r, 400));
+  ok(p2.isFading() === false, 'fade completes to teardown');
+  ok(made.disconnects >= W.schedule().length * 2, 'oscillators AND gain nodes disconnected');
+  p2.setVolume(undefined); p2.setVolume(null); p2.setVolume('junk'); // no-ops, no throw
+  n += 3;
+
+  // Pending-resume race: stop() during resume cancels the start
+  let releaseResume;
+  class SlowCtx extends FakeCtx {
+    constructor() { super(); this.state = 'suspended'; }
+    resume() { return new Promise(r => { releaseResume = () => { this.state = 'running'; r(); }; }); }
+  }
+  const p3 = W.createPlayer({ AudioContext: SlowCtx });
+  const pending = p3.play({ enabled: true, volume: 40 });
+  p3.stop(0.1); // good-night while resuming
+  releaseResume();
+  ok(await pending === false, 'music does not start after stop during resume');
+  ok(p3.isPlaying() === false, 'still silent after cancelled resume');
+
+  // Disabled play cancels a pending start and stops current music
+  const p6 = W.createPlayer({ AudioContext: SlowCtx });
+  const pending2 = p6.play({ enabled: true, volume: 40 });
+  ok(await p6.play({ enabled: false, volume: 40 }) === false, 'disabled play returns false');
+  releaseResume();
+  ok(await pending2 === false, 'disabled play cancelled the pending start');
+  ok(p6.isPlaying() === false, 'silent after disabled cancel');
+  ok(W.normalizeWakeMusic({ volume: '' }).volume === 35, 'empty-string volume uses default');
+
+  // Duck held before play: swell ramps to ducked target, refcounted
+  const p4 = W.createPlayer({ AudioContext: FakeCtx });
+  p4.duck(true); // Jarvis already speaking
+  ok(await p4.play({ enabled: true, volume: 100 }) === true, 'plays under speech');
+  const master = made.gains[made.gains.length - 1 - W.schedule().length];
+  ok(master.gain.value <= 0.5 * W.DUCK_FACTOR + 0.001, 'ramped to ducked gain, not full');
+  p4.duck(true); p4.duck(false); // one owner releases, other still holds
+  ok(master.gain.value <= 0.5 * W.DUCK_FACTOR + 0.001, 'refcount: still ducked');
+  p4.duck(false);
+  ok(master.gain.value > 0.4, 'all owners released: music rises');
+  p4.stop(0.1);
+
+  // Closed context is recreated, not bricked
+  let ctxCount = 0;
+  class ClosingCtx extends FakeCtx { constructor() { super(); ctxCount++; if (ctxCount === 1) this.state = 'closed'; } }
+  const p5 = W.createPlayer({ AudioContext: ClosingCtx });
+  ok(await p5.play({ enabled: true, volume: 40 }) === true, 'closed ctx recreated');
+  p5.stop(0.1);
   console.log('wakemusic.test.js: ' + n + ' assertions passed');
 })().catch(e => { console.error(e); process.exit(1); });

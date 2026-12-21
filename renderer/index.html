@@ -113,6 +113,7 @@
     <label class="check"><input type="checkbox" id="wakeMusic" checked> Wake music — original ambient swell when Jarvis rises ("Rise, Jarvis"), generated live, no copyrighted track</label>
     <label class="traitRow" for="wakeMusicVolume"><span>Wake music volume <output id="wakeMusicVolumeValue" for="wakeMusicVolume">35%</output></span><input type="range" min="0" max="100" step="1" value="35" id="wakeMusicVolume" aria-label="Wake music volume" aria-valuetext="35 percent"></label>
     <span class="row"><button type="button" id="previewWakeMusic">Preview wake music</button></span>
+    <p class="hint" id="wakeMusicStatus" aria-live="polite"></p>
     <label>Reply language
       <select id="replyLanguage">
         <option value="auto" selected>Auto — match my language (English default, Portuguese in kind)</option>

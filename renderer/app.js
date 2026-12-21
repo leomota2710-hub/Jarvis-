@@ -44,9 +44,20 @@ settings.replyLanguage = (typeof JarvisPersonality !== 'undefined')
 settings.greatMen = settings.greatMen !== false;
 // Wake music persists as settings.wakeMusic {enabled, volume};
 // normalise on boot so corrupt storage can never blast or crash.
-settings.wakeMusic = (typeof JarvisWakeMusic !== 'undefined')
-  ? JarvisWakeMusic.normalizeWakeMusic(settings.wakeMusic)
-  : { enabled: true, volume: 35 };
+if (typeof JarvisWakeMusic !== 'undefined')
+  settings.wakeMusic = JarvisWakeMusic.normalizeWakeMusic(settings.wakeMusic);
+// If wakemusic.js failed to load, Leo's saved preference stays
+// untouched in storage; wakeMusicSettings() guards every read.
+function wakeMusicSettings() {
+  if (typeof JarvisWakeMusic !== 'undefined')
+    return JarvisWakeMusic.normalizeWakeMusic(settings.wakeMusic);
+  const raw = (settings.wakeMusic && typeof settings.wakeMusic === 'object')
+    ? settings.wakeMusic : {};
+  const v = (raw.volume === null || raw.volume === undefined ||
+    raw.volume === '' || typeof raw.volume === 'boolean') ? NaN : Number(raw.volume);
+  return { enabled: raw.enabled !== false,
+    volume: Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : 35 };
+}
 const wakeMusicPlayer = (typeof JarvisWakeMusic !== 'undefined')
   ? JarvisWakeMusic.createPlayer() : null;
 store.set('settings', settings);
@@ -108,8 +119,13 @@ async function loadVault() {
 // is silent on macOS - no voices - which is why she only typed).
 // Falls back to speechSynthesis, and failures are shown, never silent.
 let currentAudio = null, currentAudioUrl = null, speakingNow = false;
+let currentAudioSettle = null, speakGen = 0;
 function stopSpeaking() {
+  speakGen++; // any in-flight speak() is now superseded/stopped
   if (currentAudio) { try { currentAudio.pause(); } catch {} currentAudio = null; }
+  // Settle the playback promise: a stopped speak() must reach its
+  // finally (unduck, UI reset) instead of hanging forever.
+  if (currentAudioSettle) { const settle = currentAudioSettle; currentAudioSettle = null; settle(); }
   if (currentAudioUrl) { URL.revokeObjectURL(currentAudioUrl); currentAudioUrl = null; }
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   speakingNow = false;
@@ -120,8 +136,11 @@ function playAudioBuffer(audio, contentType) {
     currentAudioUrl = URL.createObjectURL(blob);
     const el = new Audio(currentAudioUrl);
     currentAudio = el;
-    el.onended = () => { if (currentAudio === el) stopSpeaking(); resolve(); };
-    el.onerror = () => { if (currentAudio === el) stopSpeaking(); reject(new Error('audio playback failed')); };
+    currentAudioSettle = resolve;
+    // Chunk end clears playback only — NOT stopSpeaking(), which
+    // would invalidate the speak() loop before the next chunk.
+    el.onended = () => { if (currentAudio === el) { currentAudio = null; currentAudioSettle = null; } resolve(); };
+    el.onerror = () => { if (currentAudio === el) { currentAudio = null; currentAudioSettle = null; } reject(new Error('audio playback failed')); };
     el.play().catch(reject);
   });
 }
@@ -150,6 +169,7 @@ async function speak(text, force, turnOpts) {
   const chunks = JarvisVoice.chunkForSpeech(text);
   if (!chunks.length) return;
   stopSpeaking();
+  const gen = ++speakGen; // only the latest speak() unducks/resets
   if (wakeMusicPlayer) wakeMusicPlayer.duck(true); // music beds under the voice
   speakingNow = true;
   if (voiceLoop) voiceLoop.setPhase('speaking');
@@ -158,30 +178,37 @@ async function speak(text, force, turnOpts) {
   try {
     const key = JarvisBrain.normalizeKeys(settings.keys).keys.openai;
     for (const chunk of chunks) {
-      if (!speakingNow) return; // Leo tapped stop
+      if (gen !== speakGen) return; // superseded or Leo tapped stop
       if (key) {
         try {
           const r = await JarvisVoice.synthesizeSpeech({ text: chunk, apiKey: key,
             personality: settings.personality, formalPersona: settings.formalPersona,
             replyLanguage: settings.replyLanguage,
             serious: turnOpts && turnOpts.serious !== undefined ? turnOpts.serious : undefined });
-          if (!speakingNow) return;
+          if (gen !== speakGen) return; // newer speak owns the voice now
           await playAudioBuffer(r.audio, r.contentType);
+          if (gen !== speakGen) return;
           continue;
         } catch (err) {
+          if (gen !== speakGen) return; // cancelled/superseded: stay silent
           if (err.status === 401 || err.status === 429) throw err; // visible, no silent fallback
           // model gone / playback issue: try system voice below
         }
       }
+      if (gen !== speakGen) return;
       await speakViaSynthesis(chunk);
+      if (gen !== speakGen) return;
     }
   } catch (err) {
+    if (gen !== speakGen) return; // superseded: no spurious error/orb clobber
     addMsg('assistant', 'I could not speak that reply aloud, Leo: ' + err.message);
     setOrb('idle', 'Voice reply failed — see chat');
   } finally {
     if (wakeMusicPlayer) wakeMusicPlayer.duck(false);
-    speakingNow = false;
-    if (!voiceLoop || !voiceLoop.active) { setOrb('idle', 'Systems online'); setTalk('🎙 Talk'); }
+    if (gen === speakGen) {
+      speakingNow = false;
+      if (!voiceLoop || !voiceLoop.active) { setOrb('idle', 'Systems online'); setTalk('🎙 Talk'); }
+    }
   }
 }
 
@@ -252,6 +279,7 @@ document.querySelectorAll('.chip[data-chip]').forEach(c => c.addEventListener('c
 // spoken reply (STATUS: SPEAKING) -> auto-listen again, hands-free.
 // Tap Talk again to stop. Silence detection ends each utterance.
 let recorder = null, recStream = null, recChunks = [], recTimer = null, transcribing = false;
+let recordingDucked = false;
 let vadCtx = null, vadTimer = null;
 function setTalk(label) { $('#talkBtn').textContent = label; }
 const voiceLoop = JarvisVoice.createVoiceLoop({
@@ -265,6 +293,8 @@ const voiceLoop = JarvisVoice.createVoiceLoop({
   }
 });
 function stopTracks() {
+  if (recordingDucked && wakeMusicPlayer) wakeMusicPlayer.duck(false);
+  recordingDucked = false;
   if (recTimer) { clearTimeout(recTimer); recTimer = null; }
   if (vadTimer) { clearInterval(vadTimer); vadTimer = null; }
   if (vadCtx) { vadCtx.close().catch(() => {}); vadCtx = null; }
@@ -324,9 +354,13 @@ async function finishRecording() {
 }
 async function startRecording() {
   if (recorder || transcribing || speakingNow) return;
+  // Duck wake music for the whole listen: the pad must not hold
+  // the silence detector open or be transcribed as Leo.
+  if (wakeMusicPlayer && !recordingDucked) { wakeMusicPlayer.duck(true); recordingDucked = true; }
   if (window.jarvisAPI && window.jarvisAPI.requestMic) {
     const perm = await window.jarvisAPI.requestMic().catch(() => null);
     if (perm && !perm.ok) {
+      stopTracks(); // release the music duck
       voiceLoop.fail();
       addMsg('assistant', JarvisVoice.micDeniedMessage(perm.status, perm.appName));
       setOrb('idle', 'Mic blocked — see steps above'); setTalk('🎙 Talk');
@@ -336,6 +370,7 @@ async function startRecording() {
     }
   }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+    stopTracks();
     voiceLoop.fail();
     addMsg('assistant', 'Recording is not available in this build, Leo. Type to me instead.');
     setTalk('🎙 Talk');
@@ -344,6 +379,7 @@ async function startRecording() {
   try {
     recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (err) {
+    stopTracks();
     voiceLoop.fail();
     const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
     addMsg('assistant', denied
@@ -358,11 +394,23 @@ async function startRecording() {
   const mimeType = JarvisVoice.pickMimeType(
     typeof MediaRecorder.isTypeSupported === 'function' ? MediaRecorder.isTypeSupported.bind(MediaRecorder) : null);
   recChunks = [];
-  recorder = new MediaRecorder(recStream, mimeType ? { mimeType } : undefined);
+  try {
+    recorder = new MediaRecorder(recStream, mimeType ? { mimeType } : undefined);
+  } catch (err) {
+    stopTracks(); voiceLoop.fail(); setTalk('🎙 Talk');
+    setOrb('idle', 'Mic unavailable — type instead');
+    addMsg('assistant', 'Microphone error: ' + (err.message || err) + '. Type to me instead, Leo.');
+    return;
+  }
   recorder.ondataavailable = (e) => { if (e.data && e.data.size) recChunks.push(e.data); };
   recorder.onstop = () => { stopTracks(); finishRecording(); };
   recorder.onerror = () => { stopTracks(); recorder = null; voiceLoop.fail(); setTalk('🎙 Talk'); setOrb('idle', 'Mic error — type instead'); };
-  recorder.start();
+  try { recorder.start(); } catch (err) {
+    recorder = null; stopTracks(); voiceLoop.fail(); setTalk('🎙 Talk');
+    setOrb('idle', 'Mic unavailable — type instead');
+    addMsg('assistant', 'Microphone error: ' + (err.message || err) + '. Type to me instead, Leo.');
+    return;
+  }
   voiceLoop.setPhase('listening');
   setOrb('listening', 'Listening… speak, then pause');
   setTalk('⏹ Stop & send');
@@ -376,6 +424,11 @@ async function startRecording() {
 // Key/mic/credit failures do NOT auto-start classic Talk: it needs the
 // same key and mic, so it would only fail again in Leo's face.
 let realtimeClient = null, realtimeActive = false, realtimeStarting = false;
+let realtimeDucked = false;
+function setRealtimeDuck(on) {
+  if (!wakeMusicPlayer || realtimeDucked === on) return;
+  realtimeDucked = on; wakeMusicPlayer.duck(on);
+}
 // Formal toggle applies to app messages too, not just brain/voice.
 function addressName() { return settings.formalPersona === false ? 'Leo' : 'Sir'; }
 let realtimeGen = 0, pendingRealtimeUser = null;
@@ -419,7 +472,6 @@ async function startRealtime() {
       setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
       return true; // handled; do not fall through to legacy loop
     }
-    realtimeActive = true;
     pendingRealtimeUser = null;
     setOrb('thinking', 'Connecting real-time voice…'); setTalk('⏹ Stop conversation');
     const client = new JarvisRealtime.RealtimeVoiceClient({
@@ -486,6 +538,7 @@ async function startRealtime() {
         if (realtimeClient !== client) return;
         const was = realtimeActive;
         realtimeActive = false; realtimeClient = null; pendingRealtimeUser = null;
+        setRealtimeDuck(false);
         setTalk('🎙 Talk'); setOrb('idle', 'Systems online');
         if (!was) return;
         const futile = err && (err.status === 401 || err.status === 429 ||
@@ -500,10 +553,12 @@ async function startRealtime() {
       }
     });
     realtimeClient = client;
+    realtimeActive = true;
+    setRealtimeDuck(true); // open mic + spoken replies: bed stays ducked
     try { await client.connect(); }
     catch (err) { /* onFallback already reported once; just tidy state */
       if (realtimeClient === client && realtimeActive) {
-        realtimeActive = false; realtimeClient = null;
+        realtimeActive = false; realtimeClient = null; setRealtimeDuck(false);
         setTalk('🎙 Talk'); setOrb('idle', 'Systems online');
       }
     }
@@ -512,7 +567,7 @@ async function startRealtime() {
 }
 function stopRealtime(quiet) {
   realtimeGen++; // invalidate any in-flight start
-  realtimeActive = false; pendingRealtimeUser = null;
+  realtimeActive = false; pendingRealtimeUser = null; setRealtimeDuck(false);
   if (realtimeClient) { try { realtimeClient.disconnect(); } catch {} realtimeClient = null; }
   setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
   if (!quiet) addMsg('assistant', 'Voice conversation stopped, ' + addressName() + '. Tap Talk when you want me again.');
@@ -586,12 +641,50 @@ $('#wakeMusicVolume')?.addEventListener('input', () => {
   updateWakeMusicVolumeLabel();
   if (wakeMusicPlayer) wakeMusicPlayer.setVolume(Number($('#wakeMusicVolume').value));
 });
-$('#previewWakeMusic')?.addEventListener('click', () => {
-  if (!wakeMusicPlayer) return;
-  // Preview respects the toggle/volume exactly as Rise would.
-  wakeMusicPlayer.play({ enabled: $('#wakeMusic').checked,
+let previewPlaying = false, previewToken = 0, previewTimer = null;
+function resetPreviewUi() {
+  previewPlaying = false;
+  if (previewTimer) { clearTimeout(previewTimer); previewTimer = null; }
+  const btn = $('#previewWakeMusic'); if (btn) btn.textContent = 'Preview wake music';
+}
+function stopWakeMusicPreview() {
+  previewToken++; // cancel a preview still resuming, not just playing
+  const was = previewPlaying; // pending previews count as playing
+  resetPreviewUi();
+  // Only stop the player for an actual preview — closing Settings
+  // must not kill wake music from a Rise ritual.
+  if (was && wakeMusicPlayer) wakeMusicPlayer.stop(0.6);
+  return was;
+}
+$('#previewWakeMusic')?.addEventListener('click', async () => {
+  const status = $('#wakeMusicStatus');
+  if (previewPlaying) { stopWakeMusicPreview(); if (status) status.textContent = ''; return; }
+  if (!wakeMusicPlayer) { if (status) status.textContent = 'Wake music unavailable in this build.'; return; }
+  if (realtimeActive || realtimeStarting || voiceLoop.active || recorder || speakingNow) {
+    if (status) status.textContent = 'Stop the voice conversation first — preview would feed the microphone.';
+    return;
+  }
+  if (!$('#wakeMusic').checked) { if (status) status.textContent = 'Wake music is off — tick the box to preview it.'; return; }
+  if (Number($('#wakeMusicVolume').value) <= 0) { if (status) status.textContent = 'Volume is 0 — raise it to preview.'; return; }
+  const token = ++previewToken;
+  previewPlaying = true; // pending counts: close/uncheck can cancel it
+  const started = await wakeMusicPlayer.play({ enabled: true,
     volume: Number($('#wakeMusicVolume').value) });
+  if (token !== previewToken) return; // cancelled while resuming
+  previewPlaying = started;
+  $('#previewWakeMusic').textContent = started ? 'Stop preview' : 'Preview wake music';
+  if (status) status.textContent = started
+    ? 'Playing the original wake swell. It fades out on its own; Save keeps these settings.'
+    : 'Could not start audio just now — try again after tapping Talk once.';
+  if (started) previewTimer = setTimeout(() => {
+    resetPreviewUi();
+    const st = $('#wakeMusicStatus'); if (st) st.textContent = '';
+  }, ((typeof JarvisWakeMusic !== 'undefined' ? JarvisWakeMusic.DURATION_SECONDS : 16) + 1) * 1000);
 });
+$('#wakeMusic')?.addEventListener('change', () => {
+  if (!$('#wakeMusic').checked) stopWakeMusicPreview();
+});
+$('#settings')?.addEventListener('close', stopWakeMusicPreview);
 $('#settingsBtn').addEventListener('click', () => {
   fillModels();
   fillPersonalitySliders(settings.personality);
@@ -600,8 +693,8 @@ $('#settingsBtn').addEventListener('click', () => {
   $('#formalPersona').checked = settings.formalPersona !== false; $('#realtimeVoice').checked = settings.realtimeVoice !== false;
   $('#replyLanguage').value = settings.replyLanguage;
   $('#greatMen').checked = settings.greatMen !== false;
-  $('#wakeMusic').checked = settings.wakeMusic.enabled !== false;
-  $('#wakeMusicVolume').value = settings.wakeMusic.volume;
+  $('#wakeMusic').checked = wakeMusicSettings().enabled !== false;
+  $('#wakeMusicVolume').value = wakeMusicSettings().volume;
   updateWakeMusicVolumeLabel();
   $('#settings').showModal();
 });
@@ -645,10 +738,8 @@ $('#saveSettings').addEventListener('click', async (e) => {
     ? JarvisWakeMusic.normalizeWakeMusic({ enabled: $('#wakeMusic').checked,
         volume: Number($('#wakeMusicVolume').value) })
     : { enabled: $('#wakeMusic').checked, volume: Number($('#wakeMusicVolume').value) };
-  if (wakeMusicPlayer) {
-    wakeMusicPlayer.setVolume(settings.wakeMusic.volume);
-    if (!settings.wakeMusic.enabled) wakeMusicPlayer.stop(0.4);
-  }
+  stopWakeMusicPreview(); // Save ends preview; Rise plays it for real
+  if (wakeMusicPlayer) wakeMusicPlayer.setVolume(wakeMusicSettings().volume);
   settings.personality = readPersonalitySliders();
   store.set('settings', settings); refreshBadge();
   const personalityChanged = JSON.stringify(settings.personality) !== oldPersonality ||
@@ -1149,6 +1240,10 @@ let materialiseGen = 0;
 function dispatchShowcase(action) {
   const wasActive = showcaseState.active;
   showcaseState = JarvisShowcase.reduce(showcaseState, action);
+  // Every exit path (button, Esc, chip, voice, typed) fades the
+  // wake music here — one place, no forgotten button.
+  if (wasActive && !showcaseState.active && wakeMusicPlayer)
+    wakeMusicPlayer.stop(1.2);
   // Entering (or waking into) showcase: clear anything personal that
   // was on screen before the camera-friendly scene takes over.
   if (!wasActive && showcaseState.active) $('#hudPanel').hidden = true;
@@ -1181,11 +1276,11 @@ function renderDemoPanel() {
 function applyShowcaseCommandUi(cmd) {
   // Wake music: original generated swell on Rise, fade on
   // good-night/exit. Showcase-safe (no data, no caption), ducked
-  // under classic speech in speak(); realtime voice speaks over
-  // the quiet bed. Fire-and-forget: music never blocks the ritual.
+  // under classic speech, classic listening and the whole
+  // realtime session. Fire-and-forget: never blocks the ritual.
   if (wakeMusicPlayer && typeof JarvisWakeMusic !== 'undefined') {
-    if (JarvisWakeMusic.shouldPlay(cmd.type, settings.wakeMusic))
-      wakeMusicPlayer.play(settings.wakeMusic);
+    if (JarvisWakeMusic.shouldPlay(cmd.type, wakeMusicSettings()))
+      wakeMusicPlayer.play(wakeMusicSettings());
     else if (JarvisWakeMusic.shouldStop(cmd.type))
       wakeMusicPlayer.stop(cmd.type === 'goodnight' ? 2.5 : 1.2);
   }
@@ -1226,7 +1321,6 @@ async function runShowcaseCommand(cmd, opts) {
   setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
 }
 $('#showcaseBtn')?.addEventListener('click', () => {
-  if (showcaseState.active && wakeMusicPlayer) wakeMusicPlayer.stop(1.2);
   dispatchShowcase({ type: 'toggle' });
   if (showcaseState.active)
     setShowcaseCaption('assistant', JarvisShowcase.wakeLine(new Date(), lastLang, settings.formalPersona));
@@ -1242,5 +1336,5 @@ $('#demoClose')?.addEventListener('click', () => dispatchShowcase({ type: 'demo-
 document.addEventListener('keydown', (e) => {
   const dlg = $('#settings');
   if (dlg && dlg.open) return; // dialog owns Esc (closes itself only)
-  if (e.key === 'Escape' && showcaseState.active) { if (wakeMusicPlayer) wakeMusicPlayer.stop(1.2); dispatchShowcase({ type: 'exit' }); }
+  if (e.key === 'Escape' && showcaseState.active) dispatchShowcase({ type: 'exit' });
 });
