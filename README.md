@@ -1,6 +1,8 @@
 # Jarvis — Mac app prototype
 
-Leo's Jarvis interface installed on his MacBook: black HUD, glowing orb, chat,
+Leo's Jarvis interface installed on his MacBook: black HUD, a particle
+humanoid face (blue particles, warm core, `STATUS:` line + live captions
+that react to listening/thinking/speaking), chat,
 voice, Obsidian vault context, and a **brain router** that chooses between
 Muse (Meta), Claude (Anthropic) and ChatGPT (OpenAI) per task.
 

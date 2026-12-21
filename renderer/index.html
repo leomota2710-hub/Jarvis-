@@ -24,8 +24,11 @@
 <main>
   <section id="left">
     <div id="orbWrap">
+      <canvas id="particleCanvas" width="340" height="380" aria-hidden="true"></canvas>
       <div id="orb" class="idle"><div class="ring r1"></div><div class="ring r2"></div><div class="core"></div></div>
+      <div id="particleStatus" aria-live="polite">STATUS: IDLE</div>
       <div id="orbState">Systems online</div>
+      <div id="caption" aria-live="polite"></div>
       <button id="talkBtn" title="Talk to Jarvis">🎙 Talk</button>
     </div>
     <div id="cards">
@@ -87,6 +90,7 @@
 
 <script src="brain.js"></script>
 <script src="voice.js"></script>
+<script src="particles.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

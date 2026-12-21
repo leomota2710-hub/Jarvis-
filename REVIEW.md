@@ -44,3 +44,14 @@ Reviewed. Fixed: ASS subtitle injection via braces in hook text; --broll
 spec validation (file exists, positive times); transcript JSON shape
 validation; refuse output == input (never overwrite the raw video).
 Subprocess calls use arg arrays (no shell). Nothing uploads anywhere.
+
+## Particle humanoid (renderer/particles.js)
+Senior Dev review, every line: original canvas code, no external assets,
+no personal data. 850 particles (hard cap 2000), DPR capped at 2, pauses
+on `visibilitychange`, single static frame under `prefers-reduced-motion`,
+CSS orb kept as fallback if canvas init fails. Status/caption written via
+`textContent` only (no HTML injection from chat text). States derive from
+existing `setOrb` calls, including `idle` + error label -> error state.
+Verified: `npm test` (incl. new test/particles.test.js), `node --check`
+on renderer files, headless fake-canvas smoke for all five states,
+hidden-pause, reduced-motion and destroy().

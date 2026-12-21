@@ -24,7 +24,17 @@ let history = store.get('history', []);
 let vaultNotes = [];
 
 const orb = $('#orb'), orbState = $('#orbState');
-function setOrb(state, label) { orb.className = state; orbState.textContent = label; }
+// Particle humanoid (particles.js) mirrors every orb state; if it fails
+// to start, the CSS orb below stays visible as the fallback.
+const particleFace = (typeof JarvisParticles !== 'undefined')
+  ? JarvisParticles.create($('#particleCanvas'),
+      { statusEl: $('#particleStatus'), captionEl: $('#caption') })
+  : null;
+if (particleFace) $('#orbWrap').classList.add('particles-on');
+function setOrb(state, label) {
+  orb.className = state; orbState.textContent = label;
+  if (particleFace) particleFace.setState(state, label);
+}
 function refreshBadge() {
   const b = $('#modeBadge');
   const have = JarvisBrain.connectedBrains(settings).map(k => JarvisBrain.BRAIN_NAMES[k]);
@@ -38,6 +48,7 @@ function addMsg(role, text, brainLabel) {
   const who = document.createElement('span'); who.className = 'who';
   who.textContent = role === 'user' ? 'Leo' : 'Jarvis' + (brainLabel ? ' · ' + brainLabel : '');
   div.append(who, document.createTextNode(text));
+  if (particleFace) particleFace.setCaption(role, text); // live caption line
   $('#messages').append(div);
   $('#messages').scrollTop = $('#messages').scrollHeight;
 }
