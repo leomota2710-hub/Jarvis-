@@ -135,7 +135,7 @@ macOS dictation (press Fn twice) in the message box.
 - Chat history and settings persist locally; no cloud sync.
 - Model names may change; pick from the dropdowns or edit `renderer/brain.js`.
 - API usage costs money per message on your provider accounts. Start with
-  one cheap model (e.g. Muse Spark or GPT mini) and watch usage.
+  one cheap model (e.g. Muse Spark or gpt-6-luna) and watch usage.
 
 ## Develop / test
 

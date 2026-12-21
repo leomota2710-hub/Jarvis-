@@ -7,7 +7,7 @@ const store = {
 const savedSettings = store.get('settings', {});
 let settings = Object.assign(
   { mode: 'auto', keys: { meta: '', anthropic: '', openai: '' },
-    models: { meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-5-mini' },
+    models: { meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-6-luna' },
     vaultPath: '', useVault: true, writeMemory: true, speakReplies: false },
   savedSettings
 );
@@ -16,7 +16,10 @@ if (savedSettings.apiKey && savedSettings.provider) settings.keys[savedSettings.
 settings.keys = Object.assign({ meta: '', anthropic: '', openai: '' }, settings.keys);
 const bootNorm = (typeof JarvisBrain !== 'undefined') ? JarvisBrain.normalizeKeys(settings.keys) : { keys: settings.keys, notes: [] };
 settings.keys = bootNorm.keys;
-settings.models = Object.assign({ meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-5-mini' }, settings.models);
+settings.models = Object.assign({ meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-6-luna' }, settings.models);
+for (const p of ['meta', 'anthropic', 'openai'])
+  settings.models[p] = JarvisBrain.normalizeModel(p, settings.models[p]);
+store.set('settings', settings);
 let history = store.get('history', []);
 let vaultNotes = [];
 
@@ -24,7 +27,7 @@ const orb = $('#orb'), orbState = $('#orbState');
 function setOrb(state, label) { orb.className = state; orbState.textContent = label; }
 function refreshBadge() {
   const b = $('#modeBadge');
-  const have = Object.keys(settings.keys).filter(k => settings.keys[k]).map(k => JarvisBrain.BRAIN_NAMES[k]);
+  const have = JarvisBrain.connectedBrains(settings).map(k => JarvisBrain.BRAIN_NAMES[k]);
   b.textContent = have.length ? 'brains: ' + have.join(' + ') + ' · ' + settings.mode : 'demo mode — add API keys in Settings';
   b.classList.toggle('live', have.length > 0);
   document.querySelectorAll('.brainBtn').forEach(x => x.classList.toggle('active', x.dataset.mode === settings.mode));
@@ -66,6 +69,10 @@ async function ask(text) {
   try {
     const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, text) : [];
     const r = await JarvisBrain.callBrainRouted({ text, settings, history, vaultNotes: notes });
+    if (r.modelUsed && r.brain.provider && settings.models[r.brain.provider] !== r.modelUsed) {
+      settings.models[r.brain.provider] = r.modelUsed; store.set('settings', settings);
+      if (r.fellBackFrom) r.text += '\n\n(Model ' + r.fellBackFrom + ' is retired, so I switched to ' + r.modelUsed + ' and saved it.)';
+    }
     addMsg('assistant', r.text, r.brain.label + ' — ' + r.brain.reason);
     history.push({ role: 'assistant', content: r.text });
     history = history.slice(-40); store.set('history', history);
@@ -167,7 +174,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
   settings.useVault = $('#useVault').checked; settings.writeMemory = $('#writeMemory').checked; settings.speakReplies = $('#speakReplies').checked;
   store.set('settings', settings); refreshBadge(); await loadVault();
   $('#settings').close();
-  const have = Object.keys(settings.keys).filter(k => settings.keys[k]).map(k => JarvisBrain.BRAIN_NAMES[k]);
+  const have = JarvisBrain.connectedBrains(settings).map(k => JarvisBrain.BRAIN_NAMES[k]);
   const extra = [...norm.notes, ...norm.warnings].join(' ');
   addMsg('assistant', (have.length ? 'Brains connected: ' + have.join(', ') + '. Keys stay on this Mac only. Auto mode chooses per task.' : 'Saved. Still in demo mode until you add an API key.') + (extra ? ' ' + extra : ''));
 });
@@ -176,7 +183,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
 if (bootNorm.notes.length) { store.set('settings', settings); }
 refreshBadge(); loadVault();
 if (bootNorm.notes.length) addMsg('assistant', bootNorm.notes.join(' ') + ' Brains connected: ' +
-  Object.keys(settings.keys).filter(k => settings.keys[k]).map(k => JarvisBrain.BRAIN_NAMES[k]).join(', ') + '.');
+  JarvisBrain.connectedBrains(settings).map(k => JarvisBrain.BRAIN_NAMES[k]).join(', ') + '.');
 if (history.length) history.slice(-12).forEach(m => addMsg(m.role, m.content));
 else addMsg('assistant', 'Good evening, Leo. Jarvis online' + (Object.values(settings.keys).some(Boolean) ? '. Auto brain routing on.' : ' in demo mode — open Settings and paste an API key to wake my brain.'));
 

@@ -18,9 +18,32 @@
 
   const PROVIDERS = {
     anthropic: { label: 'Anthropic Claude', models: ['claude-sonnet-4-5', 'claude-opus-4-5', 'claude-haiku-4-5'] },
-    openai: { label: 'OpenAI ChatGPT', models: ['gpt-5', 'gpt-5-mini', 'gpt-4o', 'gpt-4o-mini'] },
+    // Dec 2026: gpt-5/gpt-5-mini/gpt-5-nano shut down 11 Dec 2026.
+    // Cheapest current first: gpt-6-luna ($0.10/$0.50 per 1M), then
+    // gpt-6.1-terra (official gpt-5-mini replacement), then gpt-6.2-sol.
+    openai: { label: 'OpenAI ChatGPT', models: ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol'] },
     meta: { label: 'Meta Model API', models: ['muse-spark-1.3', 'muse-wonder-1.0'] }
   };
+
+  // Models retired by providers: never send these, migrate silently.
+  const DEPRECATED_MODELS = {
+    openai: ['gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'gpt-5-pro', 'o3', 'o3-pro', 'gpt-4o', 'gpt-4o-mini'],
+    anthropic: [], meta: []
+  };
+  function normalizeModel(provider, model) {
+    const list = (PROVIDERS[provider] || {}).models || [];
+    if (model && list.includes(model)) return model;
+    return list[0] || model || null; // unknown/deprecated -> current cheap default
+  }
+  function modelFallbacks(provider, model) {
+    const list = (PROVIDERS[provider] || {}).models || [];
+    const first = normalizeModel(provider, model);
+    return [first, ...list.filter(m => m !== first)];
+  }
+  function isModelGoneError(err) {
+    return !!err && (err.status === 404 || err.code === 'model_not_found' ||
+      /deprecated|model_not_found|does not exist|not found.*model|model.*not found/i.test(String(err.message || '')));
+  }
 
   function demoReply(text) {
     const t = String(text || '').toLowerCase();
@@ -57,7 +80,7 @@
     return out;
   }
 
-  async function callBrain(opts) {
+  async function callBrainOnce(opts) {
     // opts: {provider, apiKey, model, history:[{role,content}], vaultNotes:[{path,text}], fetchImpl}
     const fetchImpl = opts.fetchImpl || global.fetch;
     if (!opts.apiKey) {
@@ -81,7 +104,7 @@
         body: JSON.stringify({ model: opts.model, max_tokens: 1024, system, messages: history })
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(res.status === 401 ? 'Claude rejected that key (401). Check the key in Settings — Jarvis auto-detects sk-ant- keys as Claude.' : 'Anthropic error ' + res.status + ': ' + ((data.error && data.error.message) || 'check key/model'));
+      if (!res.ok) { const e = new Error(res.status === 401 ? 'Claude rejected that key (401). Check the key in Settings — Jarvis auto-detects sk-ant- keys as Claude.' : 'Anthropic error ' + res.status + ': ' + ((data.error && data.error.message) || 'check key/model')); e.status = res.status; e.code = data.error && data.error.code; throw e; }
       const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
       return { text: text || '(empty reply)', demo: false };
     }
@@ -94,9 +117,28 @@
       body: JSON.stringify({ model: opts.model, messages: [{ role: 'system', content: system }, ...history] })
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(res.status === 401 ? BRAIN_NAMES[opts.provider] + ' rejected that key (401). Check the key in Settings — sk- keys are auto-detected as ChatGPT.' : (opts.provider === 'meta' ? 'Meta' : 'OpenAI') + ' error ' + res.status + ': ' + ((data.error && data.error.message) || 'check key/model'));
+    if (!res.ok) { const e = new Error(res.status === 401 ? BRAIN_NAMES[opts.provider] + ' rejected that key (401). Check the key in Settings — sk- keys are auto-detected as ChatGPT.' : (opts.provider === 'meta' ? 'Meta' : 'OpenAI') + ' error ' + res.status + ': ' + ((data.error && data.error.message) || 'check key/model')); e.status = res.status; e.code = data.error && data.error.code; throw e; }
     const text = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
     return { text: (text || '(empty reply)').trim(), demo: false };
+  }
+
+  // On a 404 / deprecated-model error, retry the next current model for
+  // that provider and report modelUsed so the caller can save it.
+  async function callBrain(opts) {
+    if (!opts.apiKey) return callBrainOnce(opts);
+    const candidates = modelFallbacks(opts.provider, opts.model);
+    let lastErr;
+    for (let i = 0; i < candidates.length; i++) {
+      try {
+        const r = await callBrainOnce({ ...opts, model: candidates[i] });
+        return { ...r, modelUsed: candidates[i],
+          fellBackFrom: (opts.model && opts.model !== candidates[i]) ? opts.model : null };
+      } catch (err) {
+        lastErr = err;
+        if (!isModelGoneError(err) || i === candidates.length - 1) throw err;
+      }
+    }
+    throw lastErr;
   }
 
   // Brain router: Jarvis chooses per task in Auto mode.
@@ -143,6 +185,13 @@
     return { keys, notes, warnings };
   }
 
+  // Only brains with a real (normalised) key count as connected.
+  // In particular Muse is NOT connected just because it is the default.
+  function connectedBrains(settings) {
+    const keys = normalizeKeys((settings && settings.keys) || {}).keys;
+    return ['meta', 'anthropic', 'openai'].filter(p => keys[p]);
+  }
+
   function chooseBrain(text, settings) {
     // settings: {mode:'auto'|'anthropic'|'openai'|'meta', keys:{...}, models:{...}}
     // Normalised here too, so a key saved in the wrong field before this
@@ -159,7 +208,7 @@
     const provider = order.find(p => keys[p]) || null;
     if (!provider) return { provider: null, model: null, reason, demo: true, label: 'Demo' };
     return {
-      provider, model: models[provider] || PROVIDERS[provider].models[0],
+      provider, model: normalizeModel(provider, models[provider]),
       reason: provider === wanted ? reason : reason + ' (fallback: no ' + BRAIN_NAMES[wanted] + ' key)',
       demo: false, label: BRAIN_NAMES[provider]
     };
@@ -176,7 +225,7 @@
       provider: choice.provider, apiKey: normalizeKeys(opts.settings.keys).keys[choice.provider],
       model: choice.model, history: opts.history, vaultNotes: opts.vaultNotes, fetchImpl: opts.fetchImpl
     });
-    return { text: r.text, demo: false, brain: choice };
+    return { text: r.text, demo: false, brain: { ...choice, model: r.modelUsed || choice.model }, modelUsed: r.modelUsed, fellBackFrom: r.fellBackFrom };
   }
 
   // Shared memory: ONE Obsidian vault every brain reads/writes.
@@ -221,7 +270,7 @@
     return md;
   }
 
-  const api = { SYSTEM_PROMPT, PROVIDERS, BRAIN_NAMES, ROUTES, detectKeyProvider, normalizeKeys, demoReply, relevantNotes, memoryContext, extractFacts, journalEntry, callBrain, chooseBrain, callBrainRouted };
+  const api = { SYSTEM_PROMPT, PROVIDERS, BRAIN_NAMES, ROUTES, DEPRECATED_MODELS, normalizeModel, modelFallbacks, isModelGoneError, connectedBrains, detectKeyProvider, normalizeKeys, demoReply, relevantNotes, memoryContext, extractFacts, journalEntry, callBrain, chooseBrain, callBrainRouted };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisBrain = api;
 })(typeof window !== 'undefined' ? window : globalThis);
