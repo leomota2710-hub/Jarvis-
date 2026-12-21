@@ -99,7 +99,7 @@ console.log('temple scene PASS');
 })();
 
 // v0.12 light design perf caps (Intel Mac, no freeze)
-assert.deepStrictEqual(P.PERF, { maxParticles: 240, defaultParticles: 200, fps: 30, idleFps: 20, maxDpr: 1, stars: 24 });
+assert.deepStrictEqual(P.PERF, { maxParticles: 420, defaultParticles: 340, fps: 30, idleFps: 20, maxDpr: 1, stars: 14 });
 const fs = require('fs');
 const css = fs.readFileSync(__dirname + '/../renderer/styles.css', 'utf8');
 assert.ok(!css.includes('data:image'), 'v0.13 from zero: no photo backdrop');
@@ -126,3 +126,48 @@ let e = e0; for (let i = 0; i < 200; i++) e = P.lerpEnergy(e, e1, 0.05);
 assert.ok(Math.abs(e - e1) < 0.001, 'energy converges');
 assert.strictEqual(P.lerpEnergy(e0, e1, 0), e0);
 console.log('living orb PASS');
+
+// v0.17 black hole (Leo: cleaner, "more like a black hole",
+// disc visibly moving even at idle): disc geometry + caps
+const sc = P.makeBlackHole();
+assert.strictEqual(sc.length, 340);
+assert.strictEqual(P.makeBlackHole(99999).length, 420, 'hard point cap');
+assert.deepStrictEqual(P.makeBlackHole(100).map(p=>[p.theta,p.r]),
+  P.makeBlackHole(100).map(p=>[p.theta,p.r]), 'deterministic');
+assert.ok(sc.filter(p=>!p.infall).every(p => p.r >= P.BLACKHOLE.innerR && p.r <= 1.001),
+  'disc points outside the event horizon');
+assert.ok(sc.some(p => p.infall) && sc.filter(p=>p.infall).length < sc.length * 0.15,
+  'sparse infalling points');
+assert.strictEqual(sc.filter(p => p.highlight).length, P.BLACKHOLE.highlights);
+assert.ok(sc.filter(p=>p.highlight).every(p=>!p.infall), 'flares live in the disc');
+// projection: flattened disc (tilt), depth varies, rotation moves points
+for (const p of sc) P.projectBlackHole(p, 0.7, 0.16);
+assert.ok(sc.every(p => Math.abs(p.sx) <= 1.35 && Math.abs(p.sy) <= 0.55),
+  'disc is a tilted ellipse, not a sphere');
+assert.ok(Math.max(...sc.map(p=>p.sz)) > 0.9 && Math.min(...sc.map(p=>p.sz)) < -0.9,
+  'front/back depth for core occlusion');
+const probe = { ...sc.find(p=>!p.infall) };
+P.projectBlackHole(probe, 0, 0.16); const x0 = probe.sx;
+P.projectBlackHole(probe, 1.2, 0.16);
+assert.ok(Math.abs(probe.sx - x0) > 0.01, 'disc visibly rotates');
+// inner orbits faster than outer (Kepler-style swirl)
+const inner = { theta: 0, r: P.BLACKHOLE.innerR, yOff: 0, highlight: false, infall: false };
+const outer = { theta: 0, r: 1, yOff: 0, highlight: false, infall: false };
+P.projectBlackHole(inner, 0.5, 0.16); P.projectBlackHole(outer, 0.5, 0.16);
+assert.ok(inner.th > outer.th * 1.8, 'inner disc swirls faster');
+// highlights flare slightly outward with energy
+const hi = sc.find(p => p.highlight);
+P.projectBlackHole(hi, 0.7, 0.16); const hiIdle = Math.hypot(hi.sx, hi.sy / P.BLACKHOLE.tilt);
+P.projectBlackHole(hi, 0.7, 1);
+assert.ok(Math.hypot(hi.sx, hi.sy / P.BLACKHOLE.tilt) > hiIdle, 'flare expands when thinking');
+assert.strictEqual(P.fpsFor('idle'), 20); assert.strictEqual(P.fpsFor('speaking'), 30);
+// idle rotation is clearly alive, not static (Leo 23:44)
+const src = require('fs').readFileSync(__dirname + '/../renderer/particles.js', 'utf8');
+assert.ok(/rotation \+= dt \* \(0\.22 \+ e \* e \* 1\.35\)/.test(src),
+  'idle swirl speed present within 20fps cap');
+console.log('black hole PASS');
+
+assert.ok(P.discRadius(380,218) > P.discRadius(320,184) &&
+  P.discRadius(320,184) > P.discRadius(272,156),
+  'black hole actually shrinks as chat grows');
+console.log('disc shrink PASS');

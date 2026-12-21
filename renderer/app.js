@@ -145,7 +145,7 @@ function setShowcaseCaption(role, text) {
 function refreshBadge() {
   const b = $('#modeBadge');
   const have = JarvisBrain.connectedBrains(settings).map(k => JarvisBrain.BRAIN_NAMES[k]);
-  b.textContent = have.length ? 'brains: ' + have.join(' + ') + ' · ' + settings.mode : 'demo mode — add API keys in Settings';
+  b.textContent = have.length ? have.join(' + ') : 'demo mode — add API keys in Settings';
   b.classList.toggle('live', have.length > 0);
   document.querySelectorAll('.brainBtn').forEach(x => x.classList.toggle('active', x.dataset.mode === settings.mode));
 }
@@ -183,9 +183,13 @@ function refreshMemoryStatus(state) {
 function addMsg(role, text, brainLabel, opts) {
   const div = document.createElement('div');
   div.className = 'msg ' + (role === 'user' ? 'leo' : 'jarvis');
-  const who = document.createElement('span'); who.className = 'who';
-  who.textContent = role === 'user' ? 'Leo' : 'Jarvis' + (brainLabel ? ' · ' + brainLabel : '');
-  div.append(who);
+  // Clean shot (Leo, v0.17): no label over every message —
+  // alignment and tone say who spoke. Identity/brain stay
+  // available to assistive tech and on hover.
+  const sr = document.createElement('span'); sr.className = 'srOnly';
+  sr.textContent = (role === 'user' ? 'Leo: ' : 'Jarvis: ');
+  div.append(sr);
+  if (brainLabel) div.title = 'Jarvis · ' + brainLabel;
   if (role === 'user' || typeof JarvisMarkdown === 'undefined') {
     div.append(document.createTextNode(text));
   } else {
@@ -376,7 +380,7 @@ async function ask(text, opts) {
   }
 }
 
-// Living orb (v0.16, Leo): typing wakes the dots — they move
+// Living sculpture bubble (v0.17, Leo): typing wakes the dots — they move
 // like Jarvis is thinking/alive — then settle back to the slow
 // idle drift a couple of seconds after he stops. Never overrides
 // listening/thinking/speaking (voice and brain own those states).
@@ -390,7 +394,7 @@ setOrb = function (state, label) {
 $('#input').addEventListener('input', () => {
   if (orbBusy) return;
   if (preTypingLabel === null) preTypingLabel = orbState.textContent;
-  setOrb('typing', 'Listening…'); // wrapper: orbBusy stays false, showcase label follows
+  setOrb('typing', 'Typing…'); // wrapper: orbBusy stays false, showcase label follows
   clearTimeout(typingTimer);
   typingTimer = setTimeout(() => {
     if (!orbBusy) setOrb('idle', preTypingLabel || 'Systems online');
@@ -1333,6 +1337,163 @@ async function briefingNoteText() {
   const note = JarvisRituals.findBriefingNote(vaultNotes);
   return note ? note.text : '';
 }
+// Projects charts (v0.17, Leo: real graphics — pizza/donut,
+// orbit rings, line, bars). Inline SVG built with DOM calls
+// only (no innerHTML, no chart library, Intel-light). Data
+// from panels.js stage model + office roster; estimates are
+// labelled estimates in the panel copy.
+function svgEl(tag, attrs) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attrs) el.setAttribute(k, String(attrs[k]));
+  return el;
+}
+function arcPath(cx, cy, r, start, end) {
+  const x1 = cx + Math.cos(start) * r, y1 = cy + Math.sin(start) * r;
+  const x2 = cx + Math.cos(end) * r, y2 = cy + Math.sin(end) * r;
+  const large = (end - start) > Math.PI ? 1 : 0;
+  return 'M ' + x1.toFixed(1) + ' ' + y1.toFixed(1) +
+    ' A ' + r + ' ' + r + ' 0 ' + large + ' 1 ' +
+    x2.toFixed(1) + ' ' + y2.toFixed(1);
+}
+function chartCard(title, note) {
+  const card = hudEl('div', 'chartCard');
+  card.append(hudEl('h4', 'chartTitle', title));
+  if (note) card.append(hudEl('p', 'chartNote', note));
+  return card;
+}
+function renderProjectsCharts(stages, pt, agentsNote) {
+  const P = JarvisPanels;
+  const grid = hudEl('div', 'chartGrid');
+  const overall = Math.round(P.overallProgress(stages) * 100);
+  const statusColour = { done: '#38bdf8', current: '#e0f2fe', next: 'rgba(56,189,248,.16)' };
+
+  // Donut ("pizza"): one equal slice per stage, coloured by
+  // status; centre shows the derived overall estimate.
+  const donut = chartCard(pt ? 'Construção do Jarvis' : 'Building Jarvis',
+    pt ? 'Uma fatia por etapa · feito = cheio, agora = metade, a seguir = vazio'
+       : 'One slice per stage · done = full, now = half, next = empty');
+  const dSvg = svgEl('svg', { viewBox: '0 0 200 200', class: 'chartSvg', role: 'img',
+    'aria-label': 'Donut chart of Jarvis build stages, about ' + overall + ' percent complete, estimate' });
+  for (const slice of P.donutSlices(stages)) {
+    const gap = 0.035;
+    dSvg.append(svgEl('path', {
+      d: arcPath(100, 100, 74, slice.start + gap, slice.end - gap),
+      fill: 'none', 'stroke-width': 26,
+      stroke: 'rgba(56,189,248,.16)', 'stroke-linecap': 'butt'
+    }));
+    if (slice.progress > 0) dSvg.append(svgEl('path', {
+      d: arcPath(100, 100, 74, slice.start + gap,
+        slice.start + (slice.end - slice.start) * slice.progress - gap),
+      fill: 'none', 'stroke-width': 26,
+      stroke: statusColour[slice.status], 'stroke-linecap': 'butt'
+    }));
+  }
+  const pct = svgEl('text', { x: 100, y: 100, class: 'chartBig', 'text-anchor': 'middle' });
+  pct.textContent = '≈' + overall + '%';
+  const pctSub = svgEl('text', { x: 100, y: 122, class: 'chartSmall', 'text-anchor': 'middle' });
+  pctSub.textContent = pt ? 'estimativa' : 'estimate';
+  dSvg.append(pct, pctSub);
+  donut.append(dSvg);
+  const legend = hudEl('div', 'chartLegend');
+  for (const st of stages) {
+    const item = hudEl('span', 'legendItem');
+    const dot = hudEl('span', 'legendDot');
+    dot.style.background = statusColour[st.status];
+    item.append(dot, document.createTextNode(st.title + ' · ' +
+      (st.status === 'done' ? (pt ? 'feito' : 'done')
+        : st.status === 'current' ? (pt ? 'agora' : 'now')
+        : (pt ? 'a seguir' : 'next'))));
+    legend.append(item);
+  }
+  donut.append(legend);
+  grid.append(donut);
+
+  // Orbit rings: one ring per stage around a dark core, like
+  // the black-hole disc — arc length = stage progress.
+  const orbit = chartCard(pt ? 'Órbitas das etapas' : 'Stage orbits',
+    pt ? 'Do centro para fora = ordem das etapas · arco = progresso'
+       : 'Inner to outer = stage order · arc length = progress');
+  const oSvg = svgEl('svg', { viewBox: '0 0 200 200', class: 'chartSvg', role: 'img',
+    'aria-label': 'Orbit chart: one ring per build stage' });
+  oSvg.append(svgEl('circle', { cx: 100, cy: 100, r: 17, fill: '#01030a',
+    stroke: '#e0f2fe', 'stroke-width': 1.4 }));
+  stages.forEach((st, i) => {
+    const r = 30 + i * 10.5;
+    oSvg.append(svgEl('circle', { cx: 100, cy: 100, r, fill: 'none',
+      stroke: 'rgba(56,189,248,.14)', 'stroke-width': 3 }));
+    const prog = P.stageProgress(st);
+    if (prog >= 1) oSvg.append(svgEl('circle', { cx: 100, cy: 100, r,
+      fill: 'none', stroke: statusColour[st.status], 'stroke-width': 3 }));
+    else if (prog > 0) oSvg.append(svgEl('path', {
+      d: arcPath(100, 100, r, -Math.PI / 2,
+        -Math.PI / 2 + prog * Math.PI * 2),
+      fill: 'none', 'stroke-width': 3, 'stroke-linecap': 'round',
+      stroke: statusColour[st.status] }));
+  });
+  orbit.append(oSvg);
+  grid.append(orbit);
+
+  // Versions built over time (real count, v0.2–v0.17).
+  const line = chartCard(pt ? 'Versões construídas' : 'Versions built',
+    pt ? 'v0.2–v0.17 · 20–21 Dez · eixo não está à escala' : 'v0.2–v0.17 · 20–21 Dec · axis not to time scale');
+  const pts = P.linePoints(P.VERSION_HISTORY, 320, 170, 30);
+  const lSvg = svgEl('svg', { viewBox: '0 0 320 170', class: 'chartSvg wide', role: 'img',
+    'aria-label': 'Line chart of Jarvis versions built over 20 and 21 December' });
+  const area = 'M ' + pts.map(q => q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join(' L ') +
+    ' L ' + pts[pts.length - 1].x.toFixed(1) + ' 140 L ' + pts[0].x.toFixed(1) + ' 140 Z';
+  lSvg.append(svgEl('path', { d: area, fill: 'rgba(56,189,248,.14)', stroke: 'none' }));
+  lSvg.append(svgEl('polyline', {
+    points: pts.map(q => q.x.toFixed(1) + ',' + q.y.toFixed(1)).join(' '),
+    fill: 'none', stroke: '#38bdf8', 'stroke-width': 2.5,
+    'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+  for (const q of pts) {
+    lSvg.append(svgEl('circle', { cx: q.x, cy: q.y, r: 4, fill: '#e0f2fe' }));
+    const val = svgEl('text', { x: q.x, y: q.y - 11, class: 'chartSmall', 'text-anchor': 'middle' });
+    val.textContent = String(q.versions);
+    const lab = svgEl('text', { x: q.x, y: 160, class: 'chartSmall', 'text-anchor': 'middle' });
+    lab.textContent = q.label;
+    lSvg.append(val, lab);
+  }
+  line.append(lSvg);
+  grid.append(line);
+
+  // Agents by status: only when a real Memory/agents.md
+  // report exists — roster defaults are never dressed up as
+  // vault data (Senior Dev, v0.17).
+  const bars = chartCard(pt ? 'Agentes por estado' : 'Agents by status',
+    agentsNote ? (pt ? 'Fonte: Memory/agents.md' : 'Source: Memory/agents.md')
+      : (pt ? 'Sem relatório ainda' : 'No report yet'));
+  if (!agentsNote || typeof JarvisOffice === 'undefined') {
+    bars.append(hudEl('p', 'chartNote', pt
+      ? 'Sem Memory/agents.md no cofre ainda — os estados aparecem aqui quando houver relatório, sem números inventados.'
+      : 'No Memory/agents.md report in the vault yet — statuses appear here once one exists, no invented numbers.'));
+  } else {
+    const view = JarvisOffice.composeOffice({
+      reportsText: agentsNote.text, showcase: showcaseState.active });
+    const all = [];
+    for (const room of view.rooms) for (const a of room.agents) all.push(a);
+    const counts = P.agentStatusCounts(all);
+    const maxCount = Math.max(1, counts.working, counts.ready, counts['needs-ok']);
+    const barRows = [
+      [pt ? 'A trabalhar' : 'Working', counts.working, '#38bdf8'],
+      [pt ? 'Prontos' : 'Ready', counts.ready, 'rgba(125,211,252,.55)'],
+      [pt ? 'Precisam de OK' : 'Needs OK', counts['needs-ok'], '#fbbf24']
+    ];
+    for (const [label, value, colour] of barRows) {
+      const row = hudEl('div', 'barRow');
+      const track = hudEl('div', 'barTrack');
+      const fill = hudEl('div', 'barFill');
+      fill.style.width = Math.round((value / maxCount) * 100) + '%';
+      fill.style.background = colour;
+      track.append(fill);
+      row.append(hudEl('span', 'barLabel', label), track,
+        hudEl('span', 'barValue', String(value)));
+      bars.append(row);
+    }
+  }
+  grid.append(bars);
+  return grid;
+}
 async function renderProjectsPanel(lang) {
   const pt = lang === 'pt';
   const body = openPanel(pt ? 'Projetos' : 'Projects');
@@ -1342,14 +1503,16 @@ async function renderProjectsPanel(lang) {
   }
   const stages = JarvisPanels.JARVIS_STAGES;
   const summary = JarvisPanels.stageSummary(stages);
+  const text = await briefingNoteText();
+  if (panelStale(body)) return;
+  const agentsNote = (typeof JarvisRituals !== 'undefined')
+    ? JarvisRituals.findAgentsNote(vaultNotes) : null;
   hudSection(body, pt ? 'A construir o Jarvis' : 'Building Jarvis', []);
   body.append(hudEl('p', 'hudNote',
     (pt ? 'Onde estamos: ' : 'Where we are: ') + summary.label +
-    (pt ? '. Etapas, não uma percentagem inventada.'
-        : '. Stages, not an invented percentage.')));
-  const track = hudEl('div', 'stageTrack');
-  for (const st of stages) track.append(hudEl('div', 'stageSeg ' + st.status));
-  body.append(track);
+    (pt ? '. Gráficos derivados das etapas — percentagem global é uma estimativa.'
+        : '. Charts derived from the stages — the overall percentage is an estimate.')));
+  body.append(renderProjectsCharts(stages, pt, agentsNote));
   const list = hudEl('div', 'stageList');
   const statusWord = { done: pt ? 'Feito' : 'Done',
     current: pt ? 'Agora' : 'Now', next: pt ? 'A seguir' : 'Next' };
@@ -1370,8 +1533,6 @@ async function renderProjectsPanel(lang) {
     body.append(row);
   }
   // Channel project: only what the vault briefing actually says.
-  const text = await briefingNoteText();
-  if (panelStale(body)) return;
   const lines = JarvisPanels.topicLines(text, 'channel');
   hudSection(body, pt ? 'Canal' : 'Channel',
     lines.length ? lines : [JarvisPanels.emptyState('channel', lang)]);

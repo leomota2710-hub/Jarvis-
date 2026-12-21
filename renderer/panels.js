@@ -18,16 +18,16 @@
   const JARVIS_STAGES = [
     { id: 'foundation', status: 'done',
       title: 'Foundation',
-      detail: 'Brains (Muse, Claude, ChatGPT), voice, shared memory bridge, agent roster — shipped up to v0.14.' },
+      detail: 'Brains (Muse, Claude, ChatGPT), voice, shared memory bridge, agent roster — shipped through v0.16.' },
     { id: 'clean-front-end', status: 'current',
       title: 'Clean front end + right rail',
-      detail: 'v0.15: calm header and drawer, Galway weather, news and agents on the right, nav opens real panels like this one.' },
+      detail: 'v0.15–v0.17: calm header and drawer, Galway weather/news/agents rail, real panels with charts, black-hole orb and a clean chat — v0.17 awaiting Leo\'s live test.' },
     { id: 'packaged-app', status: 'next',
       title: 'Packaged app + auto-open',
       detail: 'A proper Mac app that opens itself when the Mac starts — no Terminal, keys stored safely.' },
     { id: 'memory-seeded', status: 'next',
       title: 'Memory fully seeded',
-      detail: 'Vault briefing written daily with real inbox, shifts, training and commitments, so every panel shows live data.' },
+      detail: 'Seeded 21 Dec: briefing, agents and profile notes are in the vault. Next: written daily so every panel stays live.' },
     { id: 'wake-word', status: 'next',
       title: 'Wake word + voice polish',
       detail: '"Hey Jarvis" without pressing Talk, smoother interruptible conversation.' },
@@ -41,9 +41,9 @@
   // What needs doing now, in order. Leo's steps and Muse's steps
   // are labelled so it is obvious whose move it is.
   const JARVIS_NEXT_STEPS = [
-    { who: 'Leo', text: 'Test v0.15 on the MacBook: clean header, right rail, click Projetos and the other menu items.' },
+    { who: 'Leo', text: 'Test v0.17 on the MacBook: black-hole orb, clean chat, Projetos charts.' },
     { who: 'Leo', text: 'Approve the GitHub push when the test looks right.' },
-    { who: 'Muse', text: 'Seed the vault briefing (Memory/briefing.md) so Briefing, Saúde, Flights and Snus panels show real data.' },
+    { who: 'Muse', text: 'Keep the vault briefing (Memory/briefing.md) fresh daily so panels show real data.' },
     { who: 'Muse', text: 'Package Jarvis as a Mac app with "open when my Mac starts".' }
   ];
   function stageSummary(stages) {
@@ -58,6 +58,58 @@
           list[current].title + ' (in progress)'
         : done + ' of ' + list.length + ' stages done'
     };
+  }
+
+
+  // ---- Projects charts (v0.17, Leo: "real graphics, pizza
+  // graphics, not progression bars"). Pure geometry; app.js
+  // renders SVG. Honesty: a stage slice is an equal share of
+  // the 7-stage model; progress is derived, not measured —
+  // done = full, current = half, next = empty — and the panel
+  // labels the overall figure an estimate.
+  function stageProgress(stage) {
+    return stage.status === 'done' ? 1 : stage.status === 'current' ? 0.5 : 0;
+  }
+  function overallProgress(stages) {
+    const list = stages || JARVIS_STAGES;
+    if (!list.length) return 0;
+    return list.reduce((sum, st) => sum + stageProgress(st), 0) / list.length;
+  }
+  function donutSlices(stages) {
+    const list = stages || JARVIS_STAGES;
+    const step = list.length ? (Math.PI * 2) / list.length : 0;
+    return list.map((st, i) => ({
+      id: st.id, title: st.title, status: st.status,
+      progress: stageProgress(st),
+      start: -Math.PI / 2 + i * step,
+      end: -Math.PI / 2 + (i + 1) * step
+    }));
+  }
+  // Versions actually built, 20–21 Dec 2026 (v0.2–v0.17),
+  // from the build log: v0.2–v0.8 overnight 20–21 Dec (7),
+  // v0.9–v0.17 during 21 Dec (16 total). Cumulative count at
+  // each labelled point; x axis is not to time scale.
+  const VERSION_HISTORY = [
+    { label: '20 Dec', versions: 0 },
+    { label: 'night', versions: 7 },
+    { label: '21 Dec', versions: 16 }
+  ];
+  // Map data points to SVG polyline points (pure, tested).
+  function linePoints(data, width, height, pad) {
+    const max = Math.max(1, ...data.map(d => d.versions));
+    const innerW = width - pad * 2, innerH = height - pad * 2;
+    return data.map((d, i) => ({
+      x: pad + (data.length > 1 ? (i / (data.length - 1)) * innerW : innerW / 2),
+      y: pad + innerH - (d.versions / max) * innerH,
+      label: d.label, versions: d.versions
+    }));
+  }
+  function agentStatusCounts(agents) {
+    const counts = { working: 0, ready: 0, 'needs-ok': 0 };
+    for (const a of agents || [])
+      if (Object.prototype.hasOwnProperty.call(counts, a.status))
+        counts[a.status]++;
+    return counts;
   }
 
   // Generic vault-note extraction: every markdown heading becomes a
@@ -143,6 +195,8 @@
 
   const api = {
     JARVIS_STAGES, JARVIS_NEXT_STEPS, stageSummary,
+    stageProgress, overallProgress, donutSlices,
+    VERSION_HISTORY, linePoints, agentStatusCounts,
     noteSections, topicLines, emptyState, TOPICS
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

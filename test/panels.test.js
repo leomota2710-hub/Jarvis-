@@ -21,7 +21,7 @@ for (const s of stages) {
     'no invented percentage in stage ' + s.id);
 }
 const current = stages.find(s => s.status === 'current');
-assert.ok(/v0\.15/.test(current.detail), 'current stage is the v0.15 build');
+assert.ok(/v0\.17/.test(current.detail), 'current stage is the v0.17 build');
 const summary = P.stageSummary(stages);
 assert.strictEqual(summary.total, stages.length);
 assert.ok(/Stage \d+ of \d+/.test(summary.label));
@@ -61,8 +61,8 @@ assert.ok(!html.includes('id="hudPanel"'), 'old HUD overlay replaced by panel sc
 assert.ok(/body\.panel-open #left,body\.panel-open #messages/.test(css),
   'panel swaps the centre area');
 assert.ok(/#panelView\[hidden\]\{display:none\}/.test(css));
-assert.ok(/\.stageTrack\{/.test(css) && /\.stageSeg\.current\{/.test(css),
-  'stage progress graphic styled');
+assert.ok(/\.chartGrid\{/.test(css) && /\.chartCard\{/.test(css),
+  'projects charts styled');
 assert.ok(/body\.showcase #panelView\{max-height:42vh/.test(css),
   'explicitly requested panel shows below orb in showcase, Talk stays');
 assert.ok(app.includes("if (!showcaseState.active) document.body.classList.add('panel-open')"),
@@ -92,15 +92,15 @@ assert.ok(app.includes('panel = { quiet: true, panel: true }'),
 assert.ok(app.includes('function showHud(title) { return openPanel(title); }'));
 // Projects graphic rendered from panels.js data.
 assert.ok(app.includes('JarvisPanels.JARVIS_STAGES') &&
-  app.includes('stageTrack') && app.includes('JARVIS_NEXT_STEPS'));
-assert.ok(app.includes('Stages, not an invented percentage'));
+  app.includes('renderProjectsCharts') && app.includes('JARVIS_NEXT_STEPS'));
+assert.ok(app.includes('overall percentage is an estimate'));
 // Topic panels honest empty state + single-source note.
 assert.ok(app.includes('JarvisPanels.emptyState(topic, lang)'));
 assert.ok(app.includes('Single source: Memory/briefing.md'));
 
 // package test chain
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.16.0');
+assert.strictEqual(pkg.version, '0.17.0');
 assert.ok(pkg.scripts.test.includes('test/panels.test.js'));
 assert.ok(/Projetos|Projects panel/.test(read('README.md')));
 
@@ -118,3 +118,24 @@ console.log('panels.test.js PASS');
   assert.ok(!app.includes("$('#cards')"), 'no stale #cards reference');
 }
 console.log('panels id-audit PASS');
+
+// --- v0.17 projects charts: derived, labelled, honest ---
+assert.strictEqual(P.stageProgress({status:'done'}), 1);
+assert.strictEqual(P.stageProgress({status:'current'}), 0.5);
+assert.strictEqual(P.stageProgress({status:'next'}), 0);
+const overall = P.overallProgress(stages);
+assert.ok(overall > 0 && overall < 1, 'overall derived from stages');
+assert.ok(Math.abs(overall - (1 + 0.5) / stages.length) < 1e-9,
+  'done full + current half, nothing invented');
+const slices = P.donutSlices(stages);
+assert.strictEqual(slices.length, stages.length, 'one donut slice per stage');
+assert.ok(Math.abs((slices[slices.length-1].end - slices[0].start) - Math.PI*2) < 1e-9,
+  'donut slices tile the full circle');
+assert.ok(P.VERSION_HISTORY[P.VERSION_HISTORY.length-1].versions === 16,
+  'v0.2-v0.17 = 16 versions built');
+const lp = P.linePoints(P.VERSION_HISTORY, 320, 170, 30);
+assert.ok(lp[0].y > lp[lp.length-1].y, 'line rises with versions built');
+assert.deepStrictEqual(
+  P.agentStatusCounts([{status:'working'},{status:'ready'},{status:'ready'},{status:'needs-ok'},{status:'bogus'}]),
+  { working: 1, ready: 2, 'needs-ok': 1 }, 'agent status counts, unknown ignored');
+console.log('projects charts PASS');

@@ -708,9 +708,10 @@ expanded even though memory was connected. v0.15 fixes exactly that:
 
 - **Panels, not copied messages:** clicking a menu item opens a real
   screen inside Jarvis (composer and right rail stay, ← Início goes
-  back). **Projetos** shows the building of Jarvis itself as a stage
-  graphic — done / now / next, where we are and what we need to do,
-  labelled stages rather than an invented percentage — plus the
+  back). **Projetos** shows the building of Jarvis itself with real
+  charts — a donut of the seven build stages (overall figure derived
+  from done/current/next and labelled an estimate), orbit rings per
+  stage, versions built over time, and agents by status — plus the
   channel status from your vault. **Briefing, Saúde, Flights, Snus
   and Memória** are honest panels fed only by `Memory/briefing.md`
   in your vault, with a clear "no data yet" state until Muse writes

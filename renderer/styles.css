@@ -1,7 +1,10 @@
-/* Jarvis v0.16.0 — living orb (Leo, 2026-12-21 night): centre
-   dots drift slowly at rest, surge alive on typing/talking/
-   thinking; deeper blue; rendered markdown; rail weather+today
-   on top. Built on the v0.15 clean front end (Leo, 2026-12-21).
+/* Jarvis v0.17.0 — black hole + clean shot (Leo, 2026-12-21
+   night): near-black core, blue-white accretion disc visibly
+   swirling even at idle (20fps cap, low RAM), faster/brighter
+   on typing/talking/thinking; chat area cleaned so the calm
+   home composition survives accumulating messages — older
+   messages quieten, latest exchange in focus, no labels, no
+   duplicate caption. Built on the v0.15 clean front end.
    Design from zero kept: clean futuristic blue, one status word,
    subtle static mountains, chat in the centre. v0.15 removes the
    mess Leo photographed: header is JARVIS + Memory pill + Menu +
@@ -29,9 +32,9 @@ body{
     linear-gradient(#02060f,#04101e 55%,#02070f);
 }
 body::before,body::after{content:"";position:fixed;left:0;right:0;bottom:0;pointer-events:none}
-body::before{height:32vh;opacity:.45;background:linear-gradient(transparent,rgba(10,44,66,.6));
+body::before{height:32vh;opacity:.22;background:linear-gradient(transparent,rgba(10,44,66,.6));
   clip-path:polygon(0 80%,10% 54%,20% 72%,32% 40%,44% 68%,56% 36%,68% 64%,80% 44%,90% 66%,100% 52%,100% 100%,0 100%)}
-body::after{height:22vh;opacity:.7;background:linear-gradient(transparent,rgba(4,18,30,.95));
+body::after{height:22vh;opacity:.38;background:linear-gradient(transparent,rgba(4,18,30,.95));
   clip-path:polygon(0 72%,14% 46%,28% 70%,42% 38%,58% 68%,72% 42%,86% 64%,100% 48%,100% 100%,0 100%)}
 button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--jarvis-accent);outline-offset:2px}
@@ -72,59 +75,86 @@ header{position:relative;z-index:70;display:flex;align-items:center;gap:10px;
 
 /* Layout: centre chat column + quiet right rail. */
 main{position:relative;z-index:2;display:flex;flex-direction:row;justify-content:center;
-  gap:22px;height:calc(100vh - 57px);padding:6px 18px 18px}
+  gap:30px;height:calc(100vh - 57px);padding:6px 22px 20px}
 #centre{display:flex;flex-direction:column;align-items:center;flex:1 1 auto;
-  min-width:0;max-width:880px}
+  min-width:0;max-width:820px}
 #left{display:flex;flex-direction:column;align-items:center;width:100%;flex:0 0 auto}
 #orbWrap{position:relative;display:flex;flex-direction:column;align-items:center;
-  gap:6px;width:min(360px,88vw);padding-top:2px}
-#particleCanvas{display:block;width:340px;max-width:88vw;height:252px}
+  gap:2px;width:min(400px,88vw);padding-top:6px}
+#particleCanvas{display:block;width:380px;max-width:88vw;height:218px;
+  transition:width .6s ease,height .6s ease}
+/* As the conversation grows the black hole eases smaller, so
+   the clean home composition is preserved (Leo, v0.17). */
+#centre:has(.msg:nth-child(5)) #particleCanvas{width:320px;height:184px}
+#centre:has(.msg:nth-child(9)) #particleCanvas{width:272px;height:156px}
 #orb{position:absolute;top:51px;left:50%;transform:translateX(-50%);
   width:150px;height:150px;pointer-events:none}
-#orbWrap.particles-on #orb{opacity:.10}
+#orbWrap.particles-on #orb{opacity:0}
 #orb .ring{position:absolute;inset:0;border:1px solid var(--line);border-radius:50%}
 #orb .r2{inset:22px;border-color:rgba(56,189,248,.35)}
 #orb .core{position:absolute;inset:56px;border-radius:50%;
   background:radial-gradient(circle at 40% 35%,#e0f2fe,var(--jarvis-accent) 55%,#075985);
   box-shadow:0 0 42px rgba(56,189,248,.55)}
 #orb.listening .core,#orb.speaking .core{box-shadow:0 0 64px rgba(56,189,248,.85)}
-#orbState{font-size:20px;letter-spacing:.42em;text-transform:uppercase;color:#bae6fd;
-  text-shadow:0 0 18px rgba(56,189,248,.65);text-align:center;padding-left:.42em;
-  margin-top:2px;min-height:26px;white-space:nowrap}
-#caption{color:var(--muted);min-height:20px;font-size:13px;text-align:center;max-width:520px;line-height:1.45}
-#talkBtn,#miniExpandBtn{margin-top:4px;background:rgba(8,47,73,.72);border:1px solid rgba(56,189,248,.45);
-  color:var(--text);border-radius:999px;padding:9px 24px;box-shadow:0 0 18px rgba(56,189,248,.18)}
+#orbState{font-size:14px;letter-spacing:.38em;text-transform:uppercase;color:#bae6fd;
+  text-shadow:0 0 14px rgba(56,189,248,.55);text-align:center;padding-left:.38em;
+  margin-top:0;min-height:20px;white-space:nowrap}
+/* Caption duplicates the latest chat message — hidden in the
+   clean shot; mini mode (no chat) and showcase keep captions. */
+#caption{display:none;color:var(--muted);font-size:13px;text-align:center;max-width:520px;line-height:1.45}
+body.mini #caption{display:block;min-height:20px}
+#talkRow{display:flex;gap:8px;justify-content:center;margin-top:8px}
+#talkBtn,#miniExpandBtn{background:rgba(8,47,73,.45);border:1px solid rgba(56,189,248,.30);
+  color:var(--text);border-radius:999px;padding:7px 20px;font-size:14px}
 #talkBtn:hover{background:rgba(12,74,110,.8)}
 
-/* Chat */
-#chatPanel{display:flex;flex-direction:column;width:100%;max-width:880px;flex:1 1 auto;min-height:0;padding:4px 6px 2px}
-#messages{flex:1 1 auto;overflow-y:auto;padding:16px 2px;display:flex;flex-direction:column;gap:12px}
-.msg{max-width:84%;padding:7px 12px;line-height:1.6;font-size:16px;white-space:pre-wrap}
-.msg.leo{align-self:flex-end;background:rgba(14,116,180,.22);border-radius:16px}
-.msg.jarvis{align-self:flex-start}
-.msg .who{display:block;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+/* Chat: calm minimal stream (Leo, v0.17 — "clean like that
+   always"). No labels, no heavy boxes: Jarvis speaks as plain
+   text on the left, Leo as a soft pill on the right. Older
+   messages quieten so the latest exchange holds focus;
+   hovering the stream brings everything back. */
+#chatPanel{display:flex;flex-direction:column;width:100%;max-width:760px;flex:1 1 auto;min-height:0;padding:4px 6px 2px}
+#messages{flex:1 1 auto;overflow-y:auto;padding:22px 14px 18px;display:flex;flex-direction:column;gap:20px;
+  scrollbar-width:thin;scrollbar-color:rgba(56,189,248,.25) transparent}
+#messages::-webkit-scrollbar{width:5px}
+#messages::-webkit-scrollbar-thumb{background:rgba(56,189,248,.22);border-radius:999px}
+#messages:empty::before{content:"How can I help, Sir?";margin:auto;color:var(--muted);
+  font-size:17px;letter-spacing:.04em;text-align:center}
+.msg{max-width:88%;line-height:1.68;font-size:15.5px;white-space:pre-wrap;
+  transition:opacity .5s ease}
+.msg:first-child{margin-top:auto}
+.msg.leo{align-self:flex-end;max-width:72%;background:rgba(14,116,180,.16);
+  border-radius:19px;padding:10px 17px;color:#eaf6fd}
+.msg.jarvis{align-self:flex-start;padding:2px 4px;color:var(--text)}
+/* Focus the latest exchange; history rests quietly. */
+#messages .msg:nth-last-child(n+5){opacity:.55}
+#messages .msg:nth-last-child(4){opacity:.78}
+#messages:hover .msg,#messages:focus-within .msg{opacity:1}
 .msgBody{display:block;white-space:normal;overflow-wrap:anywhere}
-.msgBody p{margin:0 0 8px}.msgBody p:last-child{margin-bottom:0}
+.msgBody p{margin:0 0 10px}.msgBody p:last-child{margin-bottom:0}
 .msgBody strong{color:#f0f9ff;font-weight:650}
-.msgBody ul,.msgBody ol{margin:4px 0 8px;padding-left:22px}
-.msgBody li{margin:3px 0}
-.msgBody h3,.msgBody h4{margin:10px 0 6px;color:#bae6fd;font-size:16px}
-.msgBody code{background:rgba(2,20,36,.75);border:1px solid rgba(56,189,248,.25);
-  border-radius:6px;padding:1px 6px;font-size:14px;color:#bae6fd}
-.msgBody pre{background:rgba(2,16,30,.8);border:1px solid rgba(56,189,248,.22);
-  border-radius:12px;padding:12px;overflow-x:auto}
+.msgBody ul,.msgBody ol{margin:6px 0 10px;padding-left:22px}
+.msgBody li{margin:4px 0}
+.msgBody h3,.msgBody h4{margin:14px 0 7px;color:#bae6fd;font-size:15.5px;letter-spacing:.02em}
+.msgBody code{background:rgba(2,20,36,.65);border:1px solid rgba(56,189,248,.18);
+  border-radius:6px;padding:1px 6px;font-size:13.5px;color:#bae6fd}
+.msgBody pre{background:rgba(2,16,30,.72);border:1px solid rgba(56,189,248,.16);
+  border-radius:12px;padding:13px 15px;overflow-x:auto;margin:8px 0}
 .msgBody pre code{background:none;border:none;padding:0}
-.msgBody blockquote{margin:6px 0;padding:2px 0 2px 14px;
-  border-left:3px solid rgba(56,189,248,.5);color:var(--muted)}
-#composer{display:flex;gap:10px;flex:0 0 auto;padding-top:12px}
-#input{flex:1;background:rgba(4,20,34,.66);border:1px solid rgba(56,189,248,.32);
-  border-radius:999px;padding:14px 20px;color:var(--text);font-size:16px;outline:none}
-#input:focus{border-color:var(--jarvis-accent)}
-#input::placeholder{color:var(--muted)}
-#sendBtn{background:linear-gradient(#0284c7,#075985);color:#f0f9ff;border-radius:999px;padding:0 26px;font-size:15px}
+.msgBody blockquote{margin:8px 0;padding:2px 0 2px 14px;
+  border-left:2px solid rgba(56,189,248,.45);color:var(--muted)}
+/* Composer: one quiet pill, pinned. */
+#composer{display:flex;align-items:center;gap:8px;flex:0 0 auto;margin-top:10px;
+  background:rgba(4,20,34,.55);border:1px solid rgba(56,189,248,.24);
+  border-radius:999px;padding:6px 6px 6px 22px;transition:border-color .25s ease}
+#composer:focus-within{border-color:rgba(56,189,248,.65)}
+#input{flex:1;background:none;border:none;padding:10px 0;color:var(--text);font-size:15.5px;outline:none}
+#input::placeholder{color:rgba(143,180,199,.75)}
+#sendBtn{background:linear-gradient(#0284c7,#075985);color:#f0f9ff;border-radius:999px;
+  padding:10px 24px;font-size:14.5px}
 
 /* Memory setup: visible until connected, then collapsed to the pill. */
-#memoryPanel{margin:12px 0 2px;padding:14px 16px;border:1px solid rgba(251,191,36,.4);
+#memoryPanel{margin:10px 0 2px;padding:12px 16px;border:1px solid rgba(251,191,36,.4);
   border-radius:16px;background:rgba(40,30,8,.32)}
 #memoryPanel[hidden]{display:none}
 #memoryPanel.connected{border-color:var(--line);background:rgba(8,44,40,.32);padding:10px 16px}
@@ -135,11 +165,11 @@ main{position:relative;z-index:2;display:flex;flex-direction:row;justify-content
 #memoryPanel button{background:rgba(8,47,73,.8);border:1px solid var(--line);border-radius:999px;padding:5px 13px}
 
 /* Right rail: weather, today, shorter news, agents. Quiet. */
-#rail{flex:0 0 272px;display:flex;flex-direction:column;gap:12px;overflow-y:auto;
+#rail{flex:0 0 248px;display:flex;flex-direction:column;gap:12px;overflow-y:auto;
   padding:10px 2px 4px;scrollbar-width:none}
 #rail::-webkit-scrollbar{display:none}
-.railCard{border:1px solid var(--line);border-radius:16px;padding:13px 15px;
-  background:rgba(8,30,48,.42)}
+.railCard{border:1px solid rgba(56,189,248,.13);border-radius:16px;padding:13px 15px;
+  background:rgba(8,30,48,.30)}
 .railCard h3{margin:0 0 9px;font-size:11px;letter-spacing:.26em;text-transform:uppercase;color:#7dd3fc}
 .railNote{color:var(--muted);font-size:12px;line-height:1.55;margin:6px 0 0}
 .railTemp{font-size:32px;font-weight:300;line-height:1.1}
@@ -158,14 +188,16 @@ main{position:relative;z-index:2;display:flex;flex-direction:row;justify-content
 .railAgent.working .agentDot{background:var(--jarvis-accent);box-shadow:0 0 9px var(--jarvis-accent)}
 .railAgent.needs-ok .agentDot{background:var(--amber)}
 .railAgent .agentStatus{margin-left:auto;color:var(--muted);font-size:10.5px;white-space:nowrap}
-.railAgent.ready .agentStatus{display:none}
+.railAgent.ready .agentStatus,.railAgent.working .agentStatus{display:none}
+.railAgent span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.railAgent .agentStatus{flex:0 0 auto}
 .railToday{margin:0;font-size:14px;color:var(--muted)}
 .railToday strong{font-size:22px;font-weight:300;color:var(--text)}
-@media(max-width:1120px){#rail{display:none}}
+@media(max-width:1120px){#rail{display:none}.badge{display:none}}
 
 /* In-app panel screen: nav clicks swap the centre to a panel;
    composer stays pinned below, right rail stays. */
-#panelView{width:100%;max-width:880px;flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(56,189,248,.35) transparent;
+#panelView{width:100%;max-width:820px;flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(56,189,248,.35) transparent;
   padding:8px 6px 14px;animation:hudWipe .35s ease-out}
 #panelView[hidden]{display:none}
 body.panel-open #left,body.panel-open #messages,
@@ -177,10 +209,25 @@ body.panel-open #chatPanel{flex:0 0 auto}
 #panelBack:hover{color:var(--text);background:rgba(56,189,248,.12)}
 #panelClose{color:var(--muted);font-size:16px}
 /* Projects: Jarvis build stage graphic (stages, not a fake %) */
-.stageTrack{display:flex;gap:5px;margin:14px 0 6px}
-.stageSeg{flex:1;height:6px;border-radius:999px;background:rgba(56,189,248,.14)}
-.stageSeg.done{background:var(--jarvis-accent2)}
-.stageSeg.current{background:var(--jarvis-accent);box-shadow:0 0 12px rgba(56,189,248,.7)}
+/* Projects charts (v0.17): donut, orbit rings, line, bars */
+.chartGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0 6px}
+@media(max-width:760px){.chartGrid{grid-template-columns:1fr}}
+.chartCard{border:1px solid rgba(56,189,248,.16);border-radius:18px;
+  padding:16px 18px;background:rgba(8,30,48,.34)}
+.chartTitle{margin:0;font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:#7dd3fc}
+.chartNote{margin:4px 0 10px;color:var(--muted);font-size:12px}
+.chartSvg{display:block;width:min(230px,80%);height:auto;margin:2px auto}
+.chartSvg.wide{width:100%}
+.chartBig{fill:#f0f9ff;font-size:34px;font-weight:300}
+.chartSmall{fill:var(--muted);font-size:11px}
+.chartLegend{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;margin-top:8px}
+.legendItem{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.legendDot{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+.barRow{display:flex;align-items:center;gap:12px;padding:9px 0}
+.barLabel{flex:0 0 86px;font-size:13px;color:var(--muted)}
+.barTrack{flex:1;height:10px;border-radius:999px;background:rgba(56,189,248,.12);overflow:hidden}
+.barFill{height:100%;border-radius:999px;transition:width .5s ease}
+.barValue{flex:0 0 28px;text-align:right;font-size:14px;color:var(--text)}
 .stageList{display:flex;flex-direction:column}
 .stageRow{display:flex;gap:13px;padding:11px 2px;border-top:1px solid rgba(56,189,248,.12)}
 .stageRow:first-child{border-top:none}
@@ -253,7 +300,7 @@ body.showcase #showcaseBar button{border:1px solid var(--line);border-radius:999
 body.showcase.guide #frameGuide{display:block;position:fixed;top:0;bottom:0;left:50%;transform:translateX(-50%);
   aspect-ratio:9/16;border-left:1px dashed rgba(125,211,252,.5);border-right:1px dashed rgba(125,211,252,.5);z-index:55;pointer-events:none}
 body.showcase #chatPanel{display:block!important;position:fixed;left:50%;transform:translateX(-50%);
-  bottom:56px;width:min(880px,92vw);z-index:61}
+  bottom:56px;width:min(760px,92vw);z-index:61}
 body.showcase #brainBar,body.showcase #messages{display:none!important}
 body.showcase #composer{display:flex}
 body.showcase #talkBtn{opacity:1;z-index:60;pointer-events:auto;position:relative}
@@ -301,7 +348,8 @@ body.dimmed main{opacity:.55}
 
 @media(max-width:760px){
   .msg{max-width:94%}
-  #particleCanvas{height:200px}
+  .msg.leo{max-width:86%}
+  #particleCanvas{height:172px}
   #orb{top:35px;width:130px;height:130px}
   #orbState{font-size:16px}
   .badge{display:none}
@@ -312,3 +360,6 @@ body.dimmed main{opacity:.55}
   .motionWordInner,#panelView{animation:none!important}
   body.motion-pullback main{animation:none!important}
 }
+
+.srOnly{position:absolute;width:1px;height:1px;overflow:hidden;
+  clip:rect(0 0 0 0);white-space:nowrap}

@@ -1,8 +1,10 @@
-// Jarvis living particle orb (v0.16.0, Leo's design direction):
-// the centre dots drift slowly and breathe when Leo does nothing
-// (light on RAM/CPU), and swirl with visibly more energy — like
-// Jarvis is thinking, alive — when he types, talks, or Jarvis
-// thinks/speaks. Energy lerps smoothly between states; particle
+// Jarvis black hole (v0.17.0, Leo's design direction 2026-12-21
+// night: cleaner, "more like a black hole"): a near-black event
+// horizon with a clean edge, a tilted blue-white accretion disc
+// of fine points swirling slowly at rest (light on RAM/CPU), a
+// photon-ring glow and a gravitational-lensing arc bent over the
+// core. Typing/talking/thinking/speaking speeds and brightens
+// the disc with a slight flare — energy lerps smoothly, particle
 // arrays are reused, nothing is allocated in the frame loop.
 // Original canvas art, no assets.
 // Reference-reel scene (Leo, 2026-12-21): a glowing
@@ -158,7 +160,64 @@
   };
   Object.values(SCENE).forEach(v => { if (Array.isArray(v)) v.forEach(p => Object.freeze(p)); Object.freeze(v); });
   Object.freeze(SCENE);
-  const RING_DASH_A = [26, 14], RING_DASH_B = [4, 10], NO_DASH = [];
+
+  // ---- v0.17 black hole (original geometry, Leo direction) ----
+  // Clean and sparse by design: ~340 fine points, most in a
+  // tilted accretion disc (inner orbits faster, Kepler-style),
+  // a few sparse infalling points, six flare highlights. The
+  // core, photon ring and lensing arc are drawn as clean shapes
+  // in draw(). No copied artwork/assets/text; blue-white only.
+  const BLACKHOLE = Object.freeze({ highlights: 6, tilt: 0.34,
+    coreR: 0.24, innerR: 0.31, maxPoints: 420, defaultPoints: 340 });
+  function makeBlackHole(count, seed) {
+    const n = Math.max(24, Math.min(BLACKHOLE.maxPoints,
+      Math.floor(count) || BLACKHOLE.defaultPoints));
+    const rand = mulberry32(seed || 20261221);
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const infall = i % 12 === 11; // sparse: ~8% drifting in
+      // Disc radius: denser/brighter toward the inner edge.
+      const r = infall ? 0.5 + rand() * 0.58
+        : BLACKHOLE.innerR + Math.pow(rand(), 1.35) * (1 - BLACKHOLE.innerR);
+      pts.push({ theta: rand() * Math.PI * 2, r, infall,
+        yOff: (rand() - 0.5) * 0.035 * r, // thin disc, slight thickness
+        phase: rand() * Math.PI * 2, size: 0.6 + rand() * 1.1,
+        bright: rand() < 0.18, highlight: false,
+        sx: 0, sy: 0, sz: 0, th: 0, px: 0, py: 0 });
+    }
+    // Flare highlights spread around the disc, inner-biased.
+    let placed = 0;
+    for (let k = 0; placed < BLACKHOLE.highlights && k < n * 2; k++) {
+      const idx = (k * 53 + 17) % n;
+      if (!pts[idx].infall && !pts[idx].highlight) {
+        pts[idx].highlight = true; pts[idx].bright = true; placed++;
+      }
+    }
+    return pts;
+  }
+  // Project one disc point. rotation accumulates in draw();
+  // inner points orbit faster. energy 0..1: disc contracts a
+  // touch, highlights flare slightly outward. Writes pt.sx/sy/sz
+  // (normalised to disc radius, y down, sz>0 = front) — no alloc.
+  function projectBlackHole(pt, rotation, energy) {
+    const e = Math.max(0, Math.min(1, energy || 0));
+    const omega = Math.min(2.6, Math.pow(BLACKHOLE.innerR / pt.r, 1.5));
+    const th = pt.theta + rotation * omega;
+    const rr = pt.r * (1 - e * 0.018) *
+      (pt.highlight ? 1 + e * e * 0.07 : 1);
+    pt.th = th;
+    pt.sx = Math.cos(th) * rr;
+    pt.sy = Math.sin(th) * rr * BLACKHOLE.tilt + pt.yOff;
+    pt.sz = Math.sin(th);
+    return pt;
+  }
+  // Disc radius for a canvas size (pure, tested): shrinking
+  // the canvas as chat grows must shrink the black hole too.
+  function discRadius(w, h) { return Math.min(w * 0.46, h * 1.45); }
+  // Back-compat aliases (v0.17 sculpture names, same release).
+  const SCULPTURE = BLACKHOLE;
+  const makeSculpture = makeBlackHole;
+  const projectSculpture = projectBlackHole;
   function create(canvas, opts) {
     if (!canvas || typeof canvas.getContext !== 'function') return null;
     const options = opts || {}; const ctx = canvas.getContext('2d');
@@ -166,19 +225,9 @@
     const statusEl = options.statusEl || null, captionEl = options.captionEl || null;
     const reduced = typeof global.matchMedia === 'function' &&
       global.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const particles = makeParticles(Math.min(options.count || 200, 240));
-    const paths = contourPaths();
+    const particles = makeBlackHole(options.count);
     const rand = mulberry32(4242);
-    const stars = Array.from({ length: 24 }, () => ({ x: rand(), y: rand(), s: rand() * 1.3 + 0.4, p: rand() * 6.28 }));
-    // Orb geometry per particle, computed once and reused every
-    // frame (no per-frame allocation): angle around the orb,
-    // radius fraction (sqrt = even disc), depth for parallax.
-    for (const pt of particles) {
-      pt.ang = rand() * Math.PI * 2;
-      pt.rad = Math.sqrt(rand());
-      pt.depth = 0.35 + rand() * 0.65;
-      pt.wob = 0.6 + rand() * 1.1;
-    }
+    const stars = Array.from({ length: 14 }, () => ({ x: rand(), y: rand(), s: rand() * 1.3 + 0.4, p: rand() * 6.28 }));
     let state = 'idle', raf = 0, start = 0, destroyed = false, lastFrame = 0;
     let energy = STATE_PARAMS.idle.energy, rotation = 0, lastDraw = 0;
     // Avatar colour customisation (floating.js): validated hex only,
@@ -200,8 +249,8 @@
       const t = (nowMs - start) / 1000, p = STATE_PARAMS[state];
       const dt = lastDraw ? Math.min(0.25, (nowMs - lastDraw) / 1000) : 0.016;
       lastDraw = nowMs;
-      // Smooth energy: idle breathes, active states surge — never
-      // a jump cut. Reduced motion pins a calm static frame.
+      // Smooth energy: idle swirls slowly, active states surge —
+      // never a jump cut. Reduced motion pins a calm static frame.
       energy = reduced ? STATE_PARAMS.idle.energy
         : lerpEnergy(energy, p.energy, dt);
       const e = energy;
@@ -209,63 +258,109 @@
       const ease = 1 - Math.pow(1 - intro, 3);
       if (!reduced && turnUntil && nowMs > turnUntil) turnTarget = 0;
       turn += (turnTarget - turn) * 0.045;
-      // Rotation advances with energy: a slow drift at rest
-      // (~0.05 rad/s), a thinking swirl when active (~0.5 rad/s).
-      if (!reduced) rotation += dt * (0.05 + e * e * 0.55);
+      // Disc rotation: a slow swirl at rest, visibly faster and
+      // brighter while typing/listening/thinking/speaking.
+      if (!reduced) rotation += dt * (0.22 + e * e * 1.35); // idle clearly swirling, active surges
       const cx = w / 2 + turn * w * 0.03, cy = h / 2;
-      const breathe = reduced ? 1
-        : 1 + Math.sin(t * (0.55 + e * 1.7)) * (0.012 + e * 0.035);
-      const R = Math.min(w, h) * 0.40 * breathe;
+      const discRx = discRadius(w, h);
+      const coreR = discRx * BLACKHOLE.coreR;
+      const mainCol = accent && state !== 'error' ? accent : p.main;
+      const brightCol = p.bright;
       ctx.clearRect(0, 0, w, h);
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      // Soft core glow: three pre-sized discs, no gradient alloc.
-      const coreCol = accent && state !== 'error' ? accent : p.core;
-      for (let i = 3; i >= 1; i--) {
-        ctx.globalAlpha = (0.010 + e * 0.022) * i * ease;
-        ctx.fillStyle = coreCol;
-        ctx.beginPath(); ctx.arc(cx, cy, R * 0.34 * i, 0, 6.283); ctx.fill();
-      }
-      // Two slow orbit rings; dash offset walks with rotation so
-      // the rings themselves feel alive, faster when thinking.
-      ctx.strokeStyle = accent && state !== 'error' ? accent : p.main;
-      for (let ring = 0; ring < 2; ring++) {
-        ctx.globalAlpha = (ring ? 0.16 : 0.26) * (0.5 + e) * ease;
-        ctx.lineWidth = 1;
-        ctx.setLineDash(ring ? RING_DASH_B : RING_DASH_A);
-        ctx.lineDashOffset = -rotation * (ring ? -46 : 60);
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, R * (ring ? 1.06 : 0.94),
-          R * (ring ? 0.42 : 0.94), ring ? -0.32 : 0, 0, 6.283);
-        ctx.stroke();
-      }
-      ctx.setLineDash(NO_DASH);
-      // The dots: orbit + radial pulse + energy jitter. Idle =
-      // gentle drift; typing/talking/thinking = alive.
-      const jitter = reduced ? 0 : 0.6 + e * e * 5.2;
-      const pulseAmp = reduced ? 0 : 0.008 + e * 0.05;
+      // Faint halo hugging the core only — a wide disc showed a
+      // hard clipped edge against the canvas (preview, v0.17).
+      ctx.globalAlpha = (0.022 + e * 0.04) * ease;
+      ctx.fillStyle = mainCol;
+      ctx.beginPath(); ctx.arc(cx, cy, coreR * 1.6, 0, 6.283); ctx.fill();
+      // Project every point once (reused fields). Infall points
+      // drift slowly inward and recycle via their phase.
       for (const pt of particles) {
-        const ang = pt.ang + rotation * (0.35 + pt.depth * 0.85);
-        const rad = R * pt.rad *
-          (1 + Math.sin(t * (0.7 + e * 2.4) * pt.wob + pt.phase) * pulseAmp);
-        const px = cx + Math.cos(ang) * rad +
-          (reduced ? 0 : Math.sin(t * p.speed * pt.wob + pt.phase) * jitter * pt.depth);
-        const py = cy + Math.sin(ang) * rad * 0.94 +
-          (reduced ? 0 : Math.cos(t * p.speed * pt.wob + pt.phase) * jitter * pt.depth);
-        const twinkle = reduced ? 0.75
-          : 0.62 + 0.38 * Math.sin(t * (0.8 + e * 2.6) + pt.phase * 2);
-        ctx.globalAlpha = Math.min(1,
-          (pt.bright ? 1 : 0.55) * (0.78 + e * 0.5) * twinkle * ease);
-        ctx.fillStyle = pt.bright ? p.bright
-          : (accent && state !== 'error' ? accent : p.main);
+        if (pt.infall && !reduced) {
+          const cyc = (t * (0.008 + e * 0.03) + pt.phase / 6.283) % 1;
+          pt.r = 1.08 - cyc * 0.63;
+        }
+        projectBlackHole(pt, rotation, reduced ? 0.16 : e);
+        pt.px = cx + pt.sx * discRx;
+        pt.py = cy + pt.sy * discRx;
+      }
+      // One faint outer orbit guide — planetarium, not wire.
+      ctx.strokeStyle = mainCol; ctx.lineWidth = 1;
+      ctx.globalAlpha = 0.10 * ease;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, discRx * 1.02, discRx * 1.02 * BLACKHOLE.tilt, 0, 0, 6.283);
+      ctx.stroke();
+      // Disc points as fine tangent dashes along their orbit,
+      // batched: back half first (core will occlude its centre),
+      // then front half after the core. Two stroke calls each.
+      const dashPass = (front, brightOnly) => {
+        ctx.strokeStyle = brightOnly ? brightCol : mainCol;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(px, py, Math.max(0.7, pt.size * (1.05 + e * 0.55) * pt.depth),
-          0, 6.283);
+        for (const pt of particles) {
+          if (pt.highlight || pt.bright !== brightOnly) continue;
+          if ((pt.sz > 0) !== front) continue;
+          if (front) { const ddx = pt.px - cx, ddy = pt.py - cy;
+            if (ddx * ddx + ddy * ddy < coreR * coreR) continue; }
+          // Inner disc burns brighter; outer fades into space.
+          const heat = Math.max(0, 1.15 - pt.r);
+          const dx = -Math.sin(pt.th), dy = Math.cos(pt.th) * BLACKHOLE.tilt;
+          const len = Math.sqrt(dx * dx + dy * dy) || 1;
+          const dash = (3 + pt.size * 4.2) * (0.55 + heat * 0.8);
+          ctx.moveTo(pt.px, pt.py);
+          ctx.lineTo(pt.px + dx / len * dash, pt.py + dy / len * dash);
+        }
+        ctx.globalAlpha = Math.min(1,
+          (brightOnly ? 0.75 : 0.5) * (0.72 + e * 0.55)) * ease;
+        ctx.lineWidth = brightOnly ? 1.5 : 1.1;
+        ctx.stroke();
+      };
+      dashPass(false, false); dashPass(false, true);
+      // Gravitational lensing: the far side of the disc bent
+      // over the top of the core (and a fainter echo below).
+      ctx.strokeStyle = brightCol; ctx.lineCap = 'round';
+      ctx.globalAlpha = (0.5 + e * 0.45) * ease; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, coreR * 1.3, coreR * 1.3, 0, Math.PI * 1.08, Math.PI * 1.92);
+      ctx.stroke();
+      ctx.globalAlpha = (0.13 + e * 0.18) * ease; ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, coreR * 1.3, coreR * 1.3, 0, Math.PI * 0.14, Math.PI * 0.86);
+      ctx.stroke();
+      // Event horizon: near-black disc, clean edge. Normal
+      // blending so it truly occludes the disc behind it.
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = ease;
+      ctx.fillStyle = '#01030a';
+      ctx.beginPath(); ctx.arc(cx, cy, coreR, 0, 6.283); ctx.fill();
+      // Photon ring: the bright clean rim.
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = brightCol;
+      ctx.globalAlpha = (0.55 + e * 0.45) * ease; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(cx, cy, coreR * 1.045, 0, 6.283); ctx.stroke();
+      ctx.strokeStyle = mainCol;
+      ctx.globalAlpha = (0.20 + e * 0.25) * ease; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(cx, cy, coreR * 1.10, 0, 6.283); ctx.stroke();
+      // Front half of the disc passes in front of the core.
+      dashPass(true, false); dashPass(true, true);
+      // Flare highlights: few, tasteful, brighter with energy.
+      for (const pt of particles) {
+        if (!pt.highlight) continue;
+        if (pt.sz <= 0) { const ddx = pt.px - cx, ddy = pt.py - cy;
+          if (ddx * ddx + ddy * ddy < coreR * coreR * 1.17) continue; }
+        const tw = reduced ? 0.85 : 0.75 + 0.25 * Math.sin(t * (1.1 + e * 2.4) + pt.phase);
+        ctx.globalAlpha = Math.min(1, (0.6 + e * 0.45) * tw) * ease;
+        ctx.fillStyle = brightCol;
+        ctx.beginPath();
+        ctx.arc(pt.px, pt.py, 1.6 + e * 1.7, 0, 6.283);
         ctx.fill();
       }
       for (const st of stars) {
-        ctx.globalAlpha = reduced ? 0.3 : 0.14 + 0.22 * Math.abs(Math.sin(t + st.p));
+        const sdx = st.x * w - cx, sdy = st.y * h - cy;
+        if (sdx * sdx + sdy * sdy < coreR * coreR * 1.21) continue;
+        ctx.globalAlpha = reduced ? 0.25 : 0.10 + 0.16 * Math.abs(Math.sin(t + st.p));
         ctx.fillStyle = '#bae6fd'; ctx.beginPath();
-        ctx.arc(st.x * w, st.y * h * 0.6, st.s, 0, 6.283); ctx.fill();
+        ctx.arc(st.x * w, st.y * h, st.s, 0, 6.283); ctx.fill();
       }
       ctx.restore(); ctx.globalAlpha = 1;
     }
@@ -276,7 +371,8 @@
         raf = global.requestAnimationFrame(frame); return;
       }
       lastFrame = nowMs;
-      if (canvas.clientWidth && canvas.clientHeight) draw(nowMs);
+      if (!canvas.clientWidth || !canvas.clientHeight) { raf = 0; return; }
+      draw(nowMs);
       raf = (!reduced && !(typeof document !== 'undefined' && document.hidden))
         ? global.requestAnimationFrame(frame) : 0;
     }
@@ -286,7 +382,13 @@
         if (raf) global.cancelAnimationFrame(raf); raf = 0;
       } else kick();
     }
-    function onResize() { resize(); kick(); } // size returning (panel closed) resumes
+    let resizeTimer = 0;
+    function onResize() { // debounced: CSS size transitions stretch
+      // the bitmap smoothly; backing store reallocates once after.
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => { resize(); kick(); }, 140);
+      kick();
+    }
     resize();
     let ro = null;
     if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(onResize); ro.observe(canvas); }
@@ -309,13 +411,13 @@
       },
       getState() { return state; },
       getEnergy() { return energy; },
-      destroy() { destroyed = true; if (raf) global.cancelAnimationFrame(raf); if (ro) ro.disconnect();
+      destroy() { destroyed = true; clearTimeout(resizeTimer); if (raf) global.cancelAnimationFrame(raf); if (ro) ro.disconnect();
         if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
         if (typeof global.removeEventListener === 'function') global.removeEventListener('resize', onResize); }
     };
   }
-  const PERF = Object.freeze({ maxParticles: 240, defaultParticles: 200, fps: 30, idleFps: 20, maxDpr: 1, stars: 24 });
-  const api = { STATES, STATE_PARAMS, SCENE, PERF, normalizeState, statusText, energyFor, fpsFor, lerpEnergy, truncateCaption,
+  const PERF = Object.freeze({ maxParticles: 420, defaultParticles: 340, fps: 30, idleFps: 20, maxDpr: 1, stars: 14 });
+  const api = { STATES, STATE_PARAMS, SCENE, PERF, BLACKHOLE, makeBlackHole, projectBlackHole, discRadius, SCULPTURE, makeSculpture, projectSculpture, normalizeState, statusText, energyFor, fpsFor, lerpEnergy, truncateCaption,
     formatCaption, headTurnDirection, pointInSilhouette, makeParticles, makeBranches, contourPaths, create };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisParticles = api;
