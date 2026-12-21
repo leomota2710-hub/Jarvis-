@@ -1,40 +1,19 @@
 {
-  "build": {
-    "appId": "com.leo.jarvis",
-    "files": [
-      "main.js",
-      "preload.js",
-      "renderer/**",
-      "package.json",
-      "hands.js"
-    ],
-    "mac": {
-      "category": "public.app-category.productivity",
-      "target": [
-        "dmg",
-        "dir"
-      ]
-    },
-    "productName": "Jarvis"
-  },
   "description": "Jarvis \u2014 Leo's personal AI desktop app for Mac",
   "devDependencies": {
-    "electron": "39.8.10",
-    "electron-builder": "26.18.0"
+    "electron": "39.8.10"
   },
   "main": "main.js",
   "name": "jarvis",
   "scripts": {
     "start": "node scripts/start.js",
-    "setup": "npm install",
-    "test": "node test/brain.test.js && node test/hands.test.js",
-    "dist": "electron-builder --mac"
+    "test": "node test/brain.test.js && node test/hands.test.js"
   },
   "version": "0.1.0",
   "engines": {
     "node": ">=20"
   },
   "allowScripts": {
-    "electron": true
+    "electron@39.8.10": true
   }
 }

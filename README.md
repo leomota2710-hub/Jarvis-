@@ -29,7 +29,7 @@ Notes that save tears:
 - Newer npm blocks install scripts for safety. This repo pre-approves only
   Electron's script (`allowScripts` in `package.json`), so a fresh install
   works first try. If you ever see "Electron failed to install correctly",
-  `npm start` now repairs it automatically; if that fails it prints the one
+  `npm start` repairs it automatically by downloading Electron directly.
   line to paste.
 - Versions are pinned (Electron 39.8.10) so installs are reproducible.
 
@@ -111,16 +111,6 @@ Tap **Talk**: uses the Web Speech API where available (British voice
 preferred for replies if "Speak replies" is on in Settings). Electron/macOS
 speech recognition support varies; if the mic is unavailable, type, or use
 macOS dictation (press Fn twice) in the message box.
-
-## Package as a real .app later
-
-```sh
-npm run dist
-```
-
-Uses electron-builder (config in `package.json`) to produce a `.dmg`/`.app`
-in `dist/`. Unsigned builds: first launch needs right-click → Open.
-Code signing/notarisation needs an Apple Developer account — later step.
 
 ## Security notes
 
