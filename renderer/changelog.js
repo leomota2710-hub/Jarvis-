@@ -7,6 +7,8 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-21', title: 'Optional local voice provider for classic TTS (Settings, default off, localhost/private URLs only, e.g. VoiceStudio): tried first with honest OpenAI/system fallback note, system-check reachability row (info when off), Intel Mac + CC-BY-NC licence warnings' },
+    { date: '2026-12-21', title: 'Hands / computer-control mode ("hands mode" / "what can you control?" / "modo mãos" / "o que consegues controlar?"): honest HUD — Guide + Dry-run available, Background + Drive NOT AVAILABLE on this Intel Mac / not built, five safety gates, no screen streaming or clicking, counts/labels only in showcase' },
     { date: '2026-12-21', title: 'Wake music on "Rise, Jarvis": original ambient swell generated live (no copyrighted track), Settings toggle/volume/preview, ducked under speech, fades on good-night' },
     { date: '2026-12-21', title: 'Great-men personality layer: Alexander, Caesar, Napoleon and Churchill bearing with a verified-quote bank (Settings toggle), misattributions banned' },
     { date: '2026-12-21', title: 'Watchtower operation view ("what have you noticed?" / "o que você percebeu?"): Calendar/Tasks/Inbox/Memory/Conflicts HUD from the vault briefing+agents notes only, possible-conflict flags from dated/timed lines, local-only next-step approval cards, counts-only in showcase' },

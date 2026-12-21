@@ -78,6 +78,40 @@ ipcMain.handle('mic:openSettings', async () => {
   return { ok: true };
 });
 
+// ---------- Optional local voice provider (e.g. VoiceStudio) ----------
+// Classic TTS only; default off in Settings. The request runs here
+// in main, not the renderer: the renderer's CSP stays locked to the
+// three brain APIs (no broad http: allowance for LAN addresses) and
+// a local server without CORS headers still works. The shared
+// validator (renderer/localvoice.js) re-checks the URL here, so a
+// hand-edited settings blob can never point Jarvis at a public
+// host. No API key is accepted or forwarded — local voice is
+// unauthenticated on Leo's private network by design.
+const localVoice = require('./renderer/localvoice');
+ipcMain.handle('localVoice:tts', async (_e, payload) => {
+  try {
+    const { baseUrl, voice, text } = payload || {};
+    if (typeof text !== 'string' || !text.trim() || text.length > 4000)
+      return { ok: false, error: 'Invalid local voice text' };
+    const r = await localVoice.synthesizeLocalSpeech({
+      text, baseUrl, voice: typeof voice === 'string' ? voice : '' });
+    return { ok: true, provider: 'local', contentType: r.contentType,
+      audioBase64: Buffer.from(r.audio).toString('base64') };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err),
+      status: err && err.status ? err.status : null };
+  }
+});
+ipcMain.handle('localVoice:probe', async (_e, payload) => {
+  try {
+    const probe = await localVoice.probeLocalVoice({
+      baseUrl: payload && payload.baseUrl });
+    return Object.assign({ ok: true }, probe);
+  } catch (err) {
+    return { ok: false, reachable: false, error: String((err && err.message) || err) };
+  }
+});
+
 app.whenReady().then(() => { configureMediaPermissions(); createWindow(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

@@ -185,6 +185,8 @@
     out = out.replace(/~\/[^\s'")\]]+/g, '[path hidden]');
     out = out.replace(/\b[A-Za-z]:\\[^\s'")\]]+/g, '[path hidden]');
     out = out.replace(/\b(?:Documents|Desktop|Downloads)\/[^\s'")\]]+/g, '[path hidden]');
+    out = out.replace(/https?:\/\/\S+/gi, '[url hidden]');
+    out = out.replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b/g, '[ip hidden]');
     out = out.replace(/\b[A-Za-z0-9_-]{32,}\b/g, '[hidden]');
     return out;
   }

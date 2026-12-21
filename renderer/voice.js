@@ -204,6 +204,59 @@
     throw lastErr;
   }
 
+  // Optional local voice provider (renderer/localvoice.js, e.g.
+  // VoiceStudio): classic TTS tries it FIRST when enabled, then
+  // falls back to OpenAI TTS with an honest note — never a silent
+  // fake. Resolved per call like personality (load order / slider
+  // changes); require() in Node tests, window global in renderer.
+  function localVoiceModule() {
+    if (global.JarvisLocalVoice) return global.JarvisLocalVoice;
+    if (typeof module !== 'undefined' && typeof require === 'function') {
+      try { return require('./localvoice.js'); } catch { return null; }
+    }
+    return null;
+  }
+
+  // opts: synthesizeSpeech opts + {localVoice:{enabled,baseUrl,voice},
+  // localSynthesize?: async({text,baseUrl,voice}) => {audio,...}}
+  // localSynthesize lets app.js route via Electron main (CSP/CORS
+  // safe, URL re-validated there); without it, direct fetch is used.
+  // Returns synthesizeSpeech result + {provider:'local'|'openai',
+  // fallbackNote:null|string}. Throws only when every enabled path
+  // failed; the error carries fallbackNote when local failed first.
+  async function synthesizeSpeechWithLocalFallback(opts) {
+    const o = opts || {};
+    const mod = localVoiceModule();
+    const local = mod ? mod.normalizeLocalVoice(o.localVoice)
+      : { enabled: false, baseUrl: '', voice: '' };
+    let fallbackNote = null;
+    if (local.enabled) {
+      try {
+        const r = typeof o.localSynthesize === 'function'
+          ? await o.localSynthesize({ text: cleanForSpeech(o.text), baseUrl: local.baseUrl, voice: local.voice })
+          : await mod.synthesizeLocalSpeech({ text: cleanForSpeech(o.text),
+              baseUrl: local.baseUrl, voice: local.voice,
+              fetchImpl: o.localFetchImpl || o.fetchImpl, timeoutMs: o.localTimeoutMs });
+        if (!r || !r.audio || !r.audio.byteLength) throw new Error('local voice sent back empty audio');
+        return Object.assign({}, r, { provider: 'local', fallbackNote: null });
+      } catch (err) {
+        fallbackNote = 'Local voice failed (' + String((err && err.message) || err) + '), so I used ' +
+          (o.apiKey ? 'the OpenAI voice instead.' : 'the system voice instead.');
+        if (!o.apiKey) {
+          const e = new Error(fallbackNote + ' No ChatGPT (OpenAI) key is saved for voice replies.');
+          e.code = 'local-voice-fallback'; e.fallbackNote = fallbackNote; throw e;
+        }
+      }
+    }
+    try {
+      const r = await synthesizeSpeech(o);
+      return Object.assign({}, r, { provider: 'openai', fallbackNote });
+    } catch (err) {
+      if (fallbackNote && err && !err.fallbackNote) err.fallbackNote = fallbackNote;
+      throw err;
+    }
+  }
+
   // Hands-free conversation state machine (pure, tested).
   // tap: idle -> listen; listening -> stop-and-send (stay in loop);
   // thinking/speaking -> stop everything. replyDone -> listen again.
@@ -228,7 +281,7 @@
   }
 
   const api = { TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, TTS_INSTRUCTIONS, TTS_FALLBACK_INSTRUCTIONS, ttsInstructions, extensionForMime, pickMimeType,
-    transcribeAudio, synthesizeSpeech, cleanForSpeech, chunkForSpeech,
+    transcribeAudio, synthesizeSpeech, synthesizeSpeechWithLocalFallback, cleanForSpeech, chunkForSpeech,
     createVoiceLoop, micDeniedMessage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisVoice = api;

@@ -180,6 +180,10 @@ assert.ok(!S.redactForShowcase('api key abcdefgh1').includes('abcdefgh1'));
 assert.strictEqual(S.redactForShowcase('86s demo at 22:20 on 2026-12-21, 8 of 8 checks'),
   '86s demo at 22:20 on 2026-12-21, 8 of 8 checks'); // no over-redaction
 assert.strictEqual(S.captionForShowcase('user', 'hello', NaN), 'Leo: hello');
+// local-voice fallback note must not put the private IP on camera
+assert.ok(!S.redactForShowcase(
+  'Local voice failed (unreachable at http://192.168.1.20:3900/v1), so I used the OpenAI voice instead.')
+  .includes('192.168'));
 assert.ok(app.includes('!showcaseState.demoOpen'),
   'demo navigation must not swallow ordinary chat when teleprompter closed');
 assert.ok(app.includes('a.lastReport && !showcaseState.active'),

@@ -135,15 +135,54 @@ builds show **Jarvis**), then quit (Cmd+Q) and restart. Jarvis opens that
 Settings page for you and shows the steps in chat. Web Speech recognition
 cannot work in Electron, which is why Talk records + transcribes instead.
 
+### Local voice — optional VoiceStudio provider (v0.7.0)
+
+Classic spoken replies can use your own local, open-source voice server
+instead of OpenAI TTS — e.g. **VoiceStudio** (debpalash/VoiceStudio,
+formerly OmniVoice-Studio), a local ElevenLabs alternative with an
+OpenAI-compatible API. **Settings → Local voice (optional)**: enable
+toggle (**off by default**), base URL (default
+`http://127.0.0.1:3900/v1`), and a voice name (as named in your local
+server; blank = its default). When enabled, classic TTS tries the
+local provider first; if it fails, Jarvis falls back to the OpenAI
+voice (or the system voice with no key) and **says so in chat** — never
+a silent fake. Real-time voice is unchanged. The request runs in the
+Electron main process, the URL is validated there too, and your OpenAI
+key is **never** sent to the local server (no auth header). Only
+localhost / private-network addresses are accepted (`127.x`,
+`localhost`, `10.x`, `172.16–31.x`, `192.168.x`, link-local, private
+IPv6) — a public URL is refused in Settings, so reply text cannot be
+sent to a random internet host by a typo or a hand-edited settings
+file. `system check` gains a **Local voice (optional)** row: off shows
+as info (not a failure, does not break "all clear", and Jarvis does
+not ping it); enabled shows whether the server actually answered.
+
+Honest limits, read before enabling:
+
+- **Intel Macs cannot run VoiceStudio's local Python backend** — and
+  Leo's MacBook is Intel. It needs Apple Silicon, Windows or Linux.
+  The feasible setup for Leo is a **remote backend on the private
+  network** (e.g. the future gaming PC running VoiceStudio, Jarvis
+  pointed at `http://192.168.x.x:3900/v1`). Jarvis only talks to the
+  server; it does not install or run it.
+- **Licence / monetisation warning:** the VoiceStudio app is AGPL and
+  its default engine weights are **CC-BY-NC (non-commercial)**. Do not
+  use a voice generated with those weights in monetised channel videos
+  without checking the licence first or switching to an engine whose
+  licence allows commercial use.
+- **No voice cloning without consent:** only clone/design voices you
+  have the right to use — never another person's voice without their
+  clear permission.
+
 ## Rituals — say it or type it (EN + PT)
 
 The reel-inspired commands work identically spoken via **Talk** or typed,
-and also from the **Briefing / Agents / Watchtower / System check** chips:
+and also from the **Briefing / Agents / Watchtower / Hands / System check** chips:
 
 | Say / type | What happens |
 |---|---|
 | `Bom dia, Jarvis` / `Good morning Jarvis` | Spoken morning briefing beside the humanoid: greeting, date, honest improvements count from `renderer/changelog.js` ("N since yesterday" only when entries are really that new), then agenda / health / inbox / pending commitments / weather / news **only from `Memory/briefing.md` in your vault**. No file yet = Jarvis says inbox/commitments are not connected to this app (real triage lives in Muse chat) and never invents numbers; the brain adds a short note from shared memory only. |
-| `system check` / `verificação do sistema` | Checklist panel: microphone permission, brain key present (never the value), TTS + transcription readiness, memory vault path/notes, sync remote (repo name only), internet, app version. Spoken summary; "all clear" only if **every** check passes. |
+| `system check` / `verificação do sistema` | Checklist panel: microphone permission, brain key present (never the value), TTS + transcription readiness, local-voice reachability (info only when the optional provider is off), memory vault path/notes, sync remote (repo name only), internet, app version. Spoken summary; "all clear" only if **every** real check passes. |
 | `split up` / `dividam-se` (or Agents chip) | Agent nodes — Scout, Builder, Senior Dev, Editor, Publisher, Inbox, Training — with status (ready / working / needs your OK), last report from `Memory/agents.md` if present, and a 24h timeline of scheduled Jarvis jobs (07:35 Space refresh, 08:00 briefing, Mon 11:04 PC watch, 21:02 snus check-in, 23:00 Garmin, 01:30 snus nudge, Sat 19:27 podcast) with the next one highlighted. Honest label: agents run via Muse chat/scheduled jobs; the app shows the roster, not invented live status. |
 | `Jarvis, research X` / `pesquisa X` | The brain writes a structured report rendered as HUD blocks (title, key points, sources) with block/source counts taken only from the actual reply, plus a spoken walkthrough summary. No live browsing in the app — labelled as brain knowledge, source links only if the brain really provides URLs. |
 
@@ -155,33 +194,32 @@ Leo by name. Settings also has **personality trait sliders** (see v0.4.0
 below) that tune Jarvis's character everywhere at once, plus a
 **reply-language selector** (Auto / en-GB / pt-BR, v0.4.1 below).
 
-## Watchtower — operation view (v0.6.0)
+## Hands — computer control (v0.7.0)
 
-`Jarvis, what have you noticed?` / `o que você percebeu?` (also
-`operation view`, `watchtower`, `show me the watchtower`,
-`torre de vigia`, `vista da operação`, `mostra-me a torre de vigia`,
-or the **Watchtower** chip) opens the whole operation in one HUD beside
-the humanoid — typed, classic Talk, or real-time voice (panel renders,
-Jarvis answers in character):
+`hands mode` / `computer control` / `what can you control?`
+(`modo mãos` / `controlo do computador` / `controle do computador` /
+`o que consegues controlar?` / `o que você consegue controlar?`, or
+the **Hands** chip) opens an honest HUD beside the humanoid — typed,
+classic Talk, or real-time voice (panel renders, Jarvis answers in
+character) — modelled on Freefall-style voice + screen computer-use
+agents, but truthful for Jarvis today:
 
-| Section | Source (vault only) |
+| Mode | Status |
 |---|---|
-| Calendar | `Memory/briefing.md` → Agenda |
-| Tasks | `Memory/briefing.md` → Commitments/Pendências |
-| Inbox | `Memory/briefing.md` → Inbox |
-| Memory | `Memory/agents.md` agent roster + last reports |
-| Conflicts | Possible overlaps parsed from dated/timed lines in Agenda/Commitments/Health (e.g. `2026-12-22 14:00-22:20 Shift`, `tomorrow 09:00 dentist`, `das 14h às 22h turno`; a single time assumes 60 minutes, no date assumes today — assumptions are labelled) |
-| Next steps — approval | Cards carried for Leo: conflicts first, then pending commitments, then agents with an explicit `[needs-ok]` status in `Memory/agents.md` (max 5; roster defaults alone never invent a waiting card) |
+| Guide | **Available** — explains the steps, points at the right button/command; Leo clicks. Jarvis cannot see the screen. |
+| Dry-run | **Available** — lays out the exact plan (targets, order, confirmation points) and acts on nothing. |
+| Background | **NOT AVAILABLE on this Intel Mac** — working in another window is not built, and Freefall needs macOS 14+ on Apple silicon, so it cannot run here. It is not installed. |
+| Drive | **NOT AVAILABLE** — taking mouse/keyboard to click and type is not built. No clicking, no typing in other apps, **no screen streaming** to any model. |
 
-Honesty rules: the app has no Gmail/calendar access of its own — data
-comes **only** from those two vault notes, and a missing source shows
-an explicit "not connected" line instead of invented numbers.
-**Approval cards are local only:** Approve/Dismiss records the decision
-on this Mac (card id → decision; no personal text stored; only the
-latest 200 decisions are kept) and performs no external action —
-nothing is sent, booked, bought, published or deleted. In showcase mode the Watchtower is **counts-only** (numbers
-per section, card details and buttons hidden), so it is safe to run on
-camera; it is step 5 of the demo script below.
+Safety gates shown in the HUD: confirm before anything is sent,
+deleted, paid for or any credential is used; Esc/stop (Esc closes the
+panel, and exits showcase); deletes to the Trash only; exact-target
+confirmation before destructive actions; no screen streaming. The
+only real Mac actions remain the pre-existing gated hands below
+(read-only scans, listed app/cache → Trash after exact confirmation,
+open a web search) — the Hands panel lists them, it runs nothing.
+In showcase mode the panel is **counts/labels only** (mode labels +
+availability, gate/action counts), safe on camera.
 
 ## Showcase / cinematic mode — record Jarvis (v0.5.0)
 
@@ -242,7 +280,7 @@ the only source of the briefing's improvements count.
 ## Develop / test
 
 ```sh
-npm test        # 13 unit suites: brain, hands, sync, keys, models, voice, particles, rituals, personality, realtime, showcase, watchtower, wakemusic
+npm test        # 15 unit suites: brain, hands, sync, keys, models, voice, particles, rituals, personality, realtime, showcase, watchtower, wakemusic, handsmode, localvoice
 npm start       # run the app
 ```
 
@@ -376,7 +414,7 @@ its sarcasm slider and serious flag were adopted in this stronger
 form; its en-GB default was not — Auto preserves language-matching.)
 
 ### Rollback
-Previous working version is v0.5.0 — the commit before v0.6.0 on GitHub. If you
+Previous working version is v0.6.0 — the commit before v0.7.0 on GitHub. If you
 installed from a git clone, roll back by quitting Jarvis (Cmd+Q), then in
 Terminal paste separately: `git log --oneline -5`, note the previous
 commit, `git checkout <commit>`, `npm start`. To return:

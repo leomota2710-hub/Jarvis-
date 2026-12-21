@@ -358,7 +358,7 @@ const { DEFAULTS, TRAIT_DEFS, TRAIT_KEYS, DEFAULT_TRAITS, CORE_PROMPT,
     'persisted personality normalised on boot (survives restarts safely)');
   assert.match(appJs, /buildVoiceInstructions\(null, \{[^}]*traits: settings\.personality/,
     'realtime instructions use the sliders');
-  assert.match(appJs, /synthesizeSpeech\(\{[^}]*personality: settings\.personality/,
+  assert.match(appJs, /synthesizeSpeech\w*\(\{[^}]*personality: settings\.personality/,
     'TTS uses the sliders');
 
   // --- Senior Dev v0.4.0 review regressions ---

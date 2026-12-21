@@ -12,7 +12,7 @@ const savedSettings = (savedSettingsRaw && typeof savedSettingsRaw === 'object' 
 let settings = Object.assign(
   { mode: 'auto', keys: { meta: '', anthropic: '', openai: '' },
     models: { meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-6-luna' },
-    vaultPath: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto', greatMen: true, wakeMusic: { enabled: true, volume: 35 } },
+    vaultPath: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto', greatMen: true, wakeMusic: { enabled: true, volume: 35 }, localVoice: { enabled: false, baseUrl: 'http://127.0.0.1:3900/v1', voice: '' } },
   savedSettings
 );
 // migrate old single-key format
@@ -60,6 +60,33 @@ function wakeMusicSettings() {
 }
 const wakeMusicPlayer = (typeof JarvisWakeMusic !== 'undefined')
   ? JarvisWakeMusic.createPlayer() : null;
+// Local voice persists as settings.localVoice {enabled, baseUrl,
+// voice}; default OFF, localhost/private URLs only (localvoice.js).
+// Every read goes through localVoiceSettings() (normalised: corrupt
+// storage can never enable it or point it at a public host); the
+// raw stored value is kept so system check can honestly warn when
+// a hand-edited URL disabled it. Module missing = stay off.
+function localVoiceSettings() {
+  if (typeof JarvisLocalVoice !== 'undefined')
+    return JarvisLocalVoice.normalizeLocalVoice(settings.localVoice);
+  return { enabled: false, baseUrl: 'http://127.0.0.1:3900/v1', voice: '' };
+}
+// Local TTS runs in Electron main (CSP/CORS safe, URL re-validated
+// there, no API key forwarded). Returns {audio:ArrayBuffer,...}.
+async function localSynthesizeViaMain({ text, baseUrl, voice }) {
+  if (!window.jarvisAPI || !window.jarvisAPI.localVoiceTts)
+    throw new Error('local voice needs the Electron app (npm start)');
+  const r = await window.jarvisAPI.localVoiceTts({ text, baseUrl, voice });
+  if (!r || !r.ok) {
+    const e = new Error((r && r.error) || 'local voice failed');
+    if (r && r.status) e.status = r.status;
+    throw e;
+  }
+  const bin = atob(r.audioBase64 || '');
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return { audio: bytes.buffer, contentType: r.contentType || 'audio/mpeg', provider: 'local' };
+}
 store.set('settings', settings);
 let history = store.get('history', []);
 let vaultNotes = [];
@@ -177,22 +204,36 @@ async function speak(text, force, turnOpts) {
   setTalk(voiceLoop && voiceLoop.active ? '⏹ Stop conversation' : '🎙 Talk');
   try {
     const key = JarvisBrain.normalizeKeys(settings.keys).keys.openai;
+    let localVoice = localVoiceSettings();
+    let fallbackNoted = false; // honest status note once per reply
+    const noteFallback = (note) => {
+      if (note && !fallbackNoted) { fallbackNoted = true; addMsg('assistant', note); }
+    };
     for (const chunk of chunks) {
       if (gen !== speakGen) return; // superseded or Leo tapped stop
-      if (key) {
+      if (key || localVoice.enabled) {
         try {
-          const r = await JarvisVoice.synthesizeSpeech({ text: chunk, apiKey: key,
+          // Local voice first when enabled; OpenAI fallback carries
+          // fallbackNote. No key + local works = spoken, no key sent.
+          const r = await JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, apiKey: key,
+            localVoice, localSynthesize: localSynthesizeViaMain,
             personality: settings.personality, formalPersona: settings.formalPersona,
             replyLanguage: settings.replyLanguage,
             serious: turnOpts && turnOpts.serious !== undefined ? turnOpts.serious : undefined });
           if (gen !== speakGen) return; // newer speak owns the voice now
+          noteFallback(r.fallbackNote);
+          // Local already failed once this reply: do not re-time-out
+          // on every chunk; OpenAI carries the rest of this reply.
+          if (r.fallbackNote) localVoice = Object.assign({}, localVoice, { enabled: false });
           await playAudioBuffer(r.audio, r.contentType);
           if (gen !== speakGen) return;
           continue;
         } catch (err) {
           if (gen !== speakGen) return; // cancelled/superseded: stay silent
+          noteFallback(err.fallbackNote);
+          if (err.fallbackNote) localVoice = Object.assign({}, localVoice, { enabled: false });
           if (err.status === 401 || err.status === 429) throw err; // visible, no silent fallback
-          // model gone / playback issue: try system voice below
+          // local + OpenAI unavailable / model gone / playback: system voice below
         }
       }
       if (gen !== speakGen) return;
@@ -270,6 +311,7 @@ document.querySelectorAll('.chip[data-chip]').forEach(c => c.addEventListener('c
   if (c.dataset.chip === 'briefing') runBriefing(lastLang, {});
   else if (c.dataset.chip === 'agents') runAgents(lastLang, {});
   else if (c.dataset.chip === 'watchtower') runWatchtower(lastLang, {});
+  else if (c.dataset.chip === 'hands') runHandsMode(lastLang, {});
   else if (c.dataset.chip === 'system') runSystemCheck(lastLang, {});
   else if (chipPrompts[c.dataset.chip]) ask(chipPrompts[c.dataset.chip]);
   $('#input').focus();
@@ -502,6 +544,11 @@ async function startRealtime() {
           const wt = (!sc && typeof JarvisWatchtower !== 'undefined')
             ? JarvisWatchtower.detectCommand(clean) : null;
           if (wt) { lastLang = wt.lang; runWatchtower(wt.lang, { quiet: true }); }
+          // Hands HUD likewise (labels/counts only in showcase);
+          // personality prompt carries the honest limits for speech.
+          const hm = (!sc && !wt && typeof JarvisHandsMode !== 'undefined')
+            ? JarvisHandsMode.detectCommand(clean) : null;
+          if (hm) { lastLang = hm.lang; runHandsMode(hm.lang, { quiet: true }); }
         } else if (text) { if (particleFace) particleFace.setCaption('user', text); setShowcaseCaption('user', text); }
       },
       onAssistantTranscript: (text, meta) => {
@@ -696,6 +743,14 @@ $('#settingsBtn').addEventListener('click', () => {
   $('#wakeMusic').checked = wakeMusicSettings().enabled !== false;
   $('#wakeMusicVolume').value = wakeMusicSettings().volume;
   updateWakeMusicVolumeLabel();
+  // Raw enabled flag, not the normalised one: enabled-but-invalid
+  // must stay ticked so Save shows the URL error instead of
+  // silently dropping Leo's intent.
+  $('#localVoiceEnabled').checked =
+    !!(settings.localVoice && settings.localVoice.enabled === true);
+  $('#localVoiceBaseUrl').value = localVoiceSettings().baseUrl;
+  $('#localVoiceName').value = localVoiceSettings().voice;
+  $('#localVoiceStatus').textContent = '';
   $('#settings').showModal();
 });
 $('#pickVault').addEventListener('click', async () => {
@@ -714,6 +769,21 @@ $('#syncVault').addEventListener('click', async () => {
 $('#clearKey').addEventListener('click', () => { for (const p of ['meta','anthropic','openai']) $('#key-' + p).value = ''; });
 $('#saveSettings').addEventListener('click', async (e) => {
   e.preventDefault();
+  // Local voice: validate BEFORE mutating/saving anything. Enabling
+  // with an invalid or non-private URL keeps Settings open with the
+  // reason shown; nothing is saved half-way.
+  const localVoiceWanted = { enabled: $('#localVoiceEnabled').checked,
+    baseUrl: $('#localVoiceBaseUrl').value.trim(), voice: $('#localVoiceName').value.trim() };
+  if (localVoiceWanted.enabled) {
+    if (typeof JarvisLocalVoice === 'undefined') {
+      $('#localVoiceStatus').textContent = 'Local voice is unavailable in this build.';
+      return;
+    }
+    const check = JarvisLocalVoice.validateLocalVoiceUrl(localVoiceWanted.baseUrl);
+    if (!check.ok) { $('#localVoiceStatus').textContent = check.error; return; }
+    localVoiceWanted.baseUrl = check.baseUrl;
+    $('#localVoiceBaseUrl').value = check.baseUrl;
+  }
   const oldOpenAiKey = JarvisBrain.normalizeKeys(settings.keys).keys.openai;
   const oldPersonality = JSON.stringify(settings.personality || {});
   const oldFormalPersona = settings.formalPersona !== false;
@@ -738,6 +808,9 @@ $('#saveSettings').addEventListener('click', async (e) => {
     ? JarvisWakeMusic.normalizeWakeMusic({ enabled: $('#wakeMusic').checked,
         volume: Number($('#wakeMusicVolume').value) })
     : { enabled: $('#wakeMusic').checked, volume: Number($('#wakeMusicVolume').value) };
+  settings.localVoice = (typeof JarvisLocalVoice !== 'undefined')
+    ? JarvisLocalVoice.normalizeLocalVoice(localVoiceWanted)
+    : { enabled: false, baseUrl: 'http://127.0.0.1:3900/v1', voice: '' };
   stopWakeMusicPreview(); // Save ends preview; Rise plays it for real
   if (wakeMusicPlayer) wakeMusicPlayer.setVolume(wakeMusicSettings().volume);
   settings.personality = readPersonalitySliders();
@@ -760,7 +833,9 @@ $('#saveSettings').addEventListener('click', async (e) => {
   const have = JarvisBrain.connectedBrains(settings).map(k => JarvisBrain.BRAIN_NAMES[k]);
   const extra = [...norm.notes, ...norm.warnings].join(' ');
   addMsg('assistant', (have.length ? 'Brains connected: ' + have.join(', ') + '. Keys stay on this Mac only. Auto mode chooses per task.' : 'Saved. Still in demo mode until you add an API key.') +
-    (personalityChanged ? ' Personality updated for every brain and voice.' : '') + (extra ? ' ' + extra : ''));
+    (personalityChanged ? ' Personality updated for every brain and voice.' : '') +
+    (settings.localVoice.enabled ? ' Local voice on for classic spoken replies (' + settings.localVoice.baseUrl + '), OpenAI/system fallback if it fails.' : '') +
+    (extra ? ' ' + extra : ''));
 });
 
 // Boot
@@ -855,6 +930,11 @@ ask = async function (text, opts) {
     lastLang = wt.lang;
     addMsg('user', text);
     await runWatchtower(wt.lang, opts);
+  } else if (typeof JarvisHandsMode !== 'undefined' && JarvisHandsMode.detectCommand(text)) {
+    const hm = JarvisHandsMode.detectCommand(text);
+    lastLang = hm.lang;
+    addMsg('user', text);
+    await runHandsMode(hm.lang, opts);
   } else {
   const cmd = (typeof JarvisRituals !== 'undefined') ? JarvisRituals.detectCommand(text) : null;
   if (cmd) {
@@ -974,6 +1054,17 @@ async function runSystemCheck(lang, opts) {
       clearTimeout(timer);
     } catch { online = false; }
   }
+  // Local voice: probe ONLY when enabled (off = info row, no ping,
+  // not a problem). Probe runs in main; URL re-validated there.
+  const localVoice = localVoiceSettings();
+  let localProbe = null;
+  if (localVoice.enabled) {
+    localProbe = (window.jarvisAPI && window.jarvisAPI.localVoiceProbe)
+      ? await window.jarvisAPI.localVoiceProbe({ baseUrl: localVoice.baseUrl })
+          .catch(err => ({ reachable: false, detail: String((err && err.message) || err) }))
+      : { reachable: false, detail: L('needs the Electron app (npm start)', 'precisa da app Electron (npm start)') };
+  }
+  const localReachable = !!(localProbe && localProbe.reachable);
   const checks = [
     { id: 'mic', label: L('Microphone permission', 'Permissão do microfone'),
       status: mic.status === 'granted' ? 'pass' : mic.status === 'not-determined' ? 'warn' : mic.status === 'unknown' ? 'unknown' : 'fail',
@@ -982,8 +1073,14 @@ async function runSystemCheck(lang, opts) {
       status: brains.length ? 'pass' : 'fail',
       detail: brains.length ? brains.join(' + ') : L('add a key in Settings', 'adiciona uma chave em Settings') },
     { id: 'tts', label: L('Voice out (TTS)', 'Voz de saída (TTS)'),
-      status: keys.openai ? 'pass' : ('speechSynthesis' in window ? 'warn' : 'fail'),
-      detail: keys.openai ? L('OpenAI key present (not live-tested)', 'chave OpenAI presente (não testada ao vivo)') : L('system voice fallback only', 'só voz do sistema') },
+      status: (localReachable || keys.openai) ? 'pass' : ('speechSynthesis' in window ? 'warn' : 'fail'),
+      detail: localReachable ? L('local voice answered (live probe)', 'voz local respondeu (teste ao vivo)')
+        : keys.openai ? L('OpenAI key present (not live-tested)', 'chave OpenAI presente (não testada ao vivo)') : L('system voice fallback only', 'só voz do sistema') },
+    (typeof JarvisLocalVoice !== 'undefined'
+      ? JarvisLocalVoice.localVoiceSystemCheck({ settings: settings.localVoice, probe: localProbe, lang,
+          redactBaseUrl: showcaseState.active })
+      : { id: 'local-voice', label: L('Local voice (optional)', 'Voz local (opcional)'), status: 'info',
+          detail: L('unavailable in this build', 'indisponível nesta build') }),
     { id: 'stt', label: L('Transcription (Talk)', 'Transcrição (Talk)'),
       status: keys.openai ? 'pass' : 'fail',
       detail: keys.openai ? L('gpt-transcribe (key present, not live-tested)', 'gpt-transcribe (chave presente, não testada ao vivo)') : L('needs ChatGPT key', 'precisa da chave ChatGPT') },
@@ -1006,7 +1103,7 @@ async function runSystemCheck(lang, opts) {
   ];
   const result = JarvisRituals.aggregateSystemCheck(checks, { lang, formal: settings.formalPersona });
   const body = showHud(L('System check', 'Verificação do sistema'));
-  const marks = { pass: '✓', warn: '!', fail: '✕', unknown: '?' };
+  const marks = { pass: '✓', warn: '!', fail: '✕', unknown: '?', info: 'i' };
   for (const c of checks) {
     const row = hudEl('div', 'checkRow ' + c.status);
     row.append(hudEl('span', 'mark', marks[c.status] || '?'),
@@ -1162,6 +1259,51 @@ async function runWatchtower(lang, opts) {
   setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
 }
 
+// Hands / computer-control mode: honest HUD only (pure logic in
+// handsmode.js). Guide + Dry-run are conversational and available;
+// Background + Drive are NOT AVAILABLE on this Intel Mac / not
+// built, reason shown. This panel runs nothing: no screen view or
+// streaming, no clicking/typing, no Freefall. The real gated hands
+// stay the Mac-health card buttons + typed delete/search commands.
+// In showcase the view is counts/labels only (handsmode.js drops
+// every detail), so it is safe to run on camera.
+function renderHandsMode(view, lang) {
+  const pt = lang === 'pt';
+  const body = showHud(pt ? 'Modo mãos — controlo do computador'
+                          : 'Hands — computer control');
+  const modesSec = view.sections.find(s => s.id === 'modes');
+  hudSection(body, modesSec.title + ' — ' + view.counts.available + '/' +
+    view.counts.modes + (pt ? ' disponíveis' : ' available'), []);
+  const grid = hudEl('div', 'modeCards');
+  for (const mode of view.modes) {
+    const el = hudEl('div', 'modeCard ' + mode.status);
+    el.append(hudEl('div', 'modeTitle', mode.label),
+      hudEl('div', 'modeStatus', mode.status === 'available'
+        ? (pt ? 'Disponível' : 'Available')
+        : (pt ? 'Não disponível' : 'Not available')));
+    if (mode.detail) el.append(hudEl('div', 'modeDetail', mode.detail));
+    grid.append(el);
+  }
+  body.append(grid);
+  for (const sec of view.sections) {
+    if (sec.id === 'modes') continue; // rendered as cards above
+    hudSection(body, sec.title, sec.lines);
+  }
+  if (!view.showcase) body.append(hudEl('p', 'hudNote', pt
+    ? 'Inspirado nos agentes de ecrã estilo Freefall — que não está instalado: precisa de macOS 14+ em Apple silicon e este Mac é Intel. O Jarvis não vê nem transmite o teu ecrã e não clica nem escreve por ti; as únicas mãos reais são as ações com portão listadas acima.'
+    : 'Inspired by Freefall-style screen agents — which is not installed: it needs macOS 14+ on Apple silicon and this Mac is Intel. Jarvis does not see or stream your screen and does not click or type for you; the only real hands are the gated actions listed above.'));
+}
+async function runHandsMode(lang, opts) {
+  const view = JarvisHandsMode.composeHandsMode({
+    lang, formal: settings.formalPersona, showcase: showcaseState.active
+  });
+  renderHandsMode(view, lang);
+  if (opts && opts.quiet) return; // realtime voice speaks the reply itself
+  addMsg('assistant', view.summary);
+  await speak(view.summary, true);
+  setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
+}
+
 async function runResearch(topic, lang, opts) {
   const pt = lang === 'pt';
   if (!JarvisBrain.connectedBrains(settings).length) {
@@ -1211,6 +1353,7 @@ async function runResearch(topic, lang, opts) {
   }
   setOrb('idle', 'Systems online');
 }
+
 
 // ---------- Showcase / cinematic mode + demo teleprompter ----------
 // Pure logic in showcase.js (tested); this is DOM + wiring only.
@@ -1336,5 +1479,10 @@ $('#demoClose')?.addEventListener('click', () => dispatchShowcase({ type: 'demo-
 document.addEventListener('keydown', (e) => {
   const dlg = $('#settings');
   if (dlg && dlg.open) return; // dialog owns Esc (closes itself only)
-  if (e.key === 'Escape' && showcaseState.active) dispatchShowcase({ type: 'exit' });
+  // Esc/stop safety gate (handsmode.js): Esc exits showcase, closes
+  // any open HUD panel and stops speech — nothing carries on.
+  if (e.key === 'Escape' && (showcaseState.active || !$('#hudPanel').hidden)) {
+    if (showcaseState.active) dispatchShowcase({ type: 'exit' });
+    $('#hudPanel').hidden = true; stopSpeaking();
+  }
 });

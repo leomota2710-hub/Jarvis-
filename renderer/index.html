@@ -19,6 +19,7 @@
     <button class="chip" data-chip="vault">Obsidian</button>
     <button class="chip" data-chip="agents">Agents</button>
     <button class="chip" data-chip="watchtower">Watchtower</button>
+    <button class="chip" data-chip="hands">Hands</button>
     <button class="chip" data-chip="system">System check</button>
     <button class="chip" id="cardsBtn">Panels</button>
     <button class="chip" id="showcaseBtn" title="Cinematic showcase mode for recording (Esc exits)">Showcase</button>
@@ -109,6 +110,21 @@
     <label class="check"><input type="checkbox" id="writeMemory" checked> Shared memory: journal each conversation to Memory/journal/ (all brains read it)</label>
     <label class="check"><input type="checkbox" id="realtimeVoice" checked> Real-time voice (interruptible, British butler) — falls back to classic Talk if unavailable</label>
     <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (British voice if available)</label>
+    <fieldset id="localVoiceSettings">
+      <legend>Local voice (optional)</legend>
+      <p class="hint">Use your own OpenAI-compatible voice server (e.g. VoiceStudio) for classic
+      spoken replies instead of OpenAI TTS. Off by default; real-time voice is unchanged.
+      Jarvis tries it first and honestly falls back to the OpenAI/system voice if it fails —
+      your OpenAI key is never sent to it. The address must be on this Mac or your private
+      network. Note: VoiceStudio's local backend cannot run on an Intel Mac (Apple Silicon,
+      Windows or Linux needed — e.g. a future gaming PC on your home network), its default
+      engine weights are CC-BY-NC (non-commercial: do not use that voice in monetised channel
+      videos without checking the licence), and never clone anyone's voice without their consent.</p>
+      <label class="check"><input type="checkbox" id="localVoiceEnabled"> Local voice for classic spoken replies</label>
+      <label>Local voice base URL <input id="localVoiceBaseUrl" type="text" placeholder="http://127.0.0.1:3900/v1" autocomplete="off" spellcheck="false"></label>
+      <label>Voice name (as named in your local voice server; blank = its default) <input id="localVoiceName" type="text" placeholder="e.g. Jarvis" autocomplete="off" spellcheck="false"></label>
+      <p class="hint" id="localVoiceStatus" aria-live="polite"></p>
+    </fieldset>
     <label class="check"><input type="checkbox" id="formalPersona"> Formal butler persona — address me as senhor / sir</label>
     <label class="check"><input type="checkbox" id="wakeMusic" checked> Wake music — original ambient swell when Jarvis rises ("Rise, Jarvis"), generated live, no copyrighted track</label>
     <label class="traitRow" for="wakeMusicVolume"><span>Wake music volume <output id="wakeMusicVolumeValue" for="wakeMusicVolume">35%</output></span><input type="range" min="0" max="100" step="1" value="35" id="wakeMusicVolume" aria-label="Wake music volume" aria-valuetext="35 percent"></label>
@@ -151,6 +167,7 @@
 
 <script src="personality.js"></script>
 <script src="brain.js"></script>
+<script src="localvoice.js"></script>
 <script src="voice.js"></script>
 <script src="realtime.js"></script>
 <script src="changelog.js"></script>
@@ -158,6 +175,7 @@
 <script src="showcase.js"></script>
 <script src="wakemusic.js"></script>
 <script src="watchtower.js"></script>
+<script src="handsmode.js"></script>
 <script src="particles.js"></script>
 <script src="app.js"></script>
 </body>

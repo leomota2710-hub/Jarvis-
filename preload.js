@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   micStatus: () => ipcRenderer.invoke('mic:status'),
   vaultInfo: (vaultPath) => ipcRenderer.invoke('vault:info', vaultPath),
   openMicSettings: () => ipcRenderer.invoke('mic:openSettings'),
+  localVoiceTts: (payload) => ipcRenderer.invoke('localVoice:tts', payload),
+  localVoiceProbe: (payload) => ipcRenderer.invoke('localVoice:probe', payload),
   hands: {
     systemInfo: () => ipcRenderer.invoke('hands:systemInfo'),
     listApps: () => ipcRenderer.invoke('hands:listApps'),

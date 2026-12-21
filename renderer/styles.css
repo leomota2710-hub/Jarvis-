@@ -110,6 +110,7 @@ main{position:relative;display:block;flex:1}
 .checkRow .mark{flex:0 0 18px;text-align:center;font-weight:700}
 .checkRow.pass .mark{color:#34d399}.checkRow.warn .mark{color:#fbbf24}
 .checkRow.fail .mark{color:#f87171}.checkRow.unknown .mark{color:#94a3b8}
+.checkRow.info .mark{color:#64748b}.checkRow.info{opacity:.75}
 .checkRow .detail{color:#94a3b8;font-size:12px}
 .agentGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px;margin-top:12px}
 .agentNode{border:1px solid rgba(96,140,255,.45);border-radius:14px;padding:10px;text-align:center;background:radial-gradient(circle at 50% 0,rgba(56,189,248,.22),rgba(2,10,60,.55));animation:nodeIn .5s ease both}
@@ -149,6 +150,17 @@ main{position:relative;display:block;flex:1}
 .approvalBtn:hover:not(:disabled){background:rgba(20,50,180,.75)}
 .approvalBtn:focus-visible{outline:2px solid #38bdf8;outline-offset:3px}
 .approvalBtn:disabled{opacity:.45;cursor:default}
+
+/* Hands / computer-control mode cards: available vs not available */
+.modeCards{display:grid;gap:10px;margin-top:10px}
+.modeCard{border:1px solid rgba(52,211,153,.65);border-radius:14px;padding:11px 12px;
+  background:radial-gradient(circle at 50% 0,rgba(52,211,153,.14),rgba(2,10,60,.55))}
+.modeCard.not-available{border-color:rgba(248,113,113,.7);opacity:.85;
+  background:radial-gradient(circle at 50% 0,rgba(248,113,113,.12),rgba(2,10,60,.55))}
+.modeTitle{font-size:12px;font-weight:700;letter-spacing:.06em;color:#e0f2fe}
+.modeStatus{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#34d399;margin-top:4px}
+.modeCard.not-available .modeStatus{color:#f87171}
+.modeDetail{font-size:12px;line-height:1.5;color:#cbd5e1;margin-top:4px}
 
 /* Showcase / cinematic mode: recording-friendly immersion.
    CSS-only backdrop (Intel-Mac friendly), big captions in the bottom

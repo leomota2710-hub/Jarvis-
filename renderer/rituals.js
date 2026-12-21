@@ -195,9 +195,12 @@
   }
 
   // ---------- system check ----------
-  // checks: [{id, label, status:'pass'|'warn'|'fail'|'unknown', detail}]
+  // checks: [{id, label, status:'pass'|'warn'|'fail'|'unknown'|'info', detail}]
+  // 'info' rows (optional features that are off, e.g. local voice)
+  // are shown in the panel but excluded from pass/total/problems:
+  // off-by-choice is not a failure and must not break "all clear".
   function aggregateSystemCheck(checks, opts) {
-    const list = checks || [];
+    const list = (checks || []).filter(c => c && c.status !== 'info');
     const lang = opts && opts.lang === 'pt' ? 'pt' : 'en';
     const who = address(lang, opts && opts.formal);
     const passed = list.filter(c => c.status === 'pass').length;
