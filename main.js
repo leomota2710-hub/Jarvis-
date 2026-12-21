@@ -12,6 +12,13 @@ function createWindow() {
       contextIsolation: true, nodeIntegration: false, sandbox: true
     }
   });
+  // The renderer is a local file with API keys in local storage: it
+  // must never navigate away or open windows. External links go
+  // through the explicit, approval-gated hands IPC instead.
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith('file://')) event.preventDefault();
+  });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
@@ -28,11 +35,18 @@ function createWindow() {
 function configureMediaPermissions() {
   const ses = session.defaultSession;
   const isOurRenderer = (url) => typeof url === 'string' && url.startsWith('file://');
+  // Audio only: Jarvis never needs the camera. If a request asks for
+  // video, deny it even from our own renderer.
+  const audioOnly = (details) => {
+    const types = details && details.mediaTypes;
+    return !Array.isArray(types) || (types.includes('audio') && !types.includes('video'));
+  };
   ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
-    callback(permission === 'media' && isOurRenderer(details && details.requestingUrl));
+    callback(permission === 'media' && audioOnly(details) &&
+      isOurRenderer(details && details.requestingUrl));
   });
-  ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) =>
-    permission === 'media' && isOurRenderer(requestingOrigin));
+  ses.setPermissionCheckHandler((_wc, permission, requestingOrigin, details) =>
+    permission === 'media' && audioOnly(details) && isOurRenderer(requestingOrigin));
 }
 function micStatus() {
   if (process.platform !== 'darwin') return 'granted';

@@ -115,16 +115,18 @@ stored). Full design + Muse-side rules: [MEMORY-BRIDGE.md](MEMORY-BRIDGE.md).
 
 ## Voice
 
-Tap **Talk** once and just talk. Jarvis listens, ends your turn when you
-pause (~2s silence, or tap **Stop & send**), transcribes with your ChatGPT
-(OpenAI) key (`gpt-transcribe`), sends it to the brain, shows the reply as
-a caption, speaks it aloud (OpenAI TTS, British-leaning `fable` voice;
-system voice fallback), then listens again — hands-free until you tap
-**Stop conversation**. English and Portuguese both work. Costs: about
-half a cent per minute transcription plus a fraction of a cent per spoken
-reply, on your OpenAI credits. Note: OpenAI shuts its Speech API models
-down 6 Jan 2027 (replacement: Realtime API); the system-voice fallback
-covers replies after that until the Realtime migration.
+Tap **Talk** once and just talk. With a ChatGPT (OpenAI) key saved this
+opens the real-time voice session described under v0.3.0 below. Classic
+Talk (the fallback, or when real-time voice is toggled off in Settings)
+listens, ends your turn when you pause (~2s silence, or tap **Stop &
+send**), transcribes with your ChatGPT key (`gpt-transcribe`), sends it
+to the brain, shows the reply as a caption, speaks it aloud (OpenAI TTS,
+masculine `cedar` voice with British-accent instructions; system voice
+fallback), then listens again — hands-free until you tap **Stop
+conversation**. English and Portuguese both work, and voice costs run on
+your OpenAI credits. Note: OpenAI shuts its Speech API models down
+6 Jan 2027 (replacement: Realtime API); classic Talk then relies on the
+system voice for replies.
 
 First Talk click shows the one-time macOS microphone prompt — click
 **Allow**. If it was ever denied: System Settings → Privacy & Security →
@@ -147,8 +149,9 @@ and also from the **Briefing / Agents / System check** chips:
 
 Personality: silence mid voice-session gets one dry line before Jarvis goes
 quiet; working after 01:00 gets one gentle comment per session. Settings has
-a **formal butler persona** toggle (senhor/sir) that applies to rituals and
-brain replies.
+a **formal butler persona** toggle (senhor/sir) that applies to rituals,
+brain replies and real-time voice; turning it off means Jarvis addresses
+Leo by name.
 
 Vault files behind this (templates in `vault-template/Memory/`):
 `briefing.md` (Muse writes it from Gmail/Calendar/Garmin/commitments and
@@ -180,7 +183,7 @@ the only source of the briefing's improvements count.
 ## Develop / test
 
 ```sh
-npm test        # 8 unit suites: brain, hands, sync, keys, models, voice, particles, rituals
+npm test        # 10 unit suites: brain, hands, sync, keys, models, voice, particles, rituals, personality, realtime
 npm start       # run the app
 ```
 
@@ -213,3 +216,42 @@ calls — the brain recommends, Leo decides, the app executes. Safer and robust.
 listing uses System Events automation (macOS may ask to allow Jarvis to
 control System Events). Full Disk Access (System Settings → Privacy &
 Security) is optional and only widens scans; Jarvis works without it.
+
+
+## Real-time voice + personality (v0.3.0, Phase 1+2)
+
+Tap **Talk** once: with a ChatGPT (OpenAI) key saved, Jarvis opens an
+OpenAI Realtime WebRTC session (`gpt-realtime-2.1-mini`, voice `cedar`,
+masculine; refined British accent steered by instructions). Speak
+naturally, pause, and he replies aloud; **interrupt him mid-sentence**
+by speaking — server VAD cancels his response and buffered audio is
+muted. Conversation context and shared vault memory carry across
+exchanges; transcripts appear in chat and are journalled to the vault.
+Tap Talk again to stop — the microphone is released. If realtime fails
+for a transient reason (network, model retired), Jarvis says so and
+falls back to classic record/transcribe Talk automatically. If it fails
+because of the key, credits or microphone permission, Jarvis says so and
+does **not** start classic Talk, which needs the same key and mic.
+Toggle in Settings: "Real-time voice".
+Wake word ("JARVIS") is intentionally **not** always-on yet: it would
+keep the mic hot and drain the laptop battery; push-to-talk remains,
+with a visible STATUS indicator. Cost note: realtime audio is
+pay-per-use on Leo's OpenAI key, so keep an eye on usage in the OpenAI
+dashboard and set a spending limit there. No paid live tests were run
+in development; first live test is Leo's, with his key, by choice.
+
+Personality is centralised in `renderer/personality.js` and shared by
+every brain and voice mode: calm refined British butler, dry ironic
+humour (Leo's choice, sparing, dropped for serious topics), addresses
+Leo as "Sir" / "senhor", English by default, Portuguese understood and
+answered in Portuguese, concise, challenges respectfully, never invents
+or claims actions not performed, approval gates unchanged.
+
+### Rollback
+Previous working version is the commit before v0.3.0 on GitHub. If you
+installed from a git clone, roll back by quitting Jarvis (Cmd+Q), then in
+Terminal paste separately: `git log --oneline -5`, note the previous
+commit, `git checkout <commit>`, `npm start`. To return:
+`git checkout main && git pull && npm start`. If you installed from a
+zip, download the older zip instead — a zip folder has no git history.
+Settings/keys/history in local storage are untouched by rollback.

@@ -81,3 +81,33 @@ to Portuguese on a PT Mac; README stray fragment + outdated security note.
 Known, accepted: snus/flight-decision wording in the public repo is
 feature naming Leo requested; keys remain in localStorage (Keychain later).
 Verified: npm test (8 suites) + node --check on renderer/main/preload.
+
+## v0.3.0 realtime + personality (21 Dec 2026, Phase 1+2)
+Senior Dev review, every line: renderer/personality.js, realtime.js,
+app.js realtime wiring, brain.js, voice.js TTS, index.html, package.json,
+personality/realtime/voice tests, README/changelog.
+Fixed: Talk stop called a non-existent client.close() — the realtime mic
+would have stayed live; now disconnect() releases mic/peer connection,
+including stop-during-connect and double-tap guards. Fallback no longer
+auto-starts classic Talk on key/credit/mic failures (same key+mic, would
+fail again), and classic TTS/voice loop can no longer run alongside
+realtime (echo/double-mic). Duplicate transcript completions deduped by
+item id; journal writes each exchange once, with extracted facts, and
+secrets are redacted before journalling. Reconnect flap cap (5 drops
+inside a minute -> fallback) plus 'disconnected' grace period, fetch
+timeouts, 400/403 treated fatal, model/transcription whitelists,
+sessionExtra cannot override model/instructions/audio, mint body built
+from explicit fields only (key/history/callbacks never serialised).
+CSP hardened (object/base/form/frame/worker none); Electron grants
+audio-only media to the local renderer and blocks navigation/new
+windows. Formal-persona toggle off now actually stops Sir/senhor in
+brain, rituals and realtime. TTS instructions resolved per call.
+README corrected (cedar not fable, 10 test suites, rollback zip note)
+and personal details removed from README + vault-template before the
+public push. Verified: npm test (10 suites, mock-only, no paid calls),
+node --check on renderer/main/preload, secret + personal-data scans.
+Known limits: keys remain in localStorage (Keychain later); realtime
+accent is instruction-steered (no British realtime voice exists);
+speaker echo can still barge-in on Jarvis himself without headphones —
+echo cancellation + far-field noise reduction mitigate; first live
+realtime test is Leo's, with his key.

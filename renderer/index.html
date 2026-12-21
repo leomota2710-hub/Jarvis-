@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src https://api.anthropic.com https://api.openai.com https://api.meta.ai; media-src 'self' blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https://api.anthropic.com https://api.openai.com https://api.meta.ai; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
 <title>Jarvis</title>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -32,7 +32,7 @@
       <div id="particleStatus" aria-live="polite">STATUS: IDLE</div>
       <div id="orbState">Systems online</div>
       <div id="caption" aria-live="polite"></div>
-      <button id="talkBtn" title="Talk to Jarvis">🎙 Talk</button>
+      <button type="button" id="talkBtn" title="Talk to Jarvis">🎙 Talk</button>
     </div>
     <section id="hudPanel" hidden aria-live="polite">
       <div class="hudHead"><h2 id="hudTitle">Jarvis</h2><button id="hudClose" title="Close panel">✕</button></div>
@@ -70,11 +70,11 @@
     <p class="hint">Add keys for any brains you have. In Auto mode Jarvis chooses per task:
     Claude for code/writing, ChatGPT for review, Muse for personal/life context.
     Keys are stored only on this Mac, never in code or a repo.</p>
-    <label>Muse (Meta Model API) key <input id="key-meta" type="password" placeholder="dev.meta.ai key"></label>
+    <label>Muse (Meta Model API) key <input id="key-meta" type="password" placeholder="dev.meta.ai key" autocomplete="off" spellcheck="false"></label>
     <label>Muse model <select id="model-meta"></select></label>
-    <label>Claude (Anthropic) key <input id="key-anthropic" type="password" placeholder="console.anthropic.com key"></label>
+    <label>Claude (Anthropic) key <input id="key-anthropic" type="password" placeholder="console.anthropic.com key" autocomplete="off" spellcheck="false"></label>
     <label>Claude model <select id="model-anthropic"></select></label>
-    <label>ChatGPT (OpenAI) key <input id="key-openai" type="password" placeholder="platform.openai.com key"></label>
+    <label>ChatGPT (OpenAI) key <input id="key-openai" type="password" placeholder="platform.openai.com key" autocomplete="off" spellcheck="false"></label>
     <label>ChatGPT model <select id="model-openai"></select></label>
     <label>Obsidian vault folder
       <span class="row"><input id="vaultPath" type="text" placeholder="/Users/you/Documents/JarvisVault">
@@ -82,6 +82,7 @@
     </label>
     <label class="check"><input type="checkbox" id="useVault" checked> Shared memory: include Memory/profile + decisions + relevant notes in every brain call</label>
     <label class="check"><input type="checkbox" id="writeMemory" checked> Shared memory: journal each conversation to Memory/journal/ (all brains read it)</label>
+    <label class="check"><input type="checkbox" id="realtimeVoice" checked> Real-time voice (interruptible, British butler) — falls back to classic Talk if unavailable</label>
     <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (British voice if available)</label>
     <label class="check"><input type="checkbox" id="formalPersona"> Formal butler persona — address me as senhor / sir</label>
     <p class="hint">Memory bridge: point the vault at your cloned <b>private</b> jarvis-memory repo.
@@ -96,8 +97,10 @@
   </form>
 </dialog>
 
+<script src="personality.js"></script>
 <script src="brain.js"></script>
 <script src="voice.js"></script>
+<script src="realtime.js"></script>
 <script src="changelog.js"></script>
 <script src="rituals.js"></script>
 <script src="particles.js"></script>

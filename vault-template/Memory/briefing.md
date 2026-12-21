@@ -12,7 +12,7 @@
 > Weather/Tempo, News/Notícias, Agenda/Hoje, Health/Saúde).
 
 ## Agenda
-> Example: - Shift today 14:00-22:20; tomorrow off.
+> Example: - Shift today, finishing late; tomorrow off.
 
 ## Health
 > Example: - Slept 6h40, Body Battery 72, readiness good. Coach: 6km Z2.
@@ -21,10 +21,10 @@
 > Example: - 23 emails since yesterday, 3 important. Top: rota for next week from your boss.
 
 ## Commitments
-> Example: - Decide on brother's flight today; parcel expected tomorrow.
+> Example: - Decide on the flight today; parcel expected tomorrow.
 
 ## Weather
-> Example: - Galway: 9°C, rain from 15:00, wind easing tonight.
+> Example: - Home town: 9°C, rain from 15:00, wind easing tonight.
 
 ## News
 > Example: - AI: ... / Markets: ... / Geopolitics: ...

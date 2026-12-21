@@ -33,8 +33,23 @@
 
   // opts: {blob, apiKey, fetchImpl, FormDataImpl, models}
   // Returns {text, modelUsed}. Throws friendly Errors (401/429 named).
+  // Bounded fetch: a hung request must not wedge the voice loop forever.
+  async function fetchWithTimeout(fetchImpl, url, opts, timeoutMs) {
+    if (typeof AbortController === 'undefined') return fetchImpl(url, opts);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs || 60000);
+    if (timer.unref) timer.unref();
+    try { return await fetchImpl(url, Object.assign({}, opts, { signal: ctrl.signal })); }
+    catch (err) {
+      if (err && err.name === 'AbortError')
+        throw new Error('OpenAI voice request timed out, Leo. Check your connection and tap Talk again.');
+      throw err;
+    } finally { clearTimeout(timer); }
+  }
+
   async function transcribeAudio(opts) {
     if (!opts || !opts.blob || !opts.blob.size) throw new Error('I did not catch any audio, Leo. Tap Talk and speak a bit longer.');
+    if (opts.blob.size > 25 * 1024 * 1024) throw new Error('That recording is too long to transcribe, Leo. Keep each turn under a minute or so.');
     if (!opts.apiKey) throw new Error('Voice needs your ChatGPT (OpenAI) key for transcription, Leo. Add it in Settings — typing works without it.');
     const fetchImpl = opts.fetchImpl || global.fetch;
     const FormDataImpl = opts.FormDataImpl || global.FormData;
@@ -45,11 +60,11 @@
       form.append('file', opts.blob, 'jarvis-voice.' + extensionForMime(opts.blob.type));
       form.append('model', models[i]);
       // No language pin: Leo switches English/Portuguese; auto-detect.
-      const res = await fetchImpl('https://api.openai.com/v1/audio/transcriptions', {
+      const res = await fetchWithTimeout(fetchImpl, 'https://api.openai.com/v1/audio/transcriptions', {
         method: 'POST',
         headers: { 'authorization': 'Bearer ' + opts.apiKey },
         body: form
-      });
+      }, opts.timeoutMs);
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         const text = String((data && data.text) || '').trim();
@@ -86,8 +101,15 @@
   // tts-1) are deprecated, shutdown 6 Jan 2027, replacement is Realtime.
   // They still answer today; app falls back to speechSynthesis after.
   const TTS_MODELS = ['gpt-4o-mini-tts', 'tts-1'];
-  const TTS_VOICE = 'fable'; // warm, British-leaning built-in voice
-  const TTS_INSTRUCTIONS = 'Speak in a calm, clear British English accent, like a helpful assistant. Natural pace.';
+  const TTS_VOICE = 'cedar'; // masculine; accent steered by instructions
+  const TTS_FALLBACK_INSTRUCTIONS = 'Speak as a calm, refined British butler. Masculine, measured, dry wit. Address Leo as Sir naturally.';
+  // Evaluated per call, not at load: load order must never freeze a
+  // stale/generic personality into TTS.
+  function ttsInstructions() {
+    return (global.JarvisPersonality && global.JarvisPersonality.VOICE_INSTRUCTIONS) ||
+      TTS_FALLBACK_INSTRUCTIONS;
+  }
+  const TTS_INSTRUCTIONS = ttsInstructions();
 
   // Make brain text speakable: drop markdown, links, code, emoji noise.
   function cleanForSpeech(text) {
@@ -102,7 +124,7 @@
       .trim();
   }
   function chunkForSpeech(text, max) {
-    const limit = max || 900, clean = cleanForSpeech(text), chunks = [];
+    const limit = Math.max(50, max || 900), clean = cleanForSpeech(text), chunks = [];
     let rest = clean;
     while (rest.length > limit) {
       let cut = rest.lastIndexOf('. ', limit);
@@ -121,17 +143,18 @@
     const text = cleanForSpeech(opts && opts.text);
     if (!text) throw new Error('Nothing to say out loud, Leo.');
     if (!opts.apiKey) throw new Error('Voice replies need your ChatGPT (OpenAI) key, Leo. Add it in Settings.');
+    if (text.length > 4000) throw new Error('That reply is too long to speak in one go, Leo.');
     const fetchImpl = opts.fetchImpl || global.fetch;
     const models = (opts.models && opts.models.length) ? opts.models : TTS_MODELS;
     let lastErr;
     for (let i = 0; i < models.length; i++) {
       const body = { model: models[i], voice: opts.voice || TTS_VOICE, input: text, response_format: 'mp3' };
-      if (models[i].includes('gpt-')) body.instructions = TTS_INSTRUCTIONS;
-      const res = await fetchImpl('https://api.openai.com/v1/audio/speech', {
+      if (models[i].includes('gpt-')) body.instructions = opts.instructions || ttsInstructions();
+      const res = await fetchWithTimeout(fetchImpl, 'https://api.openai.com/v1/audio/speech', {
         method: 'POST',
         headers: { 'authorization': 'Bearer ' + opts.apiKey, 'content-type': 'application/json' },
         body: JSON.stringify(body)
-      });
+      }, opts.timeoutMs || 30000);
       if (res.ok) {
         const audio = await res.arrayBuffer();
         if (!audio || !audio.byteLength) throw new Error('OpenAI sent back empty audio, Leo.');
@@ -174,7 +197,7 @@
     };
   }
 
-  const api = { TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, extensionForMime, pickMimeType,
+  const api = { TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, TTS_INSTRUCTIONS, ttsInstructions, extensionForMime, pickMimeType,
     transcribeAudio, synthesizeSpeech, cleanForSpeech, chunkForSpeech,
     createVoiceLoop, micDeniedMessage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

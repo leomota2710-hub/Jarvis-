@@ -7,6 +7,8 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-21', title: 'Real-time interruptible voice (OpenAI Realtime WebRTC) with classic Talk fallback' },
+    { date: '2026-12-21', title: 'Centralised British butler personality: Sir, dry ironic humour, EN default / PT understood' },
     { date: '2026-12-21', title: 'Spoken "Bom dia, Jarvis" morning briefing ritual' },
     { date: '2026-12-21', title: '"System check" startup checklist beside the humanoid' },
     { date: '2026-12-21', title: 'Agent nodes view ("split up") with 24h scheduled-jobs timeline' },

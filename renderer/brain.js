@@ -2,7 +2,18 @@
 (function (global) {
   'use strict';
 
-  const SYSTEM_PROMPT = [
+  // Centralised personality (renderer/personality.js): one character
+  // shared by every provider. In the renderer it is loaded before
+  // brain.js (see index.html) as window.JarvisPersonality; in Node
+  // tests it is required directly. If it is unavailable for any
+  // reason, fall back to the inline prompt below so the brain never
+  // breaks — personality must never be a single point of failure.
+  let personality = global.JarvisPersonality || null;
+  if (!personality && typeof module !== 'undefined' && typeof require === 'function') {
+    try { personality = require('./personality.js'); } catch { personality = null; }
+  }
+
+  const FALLBACK_SYSTEM_PROMPT = [
     'You are Jarvis, Leo\'s personal AI assistant. Warm, direct, practical. One reply, never two messages for the same thing.',
     'Match Leo\'s language: he moves between English and Portuguese.',
     'Personal facts about Leo live in his private Obsidian vault (Memory/profile.md), included as context when set. Never assume facts not in the vault or this conversation.',
@@ -15,6 +26,12 @@
     'Memory/profile.md, Memory/decisions.md and Memory/journal/ daily notes are included as context when relevant.',
     'Respect recorded decisions; if Leo states a new fact or decision, acknowledge it so it is journalled.'
   ].join(' ');
+
+  // No vault argument here: callBrainOnce appends vaultNotes itself,
+  // so passing them to buildSystemPrompt too would send them twice.
+  const SYSTEM_PROMPT = (personality && typeof personality.buildSystemPrompt === 'function')
+    ? personality.buildSystemPrompt()
+    : FALLBACK_SYSTEM_PROMPT;
 
   const PROVIDERS = {
     anthropic: { label: 'Anthropic Claude', models: ['claude-sonnet-4-5', 'claude-opus-4-5', 'claude-haiku-4-5'] },
@@ -65,8 +82,8 @@
     maxNotes = maxNotes || 3; maxChars = maxChars || 6000;
     const words = String(query || '').toLowerCase().split(/[^a-z0-9à-ÿ]+/).filter(w => w.length > 3);
     if (!words.length || !notes || !notes.length) return [];
-    const scored = notes.map(n => {
-      const hay = (n.path + ' ' + n.text).toLowerCase();
+    const scored = notes.filter(n => n && typeof n.text === 'string').map(n => {
+      const hay = (String(n.path || '') + ' ' + n.text).toLowerCase();
       let score = 0;
       for (const w of words) if (hay.includes(w)) score++;
       return { n, score };
@@ -75,7 +92,7 @@
     for (const s of scored) {
       const chunk = s.n.text.slice(0, Math.max(0, maxChars - used));
       if (!chunk) break;
-      out.push({ path: s.n.path, text: chunk }); used += chunk.length;
+      out.push({ path: String(s.n.path || 'vault note'), text: chunk }); used += chunk.length;
     }
     return out;
   }
@@ -93,7 +110,12 @@
       system += '\n\nRelevant notes from Leo\'s Obsidian vault:\n' +
         opts.vaultNotes.map(n => '--- ' + n.path + ' ---\n' + n.text).join('\n\n');
     }
-    const history = (opts.history || []).slice(-20);
+    // Only user/assistant turns go to providers: a stray 'system' entry
+    // in stored history must never become a second system prompt.
+    const history = (opts.history || [])
+      .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+      .map(m => ({ role: m.role, content: m.content.slice(0, 8000) }))
+      .slice(-20);
 
     if (opts.provider === 'anthropic') {
       const res = await fetchImpl('https://api.anthropic.com/v1/messages', {
@@ -170,9 +192,9 @@
     const keys = { meta: '', anthropic: '', openai: '' };
     const notes = [], warnings = [];
     for (const field of ['meta', 'anthropic', 'openai']) {
-      const raw = String((input && input[field]) || '').trim();
+      const raw = String((input && input[field]) || '').replace(/\s+/g, '');
       if (!raw) continue;
-      if (/\s/.test(raw)) warnings.push(BRAIN_NAMES[field] + ' key contains spaces — re-paste it with no spaces.');
+      if (/\s/.test(raw)) warnings.push(BRAIN_NAMES[field] + ' key contained spaces — I removed them; check it still works.');
       const detected = detectKeyProvider(raw);
       const target = detected || field;
       if (raw.length < 20) warnings.push('That ' + BRAIN_NAMES[target] + ' key looks too short — check you copied the whole key.');
@@ -235,7 +257,7 @@
   // plus journal/other notes relevant to the query.
   function memoryContext(notes, query, maxChars) {
     maxChars = maxChars || 9000;
-    const all = notes || [];
+    const all = (notes || []).filter(n => n && typeof n.path === 'string' && typeof n.text === 'string');
     const always = all.filter(n => /(^|\/)Memory\/(profile|decisions)\.md$/i.test(n.path));
     const rest = all.filter(n => !always.includes(n));
     const relevant = relevantNotes(rest, query, 3, Math.max(0, maxChars - 4000));
@@ -261,9 +283,19 @@
     return [...new Set(facts)].slice(0, 5);
   }
 
+  // Secrets must never land in the journal (it syncs to a private repo,
+  // but private is not a vault for API keys). Redact before writing.
+  function redactSecrets(text) {
+    return String(text || '')
+      .replace(/\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{8,}/g, '[redacted key]')
+      .replace(/\bek_[A-Za-z0-9_-]{8,}/g, '[redacted key]')
+      .replace(/\bgh[pousr]_[A-Za-z0-9]{8,}/g, '[redacted key]')
+      .replace(/\bBearer\s+[A-Za-z0-9._-]{8,}/gi, 'Bearer [redacted]');
+  }
+
   function journalEntry(opts) {
     // opts: {dateISO, time, user, assistant, brainLabel, facts}
-    const clip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
+    const clip = (s, n) => redactSecrets(String(s || '')).replace(/\s+/g, ' ').trim().slice(0, n);
     let md = '\n## ' + (opts.time || '') + ' · ' + (opts.brainLabel || 'Jarvis') + '\n' +
       '- Leo: ' + clip(opts.user, 500) + '\n' +
       '- Jarvis: ' + clip(opts.assistant, 800) + '\n';
@@ -272,7 +304,7 @@
     return md;
   }
 
-  const api = { SYSTEM_PROMPT, PROVIDERS, BRAIN_NAMES, ROUTES, DEPRECATED_MODELS, normalizeModel, modelFallbacks, isModelGoneError, connectedBrains, detectKeyProvider, normalizeKeys, demoReply, relevantNotes, memoryContext, extractFacts, journalEntry, callBrain, chooseBrain, callBrainRouted };
+  const api = { SYSTEM_PROMPT, FALLBACK_SYSTEM_PROMPT, personality, PROVIDERS, BRAIN_NAMES, ROUTES, DEPRECATED_MODELS, normalizeModel, modelFallbacks, isModelGoneError, connectedBrains, detectKeyProvider, normalizeKeys, demoReply, relevantNotes, memoryContext, extractFacts, redactSecrets, journalEntry, callBrain, chooseBrain, callBrainRouted };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisBrain = api;
 })(typeof window !== 'undefined' ? window : globalThis);

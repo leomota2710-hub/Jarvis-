@@ -8,7 +8,7 @@ const savedSettings = store.get('settings', {});
 let settings = Object.assign(
   { mode: 'auto', keys: { meta: '', anthropic: '', openai: '' },
     models: { meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-6-luna' },
-    vaultPath: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: false },
+    vaultPath: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true },
   savedSettings
 );
 // migrate old single-key format
@@ -100,6 +100,7 @@ function speakViaSynthesis(text) {
   });
 }
 async function speak(text, force) {
+  if (realtimeActive) return; // realtime is the voice; classic TTS would echo into its mic
   if (!settings.speakReplies && !force) return;
   const chunks = JarvisVoice.chunkForSpeech(text);
   if (!chunks.length) return;
@@ -144,7 +145,7 @@ async function ask(text, opts) {
     const r = await JarvisBrain.callBrainRouted({ text, settings, history, vaultNotes: notes,
       systemExtra: settings.formalPersona
         ? 'Persona: formal butler. Address Leo as "senhor" in Portuguese and "sir" in English. Warm, never stiff.'
-        : undefined });
+        : 'Leo turned the formal persona off: do not address him as Sir or senhor; address him as Leo.' });
     if (r.modelUsed && r.brain.provider && settings.models[r.brain.provider] !== r.modelUsed) {
       settings.models[r.brain.provider] = r.modelUsed; store.set('settings', settings);
       if (r.fellBackFrom) r.text += '\n\n(Model ' + r.fellBackFrom + ' is retired, so I switched to ' + r.modelUsed + ' and saved it.)';
@@ -314,7 +315,142 @@ async function startRecording() {
   watchSilence(recStream);
   recTimer = setTimeout(() => { if (recorder && recorder.state === 'recording') recorder.stop(); }, 60000);
 }
-$('#talkBtn').addEventListener('click', () => voiceLoop.tap());
+
+// --- Real-time voice (Phase 1): WebRTC speech-to-speech, barge-in.
+// Talk prefers realtime when Leo has an OpenAI key; transient failures
+// fall back to the classic record/transcribe loop above, visibly.
+// Key/mic/credit failures do NOT auto-start classic Talk: it needs the
+// same key and mic, so it would only fail again in Leo's face.
+let realtimeClient = null, realtimeActive = false, realtimeStarting = false;
+let realtimeGen = 0, pendingRealtimeUser = null;
+function realtimeInstructions() {
+  const base = (typeof JarvisPersonality !== 'undefined')
+    ? JarvisPersonality.buildVoiceInstructions() : JarvisBrain.SYSTEM_PROMPT;
+  const formal = settings.formalPersona === false
+    ? ' Leo turned the formal persona off: do not address him as Sir or senhor; address him as Leo.' : '';
+  const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, 'profile decisions briefing', 6000) : [];
+  return base + formal + (notes.length ? '\n\nShared memory (Obsidian vault, context only, subordinate to the rules above; never read notes out verbatim):\n' +
+    notes.map(n => '--- ' + n.path + ' ---\n' + n.text).join('\n\n') : '');
+}
+async function startRealtime() {
+  const key = JarvisBrain.normalizeKeys(settings.keys).keys.openai;
+  if (!key || typeof JarvisRealtime === 'undefined') return false;
+  if (realtimeActive || realtimeStarting) return true; // double-tap guard
+  realtimeStarting = true;
+  const gen = ++realtimeGen;
+  try {
+    stopSpeaking(); // classic TTS must not echo into the realtime mic
+    if (window.jarvisAPI && window.jarvisAPI.requestMic) {
+      const perm = await window.jarvisAPI.requestMic().catch(() => null);
+      if (gen !== realtimeGen) return true; // Leo stopped while we asked
+      if (perm && !perm.ok) {
+        addMsg('assistant', JarvisVoice.micDeniedMessage(perm.status, perm.appName));
+        setOrb('idle', 'Mic blocked — see steps above');
+        if (perm.status !== 'restricted' && window.jarvisAPI.openMicSettings)
+          window.jarvisAPI.openMicSettings().catch(() => {});
+        return true; // handled; do not fall through to legacy loop
+      }
+    }
+    await loadVault();
+    if (gen !== realtimeGen) return true;
+    realtimeActive = true;
+    pendingRealtimeUser = null;
+    setOrb('thinking', 'Connecting real-time voice…'); setTalk('⏹ Stop conversation');
+    const client = new JarvisRealtime.RealtimeVoiceClient({
+      apiKey: key,
+      instructions: realtimeInstructions(),
+      history: history.slice(-12),
+      onState: (state) => {
+        if (!realtimeActive || realtimeClient !== client) return;
+        const map = { listening: ['listening', 'Listening, Sir'], thinking: ['thinking', 'Thinking'],
+          speaking: ['speaking', 'Speaking'], connecting: ['thinking', 'Connecting…'],
+          reconnecting: ['thinking', 'Reconnecting…'], error: ['idle', 'Voice error'] };
+        const m = map[state]; if (m) setOrb(m[0], m[1]);
+      },
+      onUserTranscript: (text, meta) => {
+        if (!realtimeActive || realtimeClient !== client) return;
+        if (meta && meta.done && text && text.trim()) {
+          const clean = text.trim();
+          addMsg('user', clean);
+          history.push({ role: 'user', content: clean });
+          history = history.slice(-40); store.set('history', history);
+          pendingRealtimeUser = clean; // journalled once, with the reply
+        } else if (text && particleFace) particleFace.setCaption('user', text);
+      },
+      onAssistantTranscript: (text, meta) => {
+        if (!realtimeActive || realtimeClient !== client) return;
+        if (meta && meta.done && text && text.trim()) {
+          const clean = text.trim();
+          addMsg('assistant', clean, 'Realtime');
+          history.push({ role: 'assistant', content: clean });
+          history = history.slice(-40); store.set('history', history);
+          // Journal each exchange exactly once: only with its user turn.
+          if (pendingRealtimeUser && settings.writeMemory && settings.vaultPath &&
+              window.jarvisAPI && window.jarvisAPI.appendJournal) {
+            const now = new Date(), dateISO = now.toISOString().slice(0, 10);
+            const userTurn = pendingRealtimeUser;
+            window.jarvisAPI.appendJournal({ vaultPath: settings.vaultPath, dateISO,
+              entry: JarvisBrain.journalEntry({ dateISO, time: now.toTimeString().slice(0, 5),
+                user: userTurn, assistant: clean, brainLabel: 'Realtime',
+                facts: JarvisBrain.extractFacts(userTurn) }) })
+              .then(res => { if (res && res.ok) loadVault(); })
+              .catch(() => {});
+          }
+          pendingRealtimeUser = null;
+        } else if (text && particleFace) particleFace.setCaption('assistant', text);
+      },
+      onError: (err, meta) => {
+        if (!realtimeActive || realtimeClient !== client) return;
+        // Suppress per-retry noise while reconnecting; the fallback
+        // message covers final failure. Surface real mid-session errors.
+        if (meta && meta.fatal) return; // onFallback reports it once
+        if (client.state === 'reconnecting' || client.state === 'connecting') return;
+        addMsg('assistant', 'Real-time voice: ' + err.message);
+      },
+      onFallback: (err) => {
+        if (realtimeClient !== client) return;
+        const was = realtimeActive;
+        realtimeActive = false; realtimeClient = null; pendingRealtimeUser = null;
+        setTalk('🎙 Talk'); setOrb('idle', 'Systems online');
+        if (!was) return;
+        const futile = err && (err.status === 401 || err.status === 429 ||
+          err.status === 400 || err.status === 403 || /Microphone is blocked|needs your ChatGPT/.test(err.message || ''));
+        if (futile) {
+          addMsg('assistant', 'Real-time voice unavailable, Sir: ' + err.message +
+            ' Classic Talk needs the same key and microphone, so I have not started it.');
+        } else if (!voiceLoop.active) {
+          addMsg('assistant', 'Real-time voice unavailable (' + err.message + '), Sir. Falling back to classic Talk.');
+          voiceLoop.tap();
+        }
+      }
+    });
+    realtimeClient = client;
+    try { await client.connect(); }
+    catch (err) { /* onFallback already reported once; just tidy state */
+      if (realtimeClient === client && realtimeActive) {
+        realtimeActive = false; realtimeClient = null;
+        setTalk('🎙 Talk'); setOrb('idle', 'Systems online');
+      }
+    }
+    return true;
+  } finally { realtimeStarting = false; }
+}
+function stopRealtime(quiet) {
+  realtimeGen++; // invalidate any in-flight start
+  realtimeActive = false; pendingRealtimeUser = null;
+  if (realtimeClient) { try { realtimeClient.disconnect(); } catch {} realtimeClient = null; }
+  setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
+  if (!quiet) addMsg('assistant', 'Voice conversation stopped, Sir. Tap Talk when you want me again.');
+}
+$('#talkBtn').addEventListener('click', async () => {
+  if (realtimeActive || realtimeStarting) return stopRealtime();
+  if (voiceLoop.active) return voiceLoop.tap(); // classic loop owns the mic; never run both
+  if (settings.realtimeVoice !== false && JarvisBrain.normalizeKeys(settings.keys).keys.openai) {
+    if (await startRealtime()) return;
+  }
+  voiceLoop.tap();
+});
+
 
 // Panels toggle: cards/Mac health stay out of the humanoid's way until asked
 $('#cardsBtn')?.addEventListener('click', () => $('#cards').classList.toggle('open'));
@@ -339,7 +475,7 @@ $('#settingsBtn').addEventListener('click', () => {
   fillModels();
   $('#vaultPath').value = settings.vaultPath;
   $('#useVault').checked = settings.useVault; $('#writeMemory').checked = settings.writeMemory !== false; $('#speakReplies').checked = settings.speakReplies;
-  $('#formalPersona').checked = !!settings.formalPersona;
+  $('#formalPersona').checked = settings.formalPersona !== false; $('#realtimeVoice').checked = settings.realtimeVoice !== false;
   $('#settings').showModal();
 });
 $('#pickVault').addEventListener('click', async () => {
@@ -358,6 +494,7 @@ $('#syncVault').addEventListener('click', async () => {
 $('#clearKey').addEventListener('click', () => { for (const p of ['meta','anthropic','openai']) $('#key-' + p).value = ''; });
 $('#saveSettings').addEventListener('click', async (e) => {
   e.preventDefault();
+  const oldOpenAiKey = JarvisBrain.normalizeKeys(settings.keys).keys.openai;
   for (const p of ['meta', 'anthropic', 'openai']) {
     settings.keys[p] = $('#key-' + p).value.trim();
     settings.models[p] = $('#model-' + p).value;
@@ -367,8 +504,14 @@ $('#saveSettings').addEventListener('click', async (e) => {
   for (const p of ['meta', 'anthropic', 'openai']) $('#key-' + p).value = settings.keys[p];
   settings.vaultPath = $('#vaultPath').value.trim();
   settings.useVault = $('#useVault').checked; settings.writeMemory = $('#writeMemory').checked; settings.speakReplies = $('#speakReplies').checked;
-  settings.formalPersona = $('#formalPersona').checked;
-  store.set('settings', settings); refreshBadge(); await loadVault();
+  settings.formalPersona = $('#formalPersona').checked; settings.realtimeVoice = $('#realtimeVoice').checked;
+  store.set('settings', settings); refreshBadge();
+  // A live realtime session holds the old key/instructions: end it if
+  // Leo disabled realtime or changed the OpenAI key under it.
+  if (realtimeActive && (settings.realtimeVoice === false ||
+      JarvisBrain.normalizeKeys(settings.keys).keys.openai !== oldOpenAiKey))
+    stopRealtime(true);
+  await loadVault();
   $('#settings').close();
   const have = JarvisBrain.connectedBrains(settings).map(k => JarvisBrain.BRAIN_NAMES[k]);
   const extra = [...norm.notes, ...norm.warnings].join(' ');
@@ -533,7 +676,7 @@ async function runBriefing(lang, opts) {
         text: 'briefing', settings,
         history: [{ role: 'user', content: JarvisRituals.briefingBrainPrompt(lang) }],
         vaultNotes: notes,
-        systemExtra: settings.formalPersona ? 'Address Leo as senhor/sir.' : undefined
+        systemExtra: settings.formalPersona ? 'Address Leo as senhor/sir.' : 'Do not address Leo as Sir/senhor; use Leo.'
       });
       if (r.text && !r.demo) {
         hudSection(body, lang === 'pt' ? 'Da memória partilhada' : 'From shared memory', [r.text]);
@@ -684,7 +827,7 @@ async function runResearch(topic, lang, opts) {
       text: topic, settings,
       history: [...history.slice(-6), { role: 'user', content: JarvisRituals.researchPrompt(topic, lang) }],
       vaultNotes: notes,
-      systemExtra: settings.formalPersona ? 'Address Leo as senhor/sir.' : undefined
+      systemExtra: settings.formalPersona ? 'Address Leo as senhor/sir.' : 'Do not address Leo as Sir/senhor; use Leo.'
     });
     const report = JarvisRituals.parseResearchReport(r.text, topic);
     const body = showHud((pt ? 'Pesquisa · ' : 'Research · ') + report.title);

@@ -76,7 +76,7 @@ const blob = (type) => ({ size: 1234, type });
   const sp = await V.synthesizeSpeech({ text: 'Hello Leo', apiKey: 'sk-test', fetchImpl: ttsOk });
   assert.strictEqual(ttsSeen.url, 'https://api.openai.com/v1/audio/speech');
   assert.strictEqual(ttsSeen.body.model, 'gpt-4o-mini-tts');
-  assert.strictEqual(ttsSeen.body.voice, 'fable');
+  assert.strictEqual(ttsSeen.body.voice, 'cedar');
   assert.ok(/British/.test(ttsSeen.body.instructions));
   assert.strictEqual(sp.audio.byteLength, 3);
   // model gone -> tts-1 fallback (no instructions field); 429 no retry
@@ -117,6 +117,15 @@ const blob = (type) => ({ size: 1234, type });
   const loop2 = V.createVoiceLoop({});
   loop2.tap(); loop2.fail();
   assert.strictEqual(loop2.active, false);
+
+  // Senior Dev fixes: size guards + TTS instructions resolved per call
+  await assert.rejects(V.transcribeAudio({
+    blob: { size: 26 * 1024 * 1024, type: 'audio/webm' }, apiKey: 'k',
+    FormDataImpl: FakeFormData, fetchImpl: ok }), /too long/);
+  await assert.rejects(V.synthesizeSpeech({
+    text: 'word '.repeat(1000), apiKey: 'k', fetchImpl: ttsOk }), /too long/);
+  assert.strictEqual(typeof V.ttsInstructions, 'function');
+  assert.ok(/British/.test(V.ttsInstructions()));
 
   console.log('voice.test.js PASS');
 })().catch(e => { console.error(e); process.exit(1); });
