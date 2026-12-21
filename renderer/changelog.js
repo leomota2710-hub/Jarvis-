@@ -7,6 +7,8 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-21', title: 'Reply-language selector (Auto / British English / Brazilian Portuguese) and serious-turn mode that switches sarcasm and humour off automatically' },
+    { date: '2026-12-21', title: 'Showcase/cinematic mode for recording: hidden chrome, big redacted captions, 9:16 guide, Rise/Good-night rituals, Galway Bay lore, guided 86s demo teleprompter (EN+PT)' },
     { date: '2026-12-21', title: 'Advanced Jarvis personality: adjustable trait sliders (Settings) across every brain, real-time voice and TTS' },
     { date: '2026-12-21', title: 'Real-time interruptible voice (OpenAI Realtime WebRTC) with classic Talk fallback' },
     { date: '2026-12-21', title: 'Centralised British butler personality: Sir, dry ironic humour, EN default / PT understood' },

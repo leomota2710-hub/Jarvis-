@@ -1,0 +1,69 @@
+# Jarvis showcase demo script (60–90 seconds)
+
+Guided teleprompter, not fake auto-play: Leo says each line for real,
+Jarvis really runs the command, and the expected reply is guidance only.
+Counts and checks always come from real data — never staged numbers.
+Open it in the app: **Showcase** chip → **Demo script**, or say/type
+`demo script` / `roteiro de demonstração`. Next/previous with the
+teleprompter buttons or `next line` / `próxima linha`.
+Nothing publishes without Leo's explicit approval.
+
+## English (~86s)
+
+1. **Leo:** (To camera, before touching anything) I built my own Jarvis. Watch.  
+   **Jarvis (expected):** Nothing yet — hook first, face to camera, then turn to the screen.  
+   *Note:* Hook in the first 2 seconds. Record vertical or crop with the 9:16 guide on. (~6s)
+
+2. **Leo:** Rise, Jarvis.  
+   **Jarvis (expected):** Humanoid materialises over the cinematic backdrop: “At your service, Sir. Good evening. What do you need, Sir?” (greeting follows the time of day)  
+   *Note:* Real ritual command — typed or classic Talk. Pause a beat after it lands. (~10s)
+
+3. **Leo:** Jarvis, system check.  
+   **Jarvis (expected):** Real checklist panel + spoken summary. Counts are the real checks; “all clear” only if every check passes.  
+   *Note:* In showcase the vault path is redacted on screen. Check the panel once off-camera first. (~16s)
+
+4. **Leo:** Jarvis, split up.  
+   **Jarvis (expected):** Agent nodes appear with honest status (ready / needs your OK) and today’s scheduled-jobs timeline.  
+   *Note:* Honest roster only — never claim agents are live-working if they are not. (~16s)
+
+5. **Leo:** Jarvis, what happens tomorrow morning?  
+   **Jarvis (expected):** Jarvis explains the morning briefing ritual (greeting, honest improvements count, agenda/health/inbox from the vault note) without reading personal data aloud.  
+   *Note:* Do NOT run the real briefing on camera unless you have checked Memory/briefing.md first — it can contain personal data. This teaser question is the safe version. (~16s)
+
+6. **Leo:** Jarvis, where do you live?  
+   **Jarvis (expected):** The watch-post above Galway Bay line — playful fiction, labelled as invented in the line itself.  
+   *Note:* Personality beat. Let it land; do not explain the joke. (~12s)
+
+7. **Leo:** Good night, Jarvis.  
+   **Jarvis (expected):** Closing line + the scene dims: “Good night, Sir. I will keep watch over the house and the mountain road…”  
+   *Note:* Hold the dimmed shot 2 seconds, then CTA to camera: “Follow for day two of building Jarvis.” Nothing publishes without Leo. (~10s)
+
+## Português (~86s)
+
+1. **Leo:** (Para a câmara, antes de tocar em nada) Eu construí o meu próprio Jarvis. Vejam.  
+   **Jarvis (expected):** Ainda nada — primeiro o hook, cara para a câmara, depois virar para o ecrã.  
+   *Note:* Hook nos primeiros 2 segundos. Grava na vertical ou corta com a guia 9:16 ligada. (~6s)
+
+2. **Leo:** Acorda, Jarvis.  
+   **Jarvis (expected):** O humanoide materializa-se sobre o fundo cinematográfico: “Às suas ordens, senhor. Boa noite. O que precisa, senhor?” (a saudação segue a hora do dia)  
+   *Note:* Comando ritual real — escrito ou Talk clássico. Faz uma pausa depois da resposta. (~10s)
+
+3. **Leo:** Jarvis, verificação do sistema.  
+   **Jarvis (expected):** Painel real de verificações + resumo falado. As contagens são as verificações reais; “tudo certo” só se tudo passar.  
+   *Note:* No modo cinema o caminho do cofre fica escondido no ecrã. Vê o painel uma vez fora de câmara primeiro. (~16s)
+
+4. **Leo:** Jarvis, dividam-se.  
+   **Jarvis (expected):** Os nós dos agentes aparecem com estado honesto (ready / precisa do teu OK) e a linha do tempo das tarefas de hoje.  
+   *Note:* Roster honesto apenas — nunca dizer que agentes estão a trabalhar ao vivo se não estão. (~16s)
+
+5. **Leo:** Jarvis, o que acontece amanhã de manhã?  
+   **Jarvis (expected):** O Jarvis explica o ritual do briefing da manhã (saudação, contagem honesta de melhorias, agenda/saúde/inbox da nota do cofre) sem ler dados pessoais em voz alta.  
+   *Note:* NÃO corras o briefing real em câmara sem veres primeiro o Memory/briefing.md — pode ter dados pessoais. Esta pergunta teaser é a versão segura. (~16s)
+
+6. **Leo:** Jarvis, onde vives?  
+   **Jarvis (expected):** A linha do posto de vigia sobre a baía de Galway — ficção divertida, assumida como inventada na própria frase.  
+   *Note:* Momento de personalidade. Deixa a frase pousar; não expliques a piada. (~12s)
+
+7. **Leo:** Boa noite, Jarvis.  
+   **Jarvis (expected):** Frase de fecho + a cena escurece: “Boa noite, senhor. Fico de vigia sobre a casa e a estrada da montanha…”  
+   *Note:* Segura o plano escurecido 2 segundos, depois CTA para a câmara: “Segue para o dia dois a construir o Jarvis.” Nada é publicado sem o Leo. (~10s)

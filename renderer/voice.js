@@ -115,7 +115,8 @@
     }
     return null;
   }
-  // options: {traits|personality, formalPersona} or app settings.
+  // options: {traits|personality, formalPersona, replyLanguage,
+  // serious} or app settings.
   // Delivery-only instructions: traits steer voice/intonation, the
   // written reply is read faithfully (no added Sir/jokes/words).
   function ttsInstructions(options) {
@@ -156,9 +157,11 @@
   }
 
   // opts: {text, apiKey, fetchImpl, voice, models, instructions,
-  //        personality|traits, formalPersona} — personality traits
-  //        steer TTS delivery via personality.js unless explicit
-  //        instructions are given.
+  //        personality|traits, formalPersona, replyLanguage,
+  //        serious} — personality traits steer TTS delivery via
+  //        personality.js unless explicit instructions are given.
+  //        Without an explicit serious flag, the spoken text itself
+  //        is checked by the sensitive-turn detector.
   // Returns {audio: ArrayBuffer, contentType, modelUsed}.
   async function synthesizeSpeech(opts) {
     const text = cleanForSpeech(opts && opts.text);
@@ -172,7 +175,10 @@
       const body = { model: models[i], voice: opts.voice || TTS_VOICE, input: text, response_format: 'mp3' };
       if (models[i].includes('gpt-')) body.instructions = opts.instructions || ttsInstructions({
         traits: opts.traits != null ? opts.traits : opts.personality,
-        formalPersona: opts.formalPersona
+        formalPersona: opts.formalPersona,
+        replyLanguage: opts.replyLanguage,
+        serious: opts.serious !== undefined ? opts.serious === true
+          : !!((personalityModule() || {}).detectSensitiveTurn || (() => false))(text)
       });
       const res = await fetchWithTimeout(fetchImpl, 'https://api.openai.com/v1/audio/speech', {
         method: 'POST',

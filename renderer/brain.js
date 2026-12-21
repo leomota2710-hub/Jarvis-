@@ -34,24 +34,42 @@
     : FALLBACK_SYSTEM_PROMPT;
 
   // System prompt for Leo's current personality settings. Accepts
-  // {traits|personality, formalPersona} or the whole app settings
-  // object (settings.personality + settings.formalPersona), so every
+  // {traits|personality, formalPersona, replyLanguage, serious} or
+  // the whole app settings object (settings.personality +
+  // settings.formalPersona + settings.replyLanguage), so every
   // brain call — ask, briefing addendum, research — carries the same
-  // adjustable character to every provider. Traits are normalised /
-  // clamped inside personality.js; the formal toggle is honoured
+  // adjustable character to every provider. Traits/language are
+  // normalised inside personality.js; the formal toggle is honoured
   // centrally here instead of via per-call systemExtra strings.
   function systemPromptFor(options) {
     const o = (options && typeof options === 'object') ? options : {};
     if (personality && typeof personality.buildSystemPrompt === 'function')
       return personality.buildSystemPrompt(null, null, {
         traits: o.traits != null ? o.traits : o.personality,
-        formalPersona: o.formalPersona
+        formalPersona: o.formalPersona,
+        replyLanguage: o.replyLanguage,
+        serious: o.serious === true
       });
     // Personality module unavailable: fallback character, but still
-    // honour an explicit formal-persona-off.
-    return FALLBACK_SYSTEM_PROMPT + (o.formalPersona === false
-      ? ' Leo turned the formal persona off: do not address him as Sir or senhor; address him as Leo.'
-      : '');
+    // honour formal-persona-off, a pinned reply language, and the
+    // serious flag — safety/tone rules must not depend on one module.
+    let prompt = FALLBACK_SYSTEM_PROMPT;
+    if (o.formalPersona === false)
+      prompt += ' Leo turned the formal persona off: do not address him as Sir or senhor; address him as Leo.';
+    if (o.replyLanguage === 'en-GB')
+      prompt += ' Reply in British English (en-GB) even if Leo writes Portuguese, unless he explicitly asks for another language in that request.';
+    else if (o.replyLanguage === 'pt-BR')
+      prompt += ' Reply in Brazilian Portuguese (pt-BR) even if Leo writes English, unless he explicitly asks for another language in that request.';
+    if (o.serious === true)
+      prompt += ' Serious context for this reply: no sarcasm, no humour, no witty observations; be calm, clear, serious and supportive, practical first.';
+    return prompt;
+  }
+  // Per-turn serious flag: explicit opts.serious wins; otherwise the
+  // conservative detector in personality.js judges Leo's own words.
+  function seriousForTurn(explicit, text) {
+    if (explicit !== undefined) return explicit === true;
+    return !!(personality && typeof personality.detectSensitiveTurn === 'function' &&
+      personality.detectSensitiveTurn(text));
   }
 
   const PROVIDERS = {
@@ -125,10 +143,17 @@
       return { text: demoReply(last ? last.content : ''), demo: true };
     }
     // opts: {provider, apiKey, model, history, vaultNotes, systemExtra,
-    //        personality|traits, formalPersona, fetchImpl}
+    //        personality|traits, formalPersona, replyLanguage,
+    //        serious, fetchImpl}. Without an explicit serious flag,
+    //        Leo's latest message is checked by the sensitive-turn
+    //        detector so wit is force-disabled on those replies.
+    const lastUser = [...(opts.history || [])].reverse()
+      .find(m => m && m.role === 'user' && typeof m.content === 'string');
     let system = systemPromptFor({
       traits: opts.traits != null ? opts.traits : opts.personality,
-      formalPersona: opts.formalPersona
+      formalPersona: opts.formalPersona,
+      replyLanguage: opts.replyLanguage,
+      serious: seriousForTurn(opts.serious, lastUser ? lastUser.content : '')
     });
     // systemExtra/vault are context, never a second system prompt:
     // label them subordinate (a legacy 'address as sir' extra must not
@@ -280,8 +305,10 @@
   async function callBrainRouted(opts) {
     // opts: {text, settings, history, vaultNotes, systemExtra, fetchImpl}
     // Personality comes from settings (settings.personality sliders +
-    // settings.formalPersona) unless explicitly overridden per call,
-    // so ask/briefing/research all share Leo's adjustable character.
+    // settings.formalPersona + settings.replyLanguage) unless
+    // explicitly overridden per call, so ask/briefing/research all
+    // share Leo's adjustable character. The serious flag defaults
+    // to the sensitive-turn detector on Leo's text.
     const choice = chooseBrain(opts.text, opts.settings);
     if (choice.demo) {
       const last = [...(opts.history || [])].reverse().find(m => m.role === 'user');
@@ -295,7 +322,10 @@
         : opts.personality != null ? opts.personality
         : (opts.settings && opts.settings.personality),
       formalPersona: opts.formalPersona !== undefined ? opts.formalPersona
-        : (opts.settings && opts.settings.formalPersona)
+        : (opts.settings && opts.settings.formalPersona),
+      replyLanguage: opts.replyLanguage !== undefined ? opts.replyLanguage
+        : (opts.settings && opts.settings.replyLanguage),
+      serious: seriousForTurn(opts.serious, opts.text)
     });
     return { text: r.text, demo: false, brain: { ...choice, model: r.modelUsed || choice.model }, modelUsed: r.modelUsed, fellBackFrom: r.fellBackFrom };
   }

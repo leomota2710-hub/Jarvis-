@@ -152,7 +152,37 @@ quiet; working after 01:00 gets one gentle comment per session. Settings has
 a **formal butler persona** toggle (senhor/sir) that applies to rituals,
 brain replies and real-time voice; turning it off means Jarvis addresses
 Leo by name. Settings also has **personality trait sliders** (see v0.4.0
-below) that tune Jarvis's character everywhere at once.
+below) that tune Jarvis's character everywhere at once, plus a
+**reply-language selector** (Auto / en-GB / pt-BR, v0.4.1 below).
+
+## Showcase / cinematic mode — record Jarvis (v0.5.0)
+
+For showing Jarvis to the world: a recording-friendly scene with the
+humanoid enlarged over a dark mountain backdrop, big clean captions,
+and everything private hidden. Enter with the **Showcase** chip, or
+say/type it (typed and classic Talk run the UI; in real-time voice the
+UI moves too and Jarvis answers in character):
+
+| Say / type | What happens |
+|---|---|
+| `showcase mode` / `modo cinema` / `modo apresentação` | Cinematic mode: header, Settings, keys, chat and cards hidden; vignette + mountain ridges; big captions bottom-centre (vertical-crop safe); minimal `READY / LISTENING / THINKING / SPEAKING` status. |
+| `Rise, Jarvis` / `Acorda, Jarvis` | Wake ritual: humanoid materialises, greeting by time of day — "At your service, Sir. Good evening. What do you need, Sir?" |
+| `Good night, Jarvis` / `Boa noite, Jarvis` | Closing ritual: calm sign-off line and the scene dims for the final shot. (A bare `boa noite` without "Jarvis" is still the briefing.) |
+| `Jarvis, where do you live?` / `onde vives?` | Lore beat: the fictional watch-post above Galway Bay, on the road to Mont Blanc — labelled as invented in the line itself, never presented as fact. |
+| `9:16 guide` / `mostra a guia vertical` | Dashed 9:16 safe-frame overlay for vertical crops (also the **9:16 guide** button in the top-right, which fades until hovered). |
+| `demo script` / `roteiro de demonstração` | Guided 60–90s teleprompter (EN/PT): hook → wake → system check → split up → briefing teaser → lore → closing. Leo says each line for real; `next line` / `próxima linha` or the buttons advance. Full text: [SHOWCASE-SCRIPT.md](SHOWCASE-SCRIPT.md). |
+| `exit showcase` / `sair do modo cinema` / **Esc** | Back to the normal interface. |
+
+Privacy on camera, by design: entering showcase closes Settings and
+hides any panel already open; captions redact API-key shapes, emails
+and file/vault paths; the system-check panel shows "vault set", never
+the path; personal briefing data only appears if Leo explicitly runs
+the briefing in showcase (check `Memory/briefing.md` before filming
+that — the demo script uses a safe teaser question instead). Demo
+data stays labelled demo, and agent counts/status are the honest
+roster, never staged numbers. Reduced-motion settings disable the
+materialise animation. Recording checklist + the immersion bot team:
+`jarvis-agents/SHOWCASE.md` and `jarvis-agents/agents/`.
 
 Vault files behind this (templates in `vault-template/Memory/`):
 `briefing.md` (Muse writes it from Gmail/Calendar/Garmin/commitments and
@@ -184,7 +214,7 @@ the only source of the briefing's improvements count.
 ## Develop / test
 
 ```sh
-npm test        # 10 unit suites: brain, hands, sync, keys, models, voice, particles, rituals, personality, realtime
+npm test        # 11 unit suites: brain, hands, sync, keys, models, voice, particles, rituals, personality, realtime, showcase
 npm start       # run the app
 ```
 
@@ -294,8 +324,31 @@ validated/clamped on load so a corrupted settings blob falls back
 to the defaults above. The formal toggle also covers Jarvis's own
 app messages (no stray "Sir" when it is off).
 
+### Reply language + serious turns (v0.4.1)
+
+**Settings → Reply language**: **Auto** (default — English by default,
+Portuguese answered in Portuguese, as before), **British English
+(en-GB)**, or **Brazilian Portuguese (pt-BR)**. A pinned language
+holds even when you write/speak in the other one, unless you
+explicitly ask for another language in that request. The pin applies
+to every brain, real-time voice and spoken replies (TTS pronounces
+pt-BR naturally and never translates the written reply), persists in
+local storage (`settings.replyLanguage`), and changing it ends a live
+real-time session like other personality changes.
+
+**Serious turns**: on a health / emergency / distress message
+(English or Portuguese — e.g. chest pain, panic attack, "estou
+chorando"), sarcasm and humour are force-disabled for that reply and
+its spoken delivery, however the sliders are set; Jarvis is calm,
+clear and supportive, practical first. Detection uses strong phrases
+only, so normal chat (leg day, deadlines, heart-rate data) never
+trips it, and the core serious-topic rule still covers anything it
+misses. (Adapted from a ChatGPT personality-module draft Leo shared:
+its sarcasm slider and serious flag were adopted in this stronger
+form; its en-GB default was not — Auto preserves language-matching.)
+
 ### Rollback
-Previous working version is the commit before v0.4.0 on GitHub. If you
+Previous working version is the commit before v0.5.0 on GitHub (v0.4.0; v0.4.1 reply-language/serious-turns shipped inside the v0.5.0 push). If you
 installed from a git clone, roll back by quitting Jarvis (Cmd+Q), then in
 Terminal paste separately: `git log --oneline -5`, note the previous
 commit, `git checkout <commit>`, `npm start`. To return:

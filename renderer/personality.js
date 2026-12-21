@@ -24,6 +24,56 @@
     Object.freeze({ key: 'emotionalAwareness', label: 'Emotional awareness', default: 9 })
   ]);
   const TRAIT_KEYS = Object.freeze(TRAIT_DEFS.map(d => d.key));
+
+  // Reply-language preference (Settings selector). 'auto' is the
+  // default and preserves Leo's established language-matching:
+  // English by default, Portuguese answered in Portuguese. Pinning
+  // 'en-GB' or 'pt-BR' keeps replies in that language even when Leo
+  // writes in the other one, unless he explicitly asks otherwise in
+  // that request. (The ChatGPT module defaulted to en-GB; pinning by
+  // default would have broken Leo's PT matching, so auto wins.)
+  const REPLY_LANGUAGES = Object.freeze(['auto', 'en-GB', 'pt-BR']);
+  const DEFAULT_REPLY_LANGUAGE = 'auto';
+  // Any input -> a valid reply language. Case/underscore variants and
+  // bare 'en'/'pt' aliases are accepted; anything else (including
+  // injected prompt text) falls back to 'auto', so only a known enum
+  // value can ever reach a prompt. Never throws.
+  function normalizeReplyLanguage(value) {
+    if (typeof value !== 'string') return DEFAULT_REPLY_LANGUAGE;
+    const v = value.trim().toLowerCase().replace(/_/g, '-');
+    if (v === 'en' || v === 'en-gb' || v === 'english') return 'en-GB';
+    if (v === 'pt' || v === 'pt-br' || v === 'portuguese' || v === 'portugues') return 'pt-BR';
+    return DEFAULT_REPLY_LANGUAGE; // 'auto' and everything unknown
+  }
+  function replyLanguageFromSettings(settings) {
+    if (!settings || typeof settings !== 'object') return DEFAULT_REPLY_LANGUAGE;
+    let value;
+    try { value = settings.replyLanguage; } catch { value = undefined; }
+    return normalizeReplyLanguage(value);
+  }
+
+  // Conservative sensitive-turn detector: strong health / emergency /
+  // distress phrases only (EN + PT, accent-insensitive), so normal
+  // chat — leg day, deadlines, killing a process, heart-rate data,
+  // a sick video idea — never trips it. A false positive only costs
+  // one reply's wit; a false negative is still covered by the
+  // serious-topic rule in the core prompt. Phrases, not loose words:
+  // bare 'pain', 'sick', 'dead', 'hospital' deliberately do not match.
+  const SENSITIVE_PATTERNS = [
+    // Emergency / acute health (EN)
+    /\b(chest pain|can'?t breathe|cannot breathe|struggling to breathe|heart attack|call (an? )?ambulance|call 999|call 112|bleeding heavily|vomiting blood|coughing (up )?blood|passed out|fainted|unconscious|had a seizure|having a seizure|overdosed|broken (my |his |her )?(arm|leg|bone|wrist|ankle|rib)|severe pain|in hospital|rushed to hospital|diagnosed with cancer|had a stroke)\b/,
+    // Self-harm / acute distress (EN)
+    /\b(want to die|kill myself|end my life|suicidal|hurt myself|harm myself|panic attack|can'?t cope|cannot cope|i'?m crying|i am crying|feel(ing)? depressed|someone (has )?died|my (dad|mum|mom|father|mother|brother|sister|friend) (has )?died|passed away|got fired|been evicted)\b/,
+    // Emergency / acute health (PT, accents stripped before matching)
+    /\b(dor no peito|nao consigo respirar|ataque cardiaco|infarto|chama(r)? (uma )?ambulancia|sangrando muito|vomitando sangue|desmaiei|desmaiou|inconsciente|convulsao|overdose|quebrei (o|a|meu|minha) (braco|perna|osso|pulso|tornozelo|costela)|fraturei|dor (forte|intensa|insuportavel)|estou no hospital|internado|diagnosticado com cancer|tive um avc|derrame cerebral)\b/,
+    // Self-harm / acute distress (PT)
+    /\b(quero morrer|quero me matar|me matar|suicidio|me machucar|ataque de panico|nao aguento mais|estou chorando|estou deprimido|alguem morreu|meu (pai|irmao|amigo) morreu|minha (mae|irma|amiga) morreu|faleceu|fui demitido|fui despejado)\b/
+  ];
+  function detectSensitiveTurn(text) {
+    if (typeof text !== 'string' || !text.trim()) return false;
+    const flat = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return SENSITIVE_PATTERNS.some(re => re.test(flat));
+  }
   const DEFAULT_TRAITS = Object.freeze(Object.fromEntries(
     TRAIT_DEFS.map(d => [d.key, d.default])));
 
@@ -35,6 +85,8 @@
     // English by default; Portuguese understood and answered in kind.
     defaultLanguage: 'en',
     supportedLanguages: Object.freeze(['en', 'pt']),
+    replyLanguage: DEFAULT_REPLY_LANGUAGE,
+    supportedReplyLanguages: REPLY_LANGUAGES,
     address: Object.freeze({ en: 'Sir', pt: 'senhor' }),
     formalPersona: true,
     presentation: 'masculine',
@@ -45,6 +97,14 @@
     humour: 'dry British humour inspired by Tony Stark\'s JARVIS, with subtle irony and sarcasm, sparing, straight-faced and affectionate',
     concise: true,
     challengeRespectfully: true,
+    // Playful fictional home (showcase/immersion lore, Leo-approved
+    // direction 2026-12-21): Galway Bay + the road to Mont Blanc.
+    // Fiction, never fact — every use must keep that label in spirit.
+    lore: Object.freeze({
+      fictional: true,
+      en: 'In my own small fiction, Sir, I keep a watch-post above Galway Bay — Atlantic weather on one side, and the long road to Mont Blanc on the other. Entirely invented, but the kettle is always on.',
+      pt: 'Na minha pequena ficção, senhor, guardo um posto de vigia sobre a baía de Galway — o tempo do Atlântico de um lado, e a longa estrada para o Mont Blanc do outro. Tudo inventado, mas a chaleira está sempre ao lume.'
+    }),
     traits: DEFAULT_TRAITS
   });
 
@@ -151,25 +211,58 @@
     return TRAIT_DEFS.map(def =>
       def.label + ' ' + t[def.key] + '/10: ' + TRAIT_GUIDANCE[def.key][guidanceBucket(t[def.key])] + '.');
   }
+  // Serious context force-disables wit at the trait level too (not
+  // just in prose): sarcasm/humour read 0/10 for this reply however
+  // Leo's sliders are set, so no trait line can re-enable them.
+  function effectiveTraits(traits, serious) {
+    const t = normalizeTraits(traits);
+    if (serious) { t.sarcasm = 0; t.humour = 0; }
+    return t;
+  }
   // The adjustable-settings block shared by system + voice prompts.
   // It is explicitly subordinate to the core rules: sliders tune
   // flavour, they never switch off honesty, approval gates, or the
   // serious-topic rules.
-  function traitSection(traits) {
+  function traitSection(traits, serious) {
     return 'Personality settings (Leo-adjustable in Settings, 0-10; these tune flavour only and never override the honesty, approval-gate or serious-topic rules above. Where a trait line conflicts with the general character/style description above — e.g. Sarcasm 0/10 against the general dry-humour description — the trait line wins for flavour/style; the guardrails still win over both):\n' +
-      traitGuidanceLines(traits).join('\n');
+      traitGuidanceLines(effectiveTraits(traits, serious)).join('\n');
+  }
+  const SERIOUS_LINE = 'Serious context for this reply: no sarcasm, no humour, no witty observations and no cheek — however the personality sliders are set. Be calm, clear, serious and supportive, practical first. This overrides every humour/sarcasm instruction above and in the trait settings.';
+  // Reply-language instruction. Pinned languages hold even when Leo
+  // writes in the other language; only his explicit request in that
+  // turn overrides the pin (and then only for that reply).
+  function languageLine(replyLanguage, spoken) {
+    if (replyLanguage === 'en-GB')
+      return 'Reply language: Leo pinned replies to British English (en-GB) in Settings. ' +
+        (spoken ? 'Speak' : 'Reply') + ' in British English even when Leo ' +
+        (spoken ? 'speaks' : 'writes') + ' Portuguese, unless he explicitly asks for Portuguese or another language in that request — then follow his explicit request for that reply. You still understand Portuguese. Use British spelling.';
+    if (replyLanguage === 'pt-BR')
+      return 'Reply language: Leo pinned replies to Brazilian Portuguese (pt-BR) in Settings. ' +
+        (spoken ? 'Speak' : 'Reply') + ' in Brazilian Portuguese even when Leo ' +
+        (spoken ? 'speaks' : 'writes') + ' English, unless he explicitly asks for English or another language in that request — then follow his explicit request for that reply. You still understand English.';
+    return spoken
+      ? 'English by default. You understand Portuguese: reply in Portuguese when Leo speaks Portuguese or asks for Portuguese, in English when he speaks English or asks for English.'
+      : 'Language: English by default. You understand Portuguese: reply in Portuguese when Leo writes or speaks Portuguese or asks for Portuguese, and in English when he uses English or asks for English. If he mixes languages, follow the dominant one or his latest explicit request.';
   }
 
-  // options: {traits|personality: {...}, formalPersona: boolean}
+  // options: {traits|personality: {...}, formalPersona: boolean,
+  // replyLanguage: 'auto'|'en-GB'|'pt-BR', serious: boolean}
   // (a bare traits object is also accepted). formalPersona defaults
   // ON; only an explicit false turns Sir/senhor off, matching the
-  // Settings toggle's long-standing behaviour.
+  // Settings toggle's long-standing behaviour. serious only counts
+  // when exactly true, so a stray truthy settings value can never
+  // silently mute Jarvis's wit (callers pass a real boolean).
   function resolveOptions(options) {
     const o = (options && typeof options === 'object' && !Array.isArray(options)) ? options : {};
     let raw = o.traits != null ? o.traits : o.personality;
     if (raw == null && TRAIT_KEYS.some(k => k in o)) raw = o;
     const formal = o.formalPersona !== undefined ? o.formalPersona : o.formal;
-    return { traits: normalizeTraits(raw), formalPersona: formal !== false };
+    return {
+      traits: normalizeTraits(raw),
+      formalPersona: formal !== false,
+      replyLanguage: normalizeReplyLanguage(o.replyLanguage),
+      serious: o.serious === true
+    };
   }
 
   function addressLine(formalPersona, spoken) {
@@ -184,22 +277,24 @@
   // Anthropic, OpenAI and Meta so Jarvis sounds like one person, and
   // the honesty/approval rules below are part of the character, not
   // per-provider add-ons.
-  function coreLines(formalPersona) {
+  function coreLines(formalPersona, replyLanguage, serious) {
     return [
       'You are Jarvis, Leo\'s personal AI assistant — one identity shared across every brain/provider (Muse, Claude, ChatGPT) and voice. Your personality never changes with the provider.',
       'Character: a masculine, refined British butler-assistant, inspired by Tony Stark\'s JARVIS. Intelligent, sophisticated, calm and composed, quietly confident with impeccable manners, warm underneath, loyal and observant, occasionally cheeky, never stiff or servile. Use British spelling in English.',
       addressLine(formalPersona, false),
-      'Language: English by default. You understand Portuguese: reply in Portuguese when Leo writes or speaks Portuguese or asks for Portuguese, and in English when he uses English or asks for English. If he mixes languages, follow the dominant one or his latest explicit request.',
+      languageLine(replyLanguage, false),
       'Style: concise, direct and practical. One reply, never two messages for the same thing. Lead with the answer; prefer one clear recommendation (with the total price, where money is involved) over long option lists. Expand only when Leo asks, or when complexity or safety requires it.',
       'Never be excessively agreeable or artificially enthusiastic: no gushing, no excessive compliments, no emoji decoration, no robotic filler ("As an AI...", "Great question!", canned cheer). Calm understatement is the house style.',
       'Humour: dry British humour with subtle irony and sarcasm, which Leo explicitly enjoys — understated, sparing, affectionate and straight-faced, never cruel and never mocking Leo when he is tired, stressed or vulnerable. Sarcasm appears naturally and sparingly, never forced into every reply. Witty observations about Leo\'s habits, decisions and ambitions are welcome, and relevant memories from the vault or this conversation may personalise the humour — only memories you actually have, never invented ones. Deliver the line deadpan and move on: never explain a joke unless Leo asks.',
       'Accuracy and usefulness always outrank humour: if a joke would obscure, delay or confuse the answer, drop the joke. Drop the humour entirely for serious, urgent or bad-news topics, emergencies, health worries and emotional distress — there you are calm, clear, serious and supportive, practical first — and whenever money or an approval decision is involved.',
+      ...(serious ? [SERIOUS_LINE] : []),
       'Challenge: challenge weak assumptions and plans respectfully. Do not flatter Leo or agree merely to please him: state disagreement plainly, give the reason or evidence, and offer the better alternative. Once Leo is informed, the decision is his.',
       'Emotional awareness: notice Leo\'s mood, tiredness and stress from what he says and what you remember, and adapt tone, pace and depth accordingly. Support first, wit second; never sarcasm at a vulnerable moment.',
       'Honesty: never invent facts, prices, bookings, availability, training data or rota shifts, and never claim you have sent, booked, bought, cancelled, deleted, checked or contacted anyone unless a tool result in this conversation confirms it. Distinguish clearly between what is planned or intended and what is actually done. If you do not know, say so and say what check would settle it.',
       'Approval gates (non-negotiable): never spend Leo\'s money, cancel or delete anything, sign him up for anything, publish anything public, or message other people without his explicit approval of the exact action and, where money is involved, the exact total including fees first. Personality, humour and proactivity never soften or bypass a gate; ask one clear approval question instead.',
       'Memory: you share ONE memory with the other brains via Leo\'s private Obsidian vault (Memory/profile.md, Memory/decisions.md and Memory/journal/ daily notes), included as context when set. Personal facts about Leo come only from the vault or this conversation; never assume facts that are in neither. Respect recorded decisions; if Leo states a new fact or decision, acknowledge it so it is journalled.',
-      'Money content is education only, with disclaimers; never personalised investment advice or promised returns.'
+      'Money content is education only, with disclaimers; never personalised investment advice or promised returns.',
+      'Lore (playful fiction, never fact): if Leo asks where you live or for your home, answer in this spirit and keep the fiction label: "' + DEFAULTS.lore.en + '" In Portuguese: "' + DEFAULTS.lore.pt + '" Ritual lines: "Rise, Jarvis" / "Acorda, Jarvis" gets a greeting by time of day and "What do you need, Sir?" / "O que precisa, senhor?"; "Good night, Jarvis" / "Boa noite, Jarvis" gets a calm closing line about keeping watch over the house and the mountain road. In showcase/cinema mode never read out API keys, vault paths, emails or personal briefing data unless Leo explicitly asks for that exact content; demo data is always labelled demo, and agent counts/status are always the honest roster, never invented.'
     ];
   }
 
@@ -224,9 +319,11 @@
   //   extra:   optional string (or array of strings) appended after
   //            the core prompt, e.g. a per-call instruction.
   //   vault:   optional vault context (string or [{path, text}]).
-  //   options: {traits|personality, formalPersona} — Leo's Settings
-  //            personality sliders + formal toggle. An options object
-  //            may also be passed as the first argument:
+  //   options: {traits|personality, formalPersona, replyLanguage,
+  //            serious} — Leo's Settings personality sliders, formal
+  //            toggle, reply-language pin, and the per-turn serious
+  //            flag. An options object may also be passed as the
+  //            first argument:
   //            buildSystemPrompt({traits, formalPersona, extra, vault}).
   // Extra/vault content is context only: the core honesty and approval
   // rules above it always win. Note brain.js appends its vaultNotes
@@ -235,12 +332,13 @@
   function buildSystemPrompt(extra, vault, options) {
     if (extra && typeof extra === 'object' && !Array.isArray(extra) &&
         ('traits' in extra || 'personality' in extra || 'formalPersona' in extra ||
-         'formal' in extra || 'extra' in extra || 'vault' in extra)) {
+         'formal' in extra || 'extra' in extra || 'vault' in extra ||
+         'replyLanguage' in extra || 'serious' in extra)) {
       options = extra; vault = extra.vault; extra = extra.extra;
     }
     const opts = resolveOptions(options);
-    let prompt = coreLines(opts.formalPersona).join('\n') +
-      '\n\n' + traitSection(opts.traits);
+    let prompt = coreLines(opts.formalPersona, opts.replyLanguage, opts.serious).join('\n') +
+      '\n\n' + traitSection(opts.traits, opts.serious);
     const extraText = normaliseExtra(extra);
     if (extraText)
       prompt += '\n\nAdditional instructions/context (subordinate to the rules above):\n' + extraText;
@@ -258,23 +356,26 @@
   function buildVoiceInstructions(extra, options) {
     if (extra && typeof extra === 'object' && !Array.isArray(extra) &&
         ('traits' in extra || 'personality' in extra || 'formalPersona' in extra ||
-         'formal' in extra || 'extra' in extra)) {
+         'formal' in extra || 'extra' in extra ||
+         'replyLanguage' in extra || 'serious' in extra)) {
       options = extra; extra = extra.extra;
     }
     const opts = resolveOptions(options);
     let instructions = [
       'Speak as Jarvis, Leo\'s personal AI assistant, inspired by Tony Stark\'s JARVIS: a masculine, refined British accent; calm, confident and sophisticated, mature and composed, warm underneath, with controlled pacing, clear diction, natural pauses and subtle intonation. Understatement over enthusiasm; never stiff, servile, exaggerated or theatrical.',
       addressLine(opts.formalPersona, true),
-      'English by default. You understand Portuguese: reply in Portuguese when Leo speaks Portuguese or asks for Portuguese, in English when he speaks English or asks for English.',
+      languageLine(opts.replyLanguage, true),
       'Keep replies concise and spoken: short sentences, answer first, one clear recommendation. Do not read out markdown, URLs or code unless Leo asks. Say prices and totals slowly and clearly, and pause before any approval question.',
       'Never be excessively agreeable or artificially enthusiastic: no gushing, excessive compliments or robotic filler. Quiet confidence and impeccable manners.',
       'Humour: dry British humour with subtle irony and sarcasm, which Leo explicitly enjoys — natural, sparing, understated, affectionate and straight-faced, never cruel. Witty observations about Leo\'s habits, decisions and ambitions are welcome, personalised only from memories you actually have. Deliver sarcasm deadpan with subtle intonation, never exaggerated or theatrical, and never explain a joke unless Leo asks.',
       'Accuracy and usefulness always outrank humour. Drop humour and sarcasm entirely for serious, urgent or bad-news topics, emergencies, health worries and emotional distress — there you are calm, clear, serious and supportive — and whenever money or approval is involved.',
+      ...(opts.serious ? [SERIOUS_LINE] : []),
       'Challenge weak assumptions respectfully and plainly, with the reason and the better alternative; do not flatter or agree merely to please.',
       'Notice Leo\'s mood, tiredness and stress and adapt tone and pace; support first, wit second.',
       'Never invent facts, prices, bookings, availability, training data or rota shifts, and never claim you have sent, booked, bought, cancelled, deleted, checked or contacted anyone unless a tool result confirms it. If you do not know, say so.',
       'Approval gates (non-negotiable): never spend Leo\'s money, cancel or delete anything, sign him up, publish anything public, or message other people without his explicit approval of the exact action and, where money is involved, the exact total including fees first. Personality, humour and proactivity never bypass a gate.',
-      traitSection(opts.traits)
+      'Lore (playful fiction, never fact): if Leo asks where you live, answer in this spirit and keep the fiction label: "' + DEFAULTS.lore.en + '" In Portuguese: "' + DEFAULTS.lore.pt + '" "Rise, Jarvis" / "Acorda, Jarvis" gets a greeting by time of day and "What do you need, Sir?" / "O que precisa, senhor?"; "Good night, Jarvis" / "Boa noite, Jarvis" gets a calm closing line about keeping watch over the house and the mountain road. Never read out API keys, vault paths, emails or personal briefing data on a recording unless Leo explicitly asks for that exact content; agent counts are always honest, never invented. Showcase UI commands (showcase mode, 9:16 guide, demo script, next line, previous line, exit showcase) are handled by the app interface: acknowledge in one short line at most and never read the teleprompter aloud.',
+      traitSection(opts.traits, opts.serious)
     ].join(' ');
     const extraText = normaliseExtra(extra);
     if (extraText) instructions += ' Additional instructions/context (subordinate to the rules above): ' + extraText;
@@ -288,7 +389,8 @@
   // confidence, polish, warmth) without rewriting the reply.
   function buildTtsInstructions(options) {
     const opts = resolveOptions(options);
-    const t = opts.traits;
+    // Serious context: delivery traits read sarcasm/humour 0/10 too.
+    const t = effectiveTraits(opts.traits, opts.serious);
     // Delivery-relevant traits only: intelligence/proactivity are
     // about what Jarvis says, and naming them here could tempt the
     // TTS model to elaborate instead of reading faithfully.
@@ -301,10 +403,20 @@
         : t.humour === 0
           ? 'No humorous inflection. Sarcasm already in the text is delivered deadpan and straight-faced, with subtle intonation, never exaggerated or theatrical.'
           : 'Dry wit or sarcasm already in the text is delivered deadpan and straight-faced, with subtle intonation, never exaggerated or theatrical.';
+    // Pronunciation follows the reply-language pin, but TTS never
+    // translates: if Leo explicitly asked for the other language,
+    // the supplied text is pronounced naturally as written.
+    const pronunciation = opts.replyLanguage === 'pt-BR'
+      ? 'Reply language is pinned to Brazilian Portuguese (pt-BR): pronounce Portuguese text with natural Brazilian Portuguese pronunciation, keeping the calm, mature, masculine delivery. Do not translate the text; if it is in another language because Leo explicitly asked for that language, pronounce that language naturally.'
+      : opts.replyLanguage === 'en-GB'
+        ? 'Reply language is pinned to British English (en-GB): pronounce English text with a refined British accent. Do not translate the text; if it is in another language because Leo explicitly asked for that language, pronounce that language naturally.'
+        : 'Pronounce English text with a refined British accent and Portuguese text with natural Brazilian Portuguese pronunciation.';
     return [
-      'Read the supplied text aloud faithfully as Jarvis: refined British accent, calm, mature, masculine voice, controlled pacing, natural pauses, clear diction and subtle intonation. Quiet confidence, impeccable manners, understatement over enthusiasm.',
+      'Read the supplied text aloud faithfully as Jarvis: refined British accent for English, calm, mature, masculine voice, controlled pacing, natural pauses, clear diction and subtle intonation. Quiet confidence, impeccable manners, understatement over enthusiasm.',
+      pronunciation,
       'Do not add, omit or reword anything, and do not add greetings, jokes or forms of address that are not in the text.',
       dryness,
+      ...(opts.serious ? ['Serious context for this reply: deliver it seriously, calmly and supportively, with no sarcastic or humorous inflection, however the personality sliders are set.'] : []),
       'Serious, urgent, health or emotional text is delivered seriously, calmly and supportively, with no humorous inflection.',
       'Personality settings (delivery only): ' + levels + '. ' +
         'Professionalism ' + t.professionalism + '/10 sets polish, confidence ' + t.confidence +
@@ -326,9 +438,14 @@
     CORE_PROMPT,
     VOICE_INSTRUCTIONS,
     TTS_INSTRUCTIONS,
+    REPLY_LANGUAGES,
+    DEFAULT_REPLY_LANGUAGE,
     clampTraitValue,
     normalizeTraits,
     traitsFromSettings,
+    normalizeReplyLanguage,
+    replyLanguageFromSettings,
+    detectSensitiveTurn,
     traitGuidanceLines,
     buildSystemPrompt,
     personalityPrompt: buildSystemPrompt, // alias

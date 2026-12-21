@@ -151,3 +151,68 @@ associated via for/id, aria-valuetext "n of 10" updated live,
 focus-visible outline, narrow-window stacking, "apply on Save" hint.
 Verified: npm test (10 suites, mock-only), node --check on all
 renderer/main/preload/scripts/test JS.
+
+## v0.4.1 reply language + serious turns (21 Dec 2026)
+Gap analysis vs the ChatGPT personality module v1.0.0 Leo shared
+(page text only; ZIP was binary/inaccessible and not fetched):
+already present here — sarcasm slider (default 4, one of 7 traits),
+normalize/clamp, rebuild-from-base builders, zero-disables-humour,
+safety never replaced. Adopted, strengthened: (1) explicit
+reply-language selector auto/en-GB/pt-BR — default AUTO, not the
+module's en-GB, so Leo's EN/PT matching is preserved; a pin holds
+against the other language unless Leo explicitly asks otherwise in
+that turn; wired into system + realtime voice + TTS pronunciation
+(TTS never translates), persisted settings.replyLanguage, normalised
+on boot/save so only the enum reaches a prompt. (2) serious flag in
+the personality API (options.serious on all three builders):
+force-zeroes sarcasm/humour trait lines and TTS levels plus an
+explicit override line, only exactly-true counts, sliders unmutated.
+Conservative sensitive-turn detector (strong EN/PT health/emergency/
+distress phrases, accent-insensitive; bare pain/sick/dead/hospital
+do not match) wired into brain routed/direct turns and TTS delivery;
+explicit serious:false overrides it; realtime keeps the in-prompt
+serious-topic rule (long-lived session). Fallback prompt (personality
+module missing) also honours pin + serious + formal-off.
+Verified: npm test (10 suites, mock-only, no paid calls) incl. new
+personality tests (normalisation/injection, pins, serious override,
+detector positives/negatives EN+PT, provider/TTS wiring, Settings
+UI persistence), node --check, secret/personal-data scans.
+
+## v0.5.0 showcase/cinematic + immersion (21 Dec 2026)
+Senior Dev review, every line: renderer/showcase.js, test/showcase.test.js,
+SHOWCASE-SCRIPT.md, app.js/index.html/styles.css/personality.js lore,
+changelog.js/package.json/README, jarvis-agents director/cinematographer/
+sound-designer/scriptwriter-showrunner briefs, SHOWCASE.md, agents README.
+Remote was still v0.4.0 (4826c13), so this push also carries the reviewed
+v0.4.1 reply-language/serious-turn work; no other bot's work reverted.
+Confirmed good: anchored EN/PT commands, Esc exit, Settings closed and
+header/chat/cards/caption/status chrome hidden in showcase, captions and
+demo panel textContent-only (no innerHTML with transcript text), system
+check shows "vault set" on camera, lore labelled fictional in-line and in
+both prompts, 86s EN/PT teleprompter is guidance over real commands (no
+staged counts), reduced-motion kills materialise/dim transitions, backdrop
+is static CSS gradients/clip-path (Intel-Mac friendly; only cost is the
+2.2s materialise blur), realtime transcript captions redacted and classic
+TTS cannot double-speak over realtime.
+Fixed: bare "good night" (no Jarvis) hijacked ordinary chat into a dimmed
+showcase — now needs Jarvis, symmetric with "boa noite"; bare "guide"/
+"guia"/"a guia" hijacked — qualifier/verb now required; demo next/prev/
+exit silently swallowed chat while the teleprompter was closed — now
+ordinary chat reaches the brain; vault agent last-reports (can carry
+personal specifics) no longer render on camera in showcase; caption
+redaction hardened (password/api-key "is X" and bare values, card/IBAN
+numbers, URL key params, relative Documents/Desktop/Downloads paths,
+shorter bearer tokens) without over-redacting dates/times/counts; Esc no
+longer exits showcase when the Settings dialog owns it; materialise timer
+race on quick exit/re-enter; statusLabel "No errors" no longer reads
+ERROR; caption limit NaN-safe; realtime instructions now say showcase UI
+commands are app-handled and the teleprompter is never read aloud.
+Verified: npm test (11 suites, mock-only, no paid calls) incl. new
+regression tests, node --check on renderer/main/preload/test JS,
+secret + personal-data scans (showcase/agents files add no personal
+specifics beyond Leo/Sir/Galway/Mont Blanc lore; test fixtures only).
+Known limits: briefing/research HUD in showcase is explicit-command only
+and can show personal data if Leo runs it on camera (README/demo warn);
+faint showcase control bar and teleprompter are visible in a full-screen
+recording by design (keep outside the 9:16 crop); keys remain in
+localStorage (Keychain later).

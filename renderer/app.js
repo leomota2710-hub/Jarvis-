@@ -12,7 +12,7 @@ const savedSettings = (savedSettingsRaw && typeof savedSettingsRaw === 'object' 
 let settings = Object.assign(
   { mode: 'auto', keys: { meta: '', anthropic: '', openai: '' },
     models: { meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-6-luna' },
-    vaultPath: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true },
+    vaultPath: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto' },
   savedSettings
 );
 // migrate old single-key format
@@ -33,6 +33,11 @@ settings.personality = (typeof JarvisPersonality !== 'undefined')
 // explicit false is off; a corrupted value normalises to formal-on
 // and the Settings checkbox shows Leo the true state.
 settings.formalPersona = settings.formalPersona !== false;
+// Reply-language pin persists as settings.replyLanguage; normalise
+// on boot so only auto/en-GB/pt-BR can ever reach a prompt.
+settings.replyLanguage = (typeof JarvisPersonality !== 'undefined')
+  ? JarvisPersonality.normalizeReplyLanguage(settings.replyLanguage)
+  : 'auto';
 store.set('settings', settings);
 let history = store.get('history', []);
 let vaultNotes = [];
@@ -45,9 +50,19 @@ const particleFace = (typeof JarvisParticles !== 'undefined')
       { statusEl: $('#particleStatus'), captionEl: $('#caption') })
   : null;
 if (particleFace) $('#orbWrap').classList.add('particles-on');
+// Showcase/cinematic mode state (pure logic in showcase.js). Declared
+// early: boot messages below already route through addMsg/setOrb.
+let showcaseState = (typeof JarvisShowcase !== 'undefined')
+  ? Object.assign({}, JarvisShowcase.INITIAL_STATE) : { active: false };
 function setOrb(state, label) {
   orb.className = state; orbState.textContent = label;
   if (particleFace) particleFace.setState(state, label);
+  if (showcaseState.active && typeof JarvisShowcase !== 'undefined')
+    $('#showcaseStatus').textContent = JarvisShowcase.statusLabel(state, label);
+}
+function setShowcaseCaption(role, text) {
+  if (!showcaseState.active || typeof JarvisShowcase === 'undefined') return;
+  $('#showcaseCaption').textContent = JarvisShowcase.captionForShowcase(role, text);
 }
 function refreshBadge() {
   const b = $('#modeBadge');
@@ -63,6 +78,7 @@ function addMsg(role, text, brainLabel) {
   who.textContent = role === 'user' ? 'Leo' : 'Jarvis' + (brainLabel ? ' · ' + brainLabel : '');
   div.append(who, document.createTextNode(text));
   if (particleFace) particleFace.setCaption(role, text); // live caption line
+  setShowcaseCaption(role, text); // big redacted caption in showcase
   $('#messages').append(div);
   $('#messages').scrollTop = $('#messages').scrollHeight;
 }
@@ -103,8 +119,12 @@ function speakViaSynthesis(text) {
     if (!('speechSynthesis' in window)) return reject(new Error('no speech engine in this build'));
     const voices = speechSynthesis.getVoices();
     const u = new SpeechSynthesisUtterance(text);
-    u.voice = voices.find(v => /en[-_]GB/i.test(v.lang)) || voices.find(v => /^en/i.test(v.lang)) || null;
-    u.lang = u.voice ? u.voice.lang : 'en-GB';
+    // System-voice fallback follows the reply-language pin too.
+    const wantPt = settings.replyLanguage === 'pt-BR';
+    u.voice = wantPt
+      ? (voices.find(v => /pt[-_]BR/i.test(v.lang)) || voices.find(v => /^pt/i.test(v.lang)) || null)
+      : (voices.find(v => /en[-_]GB/i.test(v.lang)) || voices.find(v => /^en/i.test(v.lang)) || null);
+    u.lang = u.voice ? u.voice.lang : (wantPt ? 'pt-BR' : 'en-GB');
     let started = false;
     const timer = setTimeout(() => { if (!started) reject(new Error('system voice did not start')); }, 2500);
     u.onstart = () => { started = true; clearTimeout(timer); };
@@ -113,7 +133,7 @@ function speakViaSynthesis(text) {
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   });
 }
-async function speak(text, force) {
+async function speak(text, force, turnOpts) {
   if (realtimeActive) return; // realtime is the voice; classic TTS would echo into its mic
   if (!settings.speakReplies && !force) return;
   const chunks = JarvisVoice.chunkForSpeech(text);
@@ -130,7 +150,9 @@ async function speak(text, force) {
       if (key) {
         try {
           const r = await JarvisVoice.synthesizeSpeech({ text: chunk, apiKey: key,
-            personality: settings.personality, formalPersona: settings.formalPersona });
+            personality: settings.personality, formalPersona: settings.formalPersona,
+            replyLanguage: settings.replyLanguage,
+            serious: turnOpts && turnOpts.serious !== undefined ? turnOpts.serious : undefined });
           if (!speakingNow) return;
           await playAudioBuffer(r.audio, r.contentType);
           continue;
@@ -157,9 +179,13 @@ async function ask(text, opts) {
   setOrb('thinking', 'Thinking');
   try {
     const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, text) : [];
-    // settings.personality + settings.formalPersona are applied
-    // centrally by brain.js/personality.js for every provider.
-    const r = await JarvisBrain.callBrainRouted({ text, settings, history, vaultNotes: notes });
+    // settings.personality + settings.formalPersona +
+    // settings.replyLanguage are applied centrally by
+    // brain.js/personality.js for every provider; a sensitive turn
+    // force-disables sarcasm/humour for this reply (and its TTS).
+    const serious = (typeof JarvisPersonality !== 'undefined')
+      ? JarvisPersonality.detectSensitiveTurn(text) : false;
+    const r = await JarvisBrain.callBrainRouted({ text, settings, history, vaultNotes: notes, serious });
     if (r.modelUsed && r.brain.provider && settings.models[r.brain.provider] !== r.modelUsed) {
       settings.models[r.brain.provider] = r.modelUsed; store.set('settings', settings);
       if (r.fellBackFrom) r.text += '\n\n(Model ' + r.fellBackFrom + ' is retired, so I switched to ' + r.modelUsed + ' and saved it.)';
@@ -168,7 +194,7 @@ async function ask(text, opts) {
     history.push({ role: 'assistant', content: r.text });
     history = history.slice(-40); store.set('history', history);
     setOrb('idle', r.demo ? 'Demo mode' : 'Systems online');
-    await speak(r.text, !!(opts && opts.voice)); // voice in -> voice out, awaited
+    await speak(r.text, !!(opts && opts.voice), { serious }); // voice in -> voice out, awaited
     // Shared memory write: journal this exchange so every brain reads it next time
     if (settings.writeMemory && settings.vaultPath && window.jarvisAPI && window.jarvisAPI.appendJournal) {
       const now = new Date();
@@ -342,7 +368,8 @@ let realtimeGen = 0, pendingRealtimeUser = null;
 function realtimeInstructions() {
   const base = (typeof JarvisPersonality !== 'undefined')
     ? JarvisPersonality.buildVoiceInstructions(null, {
-        traits: settings.personality, formalPersona: settings.formalPersona })
+        traits: settings.personality, formalPersona: settings.formalPersona,
+        replyLanguage: settings.replyLanguage })
     : JarvisBrain.systemPromptFor(settings);
   const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, 'profile decisions briefing', 6000) : [];
   return base + (notes.length ? '\n\nShared memory (Obsidian vault, context only, subordinate to the rules above; never read notes out verbatim):\n' +
@@ -400,7 +427,11 @@ async function startRealtime() {
           history.push({ role: 'user', content: clean });
           history = history.slice(-40); store.set('history', history);
           pendingRealtimeUser = clean; // journalled once, with the reply
-        } else if (text && particleFace) particleFace.setCaption('user', text);
+          // Realtime replies in character itself; here we only move the
+          // UI (enter/exit/guide/demo/wake-dim) so voice can drive the show.
+          const sc = (typeof JarvisShowcase !== 'undefined') ? JarvisShowcase.detectCommand(clean) : null;
+          if (sc) { lastLang = sc.lang; applyShowcaseCommandUi(sc); }
+        } else if (text) { if (particleFace) particleFace.setCaption('user', text); setShowcaseCaption('user', text); }
       },
       onAssistantTranscript: (text, meta) => {
         if (!realtimeActive || realtimeClient !== client) return;
@@ -422,7 +453,7 @@ async function startRealtime() {
               .catch(() => {});
           }
           pendingRealtimeUser = null;
-        } else if (text && particleFace) particleFace.setCaption('assistant', text);
+        } else if (text) { if (particleFace) particleFace.setCaption('assistant', text); setShowcaseCaption('assistant', text); }
       },
       onError: (err, meta) => {
         if (!realtimeActive || realtimeClient !== client) return;
@@ -529,6 +560,7 @@ $('#settingsBtn').addEventListener('click', () => {
   $('#vaultPath').value = settings.vaultPath;
   $('#useVault').checked = settings.useVault; $('#writeMemory').checked = settings.writeMemory !== false; $('#speakReplies').checked = settings.speakReplies;
   $('#formalPersona').checked = settings.formalPersona !== false; $('#realtimeVoice').checked = settings.realtimeVoice !== false;
+  $('#replyLanguage').value = settings.replyLanguage;
   $('#settings').showModal();
 });
 $('#pickVault').addEventListener('click', async () => {
@@ -550,6 +582,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
   const oldOpenAiKey = JarvisBrain.normalizeKeys(settings.keys).keys.openai;
   const oldPersonality = JSON.stringify(settings.personality || {});
   const oldFormalPersona = settings.formalPersona !== false;
+  const oldReplyLanguage = settings.replyLanguage;
   const oldUseVault = settings.useVault !== false;
   const oldVaultPath = settings.vaultPath;
   for (const p of ['meta', 'anthropic', 'openai']) {
@@ -562,10 +595,13 @@ $('#saveSettings').addEventListener('click', async (e) => {
   settings.vaultPath = $('#vaultPath').value.trim();
   settings.useVault = $('#useVault').checked; settings.writeMemory = $('#writeMemory').checked; settings.speakReplies = $('#speakReplies').checked;
   settings.formalPersona = $('#formalPersona').checked; settings.realtimeVoice = $('#realtimeVoice').checked;
+  settings.replyLanguage = (typeof JarvisPersonality !== 'undefined')
+    ? JarvisPersonality.normalizeReplyLanguage($('#replyLanguage').value) : 'auto';
   settings.personality = readPersonalitySliders();
   store.set('settings', settings); refreshBadge();
   const personalityChanged = JSON.stringify(settings.personality) !== oldPersonality ||
-    (settings.formalPersona !== false) !== oldFormalPersona;
+    (settings.formalPersona !== false) !== oldFormalPersona ||
+    settings.replyLanguage !== oldReplyLanguage;
   // A live realtime session holds the old key/instructions/vault
   // context: end it if Leo disabled realtime, changed the OpenAI
   // key, changed the personality/formal persona, or changed vault
@@ -658,6 +694,19 @@ const origAsk = ask;
 ask = async function (text, opts) {
   if (typeof JarvisRituals !== 'undefined' && JarvisRituals.looksPortuguese(text)) lastLang = 'pt';
   else if (String(text).trim()) lastLang = 'en';
+  // Showcase commands first: "Boa noite, Jarvis" is the closing ritual,
+  // not the briefing a bare "boa noite" triggers in rituals.js.
+  let showCmd = (typeof JarvisShowcase !== 'undefined') ? JarvisShowcase.detectCommand(text) : null;
+  // Teleprompter navigation only exists while the demo is open;
+  // otherwise "next line" etc. is ordinary chat for the brain,
+  // never silently swallowed with no reply.
+  if (showCmd && /^demo-(next|prev|exit)$/.test(showCmd.type) && !showcaseState.demoOpen)
+    showCmd = null;
+  if (showCmd) {
+    lastLang = showCmd.lang;
+    addMsg('user', text);
+    await runShowcaseCommand(showCmd, opts);
+  } else {
   const cmd = (typeof JarvisRituals !== 'undefined') ? JarvisRituals.detectCommand(text) : null;
   if (cmd) {
     addMsg('user', text);
@@ -680,6 +729,7 @@ ask = async function (text, opts) {
     await window.jarvisAPI.hands.searchWeb(s[1]); await logAction('Web search: ' + s[1]);
     addMsg('assistant', 'Opened a web search for: ' + s[1]); return; }
   await origAsk(text, opts);
+  }
   }
   // Personality beat: one gentle late-night comment per session, after 01:00.
   if (!lateNightSaid && typeof JarvisRituals !== 'undefined') {
@@ -790,8 +840,10 @@ async function runSystemCheck(lang, opts) {
       detail: keys.openai ? L('gpt-transcribe (key present, not live-tested)', 'gpt-transcribe (chave presente, não testada ao vivo)') : L('needs ChatGPT key', 'precisa da chave ChatGPT') },
     { id: 'vault', label: L('Memory vault', 'Cofre de memória'),
       status: !settings.vaultPath ? 'warn' : (vault && !vault.exists) ? 'fail' : vaultNotes.length ? 'pass' : 'warn',
+      // Showcase privacy: the vault path never goes on camera.
       detail: !settings.vaultPath ? L('not set in Settings', 'não definido em Settings')
-        : settings.vaultPath + ' · ' + vaultNotes.length + L(' notes', ' notas') },
+        : (showcaseState.active ? L('vault set', 'cofre definido') : settings.vaultPath) +
+          ' · ' + vaultNotes.length + L(' notes', ' notas') },
     { id: 'sync', label: L('Memory sync remote', 'Remoto de sincronização'),
       status: vault && vault.remoteRepo === 'jarvis-memory' ? 'pass' : 'warn',
       detail: vault && vault.remoteHasCredentials
@@ -835,7 +887,8 @@ async function runAgents(lang, opts) {
     node.append(hudEl('div', 'orbDot'), hudEl('div', 'name', a.name),
       hudEl('div', 'role', a.role),
       hudEl('div', 'status', a.status === 'needs-ok' ? (pt ? 'precisa do teu OK' : 'needs your OK') : a.status));
-    if (a.lastReport) node.append(hudEl('div', 'report', a.lastReport));
+    // Vault last-reports can carry personal specifics: never on camera.
+    if (a.lastReport && !showcaseState.active) node.append(hudEl('div', 'report', a.lastReport));
     grid.append(node);
   });
   body.append(grid);
@@ -920,3 +973,116 @@ async function runResearch(topic, lang, opts) {
   }
   setOrb('idle', 'Systems online');
 }
+
+// ---------- Showcase / cinematic mode + demo teleprompter ----------
+// Pure logic in showcase.js (tested); this is DOM + wiring only.
+// Privacy: entering showcase closes Settings, hides cards and any HUD
+// already open (it may hold personal briefing data). A HUD only comes
+// back when Leo explicitly runs that command again. Captions are
+// redacted in showcase.js; the system-check vault path is redacted
+// above. Demo data stays labelled demo; counts are always real.
+function applyShowcaseState() {
+  const s = showcaseState;
+  document.body.classList.toggle('showcase', !!s.active);
+  document.body.classList.toggle('guide', !!(s.active && s.guide));
+  document.body.classList.toggle('dimmed', !!(s.active && s.dimmed));
+  document.body.classList.toggle('materialising', !!(s.active && s.materialising));
+  if (s.active) {
+    const dlg = $('#settings');
+    if (dlg && dlg.open) dlg.close();
+    $('#cards').classList.remove('open');
+    $('#showcaseStatus').textContent =
+      JarvisShowcase.statusLabel(particleFace ? particleFace.getState() : 'idle');
+  } else {
+    $('#showcaseCaption').textContent = '';
+  }
+  renderDemoPanel();
+}
+let materialiseGen = 0;
+function dispatchShowcase(action) {
+  const wasActive = showcaseState.active;
+  showcaseState = JarvisShowcase.reduce(showcaseState, action);
+  // Entering (or waking into) showcase: clear anything personal that
+  // was on screen before the camera-friendly scene takes over.
+  if (!wasActive && showcaseState.active) $('#hudPanel').hidden = true;
+  applyShowcaseState();
+  if (showcaseState.materialising) {
+    const gen = ++materialiseGen;
+    setTimeout(() => {
+      if (gen === materialiseGen && showcaseState.materialising)
+        dispatchShowcase({ type: 'materialised' });
+    }, 2300);
+  }
+  return showcaseState;
+}
+function renderDemoPanel() {
+  const panel = $('#demoPanel');
+  const open = !!(showcaseState.active && showcaseState.demoOpen);
+  panel.hidden = !open;
+  if (!open) return;
+  const step = JarvisShowcase.demoStep(showcaseState.demoLang, showcaseState.demoStep);
+  $('#demoTitle').textContent = showcaseState.demoLang === 'pt'
+    ? 'Roteiro de demonstração' : 'Demo script';
+  $('#demoCount').textContent = (step.index + 1) + ' / ' + step.total +
+    ' · ~' + JarvisShowcase.demoTotalSeconds(showcaseState.demoLang) + 's';
+  $('#demoLeo').textContent = step.leo;
+  $('#demoExpected').textContent = step.expected;
+  $('#demoNote').textContent = step.note;
+}
+// UI-only half of a showcase command (also used by realtime voice,
+// where the model speaks the reply itself — no duplicate line here).
+function applyShowcaseCommandUi(cmd) {
+  if (cmd.type === 'lore') return; // spoken/written line only, no UI move
+  dispatchShowcase({ type: cmd.type, lang: cmd.lang,
+    stepCount: JarvisShowcase.DEMO_SCRIPT[showcaseState.demoLang].length });
+}
+async function runShowcaseCommand(cmd, opts) {
+  const pt = cmd.lang === 'pt';
+  const formal = settings.formalPersona;
+  const voice = !!(opts && opts.voice);
+  applyShowcaseCommandUi(cmd);
+  let reply = null;
+  if (cmd.type === 'enter') reply = pt
+    ? 'Modo cinema, senhor. Definições, chaves e chat escondidos. Esc para sair.'
+    : 'Showcase mode, Sir. Settings, keys and chat hidden. Esc to exit.';
+  else if (cmd.type === 'exit') reply = pt ? 'Modo cinema fechado, senhor.' : 'Showcase closed, Sir.';
+  else if (cmd.type === 'guide') reply = showcaseState.active
+    ? (pt ? (showcaseState.guide ? 'Guia 9:16 ligada.' : 'Guia 9:16 desligada.')
+          : (showcaseState.guide ? '9:16 guide on.' : '9:16 guide off.'))
+    : (pt ? 'A guia só aparece dentro do modo cinema, senhor.' : 'The guide only shows inside showcase mode, Sir.');
+  else if (cmd.type === 'wake') reply = JarvisShowcase.wakeLine(new Date(), cmd.lang, formal);
+  else if (cmd.type === 'goodnight') reply = JarvisShowcase.goodNightLine(cmd.lang, formal);
+  else if (cmd.type === 'lore') reply = JarvisShowcase.loreLine(cmd.lang, formal);
+  else if (cmd.type === 'demo') reply = pt
+    ? 'Roteiro de demonstração aberto, senhor. Diga cada linha a sério; eu respondo a sério. Nada é encenado.'
+    : 'Demo script open, Sir. Say each line for real; I answer for real. Nothing is staged.';
+  else if (cmd.type === 'demo-next' || cmd.type === 'demo-prev' || cmd.type === 'demo-exit')
+    reply = null; // teleprompter moved; no spoken filler on a recording
+  if (reply) {
+    if (!formal) reply = reply.replace(/, senhor/g, ', Leo').replace(/, Sir/g, ', Leo');
+    addMsg('assistant', reply);
+    // Ritual lines are spoken even when typed, like the briefing;
+    // mode confirmations only when Leo spoke or replies are spoken.
+    const ritual = cmd.type === 'wake' || cmd.type === 'goodnight' || cmd.type === 'lore';
+    await speak(reply, ritual || voice);
+  }
+  setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
+}
+$('#showcaseBtn')?.addEventListener('click', () => {
+  dispatchShowcase({ type: 'toggle' });
+  if (showcaseState.active)
+    setShowcaseCaption('assistant', JarvisShowcase.wakeLine(new Date(), lastLang, settings.formalPersona));
+});
+$('#showcaseExitBtn')?.addEventListener('click', () => dispatchShowcase({ type: 'exit' }));
+$('#guideBtn')?.addEventListener('click', () => dispatchShowcase({ type: 'guide' }));
+$('#demoBtn')?.addEventListener('click', () =>
+  dispatchShowcase({ type: 'demo', lang: lastLang }));
+$('#demoNext')?.addEventListener('click', () => dispatchShowcase({ type: 'demo-next',
+  stepCount: JarvisShowcase.DEMO_SCRIPT[showcaseState.demoLang].length }));
+$('#demoPrev')?.addEventListener('click', () => dispatchShowcase({ type: 'demo-prev' }));
+$('#demoClose')?.addEventListener('click', () => dispatchShowcase({ type: 'demo-exit' }));
+document.addEventListener('keydown', (e) => {
+  const dlg = $('#settings');
+  if (dlg && dlg.open) return; // dialog owns Esc (closes itself only)
+  if (e.key === 'Escape' && showcaseState.active) dispatchShowcase({ type: 'exit' });
+});

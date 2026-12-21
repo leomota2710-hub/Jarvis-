@@ -20,11 +20,35 @@
     <button class="chip" data-chip="agents">Agents</button>
     <button class="chip" data-chip="system">System check</button>
     <button class="chip" id="cardsBtn">Panels</button>
+    <button class="chip" id="showcaseBtn" title="Cinematic showcase mode for recording (Esc exits)">Showcase</button>
     <button class="chip" id="settingsBtn">Settings</button>
   </nav>
 </header>
 
 <main>
+  <!-- Showcase / cinematic mode overlay: backdrop, big captions,
+       9:16 safe-frame guide, teleprompter. Hidden until body.showcase.
+       Never carries keys, paths or personal data (see showcase.js). -->
+  <div id="showcaseBackdrop" aria-hidden="true"><div class="ridge rFar"></div><div class="ridge rNear"></div></div>
+  <div id="frameGuide" aria-hidden="true"><span>9:16</span></div>
+  <div id="showcaseStatus" aria-live="polite">READY</div>
+  <div id="showcaseCaption" aria-live="polite"></div>
+  <div id="showcaseBar">
+    <button type="button" id="guideBtn" title="Toggle 9:16 safe-frame guide">9:16 guide</button>
+    <button type="button" id="demoBtn" title="Guided 60-90s demo script (teleprompter)">Demo script</button>
+    <button type="button" id="showcaseExitBtn" title="Exit showcase (Esc)">Exit</button>
+  </div>
+  <section id="demoPanel" hidden aria-live="polite">
+    <div class="demoHead"><h2 id="demoTitle">Demo script</h2><span id="demoCount"></span></div>
+    <p class="demoLeo"><span>Say:</span> <strong id="demoLeo"></strong></p>
+    <p class="demoExpected"><span>Jarvis (expected):</span> <span id="demoExpected"></span></p>
+    <p class="demoNote" id="demoNote"></p>
+    <div class="demoRow">
+      <button type="button" id="demoPrev">← Prev</button>
+      <button type="button" id="demoNext">Next line →</button>
+      <button type="button" id="demoClose">Close</button>
+    </div>
+  </section>
   <section id="left">
     <div id="orbWrap">
       <canvas id="particleCanvas" width="340" height="380" aria-hidden="true"></canvas>
@@ -85,11 +109,19 @@
     <label class="check"><input type="checkbox" id="realtimeVoice" checked> Real-time voice (interruptible, British butler) — falls back to classic Talk if unavailable</label>
     <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (British voice if available)</label>
     <label class="check"><input type="checkbox" id="formalPersona"> Formal butler persona — address me as senhor / sir</label>
+    <label>Reply language
+      <select id="replyLanguage">
+        <option value="auto" selected>Auto — match my language (English default, Portuguese in kind)</option>
+        <option value="en-GB">British English (en-GB) — always, unless I ask otherwise</option>
+        <option value="pt-BR">Brazilian Portuguese (pt-BR) — sempre, unless I ask otherwise</option>
+      </select>
+    </label>
     <fieldset id="personalityTraits">
       <legend>Jarvis personality</legend>
       <p class="hint">Dry British humour, quiet confidence, impeccable manners — tune the flavour.
       Applies to every brain (Muse, Claude, ChatGPT), real-time voice and spoken replies,
-      and is saved on this Mac. Honesty, approval gates and serious-topic rules always win over sliders. Changes apply when you Save.</p>
+      and is saved on this Mac. Honesty, approval gates and serious-topic rules always win over sliders —
+      on a serious turn (health, emergency, distress) sarcasm and humour switch off automatically. Changes apply when you Save.</p>
       <label class="traitRow" for="trait-intelligence"><span>Intelligence <output data-trait-value="intelligence" for="trait-intelligence">10/10</output></span><input type="range" min="0" max="10" step="1" value="10" data-trait="intelligence" id="trait-intelligence" aria-label="Intelligence" aria-valuetext="10 of 10"></label>
       <label class="traitRow" for="trait-professionalism"><span>Professionalism <output data-trait-value="professionalism" for="trait-professionalism">9/10</output></span><input type="range" min="0" max="10" step="1" value="9" data-trait="professionalism" id="trait-professionalism" aria-label="Professionalism" aria-valuetext="9 of 10"></label>
       <label class="traitRow" for="trait-confidence"><span>Confidence <output data-trait-value="confidence" for="trait-confidence">9/10</output></span><input type="range" min="0" max="10" step="1" value="9" data-trait="confidence" id="trait-confidence" aria-label="Confidence" aria-valuetext="9 of 10"></label>
@@ -117,6 +149,7 @@
 <script src="realtime.js"></script>
 <script src="changelog.js"></script>
 <script src="rituals.js"></script>
+<script src="showcase.js"></script>
 <script src="particles.js"></script>
 <script src="app.js"></script>
 </body>
