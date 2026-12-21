@@ -250,8 +250,9 @@ async function speak(text, force, turnOpts) {
   const gen = ++speakGen; // only the latest speak() unducks/resets
   if (wakeMusicPlayer) wakeMusicPlayer.duck(true); // music beds under the voice
   speakingNow = true;
+  let speakFailed = false;
   if (voiceLoop) voiceLoop.setPhase('speaking');
-  setOrb('speaking', 'Speaking');
+  setOrb('speaking', (turnOpts && turnOpts.label) || 'Speaking');
   setTalk(voiceLoop && voiceLoop.active ? '⏹ Stop conversation' : '🎙 Talk');
   try {
     const key = JarvisBrain.normalizeKeys(settings.keys).keys.openai;
@@ -294,14 +295,17 @@ async function speak(text, force, turnOpts) {
   } catch (err) {
     if (gen !== speakGen) return; // superseded: no spurious error/orb clobber
     addMsg('assistant', 'I could not speak that reply aloud, Leo: ' + err.message);
+    speakFailed = true;
     setOrb('idle', 'Voice reply failed — see chat');
+    return false;
   } finally {
     if (wakeMusicPlayer) wakeMusicPlayer.duck(false);
     if (gen === speakGen) {
       speakingNow = false;
-      if (!voiceLoop || !voiceLoop.active) { setOrb('idle', 'Systems online'); setTalk('🎙 Talk'); }
+      if (!voiceLoop || !voiceLoop.active) { if (!speakFailed) setOrb('idle', (turnOpts && turnOpts.endLabel) || 'Systems online'); setTalk('🎙 Talk'); }
     }
   }
+  return !speakFailed;
 }
 
 async function ask(text, opts) {
@@ -1210,6 +1214,14 @@ function hudSection(body, title, lines) {
 $('#hudClose')?.addEventListener('click', () => { $('#hudPanel').hidden = true; });
 
 async function runBriefing(lang, opts) {
+  // Identity ritual first (honest, non-biometric): brief checking
+  // state, then confirmed local session. No camera is ever opened.
+  const ident = JarvisRituals.identityCheck(lang);
+  setOrb('thinking', ident.labelChecking);
+  const idBody = showHud(lang === 'pt' ? 'Briefing da manhã' : 'Morning briefing');
+  hudSection(idBody, ident.labelChecking, [ident.checking]);
+  await new Promise(r => setTimeout(r, 650));
+  setOrb('idle', ident.labelConfirmed);
   await loadVault();
   const note = JarvisRituals.findBriefingNote(vaultNotes);
   const briefing = JarvisRituals.composeBriefing({
@@ -1218,13 +1230,14 @@ async function runBriefing(lang, opts) {
     briefingText: note ? note.text : '', hasVault: !!settings.vaultPath
   });
   const body = showHud(lang === 'pt' ? 'Briefing da manhã' : 'Morning briefing');
+  hudSection(body, ident.labelConfirmed, [ident.confirmed]);
   for (const sec of briefing.sections) hudSection(body, sec.title, sec.lines);
   if (!note) body.append(hudEl('p', 'hudNote', lang === 'pt'
     ? 'Sem Memory/briefing.md no cofre ainda — inbox, pendências, tempo e notícias aparecem aqui quando o Muse o escrever e sincronizares a memória.'
     : 'No Memory/briefing.md in the vault yet — inbox, commitments, weather and news appear here once Muse writes it and you sync memory.'));
   addMsg('assistant', briefing.text);
-  setOrb('speaking', 'Briefing');
-  await speak(briefing.text, true); // the ritual is spoken, typed or voice
+  setOrb('speaking', ident.labelSpeaking);
+  let speechOk = await speak(briefing.text, true, { label: ident.labelSpeaking, endLabel: ident.labelStandby }); // spoken, typed or voice
   // No weather/news in the vault: ask the brain to add a short note from
   // shared memory only (prompt forbids inventing weather/news/numbers).
   if (briefing.needsBrainAddendum && JarvisBrain.connectedBrains(settings).length) {
@@ -1238,11 +1251,11 @@ async function runBriefing(lang, opts) {
       if (r.text && !r.demo) {
         hudSection(body, lang === 'pt' ? 'Da memória partilhada' : 'From shared memory', [r.text]);
         addMsg('assistant', r.text, r.brain.label);
-        await speak(r.text, true);
+        speechOk = (await speak(r.text, true, { label: ident.labelSpeaking, endLabel: ident.labelStandby })) && speechOk;
       }
     } catch { /* briefing already delivered; addendum is optional */ }
   }
-  setOrb('idle', 'Systems online');
+  if (speechOk !== false) setOrb('idle', ident.labelStandby); // keep voice-failure label visible
 }
 
 // ---------- Floating mini mode + connections (floating.js) ----------

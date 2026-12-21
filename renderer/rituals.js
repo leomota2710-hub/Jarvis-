@@ -91,7 +91,7 @@
     ['health', /^(health|sleep|saude|sono|training|treino|garmin|recovery)\b/]
   ];
   function parseBriefingNote(text) {
-    const out = { inbox: [], commitments: [], weather: [], news: [], agenda: [], health: [], updated: null, found: !!text };
+    const out = { inbox: [], commitments: [], weather: [], news: [], agenda: [], health: [], updated: null, found: !!text, present: {} };
     if (!text) return out;
     let current = null, inComment = false;
     for (const rawLine of String(text).split(/\r?\n/)) {
@@ -104,7 +104,7 @@
       if (heading) {
         const h = norm(heading[1]).replace(/:$/, '');
         current = null;
-        for (const [key, re] of SECTION_KEYS) if (re.test(h)) { current = key; break; }
+        for (const [key, re] of SECTION_KEYS) if (re.test(h)) { current = key; out.present[key] = true; break; }
         continue;
       }
       if (!current || !line) continue;
@@ -129,6 +129,59 @@
     if (lang === 'pt') return h < 12 ? 'Bom dia' : h < 19 ? 'Boa tarde' : 'Boa noite';
     return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
   }
+
+  // Morning verdict (reel DfcPxrCR68s pattern, honest version): a
+  // one-line "reviewed since yesterday" headline derived ONLY from
+  // the vault briefing note. No note -> no all-clear claim. Items in
+  // inbox/commitments -> counted as needing attention, never hidden.
+  function morningVerdict(note, lang, now) {
+    const pt = lang === 'pt';
+    const unknown = (line) => ({ state: 'unknown', attention: null, line });
+    if (!note || !note.found) return unknown(pt
+      ? 'Ainda não tenho dados do cofre para confirmar desvios desde ontem.'
+      : 'I have no vault data yet to confirm deviations since yesterday.');
+    // Negative lines ("nada pendente") are not attention items.
+    const negative = /^(nada( novo| pendente| a tratar)?|nenhum(a)?( email| e-mail| pendencia| pendência)?( novo| nova)?|sem pendencias|sem pendências|nothing( new| pending)?|none|no pending( items)?|no new( emails| e-mails| messages)?|caixa sob controle|agenda livre)[.!]?$/i;
+    const items = [...(note.inbox || []), ...(note.commitments || [])]
+      .filter(x => !negative.test(String(x).trim()));
+    if (items.length) return {
+      state: 'attention', attention: items.length,
+      line: pt ? 'Revisei o que ficou consolidado desde ontem. ' + items.length + (items.length === 1 ? ' item pede' : ' itens pedem') + ' a sua atenção — detalho já a seguir.'
+               : 'I reviewed what was consolidated since yesterday. ' + items.length + (items.length === 1 ? ' item needs' : ' items need') + ' your attention — details follow.'
+    };
+    // All-clear ONLY when inbox AND commitments sections are present
+    // in the note AND it was updated today or yesterday. Absent or
+    // stale sections are unknown, never clear.
+    const present = note.present || {};
+    const updated = note.updated ? new Date(String(note.updated).slice(0, 10) + 'T12:00:00') : null;
+    const ref = now ? new Date(now) : new Date();
+    const fresh = updated && !isNaN(updated) &&
+      (() => { const d = Math.round((new Date(ref.getFullYear(), ref.getMonth(), ref.getDate()) -
+        new Date(updated.getFullYear(), updated.getMonth(), updated.getDate())) / 86400000); return d === 0 || d === 1; })();
+    if (!(present.inbox && present.commitments) || !fresh) return unknown(pt
+      ? 'A nota do cofre não confirma inbox e pendências atualizados, então não vou declarar tudo limpo sem dados.'
+      : 'The vault note does not confirm up-to-date inbox and commitments, so I will not declare all clear without data.');
+    return {
+      state: 'clear', attention: 0,
+      line: pt ? 'Revisei o que ficou consolidado desde ontem. Sem desvios relevantes — nada exige interromper a sua manhã antes do briefing.'
+               : 'I reviewed what was consolidated since yesterday. No relevant deviations — nothing needs to interrupt your morning before the briefing.'
+    };
+  }
+  // Identity ritual, honest version: NO camera, NO facial
+  // recognition, no biometric template. It confirms only that this
+  // is Leo's local session on his own Mac, and says so plainly.
+  function identityCheck(lang) {
+    const pt = lang === 'pt';
+    return {
+      checking: pt ? 'Um instante enquanto confirmo a identidade…' : 'One moment while I confirm identity…',
+      confirmed: pt ? 'Sessão local confirmada neste Mac — sem câmera nem reconhecimento facial.'
+                    : 'Local session confirmed on this Mac — no camera and no facial recognition.',
+      labelChecking: pt ? 'A confirmar identidade' : 'Confirming identity',
+      labelConfirmed: pt ? 'Sessão local confirmada' : 'Local session confirmed',
+      labelSpeaking: pt ? 'Falando' : 'Speaking',
+      labelStandby: pt ? 'Em espera' : 'Standby'
+    };
+  }
   function composeBriefing(opts) {
     // opts: {now, lang, formal, changelog, briefingText, hasVault}
     const now = opts.now || new Date();
@@ -141,6 +194,9 @@
     const sections = [];
     const lines = [greetingFor(now, lang) + ', ' + who + '.',
       (lang === 'pt' ? 'Hoje é ' : 'Today is ') + dateStr + '.'];
+    const verdict = morningVerdict(note, lang, now);
+    lines.push(verdict.line);
+    sections.push({ id: 'verdict', title: lang === 'pt' ? 'Desde ontem' : 'Since yesterday', lines: [verdict.line] });
 
     if (imp.count > 0) {
       const impLine = lang === 'pt'
@@ -178,7 +234,7 @@
       lines.push((lang === 'pt' ? 'Dados do cofre atualizados em ' : 'Vault briefing data updated ') + note.updated + '.');
 
     return {
-      text: lines.join('\n'), sections, improvements: imp, note,
+      text: lines.join('\n'), sections, improvements: imp, note, verdict,
       needsBrainAddendum: !note.weather.length && !note.news.length,
       lang
     };
@@ -383,7 +439,7 @@
   const api = {
     stripAccents, norm, looksPortuguese, address, detectCommand,
     improvementsSummary, parseBriefingNote, findBriefingNote,
-    greetingFor, composeBriefing, briefingBrainPrompt,
+    greetingFor, composeBriefing, briefingBrainPrompt, morningVerdict, identityCheck,
     aggregateSystemCheck, AGENTS, parseAgentReports, agentRoster, agentsWalkthroughLine, findAgentsNote,
     SCHEDULED_JOBS, jobsOnDay, nextJob,
     researchPrompt, parseResearchReport, researchSpokenSummary,

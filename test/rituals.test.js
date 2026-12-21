@@ -88,6 +88,32 @@ const Brain = require('../renderer/brain.js');
   assert.strictEqual(b2.needsBrainAddendum, false);
   assert.ok(R.briefingBrainPrompt('en').includes('Never invent weather'));
 
+  // --- morning verdict + identity ritual (reel DfcPxrCR68s, honest) ---
+  assert.strictEqual(b.verdict.state, 'unknown'); // no note: no all-clear claim
+  assert.ok(!/Sem desvios relevantes/.test(b.text));
+  assert.strictEqual(b2.verdict.state, 'attention');
+  assert.strictEqual(b2.verdict.attention, 1);
+  const agendaOnly = R.composeBriefing({ now: morning, lang: 'pt', formal: true, changelog: [],
+    briefingText: '## Agenda\n- Folga hoje\n## Tempo\n- Galway 8C' });
+  assert.strictEqual(agendaOnly.verdict.state, 'unknown'); // absent inbox/commitments is not all-clear
+  const stale = R.composeBriefing({ now: morning, lang: 'pt', formal: true, changelog: [],
+    briefingText: 'updated: 2026-01-01\n## Inbox\n## Pendências' });
+  assert.strictEqual(stale.verdict.state, 'unknown'); // stale note is not all-clear
+  const clear = R.composeBriefing({ now: morning, lang: 'pt', formal: true, changelog: [],
+    briefingText: 'updated: 2026-12-22\n## Inbox\n- nada novo\n## Pendências\n- nada pendente\n## Agenda\n- Folga hoje' });
+  assert.strictEqual(clear.verdict.state, 'clear');
+  assert.ok(clear.text.includes('Sem desvios relevantes'));
+  assert.strictEqual(clear.sections[0].id, 'verdict');
+  const mixed = R.composeBriefing({ now: morning, lang: 'pt', formal: true, changelog: [],
+    briefingText: 'updated: 2026-12-22\n## Inbox\n- Nada pendente, mas o voo vence hoje\n## Pendências\n- nada pendente' });
+  assert.strictEqual(mixed.verdict.state, 'attention'); // mixed negative line must not hide items
+  const future = R.composeBriefing({ now: morning, lang: 'pt', formal: true, changelog: [],
+    briefingText: 'updated: 2026-12-23\n## Inbox\n- nada novo\n## Pendências\n- nada pendente' });
+  assert.strictEqual(future.verdict.state, 'unknown'); // tomorrow-dated note is not fresh
+  const identPt = R.identityCheck('pt'), identEn = R.identityCheck('en');
+  assert.ok(identPt.confirmed.includes('sem câmera') && identPt.labelStandby === 'Em espera' && identPt.labelSpeaking === 'Falando');
+  assert.ok(identEn.confirmed.includes('no facial recognition') && identEn.labelStandby === 'Standby');
+
   // --- system check aggregation: all-clear only when everything passes ---
   const pass = (label) => ({ label, status: 'pass', detail: 'ok' });
   const okCheck = R.aggregateSystemCheck([pass('Mic'), pass('Brain')], { lang: 'en' });

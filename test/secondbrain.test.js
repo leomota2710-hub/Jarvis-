@@ -345,7 +345,7 @@ assert.ok(personality.includes('without repeating the captured thought'));
 
 // Version, test chain, README, changelog.
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.13.0');
+assert.strictEqual(pkg.version, '0.14.0');
 assert.ok(pkg.scripts.test.includes('test/secondbrain.test.js'));
 const readme = read('README.md');
 assert.ok(/Second brain — Obsidian vault upgrade \(v0\.10\.0\)/.test(readme));
@@ -353,9 +353,10 @@ assert.ok(/no third-party code, skills or template text is\s+installed or copied
 assert.ok(/Previous working version is v0\.10\.0/.test(readme),
   'rollback must name v0.10.0 as the previous version');
 const changelog = require('../renderer/changelog.js').CHANGELOG;
-assert.ok(/Clean remake from zero \(v0\.13\.0/.test(changelog[0].title));
-assert.ok(/Light mountain-god design \(v0\.12\.0/.test(changelog[1].title));
-assert.ok(/Mountain-temple scene \(v0\.11\.0/.test(changelog[2].title))
-assert.ok(/Fetch binding hotfix \(v0\.10\.1\)/.test(changelog[3].title));
-assert.ok(/Second brain vault upgrade \+ HUD \(v0\.10\.0/.test(changelog[4].title));
+assert.ok(/Morning identity \+ verdict ritual \(v0\.14\.0/.test(changelog[0].title));
+assert.ok(/Clean remake from zero \(v0\.13\.0/.test(changelog[1].title));
+assert.ok(/Light mountain-god design \(v0\.12\.0/.test(changelog[2].title));
+assert.ok(/Mountain-temple scene \(v0\.11\.0/.test(changelog[3].title))
+assert.ok(/Fetch binding hotfix \(v0\.10\.1\)/.test(changelog[4].title));
+assert.ok(/Second brain vault upgrade \+ HUD \(v0\.10\.0/.test(changelog[5].title));
 

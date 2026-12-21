@@ -637,3 +637,18 @@ Settings/keys/history in local storage are untouched by rollback.
 ## Clean remake from zero (v0.13.0)
 
 One calm column: slim header, small presence, clear chat in the centre with the typing box always at the bottom, subtle static mountain silhouettes (no heavy animation, Intel-Mac light). Clutter cards removed; features remain in the top menu and chat commands. Memory is front and centre: a status pill (honest connected / not connected) and an in-chat setup flow for the private `jarvis-memory` vault — copy the clone line, choose the folder, sync, then tell Muse in chat “memory repo ready”. See MEMORY-BRIDGE.md.
+
+## Morning identity + verdict ritual (v0.14.0)
+
+Inspired by reel DfcPxrCR68s (a Claude Code Jarvis that recognises its
+owner by face, then briefs weather/agenda/inbox/news and waits on
+standby). Honest version here: the "Bom dia, Jarvis" briefing opens
+with a brief identity check that confirms only the local session on
+Leo's Mac — **no camera, no facial recognition, no biometric
+template is ever created**. It then gives a one-line Since-yesterday
+verdict derived only from `Memory/briefing.md`: "Sem desvios
+relevantes" only when inbox+commitments sections are present,
+the note is updated today/yesterday and no non-negative items
+remain; attention items counted, "no vault data yet"
+when there is no note — never a fake all-clear. Orb label reads
+Falando/Speaking during the briefing and Em espera/Standby after.
