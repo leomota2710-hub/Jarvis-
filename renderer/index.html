@@ -25,10 +25,10 @@
     <button class="chip" data-chip="system">System check</button>
     <button class="chip" id="miniBtn" aria-pressed="false" title="Floating mini mode — compact, always on top, draggable">Mini</button>
     <button class="chip" id="connectionsBtn" title="What is connected in this app (honestly labelled)">Connections</button>
-    <button class="chip" id="cardsBtn">Panels</button>
     <button class="chip" id="showcaseBtn" title="Cinematic showcase mode for recording (Esc exits)">Showcase</button>
   </nav>
   <!-- Settings pinned outside the scrolling chip row: always reachable -->
+  <button class="chip" id="memoryBtn" title="Shared memory status">Memory: not connected</button>
   <button class="chip" id="settingsBtn">Settings</button>
 </header>
 
@@ -94,9 +94,18 @@
       <button class="brainBtn" data-mode="openai">ChatGPT</button>
       <span id="brainHint">Auto: Claude for code/writing · ChatGPT for review · Muse for your life</span>
     </div>
+    <section id="memoryPanel" aria-live="polite">
+      <div><strong id="memoryTitle">Memory not connected yet</strong>
+      <p id="memoryText">Connect your private <b>jarvis-memory</b> vault once, and every brain here — plus Muse in chat — reads and journals the same memory. Nothing personal goes in the public code repo.</p></div>
+      <ol id="memorySteps">
+        <li>Clone your private repo in Terminal: <code id="memoryClone">git clone https://github.com/leomota2710-hub/jarvis-memory.git ~/Documents/jarvis-memory</code> <button type="button" id="copyMemoryClone">Copy</button></li>
+        <li><button type="button" id="chooseMemoryVault">Choose the jarvis-memory folder</button></li>
+        <li><button type="button" id="syncMemoryNow">Sync memory</button> then tell Muse in chat: “memory repo ready”.</li>
+      </ol>
+    </section>
     <div id="messages"></div>
     <form id="composer">
-      <input id="input" type="text" placeholder="Ask Jarvis…" autocomplete="off">
+      <input id="input" type="text" placeholder="Talk to Jarvis… ask, tell, or ask him to do something" autocomplete="off">
       <button type="submit" id="sendBtn">Send</button>
     </form>
   </section>
@@ -143,8 +152,8 @@
       mini mode. Saved on this Mac. Pick a preset, or tick custom and choose any colour.</p>
       <label>Colour preset
         <select id="avatarPreset">
-          <option value="arc">Arc blue</option>
-          <option value="gold" selected>Gold (default)</option>
+          <option value="arc" selected>Arc blue (default)</option>
+          <option value="gold">Gold</option>
           <option value="emerald">Emerald</option>
           <option value="violet">Violet</option>
           <option value="crimson">Crimson</option>

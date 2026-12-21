@@ -70,7 +70,7 @@ assert.ok(P.SCENE.temple.x > 0.3 && P.SCENE.temple.x < 0.55 && P.SCENE.temple.y 
 assert.ok(Object.isFrozen(P.SCENE) && Object.isFrozen(P.SCENE.ridgeFar) && Object.isFrozen(P.SCENE.temple));
 assert.ok([...P.SCENE.ridgeFar,...P.SCENE.ridgeMid,...P.SCENE.ridgeNear].every(([x,y]) => x>=0 && x<=1 && y>=0 && y<=1));
 assert.ok(P.SCENE.ridgeFar.every(([x,y]) => x>=0 && x<=1 && y>=0 && y<=1));
-assert.strictEqual(P.STATE_PARAMS.idle.main, '#f59e0b'); // v0.12 orange
+assert.strictEqual(P.STATE_PARAMS.idle.main, '#38bdf8'); // v0.13 clean blue
 console.log('temple scene PASS');
 
 // Fake-canvas smoke: create()+draw() runs the whole landscape path
@@ -102,10 +102,10 @@ console.log('temple scene PASS');
 assert.deepStrictEqual(P.PERF, { maxParticles: 260, defaultParticles: 220, fps: 24, maxDpr: 1, stars: 48 });
 const fs = require('fs');
 const css = fs.readFileSync(__dirname + '/../renderer/styles.css', 'utf8');
-assert.ok(css.includes('data:image/webp;base64,'), 'static backdrop');
-assert.ok(css.includes('backdrop-filter:none!important'), 'no expensive blur');
-assert.ok(/body\.showcase #composer\{display:flex!important\}/.test(css), 'typing always visible in showcase');
+assert.ok(!css.includes('data:image'), 'v0.13 from zero: no photo backdrop');
+assert.ok(!css.includes('backdrop-filter'), 'no expensive blur');
+assert.ok(/body\.showcase #composer\{display:flex\}/.test(css), 'typing always visible in showcase');
 assert.ok(fs.statSync(__dirname + '/../renderer/assets/mountain-god.webp').size < 120000, 'backdrop <120KB');
 console.log('light design perf PASS');
 
-assert.ok(css.includes('body.showcase,body.mini{background:#04140f url("data:image/webp;base64,'),'figure in showcase/mini');
+assert.ok(css.includes('body.mini header'),'mini mode styled from zero');

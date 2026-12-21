@@ -20,7 +20,7 @@
     crimson: { accent: '#f87171', accent2: '#fca5a5' },
     ice:     { accent: '#93c5fd', accent2: '#e0f2fe' }
   };
-  const DEFAULT_AVATAR = { preset: 'gold', custom: '', migrated: true, migrated12: true };
+  const DEFAULT_AVATAR = { preset: 'arc', custom: '', migrated: true, migrated12: true, migrated13: true };
 
   function validHex(v) {
     return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.trim())
@@ -48,8 +48,9 @@
       // save, which sets migrated) Arc blue can be re-picked freely.
       if (preset === 'arc' && !custom && r.migrated !== true) preset = 'emerald';
       if (preset === 'emerald' && !custom && r.migrated12 !== true) preset = 'gold'; // v0.12 orange design default, once
-      return { preset, custom, migrated: true, migrated12: true };
-    } catch { return { preset: DEFAULT_AVATAR.preset, custom: '', migrated: true, migrated12: true }; }
+      if (preset === 'gold' && !custom && r.migrated13 !== true) preset = 'arc'; // v0.13 clean blue default, once
+      return { preset, custom, migrated: true, migrated12: true, migrated13: true };
+    } catch { return { preset: DEFAULT_AVATAR.preset, custom: '', migrated: true, migrated12: true, migrated13: true }; }
   }
   function resolveColours(raw) {
     const a = normalizeAvatar(raw);

@@ -633,3 +633,7 @@ commit, `git checkout <commit>`, `npm start`. To return:
 `git checkout main && git pull && npm start`. If you installed from a
 zip, download the older zip instead — a zip folder has no git history.
 Settings/keys/history in local storage are untouched by rollback.
+
+## Clean remake from zero (v0.13.0)
+
+One calm column: slim header, small presence, clear chat in the centre with the typing box always at the bottom, subtle static mountain silhouettes (no heavy animation, Intel-Mac light). Clutter cards removed; features remain in the top menu and chat commands. Memory is front and centre: a status pill (honest connected / not connected) and an in-chat setup flow for the private `jarvis-memory` vault — copy the clone line, choose the folder, sync, then tell Muse in chat “memory repo ready”. See MEMORY-BRIDGE.md.

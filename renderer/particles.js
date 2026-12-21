@@ -8,7 +8,7 @@
   'use strict';
   const STATES = ['idle', 'listening', 'thinking', 'speaking', 'error'];
   const STATE_PARAMS = {
-    idle:      { main: '#f59e0b', bright: '#fff7e8', violet: '#b45309', core: '#fde68a', amp: 0.004, speed: 0.7, glow: 0.8 },
+    idle:      { main: '#38bdf8', bright: '#e0f2fe', violet: '#0369a1', core: '#bae6fd', amp: 0.004, speed: 0.7, glow: 0.8 },
     listening: { main: '#2dd4bf', bright: '#ffffff', violet: '#059669', core: '#ccfbf1', amp: 0.009, speed: 1.6, glow: 1.2 },
     thinking:  { main: '#6ee7b7', bright: '#ecfdf5', violet: '#14b8a6', core: '#d1fae5', amp: 0.008, speed: 2.1, glow: 1.05 },
     speaking:  { main: '#4ade80', bright: '#ffffff', violet: '#0d9488', core: '#f0fdf4', amp: 0.007, speed: 2.6, glow: 1.3 },

@@ -20,7 +20,7 @@ const savedSettings = (savedSettingsRaw && typeof savedSettingsRaw === 'object' 
 let settings = Object.assign(
   { mode: 'auto', keys: { meta: '', anthropic: '', openai: '' },
     models: { meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-6-luna' },
-    vaultPath: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto', greatMen: true, wakeMusic: { enabled: true, volume: 35 }, localVoice: { enabled: false, baseUrl: 'http://127.0.0.1:3900/v1', voice: '' }, avatar: { preset: 'gold', custom: '', migrated: true } },
+    vaultPath: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto', greatMen: true, wakeMusic: { enabled: true, volume: 35 }, localVoice: { enabled: false, baseUrl: 'http://127.0.0.1:3900/v1', voice: '' }, avatar: { preset: 'arc', custom: '', migrated: true, migrated12: true, migrated13: true } },
   savedSettings
 );
 // migrate old single-key format
@@ -104,10 +104,11 @@ async function localSynthesizeViaMain({ text, baseUrl, voice }) {
 // normalise on boot (floating.js whitelist + hex validation).
 settings.avatar = (typeof JarvisFloating !== 'undefined')
   ? JarvisFloating.normalizeAvatar(settings.avatar)
-  : { preset: 'gold', custom: '' };
+  : { preset: 'arc', custom: '' };
 store.set('settings', settings);
 let history = store.get('history', []);
 let vaultNotes = [];
+let vaultVerified = false;
 
 const orb = $('#orb'), orbState = $('#orbState');
 // Particle humanoid (particles.js) mirrors every orb state; if it fails
@@ -148,6 +149,23 @@ function refreshBadge() {
   b.classList.toggle('live', have.length > 0);
   document.querySelectorAll('.brainBtn').forEach(x => x.classList.toggle('active', x.dataset.mode === settings.mode));
 }
+
+function refreshMemoryStatus(state) {
+  const btn = $('#memoryBtn'), panel = $('#memoryPanel');
+  if (!btn || !panel) return;
+  const connected = !!(settings.vaultPath && vaultVerified);
+  const chosen = !!settings.vaultPath;
+  btn.textContent = connected ? 'Memory: connected · ' + vaultNotes.length + ' notes'
+    : chosen ? 'Memory: vault loaded, not verified' : 'Memory: not connected';
+  btn.classList.toggle('live', connected);
+  panel.classList.toggle('connected', connected);
+  $('#memoryTitle').textContent = connected ? 'Memory connected' : chosen ? 'Vault chosen — verify it is jarvis-memory, then sync' : 'Memory not connected yet';
+  $('#memoryText').textContent = connected
+    ? vaultNotes.length + ' notes loaded from your private jarvis-memory repo. ' + (settings.useVault === false ? 'Reading memory is off in Settings. ' : 'Jarvis reads them before answering. ') + (settings.writeMemory === false ? 'Journal writing is off in Settings.' : 'Each conversation is journalled.')
+    : 'Connect your private jarvis-memory vault once, and every brain here — plus Muse in chat — reads and journals the same memory. Nothing personal goes in the public code repo.';
+  $('#memorySteps').hidden = false;
+  if (state) $('#memoryText').textContent = state;
+}
 function addMsg(role, text, brainLabel, opts) {
   const div = document.createElement('div');
   div.className = 'msg ' + (role === 'user' ? 'leo' : 'jarvis');
@@ -165,13 +183,13 @@ function addMsg(role, text, brainLabel, opts) {
 }
 
 async function loadVault() {
-  vaultNotes = [];
-  if (!settings.vaultPath || !window.jarvisAPI) return false;
+  vaultNotes = []; vaultVerified = false;
+  if (!settings.vaultPath || !window.jarvisAPI) { refreshMemoryStatus(); return false; }
   try {
     const r = await window.jarvisAPI.readVault(settings.vaultPath);
-    if (r.ok) { vaultNotes = r.notes; $('#vaultStatus').textContent = 'Vault loaded: ' + vaultNotes.length + ' notes.'; return true; }
-    $('#vaultStatus').textContent = 'Vault error: ' + r.error;
-  } catch (err) { $('#vaultStatus').textContent = 'Vault error: ' + err.message; }
+    if (r.ok) { vaultNotes = r.notes; try { const info = window.jarvisAPI.vaultInfo ? await window.jarvisAPI.vaultInfo(settings.vaultPath) : null; vaultVerified = !!(info && info.isGit && info.remoteRepo === 'jarvis-memory'); } catch { vaultVerified = false; } $('#vaultStatus').textContent = 'Vault loaded: ' + vaultNotes.length + ' notes.'; refreshMemoryStatus(); return true; }
+    $('#vaultStatus').textContent = 'Vault error: ' + r.error; refreshMemoryStatus('Memory could not load: ' + r.error);
+  } catch (err) { $('#vaultStatus').textContent = 'Vault error: ' + err.message; refreshMemoryStatus('Memory could not load: ' + err.message); }
   return false;
 }
 
@@ -891,7 +909,7 @@ $('#settingsBtn').addEventListener('click', () => {
   $('#localVoiceName').value = localVoiceSettings().voice;
   $('#localVoiceStatus').textContent = '';
   const avatar = (typeof JarvisFloating !== 'undefined')
-    ? JarvisFloating.normalizeAvatar(settings.avatar) : { preset: 'gold', custom: '' };
+    ? JarvisFloating.normalizeAvatar(settings.avatar) : { preset: 'arc', custom: '' };
   $('#avatarPreset').value = avatar.preset;
   $('#avatarCustomOn').checked = !!avatar.custom;
   if (avatar.custom) $('#avatarCustom').value = avatar.custom;
@@ -911,6 +929,25 @@ $('#syncVault').addEventListener('click', async () => {
   else st.textContent = 'Sync stopped: ' + r.error;
 });
 $('#clearKey').addEventListener('click', () => { for (const p of ['meta','anthropic','openai']) $('#key-' + p).value = ''; });
+
+$('#memoryBtn')?.addEventListener('click', () => { $('#memoryPanel').scrollIntoView({behavior:'smooth',block:'center'}); $('#memoryPanel').classList.add('pulse'); setTimeout(()=>$('#memoryPanel').classList.remove('pulse'),1200); });
+$('#copyMemoryClone')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#memoryClone').textContent); refreshMemoryStatus('Clone line copied. Paste it in Terminal, then choose the folder.'); } catch { refreshMemoryStatus('Copy failed — select the clone line and copy it manually.'); } });
+$('#chooseMemoryVault')?.addEventListener('click', async () => {
+  if (!window.jarvisAPI) { refreshMemoryStatus('Folder picker needs the Electron app (npm start).'); return; }
+  const p = await window.jarvisAPI.pickVault(); if (!p) return;
+  settings.vaultPath = p; const wasOff = settings.useVault === false; settings.useVault = true; store.set('settings', settings);
+  const ok = await loadVault();
+  const note = wasOff ? ' Memory reading was switched back on (it was off in Settings).' : '';
+  refreshMemoryStatus((ok ? 'Folder chosen.' : 'Folder chosen. If it is empty, copy vault-template into it, then Sync memory.') + note);
+});
+$('#syncMemoryNow')?.addEventListener('click', async () => {
+  if (!settings.vaultPath) { refreshMemoryStatus('Choose the jarvis-memory folder first.'); return; }
+  if (!window.jarvisAPI || !window.jarvisAPI.syncVault) { refreshMemoryStatus('Sync needs the Electron app (npm start).'); return; }
+  refreshMemoryStatus('Syncing memory…');
+  const r = await window.jarvisAPI.syncVault(settings.vaultPath);
+  if (r.ok) { await loadVault(); refreshMemoryStatus('Memory synced: ' + r.steps.join(' · ') + '. Now tell Muse in chat: memory repo ready.'); }
+  else refreshMemoryStatus('Sync stopped: ' + r.error);
+});
 $('#saveSettings').addEventListener('click', async (e) => {
   e.preventDefault();
   // Local voice: validate BEFORE mutating/saving anything. Enabling
@@ -959,7 +996,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
   if (wakeMusicPlayer) wakeMusicPlayer.setVolume(wakeMusicSettings().volume);
   settings.personality = readPersonalitySliders();
   settings.avatar = (typeof JarvisFloating !== 'undefined')
-    ? JarvisFloating.normalizeAvatar({ migrated: true, migrated12: true, preset: $('#avatarPreset').value,
+    ? JarvisFloating.normalizeAvatar({ migrated: true, migrated12: true, migrated13: true, preset: $('#avatarPreset').value,
         custom: $('#avatarCustomOn').checked ? $('#avatarCustom').value : '' })
     : settings.avatar;
   applyAvatarColour();
@@ -989,7 +1026,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
 
 // Boot
 if (bootNorm.notes.length) { store.set('settings', settings); }
-refreshBadge(); loadVault();
+refreshBadge(); refreshMemoryStatus(); loadVault();
 if (bootNorm.notes.length) addMsg('assistant', bootNorm.notes.join(' ') + ' Brains connected: ' +
   JarvisBrain.connectedBrains(settings).map(k => JarvisBrain.BRAIN_NAMES[k]).join(', ') + '.');
 if (history.length) history.slice(-12).forEach(m => addMsg(m.role, m.content));
