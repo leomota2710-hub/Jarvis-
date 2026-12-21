@@ -60,3 +60,30 @@ dialog button{background:#0b2a4a;color:#e0f2fe;border:1px solid #1d4ed8;border-r
 dialog .check{display:flex;gap:8px;align-items:center}
 .hint{color:#7dd3fc;font-size:12px;min-height:16px}
 @media(max-width:900px){main{grid-template-columns:1fr}#left{display:none}}
+
+/* MIRA-style humanoid layout: figure fills window, HUD overlays only */
+body{background:#00042e;overflow:hidden}
+header{position:absolute;top:0;left:0;right:0;z-index:20;border:0;background:linear-gradient(rgba(0,4,46,.55),transparent);padding:12px 16px 22px 84px}
+.brand{color:#dbeafe;text-shadow:0 0 14px rgba(96,165,250,.9)}
+.chip{background:rgba(2,10,60,.45);backdrop-filter:blur(8px)}
+main{position:relative;display:block;flex:1}
+#left{position:absolute;inset:0;border:0;padding:0;overflow:hidden}
+#orbWrap{position:absolute;inset:0}
+#particleCanvas{display:none;width:100%;height:100%;margin:0}
+#orbWrap.particles-on #particleCanvas{display:block}
+#orb{position:absolute;left:36%;top:50%;transform:translate(-50%,-50%)}
+#particleStatus{position:absolute;left:18px;bottom:18px;color:#bfdbfe;font-size:11px;letter-spacing:.3em;text-shadow:0 0 10px rgba(96,165,250,.8)}
+#orbState{position:absolute;left:18px;bottom:38px;color:#93c5fd;font-size:11px}
+#caption{position:absolute;left:36%;bottom:92px;transform:translateX(-50%);width:min(560px,52vw);max-width:none;margin:0;color:#fff;font-size:17px;font-weight:600;text-align:center;text-shadow:0 2px 14px rgba(0,0,60,.95),0 0 22px rgba(96,165,250,.65)}
+#talkBtn{position:absolute;left:36%;bottom:30px;transform:translateX(-50%);margin:0;background:rgba(10,30,140,.55);backdrop-filter:blur(10px);border-color:rgba(147,197,253,.8);padding:11px 30px;box-shadow:0 0 24px rgba(59,130,246,.45)}
+#cards{display:none;position:absolute;left:16px;bottom:76px;width:350px;max-height:62vh;overflow-y:auto;z-index:15}
+#cards.open{display:grid}
+.card{background:rgba(2,10,60,.72);backdrop-filter:blur(12px)}
+#chatPanel{position:absolute;top:58px;right:14px;bottom:14px;width:min(370px,38vw);z-index:10;background:rgba(1,6,48,.52);border:1px solid rgba(96,140,255,.35);border-radius:18px;backdrop-filter:blur(14px);box-shadow:0 0 40px rgba(20,60,220,.35)}
+#brainBar{border-bottom:1px solid rgba(96,140,255,.25)}
+#brainHint{display:none}
+#messages{padding:14px}
+.msg.jarvis{background:rgba(3,16,80,.65)}
+#composer{border-top:1px solid rgba(96,140,255,.25)}
+#input{background:rgba(1,6,48,.7)}
+@media(max-width:900px){#left{display:block}#chatPanel{width:min(330px,86vw);top:auto;height:44vh}#caption{left:50%;width:92vw}#talkBtn{left:50%}}

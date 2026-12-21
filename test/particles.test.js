@@ -30,7 +30,8 @@ const long = P.truncateCaption('word '.repeat(60), 50);
 assert.ok(long.length <= 50 && long.endsWith('…'));
 
 // silhouette: head centre + torso inside, far corners outside
-assert.strictEqual(P.pointInSilhouette(0, -0.52), true);
+assert.strictEqual(P.pointInSilhouette(0, -0.62), true);
+assert.strictEqual(P.pointInSilhouette(0.32, 0.3), true); // long hair
 assert.strictEqual(P.pointInSilhouette(0, 0.6), true);
 assert.strictEqual(P.pointInSilhouette(-0.95, -0.95), false);
 assert.strictEqual(P.pointInSilhouette(0.95, 0.95), false);
@@ -41,7 +42,11 @@ const b = P.makeParticles(850);
 assert.strictEqual(a.length, 850);
 assert.deepStrictEqual(a.slice(0, 5), b.slice(0, 5));
 assert.ok(a.every(p => Math.abs(p.x) <= 1.05 && Math.abs(p.y) <= 1.05 && p.size > 0));
-assert.ok(a.some(p => p.gold) && a.some(p => p.outline) && a.some(p => !p.outline));
+assert.ok(a.every(p => !p.gold)); // no orange/gold in MIRA-style look
+assert.ok(P.contourPaths().length > 20);
+assert.strictEqual(P.headTurnDirection('turn your head to the right'), 1);
+assert.strictEqual(P.headTurnDirection('vira a cabeça para a esquerda'), -1);
+assert.strictEqual(P.headTurnDirection('hello'), null);
 assert.strictEqual(P.makeParticles(99999).length, 2000); // perf cap
 
 // branches: deterministic segments starting near the neck

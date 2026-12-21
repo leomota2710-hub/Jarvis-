@@ -197,6 +197,9 @@ $('#talkBtn').addEventListener('click', () => {
   startRecording();
 });
 
+// Panels toggle: cards/Mac health stay out of the humanoid's way until asked
+$('#cardsBtn')?.addEventListener('click', () => $('#cards').classList.toggle('open'));
+
 // Brain override buttons
 document.querySelectorAll('.brainBtn').forEach(b => b.addEventListener('click', () => {
   settings.mode = b.dataset.mode; store.set('settings', settings); refreshBadge();
@@ -320,15 +323,19 @@ document.querySelectorAll('[data-hands]').forEach(b =>
   b.addEventListener('click', () => handsScan(b.dataset.hands)));
 // "delete app 3" / "delete cache 2" typed commands, confirmation always shown
 const origAsk = ask;
-ask = async function (text) {
+ask = async function (text, opts) {
   const m = String(text).trim().match(/^delete (app|cache) (\d+)$/i);
   if (m && window.__handsList && window.__handsList.kind === m[1].toLowerCase()) {
     const item = window.__handsList.items[Number(m[2]) - 1];
     if (item) { addMsg('user', text); return confirmTrash(m[1].toLowerCase(), item); }
   }
+  const turn = (typeof JarvisParticles !== 'undefined') ? JarvisParticles.headTurnDirection(text) : null;
+  if (turn !== null && particleFace) { addMsg('user', text); particleFace.turnHead(turn);
+    const reply = turn === 1 ? 'Right.' : turn === -1 ? 'Left.' : 'Centre.';
+    addMsg('assistant', reply); speak(reply, !!(opts && opts.voice)); return; }
   const s = String(text).trim().match(/^search (?:the web )?for (.+)$/i);
   if (s && window.jarvisAPI?.hands) { addMsg('user', text);
     await window.jarvisAPI.hands.searchWeb(s[1]); await logAction('Web search: ' + s[1]);
     addMsg('assistant', 'Opened a web search for: ' + s[1]); return; }
-  return origAsk(text);
+  return origAsk(text, opts);
 };
