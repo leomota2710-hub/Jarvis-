@@ -138,12 +138,12 @@ for (const banned of ['getDisplayMedia', 'desktopCapturer', 'capturePage',
 const css = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'styles.css'), 'utf8');
 assert.ok(/\.modeCard\.not-available/.test(css));
 const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-assert.strictEqual(pkg.version, '0.7.0');
+assert.strictEqual(pkg.version, '0.8.0'); // council bumped minor from handsmode 0.7.0
 assert.ok(pkg.scripts.test.includes('test/handsmode.test.js'));
 const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
 assert.ok(/Hands — computer control \(v0\.7\.0\)/.test(readme) &&
   /NOT AVAILABLE on this Intel Mac/.test(readme));
-assert.ok(/Previous working version is v0\.6\.0/.test(readme),
-  'rollback must name v0.6.0 as the previous version');
+assert.ok(/Previous working version is v0\.7\.0/.test(readme),
+  'rollback must name v0.7.0 as the previous version');
 
 console.log('handsmode.test.js PASS');

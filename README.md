@@ -177,7 +177,7 @@ Honest limits, read before enabling:
 ## Rituals — say it or type it (EN + PT)
 
 The reel-inspired commands work identically spoken via **Talk** or typed,
-and also from the **Briefing / Agents / Watchtower / Hands / System check** chips:
+and also from the **Briefing / Agents / Office / Watchtower / Hands / System check** chips:
 
 | Say / type | What happens |
 |---|---|
@@ -193,6 +193,80 @@ brain replies and real-time voice; turning it off means Jarvis addresses
 Leo by name. Settings also has **personality trait sliders** (see v0.4.0
 below) that tune Jarvis's character everywhere at once, plus a
 **reply-language selector** (Auto / en-GB / pt-BR, v0.4.1 below).
+
+## Council — test an idea before spending (v0.8.0)
+
+`council: <idea>` / `convene the council on <idea>` /
+`test this idea: <idea>` — PT: `conselho: <ideia>` /
+`reúne o conselho sobre <ideia>` / `testa esta ideia: <ideia>` —
+typed, classic Talk, or real-time voice (panel renders, Jarvis
+acknowledges). Instead of one warm "what do you think?" answer, ONE
+structured brain request argues the idea from three named
+perspectives adapted to its sector — **pricing strategist**,
+**skeptical client**, **sector specialist** — each with its own
+verdict, then an explicit **Where they disagree** section (the
+disagreements surface the risks), then a **Synthesis**:
+keep / change / next concrete step. The full debate renders as HUD
+blocks + chat; the spoken summary is the synthesis and next step
+only. No idea given = Jarvis asks for it, never invents one; demo
+mode (no key) refuses honestly instead of staging fake experts.
+Honest caveat, in every reply: this simulates expert thinking, it
+does not replace real experts or market research — no invented
+market numbers (assumptions are labelled), verify serious decisions
+for real. In showcase mode the Council is **counts-only** (idea,
+verdicts and next step stay off camera — including your own command
+line and Jarvis's acknowledgement caption).
+
+## Agent Office + team missions
+
+`agent office` / `office map` / `mission board` / `show me the team`
+— PT: `escritório dos agentes` / `mapa do escritório` /
+`quadro de missões` / `mostra a equipe` — or the **Office** chip
+opens the virtual office beside the humanoid: the full 12-agent
+roster in five rooms (Research, Build, Review, Studio, Operations),
+a Kanban board (Working / Ready / Waiting for your OK), and brain
+routing (Muse = coordination/memory, Claude = writing/review,
+ChatGPT = research/voice; "connected" means a key is present in
+Settings — not a live connection test — names only, and a mission
+step falls back to any brain that has a key). Status comes **only** from `Memory/agents.md` — with no
+report, nobody is shown working. `team mission: <goal>` /
+`missão da equipe: <objetivo>` splits one goal into
+research → build → (design, for visual goals) → Senior Dev review →
+your approval, each step assigned to the brain best at it. A mission
+is a **plan, not execution**: nothing runs from the panel; approve it
+and the team works via Muse chat. A mission needs explicit syntax
+(`team mission: <goal>`, or the bare command and Jarvis asks) —
+"team mission accomplished" stays ordinary chat. In showcase mode
+vault reports and mission goal details stay off camera, including
+your own command-line caption and Jarvis's acknowledgement caption.
+
+## Watchtower — operation view (v0.6.0)
+
+`Jarvis, what have you noticed?` / `o que você percebeu?` (also
+`operation view`, `watchtower`, `show me the watchtower`,
+`torre de vigia`, `vista da operação`, `mostra-me a torre de vigia`,
+or the **Watchtower** chip) opens the whole operation in one HUD beside
+the humanoid — typed, classic Talk, or real-time voice (panel renders,
+Jarvis answers in character):
+
+| Section | Source (vault only) |
+|---|---|
+| Calendar | `Memory/briefing.md` → Agenda |
+| Tasks | `Memory/briefing.md` → Commitments/Pendências |
+| Inbox | `Memory/briefing.md` → Inbox |
+| Memory | `Memory/agents.md` agent roster + last reports |
+| Conflicts | Possible overlaps parsed from dated/timed lines in Agenda/Commitments/Health (e.g. `2026-12-22 14:00-22:20 Shift`, `tomorrow 09:00 dentist`, `das 14h às 22h turno`; a single time assumes 60 minutes, no date assumes today — assumptions are labelled) |
+| Next steps — approval | Cards carried for Leo: conflicts first, then pending commitments, then agents with an explicit `[needs-ok]` status in `Memory/agents.md` (max 5; roster defaults alone never invent a waiting card) |
+
+Honesty rules: the app has no Gmail/calendar access of its own — data
+comes **only** from those two vault notes, and a missing source shows
+an explicit "not connected" line instead of invented numbers.
+**Approval cards are local only:** Approve/Dismiss records the decision
+on this Mac (card id → decision; no personal text stored; only the
+latest 200 decisions are kept) and performs no external action —
+nothing is sent, booked, bought, published or deleted. In showcase mode the Watchtower is **counts-only** (numbers
+per section, card details and buttons hidden), so it is safe to run on
+camera; it is step 5 of the demo script below.
 
 ## Hands — computer control (v0.7.0)
 
@@ -280,7 +354,7 @@ the only source of the briefing's improvements count.
 ## Develop / test
 
 ```sh
-npm test        # 15 unit suites: brain, hands, sync, keys, models, voice, particles, rituals, personality, realtime, showcase, watchtower, wakemusic, handsmode, localvoice
+npm test        # 17 unit suites: brain, hands, sync, keys, models, voice, particles, rituals, personality, realtime, showcase, watchtower, wakemusic, handsmode, localvoice, council, office
 npm start       # run the app
 ```
 
@@ -414,7 +488,7 @@ its sarcasm slider and serious flag were adopted in this stronger
 form; its en-GB default was not — Auto preserves language-matching.)
 
 ### Rollback
-Previous working version is v0.6.0 — the commit before v0.7.0 on GitHub. If you
+Previous working version is v0.7.0 — the commit before v0.8.0 on GitHub. If you
 installed from a git clone, roll back by quitting Jarvis (Cmd+Q), then in
 Terminal paste separately: `git log --oneline -5`, note the previous
 commit, `git checkout <commit>`, `npm start`. To return:

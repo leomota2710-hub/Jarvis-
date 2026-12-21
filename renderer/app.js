@@ -120,14 +120,18 @@ function refreshBadge() {
   b.classList.toggle('live', have.length > 0);
   document.querySelectorAll('.brainBtn').forEach(x => x.classList.toggle('active', x.dataset.mode === settings.mode));
 }
-function addMsg(role, text, brainLabel) {
+function addMsg(role, text, brainLabel, opts) {
   const div = document.createElement('div');
   div.className = 'msg ' + (role === 'user' ? 'leo' : 'jarvis');
   const who = document.createElement('span'); who.className = 'who';
   who.textContent = role === 'user' ? 'Leo' : 'Jarvis' + (brainLabel ? ' · ' + brainLabel : '');
   div.append(who, document.createTextNode(text));
-  if (particleFace) particleFace.setCaption(role, text); // live caption line
-  setShowcaseCaption(role, text); // big redacted caption in showcase
+  // opts.captionText overrides the caption lines only (chat keeps the
+  // full text) — e.g. a council command in showcase, where Leo's own
+  // line contains the idea and must stay off camera.
+  const caption = (opts && opts.captionText) || text;
+  if (particleFace) particleFace.setCaption(role, caption); // live caption line
+  setShowcaseCaption(role, caption); // big redacted caption in showcase
   $('#messages').append(div);
   $('#messages').scrollTop = $('#messages').scrollHeight;
 }
@@ -310,6 +314,8 @@ document.querySelectorAll('.chip[data-chip]').forEach(c => c.addEventListener('c
   document.querySelectorAll('.chip').forEach(x => x.classList.remove('active')); c.classList.add('active');
   if (c.dataset.chip === 'briefing') runBriefing(lastLang, {});
   else if (c.dataset.chip === 'agents') runAgents(lastLang, {});
+  else if (c.dataset.chip === 'office' && typeof JarvisOffice !== 'undefined')
+    runOffice({ type: 'office', lang: lastLang }, {});
   else if (c.dataset.chip === 'watchtower') runWatchtower(lastLang, {});
   else if (c.dataset.chip === 'hands') runHandsMode(lastLang, {});
   else if (c.dataset.chip === 'system') runSystemCheck(lastLang, {});
@@ -474,6 +480,10 @@ function setRealtimeDuck(on) {
 // Formal toggle applies to app messages too, not just brain/voice.
 function addressName() { return settings.formalPersona === false ? 'Leo' : 'Sir'; }
 let realtimeGen = 0, pendingRealtimeUser = null;
+// Lang of a council turn awaiting its realtime ack: that ack's
+// caption is suppressed in showcase (it might repeat the idea).
+// Same for a team-mission turn (the ack might repeat the goal).
+let councilAckLang = null, officeAckLang = null;
 function realtimeInstructions() {
   const base = (typeof JarvisPersonality !== 'undefined')
     ? JarvisPersonality.buildVoiceInstructions(null, {
@@ -514,7 +524,7 @@ async function startRealtime() {
       setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
       return true; // handled; do not fall through to legacy loop
     }
-    pendingRealtimeUser = null;
+    pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null;
     setOrb('thinking', 'Connecting real-time voice…'); setTalk('⏹ Stop conversation');
     const client = new JarvisRealtime.RealtimeVoiceClient({
       apiKey: key,
@@ -531,31 +541,79 @@ async function startRealtime() {
         if (!realtimeActive || realtimeClient !== client) return;
         if (meta && meta.done && text && text.trim()) {
           const clean = text.trim();
-          addMsg('user', clean);
-          history.push({ role: 'user', content: clean });
-          history = history.slice(-40); store.set('history', history);
-          pendingRealtimeUser = clean; // journalled once, with the reply
+          // Detect UI commands BEFORE captioning: a council command
+          // contains Leo's idea, which stays off camera in showcase.
           // Realtime replies in character itself; here we only move the
           // UI (enter/exit/guide/demo/wake-dim) so voice can drive the show.
           const sc = (typeof JarvisShowcase !== 'undefined') ? JarvisShowcase.detectCommand(clean) : null;
+          const wt = (!sc && typeof JarvisWatchtower !== 'undefined')
+            ? JarvisWatchtower.detectCommand(clean) : null;
+          const hm = (!sc && !wt && typeof JarvisHandsMode !== 'undefined')
+            ? JarvisHandsMode.detectCommand(clean) : null;
+          const cc = (!sc && !wt && !hm && typeof JarvisCouncil !== 'undefined')
+            ? JarvisCouncil.detectCommand(clean) : null;
+          const oc = (!sc && !wt && !hm && !cc && typeof JarvisOffice !== 'undefined')
+            ? JarvisOffice.detectCommand(clean) : null;
+          // A mission line carries Leo's goal: same off-camera
+          // caption treatment as a council idea.
+          addMsg('user', clean, null, !showcaseState.active ? null
+            : cc ? { captionText: JarvisCouncil.showcaseUserCaption(cc.lang) }
+            : (oc && oc.type === 'mission')
+              ? { captionText: JarvisOffice.showcaseUserCaption(oc.lang) }
+              : null);
+          history.push({ role: 'user', content: clean });
+          history = history.slice(-40); store.set('history', history);
+          pendingRealtimeUser = clean; // journalled once, with the reply
           if (sc) { lastLang = sc.lang; applyShowcaseCommandUi(sc); }
           // Watchtower HUD likewise: realtime speaks the reply itself,
           // so render the panel quietly (counts-only in showcase).
-          const wt = (!sc && typeof JarvisWatchtower !== 'undefined')
-            ? JarvisWatchtower.detectCommand(clean) : null;
           if (wt) { lastLang = wt.lang; runWatchtower(wt.lang, { quiet: true }); }
           // Hands HUD likewise (labels/counts only in showcase);
           // personality prompt carries the honest limits for speech.
-          const hm = (!sc && !wt && typeof JarvisHandsMode !== 'undefined')
-            ? JarvisHandsMode.detectCommand(clean) : null;
           if (hm) { lastLang = hm.lang; runHandsMode(hm.lang, { quiet: true }); }
-        } else if (text) { if (particleFace) particleFace.setCaption('user', text); setShowcaseCaption('user', text); }
+          // Council likewise: one structured brain request renders the
+          // debate HUD (counts-only in showcase); realtime only acks
+          // (one short line, per personality.js — Leo asked for the
+          // council, so the routed request is the point; the ack must
+          // not debate or repeat the idea).
+          if (cc) { lastLang = cc.lang; councilAckLang = cc.lang; runCouncil(cc, { quiet: true }); }
+          // Office/mission HUD likewise (reports stripped in showcase;
+          // mission ack caption suppressed — it might repeat the goal).
+          if (oc) {
+            lastLang = oc.lang;
+            if (oc.type === 'mission') officeAckLang = oc.lang;
+            runOffice(oc, { quiet: true });
+          }
+        } else if (text) {
+          // Partial transcript: suppress as soon as it reads as a
+          // council command, before the idea finishes streaming in.
+          // Same for a mission line, before the goal streams in.
+          const partialCc = (showcaseState.active && typeof JarvisCouncil !== 'undefined')
+            ? JarvisCouncil.detectCommand(text) : null;
+          const partialMissionLang = (!partialCc && showcaseState.active &&
+              typeof JarvisOffice !== 'undefined')
+            ? JarvisOffice.missionCaptionLang(text) : null;
+          const caption = partialCc ? JarvisCouncil.showcaseUserCaption(partialCc.lang)
+            : partialMissionLang ? JarvisOffice.showcaseUserCaption(partialMissionLang)
+            : text;
+          if (particleFace) particleFace.setCaption('user', caption);
+          setShowcaseCaption('user', caption);
+        }
       },
       onAssistantTranscript: (text, meta) => {
         if (!realtimeActive || realtimeClient !== client) return;
         if (meta && meta.done && text && text.trim()) {
           const clean = text.trim();
-          addMsg('assistant', clean, 'Realtime');
+          // Council/mission ack caption stays counts-only in showcase
+          // even if the model repeats the idea/goal despite its
+          // instructions.
+          addMsg('assistant', clean, 'Realtime', !showcaseState.active ? null
+            : (councilAckLang && typeof JarvisCouncil !== 'undefined')
+              ? { captionText: JarvisCouncil.showcaseAckCaption(councilAckLang) }
+            : (officeAckLang && typeof JarvisOffice !== 'undefined')
+              ? { captionText: JarvisOffice.showcaseAckCaption(officeAckLang) }
+              : null);
+          councilAckLang = null; officeAckLang = null;
           history.push({ role: 'assistant', content: clean });
           history = history.slice(-40); store.set('history', history);
           // Journal each exchange exactly once: only with its user turn.
@@ -571,7 +629,16 @@ async function startRealtime() {
               .catch(() => {});
           }
           pendingRealtimeUser = null;
-        } else if (text) { if (particleFace) particleFace.setCaption('assistant', text); setShowcaseCaption('assistant', text); }
+        } else if (text) {
+          const caption = !showcaseState.active ? text
+            : (councilAckLang && typeof JarvisCouncil !== 'undefined')
+              ? JarvisCouncil.showcaseAckCaption(councilAckLang)
+            : (officeAckLang && typeof JarvisOffice !== 'undefined')
+              ? JarvisOffice.showcaseAckCaption(officeAckLang)
+              : text;
+          if (particleFace) particleFace.setCaption('assistant', caption);
+          setShowcaseCaption('assistant', caption);
+        }
       },
       onError: (err, meta) => {
         if (!realtimeActive || realtimeClient !== client) return;
@@ -584,7 +651,7 @@ async function startRealtime() {
       onFallback: (err) => {
         if (realtimeClient !== client) return;
         const was = realtimeActive;
-        realtimeActive = false; realtimeClient = null; pendingRealtimeUser = null;
+        realtimeActive = false; realtimeClient = null; pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null;
         setRealtimeDuck(false);
         setTalk('🎙 Talk'); setOrb('idle', 'Systems online');
         if (!was) return;
@@ -614,7 +681,7 @@ async function startRealtime() {
 }
 function stopRealtime(quiet) {
   realtimeGen++; // invalidate any in-flight start
-  realtimeActive = false; pendingRealtimeUser = null; setRealtimeDuck(false);
+  realtimeActive = false; pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null; setRealtimeDuck(false);
   if (realtimeClient) { try { realtimeClient.disconnect(); } catch {} realtimeClient = null; }
   setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
   if (!quiet) addMsg('assistant', 'Voice conversation stopped, ' + addressName() + '. Tap Talk when you want me again.');
@@ -935,6 +1002,20 @@ ask = async function (text, opts) {
     lastLang = hm.lang;
     addMsg('user', text);
     await runHandsMode(hm.lang, opts);
+  } else if (typeof JarvisCouncil !== 'undefined' && JarvisCouncil.detectCommand(text)) {
+    const cc = JarvisCouncil.detectCommand(text);
+    lastLang = cc.lang;
+    // Leo's own line contains the idea: caption stays off camera.
+    addMsg('user', text, null, showcaseState.active
+      ? { captionText: JarvisCouncil.showcaseUserCaption(cc.lang) } : null);
+    await runCouncil(cc, opts);
+  } else if (typeof JarvisOffice !== 'undefined' && JarvisOffice.detectCommand(text)) {
+    const oc = JarvisOffice.detectCommand(text);
+    lastLang = oc.lang;
+    // Leo's own mission line contains the goal: caption off camera.
+    addMsg('user', text, null, (showcaseState.active && oc.type === 'mission')
+      ? { captionText: JarvisOffice.showcaseUserCaption(oc.lang) } : null);
+    await runOffice(oc, opts);
   } else {
   const cmd = (typeof JarvisRituals !== 'undefined') ? JarvisRituals.detectCommand(text) : null;
   if (cmd) {
@@ -1354,6 +1435,210 @@ async function runResearch(topic, lang, opts) {
   setOrb('idle', 'Systems online');
 }
 
+
+// Council: test an idea from three arguing perspectives (pure logic
+// in council.js). ONE structured brain request; demo mode refuses
+// honestly; no idea = ask, never invent one. Full debate in HUD +
+// chat, spoken summary is synthesis + next step only. In showcase
+// everything on screen/spoken is counts-only (idea may be personal);
+// the full text still lands in history for follow-ups off camera.
+async function runCouncil(cmd, opts) {
+  const pt = cmd.lang === 'pt';
+  const quiet = !!(opts && opts.quiet); // realtime speaks its own ack
+  // If Leo stopped realtime while the council was arguing, classic
+  // voice takes over the summary instead of silence.
+  const canSpeak = () => !quiet || !realtimeActive;
+  if (!cmd.idea) {
+    const msg = JarvisCouncil.askIdeaLine(cmd.lang, settings.formalPersona);
+    addMsg('assistant', msg);
+    if (canSpeak()) await speak(msg, !!(opts && opts.voice) || quiet);
+    return;
+  }
+  if (!JarvisBrain.connectedBrains(settings).length) {
+    const msg = JarvisCouncil.demoRefusalLine(cmd.lang, settings.formalPersona);
+    showHud(JarvisCouncil.hudTitle(cmd.idea, cmd.lang, showcaseState.active))
+      .append(hudEl('p', 'hudNote', msg));
+    addMsg('assistant', msg);
+    if (canSpeak()) await speak(msg, !!(opts && opts.voice) || quiet);
+    return;
+  }
+  setOrb('thinking', pt ? 'A reunir o conselho…' : 'Convening the council…');
+  try {
+    await loadVault();
+    const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, cmd.idea) : [];
+    const r = await JarvisBrain.callBrainRouted({
+      text: cmd.idea, settings, maxTokens: 2048, // 3 perspectives + synthesis
+      history: [...history.slice(-6),
+        { role: 'user', content: JarvisCouncil.councilPrompt(cmd.idea, cmd.lang) }],
+      vaultNotes: notes // personality/formal persona via settings, centrally
+    });
+    // Keys removed mid-flight must not turn a demo reply into a fake
+    // council (connectedBrains was checked before the vault load).
+    if (r.demo) {
+      const msg = JarvisCouncil.demoRefusalLine(cmd.lang, settings.formalPersona);
+      showHud(JarvisCouncil.hudTitle(cmd.idea, cmd.lang, showcaseState.active))
+        .append(hudEl('p', 'hudNote', msg));
+      addMsg('assistant', msg);
+      if (canSpeak()) await speak(msg, !!(opts && opts.voice) || quiet);
+      setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
+      return;
+    }
+    const report = JarvisCouncil.parseCouncilReport(r.text, cmd.idea);
+    // The caveat is non-negotiable: if the brain dropped it (or was
+    // truncated), the app appends it to chat/history/journal itself.
+    const fullText = report.hasCaveat ? r.text
+      : r.text + '\n\n' + JarvisCouncil.caveatLine(cmd.lang);
+    const body = showHud(JarvisCouncil.hudTitle(cmd.idea, cmd.lang, showcaseState.active));
+    if (showcaseState.active) {
+      for (const line of JarvisCouncil.showcaseLines(report, cmd.lang))
+        body.append(hudEl('p', 'hudNote', line));
+    } else {
+      body.append(hudEl('p', 'hudNote',
+        report.perspectiveCount + (pt ? ' perspetivas · ' : ' perspectives · ') +
+        report.disagreementCount + (pt ? ' discordâncias · ' : ' disagreements · ') +
+        JarvisCouncil.caveatLine(cmd.lang)));
+      for (const block of report.blocks) hudSection(body, block.heading, block.points);
+    }
+    // Chat caption in showcase must not carry the idea/debate.
+    addMsg('assistant', showcaseState.active
+      ? JarvisCouncil.spokenSummary(report, cmd.lang, settings.formalPersona, { showcase: true })
+      : fullText, r.brain.label + ' — council');
+    history.push({ role: 'user', content: (pt ? 'Conselho: ' : 'Council: ') + cmd.idea },
+                 { role: 'assistant', content: fullText });
+    history = history.slice(-40); store.set('history', history);
+    if (settings.writeMemory && settings.vaultPath && window.jarvisAPI && window.jarvisAPI.appendJournal) {
+      const now = new Date(), dateISO = now.toISOString().slice(0, 10);
+      window.jarvisAPI.appendJournal({ vaultPath: settings.vaultPath, dateISO,
+        entry: JarvisBrain.journalEntry({ dateISO, time: now.toTimeString().slice(0, 5),
+          user: (pt ? 'Conselho: ' : 'Council: ') + cmd.idea, assistant: fullText,
+          brainLabel: r.brain.label + ' — council', facts: [] }) }).catch(() => {});
+    }
+    if (canSpeak()) await speak(JarvisCouncil.spokenSummary(
+      report, cmd.lang, settings.formalPersona, { showcase: showcaseState.active }), true);
+  } catch (err) {
+    // Honest failure, no fake council; error detail stays off camera.
+    addMsg('assistant', (pt ? 'O conselho falhou: ' : 'The council failed: ') + err.message,
+      null, showcaseState.active
+        ? { captionText: pt ? 'O conselho falhou — detalhes fora de câmara'
+                            : 'The council failed — details off camera' } : null);
+    if (canSpeak() && ((opts && opts.voice) || quiet))
+      await speak(pt ? 'Desculpa, o conselho falhou.' : 'Sorry, the council failed.', true);
+    setOrb('idle', pt ? 'Conselho falhou' : 'Council failed');
+    return;
+  }
+  setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
+}
+
+
+// Agent Office / team mission (pure logic in office.js): virtual-
+// office map of the real roster (rooms + Kanban + brain routing),
+// status only from Memory/agents.md, and mission plans split into
+// research/build/design/review/approve. A plan never executes from
+// here; showcase strips vault reports and mission goal details.
+async function runOffice(cmd, opts) {
+  const pt = cmd.lang === 'pt';
+  const quiet = !!(opts && opts.quiet); // realtime speaks its own ack
+  // Quiet mode: the realtime ack is the ONE chat/spoken reply — the
+  // summary here would duplicate it. If Leo stopped realtime while
+  // this ran, deliver the summary instead of leaving silence.
+  const deliver = async (msg, forceSpeak) => {
+    if (quiet && realtimeActive) return;
+    addMsg('assistant', msg);
+    await speak(msg, forceSpeak);
+  };
+  const connected = JarvisBrain.connectedBrains(settings);
+  const brains = {
+    muse: connected.includes('meta'),
+    claude: connected.includes('anthropic'),
+    openai: connected.includes('openai')
+  };
+  if (cmd.type === 'mission') {
+    if (!cmd.goal) {
+      const msg = JarvisOffice.askGoalLine(cmd.lang, settings.formalPersona);
+      await deliver(msg, !!(opts && opts.voice) || quiet);
+      return;
+    }
+    const plan = JarvisOffice.missionPlan(cmd.goal, cmd.lang, brains);
+    const body = showHud(pt ? 'Missão da equipe' : 'Team mission');
+    if (showcaseState.active) {
+      body.append(hudEl('p', 'hudNote',
+        JarvisOffice.missionSummary(plan, cmd.lang, settings.formalPersona, { showcase: true })));
+    } else {
+      body.append(hudEl('p', 'hudNote', JarvisOffice.safeLine(cmd.goal)));
+      hudSection(body, pt ? 'Plano' : 'Plan', plan.steps.map((step, i) =>
+        (i + 1) + '. ' + step.title + ' — ' + step.agent +
+        ' (' + step.brain + '): ' + step.detail));
+      body.append(hudEl('p', 'hudNote', plan.honesty));
+    }
+    const summary = JarvisOffice.missionSummary(
+      plan, cmd.lang, settings.formalPersona, { showcase: showcaseState.active });
+    if (!quiet) {
+      // Mission joins history + journal like council/research, so
+      // follow-ups and other brains can see the plan. (Quiet mode:
+      // the realtime turn already journals user line + ack once.)
+      const fullText = JarvisOffice.missionSummary(
+        plan, cmd.lang, settings.formalPersona, {});
+      history.push(
+        { role: 'user', content: (pt ? 'Missão da equipe: ' : 'Team mission: ') + cmd.goal },
+        { role: 'assistant', content: fullText });
+      history = history.slice(-40); store.set('history', history);
+      if (settings.writeMemory && settings.vaultPath && window.jarvisAPI &&
+          window.jarvisAPI.appendJournal) {
+        const now = new Date(), dateISO = now.toISOString().slice(0, 10);
+        window.jarvisAPI.appendJournal({ vaultPath: settings.vaultPath, dateISO,
+          entry: JarvisBrain.journalEntry({ dateISO,
+            time: now.toTimeString().slice(0, 5),
+            user: (pt ? 'Missão da equipe: ' : 'Team mission: ') + cmd.goal,
+            assistant: fullText, brainLabel: 'Agent Office', facts: [] }) })
+          .catch(() => {});
+      }
+    }
+    await deliver(summary, true);
+    setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
+    return;
+  }
+  await loadVault();
+  const note = JarvisRituals.findAgentsNote(vaultNotes);
+  const view = JarvisOffice.composeOffice({
+    reportsText: note ? note.text : '', brains,
+    lang: cmd.lang, showcase: showcaseState.active
+  });
+  const body = showHud(pt ? 'Escritório dos agentes' : 'Agent office');
+  for (const room of view.rooms) {
+    const grid = hudEl('div', 'agentGrid');
+    room.agents.forEach((a, i) => {
+      const node = hudEl('div', 'agentNode ' + a.status);
+      node.style.animationDelay = (i * 90) + 'ms';
+      node.append(hudEl('div', 'orbDot'), hudEl('div', 'name', a.name),
+        hudEl('div', 'role', a.role),
+        hudEl('div', 'status', a.status === 'needs-ok'
+          ? (pt ? 'precisa do teu OK' : 'needs your OK') : a.status));
+      if (a.lastReport) node.append(hudEl('div', 'report', a.lastReport));
+      grid.append(node);
+    });
+    const sec = hudEl('div', 'hudSection');
+    sec.append(hudEl('h3', null, room.name), grid);
+    body.append(sec);
+  }
+  hudSection(body, pt ? 'Quadro (Kanban)' : 'Board (Kanban)', [
+    (pt ? 'A trabalhar: ' : 'Working: ') +
+      (view.kanban.working.map(a => a.name).join(', ') || '—'),
+    (pt ? 'Prontos: ' : 'Ready: ') +
+      (view.kanban.ready.map(a => a.name).join(', ') || '—'),
+    (pt ? 'À espera do teu OK: ' : 'Waiting for your OK: ') +
+      view.kanban.needsOk.map(a => a.name).join(', ')
+  ]);
+  // "Connected" here means a key is present in Settings — not a
+  // live connection test; label it that way.
+  hudSection(body, pt ? 'Cérebros' : 'Brains', view.brains.map(b =>
+    b.name + ' — ' + b.job + ' · ' + (b.connected
+      ? (pt ? 'chave presente' : 'key present')
+      : (pt ? 'sem chave' : 'no key'))));
+  body.append(hudEl('p', 'hudNote', view.honesty));
+  const summary = JarvisOffice.officeSummary(view, cmd.lang, settings.formalPersona);
+  await deliver(summary, true);
+  setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
+}
 
 // ---------- Showcase / cinematic mode + demo teleprompter ----------
 // Pure logic in showcase.js (tested); this is DOM + wiring only.

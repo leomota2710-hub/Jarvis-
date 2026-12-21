@@ -239,3 +239,54 @@ body.showcase #left,body.showcase #showcaseBackdrop{transition:filter 1.2s ease}
   body.showcase #left,body.showcase #showcaseBackdrop{transition:none}
   body.showcase #showcaseBar{transition:none}
 }
+
+/* Motion design (motion.js): easing, pullback, parallax, mask reveal,
+   split-text captions, grain + glow. Transform/opacity/clip-path only,
+   static grain (no noise loop) — Intel-Mac friendly. */
+body.showcase .ridge{left:-24px;right:-24px;transition:transform .4s cubic-bezier(.22,.61,.36,1)}
+body.showcase .rFar{transform:translate3d(var(--par-far-x,0),var(--par-far-y,0),0)}
+body.showcase .rNear{transform:translate3d(var(--par-near-x,0),var(--par-near-y,0),0)}
+body.showcase #orbWrap{transform:translate3d(var(--par-humanoid-x,0),var(--par-humanoid-y,0),0);
+  transition:transform .4s cubic-bezier(.22,.61,.36,1)}
+/* Static film grain + centre glow over the backdrop, under the scene */
+body.showcase .motionGrain{position:absolute;inset:0;pointer-events:none;
+  background:
+    radial-gradient(760px 460px at 50% 42%,rgba(56,189,248,.16),transparent 70%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E")}
+/* Split-text caption: each word rises through its own mask, staggered
+   by motion.js to roughly match the voice. Padding keeps descenders
+   (g, p, ç) from being clipped by the mask. */
+#showcaseCaption .motionWord{display:inline-block;overflow:hidden;vertical-align:bottom;
+  padding-bottom:.09em;margin-bottom:-.09em}
+#showcaseCaption .motionWordInner{display:inline-block;will-change:transform,opacity;
+  animation-name:motionWordIn;animation-timing-function:cubic-bezier(.22,.61,.36,1);
+  animation-fill-mode:both}
+@keyframes motionWordIn{from{opacity:0;transform:translateY(112%)}to{opacity:1;transform:translateY(0)}}
+/* Pullback: camera starts close on the humanoid, eases out to reveal
+   the scene; ridges scale less (parallax depth). Ends exactly on the
+   pointer-parallax transform so there is no jump when the class lifts. */
+body.showcase.motion-pullback #orbWrap{transform-origin:50% 46%;
+  animation:motionPullback var(--motion-pullback-ms,1400ms) cubic-bezier(.16,1,.3,1) both}
+body.showcase.motion-pullback .rFar{animation:motionPullbackFar var(--motion-pullback-ms,1400ms) cubic-bezier(.16,1,.3,1) both}
+body.showcase.motion-pullback .rNear{animation:motionPullbackNear var(--motion-pullback-ms,1400ms) cubic-bezier(.16,1,.3,1) both}
+@keyframes motionPullback{
+  from{opacity:.55;transform:translate3d(var(--par-humanoid-x,0),calc(var(--par-humanoid-y,0px) + 1.6vh),0) scale(1.17)}
+  55%{opacity:1}
+  to{opacity:1;transform:translate3d(var(--par-humanoid-x,0),var(--par-humanoid-y,0),0) scale(1)}}
+@keyframes motionPullbackFar{
+  from{transform:translate3d(var(--par-far-x,0),var(--par-far-y,0),0) scale(1.05)}
+  to{transform:translate3d(var(--par-far-x,0),var(--par-far-y,0),0) scale(1)}}
+@keyframes motionPullbackNear{
+  from{transform:translate3d(var(--par-near-x,0),var(--par-near-y,0),0) scale(1.1)}
+  to{transform:translate3d(var(--par-near-x,0),var(--par-near-y,0),0) scale(1)}}
+/* HUD wipe / mask reveal when a panel opens (clip-path only, so the
+   showcase centring transform on #hudPanel is never disturbed) */
+#hudPanel:not([hidden]){animation:hudWipe .56s cubic-bezier(.16,1,.3,1) both}
+@keyframes hudWipe{from{opacity:0;clip-path:inset(0 0 100% 0)}to{opacity:1;clip-path:inset(0 0 0 0)}}
+@media(prefers-reduced-motion:reduce){
+  body.showcase .ridge,body.showcase #orbWrap{transition:none;transform:none}
+  body.showcase.motion-pullback #orbWrap,body.showcase.motion-pullback .rFar,
+  body.showcase.motion-pullback .rNear{animation:none}
+  #showcaseCaption .motionWordInner{animation:none}
+  #hudPanel:not([hidden]){animation:none}
+}

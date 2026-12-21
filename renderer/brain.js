@@ -193,7 +193,11 @@
           'content-type': 'application/json', 'x-api-key': opts.apiKey,
           'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'
         },
-        body: JSON.stringify({ model: opts.model, max_tokens: 1024, system, messages: history })
+        // opts.maxTokens lets structured long replies (council) avoid
+        // truncation at the default cap; only billed if generated.
+        body: JSON.stringify({ model: opts.model,
+          max_tokens: Math.min(4096, Math.max(256, opts.maxTokens || 1024)),
+          system, messages: history })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { const e = new Error(res.status === 401 ? 'Claude rejected that key (401). Check the key in Settings — Jarvis auto-detects sk-ant- keys as Claude.' : 'Anthropic error ' + res.status + ': ' + ((data.error && data.error.message) || 'check key/model')); e.status = res.status; e.code = data.error && data.error.code; throw e; }
@@ -321,7 +325,7 @@
     const r = await callBrain({
       provider: choice.provider, apiKey: normalizeKeys(opts.settings.keys).keys[choice.provider],
       model: choice.model, history: opts.history, vaultNotes: opts.vaultNotes, fetchImpl: opts.fetchImpl,
-      systemExtra: opts.systemExtra,
+      maxTokens: opts.maxTokens, systemExtra: opts.systemExtra,
       personality: opts.traits != null ? opts.traits
         : opts.personality != null ? opts.personality
         : (opts.settings && opts.settings.personality),
