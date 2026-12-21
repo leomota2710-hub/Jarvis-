@@ -175,6 +175,16 @@ for (const cap of [O.showcaseUserCaption('en'), O.showcaseAckCaption('en'),
 assert.strictEqual(O.missionCaptionLang('team mission'), 'en');
 assert.strictEqual(O.missionCaptionLang('Jarvis, team mission: my priv'), 'en');
 assert.strictEqual(O.missionCaptionLang('missão da equipe: o meu'), 'pt');
+// Politeness prefixes (either order) must not leak the goal on a
+// partial realtime transcript.
+assert.strictEqual(O.missionCaptionLang('please, team mission: my priv'), 'en');
+assert.strictEqual(O.missionCaptionLang('please team mission'), 'en');
+assert.strictEqual(O.missionCaptionLang('Jarvis, please, team mission: my priv'), 'en');
+assert.strictEqual(O.missionCaptionLang('please, Jarvis, team mission: my priv'), 'en');
+assert.strictEqual(O.missionCaptionLang('por favor, missão da equipe: o meu'), 'pt');
+assert.strictEqual(O.missionCaptionLang('por favor missão da equipe'), 'pt');
+assert.strictEqual(O.missionCaptionLang('Jarvis, por favor, missão da equipe: o meu'), 'pt');
+assert.strictEqual(O.missionCaptionLang('please tell me about the office'), null);
 assert.strictEqual(O.missionCaptionLang('the office is closed'), null);
 assert.strictEqual(O.missionCaptionLang('hello Jarvis'), null);
 

@@ -170,8 +170,19 @@
   // the colon) has streamed in. Returns 'en'/'pt' or null. Broader
   // than detectCommand on purpose — caption safety, not parsing.
   function missionCaptionLang(text) {
-    const bare = String(text || '').trim()
-      .replace(/^(?:hey\s+|ol[aá]\s+|oi\s+)?jarvis[,:]?\s+/i, '');
+    let bare = String(text || '').trim();
+    // Mirror detectCommand's prefix stripping (and allow either
+    // order): "please, team mission: <goal>" and "por favor,
+    // missão da equipe: <objetivo>" must suppress the caption from
+    // the first partial transcript, before the goal streams in.
+    for (;;) {
+      const next = bare
+        .replace(/^(?:hey\s+|ol[aá]\s+|oi\s+)?jarvis[,:]?\s+/i, '')
+        .replace(/^(?:please|por favor)[,:]?\s+/i, '')
+        .trim();
+      if (next === bare) break;
+      bare = next;
+    }
     if (/^(?:team\s+mission|mission\s+for\s+the\s+team|give\s+the\s+team\s+a\s+mission|assign\s+the\s+team)\b/i.test(bare))
       return 'en';
     if (/^(?:miss[aã]o\s+da\s+equipe|miss[aã]o\s+para\s+a\s+equipe|d[aá]\s+uma\s+miss[aã]o\s+(?:à|a)\s+equipe)\b/i.test(bare))
