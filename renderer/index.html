@@ -2,13 +2,24 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https://api.anthropic.com https://api.openai.com https://api.meta.ai; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https://api.anthropic.com https://api.openai.com https://api.meta.ai https://api.open-meteo.com; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
 <title>Jarvis</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header>
   <div class="brand"><span class="dot"></span> JARVIS <span id="modeBadge" class="badge">demo mode</span></div>
+  <div class="headerSpacer"></div>
+  <button class="chip" id="memoryBtn" title="Shared memory status" aria-expanded="false" aria-controls="memoryPanel">Memory: not connected</button>
+  <button class="chip" id="menuBtn" aria-expanded="false" aria-controls="drawer" title="Menu: briefing, agents, brains, Mac health and more">Menu</button>
+  <button class="chip" id="settingsBtn">Settings</button>
+</header>
+
+<!-- Drawer: everything secondary lives here, hidden until Menu.
+     Same chip ids/data-chip handlers as before v0.15 — hidden,
+     not deleted. Brain selector and Mac health live here too. -->
+<aside id="drawer" hidden aria-label="Jarvis menu">
+  <div class="drawerHead"><span>Menu</span><button type="button" id="drawerClose" title="Close menu" aria-label="Close menu">✕</button></div>
   <nav id="chips">
     <button class="chip active" data-chip="chat">Início</button>
     <button class="chip" data-chip="briefing">Briefing</button>
@@ -27,10 +38,16 @@
     <button class="chip" id="connectionsBtn" title="What is connected in this app (honestly labelled)">Connections</button>
     <button class="chip" id="showcaseBtn" title="Cinematic showcase mode for recording (Esc exits)">Showcase</button>
   </nav>
-  <!-- Settings pinned outside the scrolling chip row: always reachable -->
-  <button class="chip" id="memoryBtn" title="Shared memory status">Memory: not connected</button>
-  <button class="chip" id="settingsBtn">Settings</button>
-</header>
+  <div id="brainBar" title="Jarvis chooses the best brain per task in Auto mode">
+    <span>Brain:</span>
+    <button class="brainBtn active" data-mode="auto">Auto</button>
+    <button class="brainBtn" data-mode="meta">Muse</button>
+    <button class="brainBtn" data-mode="anthropic">Claude</button>
+    <button class="brainBtn" data-mode="openai">ChatGPT</button>
+    <span id="brainHint">Auto: Claude for code/writing · ChatGPT for review · Muse for your life</span>
+  </div>
+  <article class="card" id="macCard"><h3>Mac health</h3><p id="macInfo">Not scanned yet.</p><div class="row"><button id="checkMac">Check my Mac</button></div><div class="row"><button data-hands="apps">What apps do I have?</button></div><div class="row"><button data-hands="storage">What's eating my storage?</button></div><div class="row"><button data-hands="caches">Show caches I can clear</button></div><small>Read-only scans. Deleting always asks first, exact target shown, goes to Trash.</small></article>
+</aside>
 
 <main>
   <!-- Showcase / cinematic mode overlay: backdrop, big captions,
@@ -56,44 +73,32 @@
       <button type="button" id="demoClose">Close</button>
     </div>
   </section>
-  <aside id="designCards" aria-label="Jarvis overview">
-    <article class="designCard dcTime"><span>◎ Galway</span><strong id="galwayClock">--:--</strong><small>Clima · —</small></article>
-    <article class="designCard dcRecovery"><span>❧ Recuperação</span><small>Sono · —<br>HRV · —</small></article>
-    <article class="designCard dcToday"><span>▦ Hoje</span><small>Agenda · —</small></article>
-    <article class="designCard dcAgents"><span>⬡ Agentes</span><small>Claude · configurações<br>GPT · configurações</small></article>
-  </aside>
+  <div id="centre">
   <section id="left">
     <div id="orbWrap">
       <canvas id="particleCanvas" width="340" height="380" aria-hidden="true"></canvas>
       <div id="orb" class="idle"><div class="ring r1"></div><div class="ring r2"></div><div class="core"></div></div>
-      <div id="particleStatus" aria-live="polite">STATUS: IDLE</div>
       <div id="orbState">Systems online</div>
       <div id="caption" aria-live="polite"></div>
       <button type="button" id="talkBtn" title="Talk to Jarvis">🎙 Talk</button>
       <button type="button" id="miniExpandBtn" title="Back to full Jarvis" hidden>⤢ Full</button>
     </div>
-    <section id="hudPanel" hidden aria-live="polite">
-      <div class="hudHead"><h2 id="hudTitle">Jarvis</h2><button id="hudClose" title="Close panel">✕</button></div>
-      <div id="hudBody"></div>
-    </section>
-    <div id="cards">
-      <article class="card"><h3>Training · demo</h3><p>Readiness — · Body Battery —<br>Your goal · from your vault</p><small>Demo data — edit in app.js</small></article>
-      <article class="card"><h3>Flights · demo</h3><p>Next trip · from your notes<br>not booked</p><small>Demo data — edit in app.js</small></article>
-      <article class="card"><h3>Snus · demo</h3><p>Step down gradually<br>from your tracker</p><small>Demo data — edit in app.js</small></article>
-      <article class="card" id="macCard"><h3>Mac health</h3><p id="macInfo">Not scanned yet.</p><div class="row"><button id="checkMac">Check my Mac</button></div><div class="row"><button data-hands="apps">What apps do I have?</button></div><div class="row"><button data-hands="storage">What's eating my storage?</button></div><div class="row"><button data-hands="caches">Show caches I can clear</button></div><small>Read-only scans. Deleting always asks first, exact target shown, goes to Trash.</small></article>
-      <article class="card"><h3>Briefing · demo</h3><p>Day off / shift, weather,<br>news: AI · geopolitics · markets</p><small>Demo data — edit in app.js</small></article>
+  </section>
+
+  <!-- In-app panel screen (v0.15): nav clicks open a real panel
+       here — Projects, Briefing, Saúde, Flights, Snus, Memória and
+       the existing HUD views. Chat composer stays pinned below,
+       right rail stays. Back returns to Início/chat. -->
+  <section id="panelView" hidden>
+    <div class="panelHead">
+      <button type="button" id="panelBack" title="Back to chat">← Início</button>
+      <h2 id="panelTitle">Jarvis</h2>
+      <button type="button" id="panelClose" title="Close panel" aria-label="Close panel">✕</button>
     </div>
+    <div id="panelBody"></div>
   </section>
 
   <section id="chatPanel">
-    <div id="brainBar" title="Jarvis chooses the best brain per task in Auto mode">
-      <span>Brain:</span>
-      <button class="brainBtn active" data-mode="auto">Auto</button>
-      <button class="brainBtn" data-mode="meta">Muse</button>
-      <button class="brainBtn" data-mode="anthropic">Claude</button>
-      <button class="brainBtn" data-mode="openai">ChatGPT</button>
-      <span id="brainHint">Auto: Claude for code/writing · ChatGPT for review · Muse for your life</span>
-    </div>
     <section id="memoryPanel" aria-live="polite">
       <div><strong id="memoryTitle">Memory not connected yet</strong>
       <p id="memoryText">Connect your private <b>jarvis-memory</b> vault once, and every brain here — plus Muse in chat — reads and journals the same memory. Nothing personal goes in the public code repo.</p></div>
@@ -109,6 +114,31 @@
       <button type="submit" id="sendBtn">Send</button>
     </form>
   </section>
+  </div>
+
+  <!-- Right rail (Leo, 2026-12-21): Galway weather, news, agents,
+       today. Real data only — Open-Meteo + BBC/G1 RSS via main,
+       agent status only from vault Memory/agents.md. Hidden in
+       showcase/mini and on narrow windows. -->
+  <aside id="rail" aria-label="Galway weather, news and agents">
+    <section class="railCard" id="weatherCard">
+      <h3>Galway</h3>
+      <div id="railWeather" aria-live="polite"><p class="railNote">Loading weather…</p></div>
+    </section>
+    <section class="railCard" id="newsCard">
+      <h3>News</h3>
+      <div id="railNews" aria-live="polite"><p class="railNote">Loading headlines…</p></div>
+    </section>
+    <section class="railCard" id="agentsCard">
+      <h3>Agents</h3>
+      <div id="railAgents"><p class="railNote">Loading roster…</p></div>
+    </section>
+    <section class="railCard" id="todayCard">
+      <h3>Today</h3>
+      <p class="railToday"><strong id="galwayClock">--:--</strong> <span id="railDate"></span></p>
+      <p class="railNote" id="railMemory">Memory: not connected</p>
+    </section>
+  </aside>
 </main>
 
 <dialog id="settings">
@@ -220,6 +250,8 @@
 <script src="secondbrain.js"></script>
 <script src="particles.js"></script>
 <script src="floating.js"></script>
+<script src="rail.js"></script>
+<script src="panels.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

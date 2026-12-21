@@ -159,14 +159,15 @@
   // visible/clickable in showcase — only chat history and the brain
   // bar hide. What Leo types is visible by his own choice.
   const HIDDEN_IN_SHOWCASE = Object.freeze([
-    'header', 'chips', 'settings', 'settingsBtn',
-    'brainBar', 'messages', 'cards', 'modeBadge'
+    'header', 'chips', 'settings', 'settingsBtn', 'menuBtn', 'drawer',
+    'brainBar', 'messages', 'rail', 'memoryPanel', 'modeBadge'
   ]);
   // Personal panels (briefing HUD etc.) only show when Leo explicitly
   // asked for that content in this session; demo data must be labelled.
   function panelVisibleInShowcase(panelId, explicitlyRequested) {
     if (HIDDEN_IN_SHOWCASE.includes(panelId)) return false;
-    if (panelId === 'hudPanel') return explicitlyRequested === true;
+    if (panelId === 'panelView' || panelId === 'hudPanel')
+      return explicitlyRequested === true;
     return true;
   }
 

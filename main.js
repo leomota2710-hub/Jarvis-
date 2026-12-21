@@ -165,6 +165,49 @@ ipcMain.handle('localVoice:probe', async (_e, payload) => {
   }
 });
 
+// ---------- Right rail news (v0.15) ----------
+// Headlines for the rail, fetched here in main against the fixed
+// NEWS_FEEDS allowlist in renderer/rail.js (BBC World/Business/
+// Technology + G1 Brasil + NYT World). The renderer cannot
+// supply a URL, so
+// this can never become a general fetch proxy; the renderer CSP
+// stays locked to the brain APIs + Open-Meteo. Each feed is
+// time-boxed and size-capped; a dead feed is reported by name and
+// the rest still render. Only our own window may ask.
+const rail = require('./renderer/rail');
+async function fetchFeed(feed) {
+  const res = await fetch(feed.url, {
+    signal: AbortSignal.timeout(8000),
+    headers: { 'User-Agent': 'Jarvis/0.15 (personal desktop app; RSS reader)' }
+  });
+  if (!res.ok) throw new Error(feed.source + ' ' + res.status);
+  // Redirects may not leave the feed's own hosts, and the body is
+  // refused up front when it declares an absurd size.
+  if (res.url && !rail.linkAllowed(res.url, feed.source) &&
+      !feed.hosts.some(h => { try {
+        const host = new URL(res.url).hostname.toLowerCase();
+        return host === h || host.endsWith('.' + h);
+      } catch { return false; } }))
+    throw new Error(feed.source + ' redirected off-allowlist');
+  const declared = Number(res.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > 2000000)
+    throw new Error(feed.source + ' feed too large');
+  const text = await res.text();
+  return rail.parseRss(text.slice(0, 600000), feed.source, feed.take);
+}
+ipcMain.handle('rail:news', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused', items: [] };
+  const settled = await Promise.allSettled(rail.NEWS_FEEDS.map(fetchFeed));
+  const lists = [], failed = [];
+  settled.forEach((r, i) => {
+    if (r.status === 'fulfilled' && r.value.length) lists.push(r.value);
+    else failed.push(rail.NEWS_FEEDS[i].source);
+  });
+  const items = rail.mergeHeadlines(lists);
+  return { ok: items.length > 0, items, failed, fetchedAt: Date.now(),
+    error: items.length ? null : 'No headlines returned' };
+});
+
 app.whenReady().then(() => { configureMediaPermissions(); createWindow(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

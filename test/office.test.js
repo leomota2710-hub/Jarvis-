@@ -223,11 +223,11 @@ assert.ok(/captionText: JarvisOffice\.showcaseAckCaption/.test(app),
   'mission realtime ack caption suppressed in showcase');
 assert.ok(/JarvisOffice\.missionCaptionLang/.test(app),
   'partial mission transcript caption suppressed');
-assert.ok(/if \(quiet && realtimeActive\) return;/.test(app),
+assert.ok(/if \(\(quiet && realtimeActive && !alwaysShow\) \|\| \(opts && opts\.panel\)\) return;/.test(app),
   'quiet office/mission summary must not duplicate the realtime ack');
 assert.ok(/brainLabel: 'Agent Office'/.test(app),
   'mission journalled');
-assert.ok(/dataset\.chip === 'office' && typeof JarvisOffice !== 'undefined'/.test(app),
+assert.ok(/chip === 'office' && typeof JarvisOffice !== 'undefined'/.test(app),
   'office chip load-guarded');
 
 console.log('office.test.js: all assertions passed');

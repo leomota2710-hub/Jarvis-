@@ -5,7 +5,8 @@ const css=fs.readFileSync(path.join(r,'styles.css'),'utf8');
 const app=fs.readFileSync(path.join(r,'app.js'),'utf8');
 assert(html.includes('id="memoryBtn"')&&html.includes('id="memoryPanel"'));
 assert(html.includes('jarvis-memory')&&html.includes('id="chooseMemoryVault"')&&html.includes('id="syncMemoryNow"'));
-assert(css.includes('design from zero')&&css.includes('#designCards,#cards{display:none!important}'));
+assert(css.includes('design from zero')||css.includes('Design from zero'));
+assert(!css.includes('#designCards')&&!html.includes('id="designCards"')&&!html.includes('id="cards"')); // v0.15: dead cards removed from DOM
 assert(css.includes('max-width:880px'));
 assert(app.includes('function refreshMemoryStatus')&&app.includes('Memory: connected'));
 console.log('clean.test.js PASS');

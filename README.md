@@ -66,7 +66,7 @@ Each chat call goes directly from your Mac to that provider.
 
 Rules and fallbacks:
 
-- The **Brain bar** above the chat forces a brain: Auto / Muse / Claude / ChatGPT.
+- The **Brain bar** in the Menu drawer forces a brain: Auto / Muse / Claude / ChatGPT.
 - Every Jarvis reply is labelled with the brain that answered and why,
   e.g. `Jarvis · Claude — code / writing`.
 - If the chosen brain has no key, Jarvis falls back to the next available
@@ -652,3 +652,49 @@ the note is updated today/yesterday and no non-negative items
 remain; attention items counted, "no vault data yet"
 when there is no note — never a fake all-clear. Orb label reads
 Falando/Speaking during the briefing and Em espera/Standby after.
+
+## Clean front end + right rail (v0.15.0)
+
+Leo photographed v0.14 and called it messy: 16 menu chips across the
+top, the brain selector over the chat, and the memory setup panel
+expanded even though memory was connected. v0.15 fixes exactly that:
+
+- **Header:** JARVIS, the Memory pill, one quiet **Menu** button and
+  **Settings**. Nothing else.
+- **Drawer:** the 16 chips (Início, Briefing, Saúde, …), the brain
+  selector and Mac health live in a hidden drawer behind Menu — same
+  buttons, same handlers, hidden not deleted. Esc or clicking outside
+  closes it.
+- **Memory:** once connected, the setup panel collapses to the header
+  pill; tap the pill to reopen it (sync lives there). Sync results
+  always re-open it so nothing is hidden. Not connected = panel shown.
+- **Right rail** (Leo asked for weather, news and the agents):
+  - **Galway weather** — live from Open-Meteo (free, no API key):
+    temperature, condition, wind/gusts, source + update age.
+  - **News** — real headlines from BBC World, BBC Business, BBC
+    Technology, G1 Brasil and NYT World, fetched by the main process against a
+    fixed allowlist (the renderer cannot supply a URL), each labelled
+    with source and age; click opens the article in your browser.
+  - **Agents** — the compact roster; status only from your vault
+    `Memory/agents.md`, so nobody is shown working without a report,
+    and Publisher/Inbox always show "needs your OK".
+  - **Today** — Galway clock/date and memory status.
+  Weather/news are cached with timestamps and refreshed every
+  30 minutes; offline shows the last update labelled as such, and
+  with no cache it says unavailable — headlines and weather are
+  never invented. The rail hides on narrow windows, in showcase
+  mode and in mini mode, so the chat stays central and filming
+  stays clean. No backdrop blur or heavy animation: Intel-Mac light.
+
+- **Panels, not copied messages:** clicking a menu item opens a real
+  screen inside Jarvis (composer and right rail stay, ← Início goes
+  back). **Projetos** shows the building of Jarvis itself as a stage
+  graphic — done / now / next, where we are and what we need to do,
+  labelled stages rather than an invented percentage — plus the
+  channel status from your vault. **Briefing, Saúde, Flights, Snus
+  and Memória** are honest panels fed only by `Memory/briefing.md`
+  in your vault, with a clear "no data yet" state until Muse writes
+  it there. Agentes, Office, Watchtower, Second brain, Hands,
+  System check and Connections open their existing views in the
+  same panel screen, silently — no chat message is copied or spoken
+  on a click.

@@ -115,7 +115,7 @@ const orb = $('#orb'), orbState = $('#orbState');
 // to start, the CSS orb below stays visible as the fallback.
 const particleFace = (typeof JarvisParticles !== 'undefined')
   ? JarvisParticles.create($('#particleCanvas'),
-      { statusEl: $('#particleStatus'), captionEl: $('#caption') })
+      { captionEl: $('#caption') })
   : null;
 if (particleFace) $('#orbWrap').classList.add('particles-on');
 // Apply the saved avatar colour: CSS variables (orb/dot/buttons)
@@ -150,11 +150,24 @@ function refreshBadge() {
   document.querySelectorAll('.brainBtn').forEach(x => x.classList.toggle('active', x.dataset.mode === settings.mode));
 }
 
+let memoryExpanded = false;
 function refreshMemoryStatus(state) {
   const btn = $('#memoryBtn'), panel = $('#memoryPanel');
   if (!btn || !panel) return;
   const connected = !!(settings.vaultPath && vaultVerified);
   const chosen = !!settings.vaultPath;
+  // v0.15: once connected the setup panel collapses to the header
+  // pill (Leo photographed it expanded over his chat). A status
+  // message re-opens it so sync results are never hidden; tapping
+  // the pill toggles it. Not connected = always visible.
+  if (state) memoryExpanded = true;
+  panel.hidden = connected && !memoryExpanded;
+  btn.setAttribute('aria-expanded', String(!panel.hidden));
+  const railMemory = $('#railMemory');
+  if (railMemory) railMemory.textContent = connected
+    ? 'Memory connected · ' + vaultNotes.length + ' notes'
+    : chosen ? 'Memory: vault loaded, not verified'
+    : 'Memory: not connected';
   btn.textContent = connected ? 'Memory: connected · ' + vaultNotes.length + ' notes'
     : chosen ? 'Memory: vault loaded, not verified' : 'Memory: not connected';
   btn.classList.toggle('live', connected);
@@ -164,6 +177,7 @@ function refreshMemoryStatus(state) {
     ? vaultNotes.length + ' notes loaded from your private jarvis-memory repo. ' + (settings.useVault === false ? 'Reading memory is off in Settings. ' : 'Jarvis reads them before answering. ') + (settings.writeMemory === false ? 'Journal writing is off in Settings.' : 'Each conversation is journalled.')
     : 'Connect your private jarvis-memory vault once, and every brain here — plus Muse in chat — reads and journals the same memory. Nothing personal goes in the public code repo.';
   $('#memorySteps').hidden = false;
+  renderRailAgents();
   if (state) $('#memoryText').textContent = state;
 }
 function addMsg(role, text, brainLabel, opts) {
@@ -351,29 +365,39 @@ async function ask(text, opts) {
   }
 }
 
-$('#composer').addEventListener('submit', (e) => { e.preventDefault(); const v = $('#input').value; $('#input').value = ''; ask(v); });
+$('#composer').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const v = $('#input').value; $('#input').value = '';
+  // Reply lands in chat: leave the panel so Leo sees it. Ritual
+  // commands that open a panel re-open it themselves.
+  if (!$('#panelView').hidden && !showcaseState.active) closePanel();
+  ask(v);
+});
 
-// Chips: quick prompts
-const chipPrompts = {
-  training: 'How should I think about training this week, around my work shifts?',
-  channel: 'Give me one strong video idea for my money and self-improvement channel, with the hook first line.',
-  flights: 'What is the status of the flight plan in my notes, and what is the next step?',
-  snus: 'I have a craving right now. Talk me through the next 10 minutes.',
-  vault: 'What do my Obsidian notes say that is most important right now?'
-};
+// Nav chips open real in-app panels (v0.15, Leo: "I want to click
+// in that and go to another panel" — never a copied chat message).
+// Panel renderers are defined with the rituals below; function
+// declarations hoist, so routing can live here.
 document.querySelectorAll('.chip[data-chip]').forEach(c => c.addEventListener('click', () => {
-  document.querySelectorAll('.chip').forEach(x => x.classList.remove('active')); c.classList.add('active');
-  if (c.dataset.chip === 'briefing') runBriefing(lastLang, {});
-  else if (c.dataset.chip === 'agents') runAgents(lastLang, {});
-  else if (c.dataset.chip === 'office' && typeof JarvisOffice !== 'undefined')
-    runOffice({ type: 'office', lang: lastLang }, {});
-  else if (c.dataset.chip === 'watchtower') runWatchtower(lastLang, {});
-  else if (c.dataset.chip === 'secondbrain' && typeof JarvisSecondBrain !== 'undefined')
-    runSecondBrain({ type: 'second-brain', lang: lastLang }, {});
-  else if (c.dataset.chip === 'hands') runHandsMode(lastLang, {});
-  else if (c.dataset.chip === 'system') runSystemCheck(lastLang, {});
-  else if (chipPrompts[c.dataset.chip]) ask(chipPrompts[c.dataset.chip]);
-  $('#input').focus();
+  document.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
+  c.classList.add('active');
+  setDrawer(false);
+  const chip = c.dataset.chip, panel = { quiet: true, panel: true };
+  if (chip === 'chat') { closePanel(); $('#input').focus(); }
+  else if (chip === 'briefing') renderBriefingPanel(lastLang);
+  else if (chip === 'training') renderTopicPanel('training', lastLang);
+  else if (chip === 'channel') renderProjectsPanel(lastLang);
+  else if (chip === 'flights') renderTopicPanel('flights', lastLang);
+  else if (chip === 'snus') renderTopicPanel('snus', lastLang);
+  else if (chip === 'vault') renderMemoryPanel(lastLang);
+  else if (chip === 'agents') runAgents(lastLang, panel);
+  else if (chip === 'office' && typeof JarvisOffice !== 'undefined')
+    runOffice({ type: 'office', lang: lastLang }, panel);
+  else if (chip === 'watchtower') runWatchtower(lastLang, panel);
+  else if (chip === 'secondbrain' && typeof JarvisSecondBrain !== 'undefined')
+    runSecondBrain({ type: 'second-brain', lang: lastLang }, panel);
+  else if (chip === 'hands') runHandsMode(lastLang, panel);
+  else if (chip === 'system') runSystemCheck(lastLang, panel);
 }));
 
 // Voice conversation: tap Talk once -> listen -> transcribe -> brain ->
@@ -784,12 +808,31 @@ $('#talkBtn').addEventListener('click', async () => {
 });
 
 
-// Panels toggle: cards/Mac health stay out of the humanoid's way until asked
-$('#cardsBtn')?.addEventListener('click', () => $('#cards').classList.toggle('open'));
-$('#miniBtn')?.addEventListener('click', () =>
-  runFloatingCommand({ type: 'mini-toggle', lang: lastLang }, {}));
-$('#connectionsBtn')?.addEventListener('click', () =>
-  runFloatingCommand({ type: 'connections', lang: lastLang }, {}));
+// Drawer (v0.15): chips, brain selector and Mac health live here,
+// hidden until Menu — the header stays JARVIS + Memory + Menu +
+// Settings. Same handlers as before; hidden, not deleted.
+function setDrawer(open) {
+  const drawer = $('#drawer'), btn = $('#menuBtn');
+  if (!drawer) return;
+  drawer.hidden = !open;
+  if (btn) btn.setAttribute('aria-expanded', String(!!open));
+}
+$('#menuBtn')?.addEventListener('click', () => setDrawer($('#drawer').hidden));
+$('#drawerClose')?.addEventListener('click', () => setDrawer(false));
+document.addEventListener('click', (e) => {
+  const drawer = $('#drawer');
+  if (!drawer || drawer.hidden) return;
+  if (!drawer.contains(e.target) && !$('#menuBtn').contains(e.target))
+    setDrawer(false);
+});
+$('#miniBtn')?.addEventListener('click', () => {
+  setDrawer(false);
+  runFloatingCommand({ type: 'mini-toggle', lang: lastLang }, {});
+});
+$('#connectionsBtn')?.addEventListener('click', () => {
+  setDrawer(false);
+  runFloatingCommand({ type: 'connections', lang: lastLang }, { quiet: true, panel: true });
+});
 $('#miniExpandBtn')?.addEventListener('click', () =>
   runFloatingCommand({ type: 'mini-off', lang: lastLang }, {}));
 
@@ -934,24 +977,37 @@ $('#syncVault').addEventListener('click', async () => {
 });
 $('#clearKey').addEventListener('click', () => { for (const p of ['meta','anthropic','openai']) $('#key-' + p).value = ''; });
 
-$('#memoryBtn')?.addEventListener('click', () => { $('#memoryPanel').scrollIntoView({behavior:'smooth',block:'center'}); $('#memoryPanel').classList.add('pulse'); setTimeout(()=>$('#memoryPanel').classList.remove('pulse'),1200); });
+$('#memoryBtn')?.addEventListener('click', () => {
+  if (!$('#panelView').hidden) closePanel();
+  memoryExpanded = !memoryExpanded;
+  refreshMemoryStatus();
+  if (memoryExpanded) {
+    $('#memoryPanel').scrollIntoView({behavior:'smooth',block:'center'});
+    $('#memoryPanel').classList.add('pulse');
+    setTimeout(()=>$('#memoryPanel').classList.remove('pulse'),1200);
+  }
+});
 $('#copyMemoryClone')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#memoryClone').textContent); refreshMemoryStatus('Clone line copied. Paste it in Terminal, then choose the folder.'); } catch { refreshMemoryStatus('Copy failed — select the clone line and copy it manually.'); } });
-$('#chooseMemoryVault')?.addEventListener('click', async () => {
+// Shared by the setup panel and the Memória panel: both await the
+// real result, so neither shows stale state after sync/choose.
+async function chooseMemoryVault() {
   if (!window.jarvisAPI) { refreshMemoryStatus('Folder picker needs the Electron app (npm start).'); return; }
   const p = await window.jarvisAPI.pickVault(); if (!p) return;
   settings.vaultPath = p; const wasOff = settings.useVault === false; settings.useVault = true; store.set('settings', settings);
   const ok = await loadVault();
   const note = wasOff ? ' Memory reading was switched back on (it was off in Settings).' : '';
   refreshMemoryStatus((ok ? 'Folder chosen.' : 'Folder chosen. If it is empty, copy vault-template into it, then Sync memory.') + note);
-});
-$('#syncMemoryNow')?.addEventListener('click', async () => {
+}
+async function syncMemory() {
   if (!settings.vaultPath) { refreshMemoryStatus('Choose the jarvis-memory folder first.'); return; }
   if (!window.jarvisAPI || !window.jarvisAPI.syncVault) { refreshMemoryStatus('Sync needs the Electron app (npm start).'); return; }
   refreshMemoryStatus('Syncing memory…');
   const r = await window.jarvisAPI.syncVault(settings.vaultPath);
   if (r.ok) { await loadVault(); refreshMemoryStatus('Memory synced: ' + r.steps.join(' · ') + '. Now tell Muse in chat: memory repo ready.'); }
   else refreshMemoryStatus('Sync stopped: ' + r.error);
-});
+}
+$('#chooseMemoryVault')?.addEventListener('click', chooseMemoryVault);
+$('#syncMemoryNow')?.addEventListener('click', syncMemory);
 $('#saveSettings').addEventListener('click', async (e) => {
   e.preventDefault();
   // Local voice: validate BEFORE mutating/saving anything. Enabling
@@ -1195,13 +1251,36 @@ function hudEl(tag, cls, text) {
   if (text != null) el.textContent = text;
   return el;
 }
-function showHud(title) {
-  const panel = $('#hudPanel'), body = $('#hudBody');
-  $('#hudTitle').textContent = title;
+// In-app panel screen (v0.15): every HUD view and nav panel opens
+// here, swapping the centre area. Composer stays pinned below and
+// the right rail stays; Back/Início returns to chat. Clicking a
+// nav item never copies a message into the chat (Leo, 2026-12-21).
+let panelGen = 0;
+function openPanel(title) {
+  const panel = $('#panelView'), body = $('#panelBody');
+  $('#panelTitle').textContent = title;
   body.textContent = '';
   panel.hidden = false;
+  panelGen++;
+  body.dataset.gen = String(panelGen);
+  // In showcase an explicitly requested panel shows below the orb
+  // (Talk/captions stay on camera); elsewhere it swaps the centre.
+  if (!showcaseState.active) document.body.classList.add('panel-open');
+  panel.scrollTop = 0;
   return body;
 }
+function panelStale(body) {
+  return !body || body.dataset.gen !== String(panelGen) ||
+    $('#panelView').hidden;
+}
+function closePanel() {
+  panelGen++;
+  $('#panelView').hidden = true;
+  document.body.classList.remove('panel-open');
+  document.querySelectorAll('.chip[data-chip]').forEach(x =>
+    x.classList.toggle('active', x.dataset.chip === 'chat'));
+}
+function showHud(title) { return openPanel(title); }
 function hudSection(body, title, lines) {
   const sec = hudEl('div', 'hudSection');
   sec.append(hudEl('h3', null, title));
@@ -1211,7 +1290,129 @@ function hudSection(body, title, lines) {
   body.append(sec);
   return sec;
 }
-$('#hudClose')?.addEventListener('click', () => { $('#hudPanel').hidden = true; });
+// ---------- Nav panels: Projects / Briefing / topics / Memory ----------
+// Data honesty: Projects stages come from panels.js (updated only
+// when a stage ships); Briefing/Saúde/Flights/Snus lines come only
+// from the vault briefing note, empty state otherwise. No panel
+// click ever writes a message into the chat or speaks unasked.
+async function briefingNoteText() {
+  await loadVault();
+  const note = JarvisRituals.findBriefingNote(vaultNotes);
+  return note ? note.text : '';
+}
+async function renderProjectsPanel(lang) {
+  const pt = lang === 'pt';
+  const body = openPanel(pt ? 'Projetos' : 'Projects');
+  if (typeof JarvisPanels === 'undefined') {
+    body.append(hudEl('p', 'hudNote', 'Projects panel unavailable in this build.'));
+    return;
+  }
+  const stages = JarvisPanels.JARVIS_STAGES;
+  const summary = JarvisPanels.stageSummary(stages);
+  hudSection(body, pt ? 'A construir o Jarvis' : 'Building Jarvis', []);
+  body.append(hudEl('p', 'hudNote',
+    (pt ? 'Onde estamos: ' : 'Where we are: ') + summary.label +
+    (pt ? '. Etapas, não uma percentagem inventada.'
+        : '. Stages, not an invented percentage.')));
+  const track = hudEl('div', 'stageTrack');
+  for (const st of stages) track.append(hudEl('div', 'stageSeg ' + st.status));
+  body.append(track);
+  const list = hudEl('div', 'stageList');
+  const statusWord = { done: pt ? 'Feito' : 'Done',
+    current: pt ? 'Agora' : 'Now', next: pt ? 'A seguir' : 'Next' };
+  for (const st of stages) {
+    const row = hudEl('div', 'stageRow ' + st.status);
+    const main = hudEl('div');
+    const head = hudEl('div', 'stageTitle', st.title);
+    main.append(head, hudEl('div', 'stageDetail', st.detail));
+    row.append(hudEl('span', 'stageDot'), main,
+      hudEl('span', 'stageStatus', statusWord[st.status]));
+    list.append(row);
+  }
+  body.append(list);
+  hudSection(body, pt ? 'O que falta fazer' : 'What we need to do', []);
+  for (const step of JarvisPanels.JARVIS_NEXT_STEPS) {
+    const row = hudEl('div', 'nextStep');
+    row.append(hudEl('span', 'who', step.who), hudEl('span', null, step.text));
+    body.append(row);
+  }
+  // Channel project: only what the vault briefing actually says.
+  const text = await briefingNoteText();
+  if (panelStale(body)) return;
+  const lines = JarvisPanels.topicLines(text, 'channel');
+  hudSection(body, pt ? 'Canal' : 'Channel',
+    lines.length ? lines : [JarvisPanels.emptyState('channel', lang)]);
+}
+async function renderBriefingPanel(lang) {
+  const pt = lang === 'pt';
+  const body = openPanel(pt ? 'Briefing' : 'Briefing');
+  const text = await briefingNoteText();
+  if (panelStale(body)) return;
+  const briefing = JarvisRituals.composeBriefing({
+    now: new Date(), lang, formal: settings.formalPersona,
+    changelog: (typeof JarvisChangelog !== 'undefined')
+      ? JarvisChangelog.CHANGELOG : [],
+    briefingText: text, hasVault: !!settings.vaultPath });
+  for (const sec of briefing.sections) hudSection(body, sec.title, sec.lines);
+  if (!text) body.append(hudEl('p', 'hudNote', pt
+    ? 'Sem Memory/briefing.md no cofre ainda — inbox, pendências, tempo e notícias aparecem aqui quando o Muse o escrever e sincronizares a memória.'
+    : 'No Memory/briefing.md in the vault yet — inbox, commitments, weather and news appear here once Muse writes it and you sync memory.'));
+  body.append(hudEl('p', 'hudNote', pt
+    ? 'Queres o briefing falado? Diz "Bom dia, Jarvis".'
+    : 'Want it spoken? Say "Bom dia, Jarvis" or ask for the morning briefing.'));
+}
+async function renderTopicPanel(topic, lang) {
+  const pt = lang === 'pt';
+  const titles = { training: pt ? 'Saúde' : 'Health',
+    flights: 'Flights', snus: 'Snus' };
+  const body = openPanel(titles[topic] || topic);
+  const text = await briefingNoteText();
+  if (panelStale(body)) return;
+  const lines = (typeof JarvisPanels !== 'undefined')
+    ? JarvisPanels.topicLines(text, topic) : [];
+  if (lines.length) hudSection(body, titles[topic], lines);
+  else body.append(hudEl('p', 'hudNote',
+    (typeof JarvisPanels !== 'undefined')
+      ? JarvisPanels.emptyState(topic, lang)
+      : 'No data in the vault yet.'));
+  body.append(hudEl('p', 'hudNote', pt
+    ? 'Fonte única: Memory/briefing.md no teu cofre. Pergunta-me no chat para conversarmos sobre isto.'
+    : 'Single source: Memory/briefing.md in your vault. Ask me in chat to talk it through.'));
+}
+async function renderMemoryPanel(lang) {
+  const pt = lang === 'pt';
+  const body = openPanel(pt ? 'Memória' : 'Memory');
+  await loadVault();
+  if (panelStale(body)) return;
+  const connected = !!(settings.vaultPath && vaultVerified);
+  hudSection(body, pt ? 'Memória partilhada' : 'Shared memory', [
+    connected
+      ? (pt ? 'Ligada: ' : 'Connected: ') + vaultNotes.length +
+        (pt ? ' notas do teu repositório privado jarvis-memory. Todos os cérebros leem e escrevem a mesma memória.'
+            : ' notes from your private jarvis-memory repo. Every brain reads and journals the same memory.')
+      : settings.vaultPath
+        ? (pt ? 'Pasta escolhida, ainda não verificada como jarvis-memory. Sincroniza para confirmar.'
+              : 'Folder chosen, not yet verified as jarvis-memory. Sync to confirm.')
+        : (pt ? 'Ainda não ligada. Liga o cofre privado jarvis-memory uma vez e todos os cérebros partilham a mesma memória.'
+              : 'Not connected yet. Connect the private jarvis-memory vault once and every brain shares the same memory.')
+  ]);
+  const row = hudEl('div', 'row');
+  const choose = hudEl('button', null,
+    pt ? 'Escolher a pasta jarvis-memory' : 'Choose the jarvis-memory folder');
+  choose.addEventListener('click', async () => { await chooseMemoryVault(); renderMemoryPanel(lang); });
+  const sync = hudEl('button', null, pt ? 'Sincronizar memória' : 'Sync memory');
+  sync.addEventListener('click', async () => {
+    await syncMemory();
+    renderMemoryPanel(lang);
+  });
+  row.append(choose, sync);
+  body.append(row);
+  body.append(hudEl('p', 'hudNote', pt
+    ? 'Nada pessoal vai para o repositório público de código.'
+    : 'Nothing personal goes in the public code repo.'));
+}
+$('#panelClose')?.addEventListener('click', () => { closePanel(); $('#input').focus(); });
+$('#panelBack')?.addEventListener('click', () => { closePanel(); $('#input').focus(); });
 
 async function runBriefing(lang, opts) {
   // Identity ritual first (honest, non-biometric): brief checking
@@ -1269,6 +1470,7 @@ let miniMode = false;
 // state left exactly as it was, never a layout/window desync that
 // could hide the expand button inside a still-mini window).
 async function setMiniMode(on) {
+  if (on) { closePanel(); setDrawer(false); }
   let result = 'layout';
   if (window.jarvisAPI && window.jarvisAPI.setMiniMode) {
     const r = await window.jarvisAPI.setMiniMode(on).catch(() => null);
@@ -1435,8 +1637,7 @@ async function runSystemCheck(lang, opts) {
     body.append(row);
   }
   body.append(hudEl('p', 'hudNote', result.summary));
-  addMsg('assistant', result.summary);
-  await speak(result.summary, true);
+  if (!(opts && opts.quiet)) { addMsg('assistant', result.summary); await speak(result.summary, true); }
   setOrb('idle', result.allClear ? 'All clear' : 'Systems online');
 }
 
@@ -1490,8 +1691,7 @@ async function runAgents(lang, opts) {
     : (pt
       ? 'Divididos, ' + who + '. ' + roster.length + ' agentes no roster; ' + needsOk + ' esperam sempre pelo teu OK. '
       : 'Split up, ' + who + '. ' + roster.length + ' agents on the roster; ' + needsOk + ' always wait for your OK. ')) + nextText;
-  addMsg('assistant', summary);
-  await speak(summary, true);
+  if (!(opts && opts.quiet)) { addMsg('assistant', summary); await speak(summary, true); }
   setOrb('idle', 'Systems online');
 }
 
@@ -1789,7 +1989,7 @@ async function runOffice(cmd, opts) {
     // Quiet (realtime) success stays silent — the realtime ack is
     // the reply. A refusal/failure is ALWAYS shown in chat: the
     // ack must never be the only word when nothing was saved.
-    if (quiet && realtimeActive && !alwaysShow) return;
+    if ((quiet && realtimeActive && !alwaysShow) || (opts && opts.panel)) return;
     addMsg('assistant', msg);
     await speak(msg, forceSpeak);
   };
@@ -1902,7 +2102,7 @@ async function runSecondBrain(cmd, opts) {
   // Quiet mode: the realtime ack is the ONE chat/spoken reply. If
   // Leo stopped realtime while this ran, deliver instead of silence.
   const deliver = async (msg, forceSpeak) => {
-    if (quiet && realtimeActive) return;
+    if ((quiet && realtimeActive) || (opts && opts.panel)) return;
     addMsg('assistant', msg);
     await speak(msg, forceSpeak);
   };
@@ -1990,7 +2190,7 @@ async function runSecondBrain(cmd, opts) {
 
 // ---------- Showcase / cinematic mode + demo teleprompter ----------
 // Pure logic in showcase.js (tested); this is DOM + wiring only.
-// Privacy: entering showcase closes Settings, hides cards and any HUD
+// Privacy: entering showcase closes Settings, the drawer and any panel
 // already open (it may hold personal briefing data). A HUD only comes
 // back when Leo explicitly runs that command again. Captions are
 // redacted in showcase.js; the system-check vault path is redacted
@@ -2004,7 +2204,6 @@ function applyShowcaseState() {
   if (s.active) {
     const dlg = $('#settings');
     if (dlg && dlg.open) dlg.close();
-    $('#cards').classList.remove('open');
     $('#showcaseStatus').textContent =
       JarvisShowcase.statusLabel(particleFace ? particleFace.getState() : 'idle');
   } else {
@@ -2026,7 +2225,7 @@ function dispatchShowcase(action) {
     wakeMusicPlayer.stop(1.2);
   // Entering (or waking into) showcase: clear anything personal that
   // was on screen before the camera-friendly scene takes over.
-  if (!wasActive && showcaseState.active) $('#hudPanel').hidden = true;
+  if (!wasActive && showcaseState.active) { closePanel(); setDrawer(false); }
   applyShowcaseState();
   // Input + Talk stay available in showcase (Leo, 2026-12-21):
   // focus the type box on entering/leaving so he can type at once.
@@ -2104,6 +2303,7 @@ async function runShowcaseCommand(cmd, opts) {
   setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
 }
 $('#showcaseBtn')?.addEventListener('click', () => {
+  setDrawer(false);
   dispatchShowcase({ type: 'toggle' });
   if (showcaseState.active)
     setShowcaseCaption('assistant', JarvisShowcase.wakeLine(new Date(), lastLang, settings.formalPersona));
@@ -2121,18 +2321,176 @@ document.addEventListener('keydown', (e) => {
   if (dlg && dlg.open) return; // dialog owns Esc (closes itself only)
   // Esc/stop safety gate (handsmode.js): Esc exits showcase, closes
   // any open HUD panel and stops speech — nothing carries on.
-  if (e.key === 'Escape' && (showcaseState.active || miniMode || !$('#hudPanel').hidden)) {
+  if (e.key === 'Escape' && !$('#drawer').hidden) setDrawer(false);
+  if (e.key === 'Escape' && (showcaseState.active || miniMode || !$('#panelView').hidden)) {
     if (showcaseState.active) dispatchShowcase({ type: 'exit' });
     if (miniMode) setMiniMode(false); // Esc also un-floats
-    $('#hudPanel').hidden = true; stopSpeaking();
+    closePanel(); stopSpeaking();
   }
 });
 
-// Galway clock on the design card: minute updates only (light).
+// ---------- Right rail (v0.15): weather, news, agents, today ----------
+// Real data only (rail.js): Galway weather from Open-Meteo (no key),
+// headlines from BBC/G1 RSS fetched by the main process against a
+// fixed allowlist, agent status only from vault Memory/agents.md.
+// Cached in localStorage with fetch timestamps; stale cache is
+// labelled with its age, offline with no cache says unavailable.
+// Refresh: on boot when stale, then every 30 minutes. Never hammer.
+function railEl(tag, cls, text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+function renderRailWeather(w, note) {
+  const box = $('#railWeather'); if (!box) return;
+  box.replaceChildren();
+  if (!w) {
+    box.append(railEl('p', 'railNote',
+      note || 'Weather unavailable — check your connection.'));
+    return;
+  }
+  box.append(railEl('div', 'railTemp', w.tempC + '°C'),
+    railEl('div', 'railCond', w.condition));
+  const meta = [];
+  if (w.feelsC !== null && w.feelsC !== w.tempC) meta.push('Feels ' + w.feelsC + '°C');
+  meta.push('Wind ' + w.windKmh + ' km/h' +
+    (w.gustsKmh !== null ? ', gusts ' + w.gustsKmh + ' km/h' : ''));
+  box.append(railEl('div', 'railMeta', meta.join(' · ')));
+  box.append(railEl('p', 'railNote', w.source + ' · updated ' +
+    (JarvisRail.agoLabel(w.fetchedAt) || 'time unknown') +
+    (note ? ' · ' + note : '')));
+}
+function renderRailNews(items, fetchedAt, note) {
+  const box = $('#railNews'); if (!box) return;
+  box.replaceChildren();
+  if (!items || !items.length) {
+    box.append(railEl('p', 'railNote',
+      note || 'Headlines unavailable — check your connection.'));
+    return;
+  }
+  for (const item of items) {
+    const b = railEl('button', 'railHeadline');
+    b.type = 'button';
+    b.title = 'Open in browser: ' + item.source;
+    b.append(railEl('span', 'hlTitle', item.title),
+      railEl('span', 'hlMeta', item.source +
+        (item.publishedAt ? ' · ' + JarvisRail.agoLabel(item.publishedAt) : '')));
+    b.addEventListener('click', () => {
+      if (window.jarvisAPI && window.jarvisAPI.hands)
+        window.jarvisAPI.hands.openUrl(item.link);
+    });
+    box.append(b);
+  }
+  box.append(railEl('p', 'railNote', 'BBC · G1 · NYT · updated ' +
+    (JarvisRail.agoLabel(fetchedAt) || 'time unknown') +
+    (note ? ' · ' + note : '')));
+}
+// Agents card: plain roster from office.js; a status word only
+// where the vault report (or the approval gate) says so — nobody
+// is shown working without a Memory/agents.md report.
+function renderRailAgents() {
+  const box = $('#railAgents'); if (!box) return;
+  if (typeof JarvisOffice === 'undefined') {
+    box.replaceChildren(railEl('p', 'railNote', 'Roster unavailable.'));
+    return;
+  }
+  const note = (typeof JarvisRituals !== 'undefined')
+    ? JarvisRituals.findAgentsNote(vaultNotes) : null;
+  const view = JarvisOffice.composeOffice({
+    reportsText: note ? note.text : '', showcase: showcaseState.active });
+  box.replaceChildren();
+  for (const room of view.rooms)
+    for (const a of room.agents) {
+      const row = railEl('div', 'railAgent ' + a.status);
+      row.append(railEl('span', 'agentDot'), railEl('span', '', a.name),
+        railEl('span', 'agentStatus',
+          a.status === 'needs-ok' ? 'needs OK' : a.status));
+      box.append(row);
+    }
+  box.append(railEl('p', 'railNote', note
+    ? 'Status from the last vault report (Memory/agents.md) — not live telemetry.'
+    : 'Roster only — status appears when Memory/agents.md reports it.'));
+}
+async function refreshRail(force) {
+  if (typeof JarvisRail === 'undefined') return;
+  const rawCache = store.get('railCache', {});
+  // Corrupt/hand-edited cache must never break the rail: only
+  // well-shaped weather/news entries are painted or kept.
+  const cache = {};
+  if (rawCache && typeof rawCache === 'object') {
+    const w = rawCache.weather;
+    if (w && Number.isFinite(w.tempC) && Number.isFinite(w.windKmh) &&
+        typeof w.condition === 'string') cache.weather = w;
+    const n = rawCache.news;
+    if (n && Array.isArray(n.items) && n.items.every(i => i &&
+        typeof i.title === 'string' && typeof i.link === 'string' &&
+        typeof i.source === 'string' &&
+        (typeof JarvisRail === 'undefined' ||
+         JarvisRail.linkAllowed(i.link, i.source))))
+      cache.news = n;
+  }
+  const now = Date.now();
+  // Paint cache first (labelled by age), then refresh what is stale.
+  if (cache.weather) renderRailWeather(cache.weather);
+  if (cache.news) renderRailNews(cache.news.items, cache.news.fetchedAt);
+  renderRailAgents();
+  const jobs = [];
+  if (force || !cache.weather || JarvisRail.isStale(cache.weather.fetchedAt, now))
+    jobs.push((async () => {
+      try {
+        const res = await fetch(JarvisRail.WEATHER_URL,
+          { signal: AbortSignal.timeout(8000) });
+        if (!res.ok) throw new Error('weather ' + res.status);
+        const w = JarvisRail.parseWeather(await res.json(), Date.now());
+        if (!w) throw new Error('weather payload unusable');
+        cache.weather = w; store.set('railCache', cache);
+        renderRailWeather(w);
+      } catch {
+        if (cache.weather)
+          renderRailWeather(cache.weather, 'offline — showing last update');
+        else renderRailWeather(null);
+      }
+    })());
+  if (force || !cache.news || JarvisRail.isStale(cache.news.fetchedAt, now))
+    jobs.push((async () => {
+      try {
+        if (!window.jarvisAPI || !window.jarvisAPI.railNews)
+          throw new Error('news needs the Electron app');
+        const r = await window.jarvisAPI.railNews();
+        if (!r || !r.ok || !r.items || !r.items.length)
+          throw new Error((r && r.error) || 'no headlines returned');
+        cache.news = { items: r.items, fetchedAt: r.fetchedAt };
+        store.set('railCache', cache);
+        renderRailNews(r.items, r.fetchedAt,
+          r.failed && r.failed.length ? r.failed.join(', ') + ' unavailable' : '');
+      } catch {
+        if (cache.news)
+          renderRailNews(cache.news.items, cache.news.fetchedAt,
+            'offline — showing last update');
+        else renderRailNews(null, null,
+          window.jarvisAPI ? null
+            : 'Headlines need the Electron app (npm start).');
+      }
+    })());
+  await Promise.all(jobs);
+}
+refreshRail(false);
+setInterval(() => refreshRail(false), 30 * 60 * 1000);
+
+// Galway clock + date in the Today card: minute updates only.
 (function galwayClock() {
   const el = document.getElementById('galwayClock');
+  const dateEl = document.getElementById('railDate');
   if (!el) return;
-  const tick = () => { el.textContent = new Intl.DateTimeFormat('pt-BR',
-    { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Dublin' }).format(new Date()); };
+  const tick = () => {
+    const now = new Date();
+    el.textContent = new Intl.DateTimeFormat('en-GB',
+      { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Dublin' }).format(now);
+    if (dateEl) dateEl.textContent = '· Galway · ' +
+      new Intl.DateTimeFormat('en-GB',
+        { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Dublin' })
+        .format(now);
+  };
   tick(); setInterval(tick, 30000);
 })();

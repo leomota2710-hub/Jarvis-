@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   localVoiceTts: (payload) => ipcRenderer.invoke('localVoice:tts', payload),
   localVoiceProbe: (payload) => ipcRenderer.invoke('localVoice:probe', payload),
   setMiniMode: (on) => ipcRenderer.invoke('window:setMini', on === true),
+  railNews: () => ipcRenderer.invoke('rail:news'),
   hands: {
     systemInfo: () => ipcRenderer.invoke('hands:systemInfo'),
     listApps: () => ipcRenderer.invoke('hands:listApps'),

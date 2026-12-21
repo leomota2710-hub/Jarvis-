@@ -91,13 +91,13 @@ const cap = S.captionForShowcase('assistant', dirty);
 assert.ok(cap.startsWith('Jarvis: ') && !cap.includes('sk-'));
 assert.ok(S.captionForShowcase('user', 'x'.repeat(500)).length <= 230);
 // hidden chrome + personal-panel gate
-for (const id of ['header', 'settings', 'messages', 'brainBar', 'cards', 'modeBadge'])
+for (const id of ['header', 'settings', 'messages', 'brainBar', 'rail', 'drawer', 'menuBtn', 'memoryPanel', 'modeBadge'])
   assert.strictEqual(S.panelVisibleInShowcase(id, true), false, id + ' must hide');
 // Leo 2026-12-21: type box + Talk stay visible/clickable in showcase
 for (const id of ['composer', 'chatPanel', 'talkBtn', 'input'])
   assert.strictEqual(S.panelVisibleInShowcase(id, true), true, id + ' must stay');
-assert.strictEqual(S.panelVisibleInShowcase('hudPanel', false), false);
-assert.strictEqual(S.panelVisibleInShowcase('hudPanel', true), true);
+assert.strictEqual(S.panelVisibleInShowcase('panelView', false), false);
+assert.strictEqual(S.panelVisibleInShowcase('panelView', true), true);
 
 // --- ritual lines + lore (original, fiction labelled) ---
 const evening = new Date(2026, 11, 21, 21, 0);
@@ -169,12 +169,12 @@ assert.ok(/body\.showcase #talkBtn\{[^}]*opacity:1;z-index:60;pointer-events:aut
 assert.ok(/#showcaseBackdrop,#frameGuide,#showcaseCaption,#showcaseStatus\{pointer-events:none\}/.test(css),
   'backdrop/guide/caption never block clicks');
 // Top bar: Settings pinned outside the scrolling chip row (Leo 2026-12-21)
-assert.ok(html.indexOf('</nav>') < html.indexOf('id="settingsBtn"'),
-  'Settings button lives outside #chips scroller');
-assert.ok(/#chips\{flex:1 1 auto;min-width:0;overflow-x:auto/.test(css),
-  'chip row shrinks and scrolls instead of overflowing');
-assert.ok(/#settingsBtn\{flex:0 0 auto;margin-left:auto/.test(css),
-  'Settings pinned right, never shrinks away');
+assert.ok(html.indexOf('id="settingsBtn"') < html.indexOf('id="drawer"'),
+  'v0.15: Settings in header, chips inside hidden drawer');
+assert.ok(/#chips\{display:flex;flex-direction:column/.test(css),
+  'chips stack vertically in the drawer');
+assert.ok(/#menuBtn,#settingsBtn\{flex:0 0 auto/.test(css),
+  'Menu + Settings pinned in header, never shrink away');
 const app = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8');
 assert.ok(app.includes('JarvisShowcase.detectCommand'), 'app.js must parse showcase commands');
 assert.ok(app.indexOf('JarvisShowcase.detectCommand') < app.indexOf('JarvisRituals.detectCommand'),

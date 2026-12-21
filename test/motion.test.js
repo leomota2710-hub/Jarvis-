@@ -147,7 +147,7 @@ const reducedBlock = motionCss.slice(
   motionCss.indexOf('@media(prefers-reduced-motion:reduce)'));
 assert.ok(reducedBlock.includes('.motionWordInner') &&
   reducedBlock.includes('motion-pullback') &&
-  reducedBlock.includes('#hudPanel'),
+  reducedBlock.includes('#panelView'),
   'reduced-motion block stills the new animations');
 assert.ok(!/body\.showcase #orbWrap\{transform:translate3d\(var\(--par-humanoid/.test(css),
   'parallax never moves #orbWrap (the Talk button must not drift)');

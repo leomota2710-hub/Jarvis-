@@ -313,8 +313,9 @@
       const materialising = document.body.classList.contains('materialising');
       if (active && materialising && !wasMaterialising) startPullback('wake');
       else if (active && !wasActive) startPullback('enter');
-      if (!active) {
-        document.body.classList.remove('motion-pullback');
+      if (!active && wasActive) {
+        if (document.body.classList.contains('motion-pullback'))
+          document.body.classList.remove('motion-pullback');
         // Drop stale parallax so re-entry starts centred, not offset
         // by wherever the pointer was when showcase last closed.
         for (const v of ['--par-far-x', '--par-far-y', '--par-near-x',
