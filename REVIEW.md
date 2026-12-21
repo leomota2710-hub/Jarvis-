@@ -216,3 +216,35 @@ and can show personal data if Leo runs it on camera (README/demo warn);
 faint showcase control bar and teleprompter are visible in a full-screen
 recording by design (keep outside the 9:16 crop); keys remain in
 localStorage (Keychain later).
+
+## v0.9.0 floating mini + avatar colours + connections (21 Dec 2026)
+Senior Dev review, every line: renderer/floating.js + test, main.js
+window:setMini, preload setMiniMode, app.js mini/connections/avatar/
+system-check wiring, index.html chips/Settings, styles.css mini +
+accent variables, particles setAccent, personality honesty lines,
+changelog/README/package.json, plus collateral motion.js/test and
+watchtower/handsmode test updates. Remote base v0.8.0 (41eea63).
+Confirmed good: connections model takes booleans only (a key string
+is never counted or echoed), WhatsApp/Gmail/Calendar/Notion/Zapier/
+Spotify labelled via Muse chat, screen recorder not built and no
+desktopCapturer/getDisplayMedia anywhere, avatar colours validated
+#rrggbb only into CSS/canvas (error state stays red), mini hides
+chat/settings/cards/HUD, connections counts-only in showcase, Mac
+health row never reads the username, commands anchored EN+PT.
+Fixed: connections summary hardcoded Sir (formal-off + PT now
+honoured, counts NaN-safe); mini IPC failure desynced layout/window
+(could hide the expand button inside a still-mini window) — failure
+now leaves state untouched and says so, connections panel no longer
+renders into mini-hidden HUD; scenes exclusive both ways (entering
+showcase expands mini; Settings dialog with keys never rides into
+the floating window on a voice command); main restores exact window
+via getNormalBounds + maximized/full-screen flags, floats on all
+Spaces, IPC sender validated; clampBounds zero-coordinate bug on
+secondary displays; PT command gaps (alternar modo flutuante, entra
+em modo mini, sai do modo mini, fica por cima, mostra-me) and
+trailing please/por favor; hostile-getter avatar storage; Mac
+health "undefined" product and out-of-range disk %; README test
+count 18 -> 19 suites. Verified: npm test (19 suites, mock-only),
+node --check on all JS, secret scan (prefixes/fixtures only) and
+personal-data scan clean. Known limits: first live mini-mode test
+is Leo's on his Mac; keys remain in localStorage (Keychain later).

@@ -313,7 +313,11 @@ body.showcase.motion-pullback .rNear{animation:motionPullbackNear var(--motion-p
 #miniExpandBtn{display:none}
 body.mini{-webkit-app-region:drag;background:#000}
 body.mini header,body.mini #chatPanel,body.mini #cards,body.mini #hudPanel,
-body.mini #showcaseBar,body.mini #demoPanel{display:none!important}
+body.mini #showcaseBar,body.mini #demoPanel,body.mini #showcaseBackdrop,
+body.mini #frameGuide,body.mini #showcaseStatus,body.mini #showcaseCaption{display:none!important}
+.chip.active{border-color:var(--jarvis-accent)}
+dialog input[type=range]{accent-color:var(--jarvis-accent)}
+#miniExpandBtn:focus-visible,#talkBtn:focus-visible{outline:2px solid var(--jarvis-accent);outline-offset:3px}
 body.mini #particleCanvas{width:100%;height:100%}
 body.mini #orb{left:50%;width:150px;height:150px}
 body.mini #caption{left:50%;bottom:96px;width:92vw;font-size:13px}

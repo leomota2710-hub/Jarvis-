@@ -300,13 +300,15 @@ availability, gate/action counts), safe on camera.
 Kobi-inspired, kept honest. **Mini chip**, `mini mode` / `go floating`
 / `float on top` — PT: `modo mini` / `modo flutuante` / `fica
 flutuante` — typed, classic Talk, or real-time voice, shrinks Jarvis
-to a compact (280×360) **always-on-top** orb/humanoid docked
+to a compact (280×360) **always-on-top** orb/humanoid (floats over
+other apps on every Space) docked
 bottom-right; drag it anywhere (buttons stay clickable), Talk still
 works, and chat/settings/cards are hidden so nothing private can
 show. `full mode` / `expand` — PT: `modo completo` / `volta ao
 normal` — the **⤢ Full** button, or **Esc** restores the exact
-full-size window and drops always-on-top. Entering mini leaves
-showcase first (different scenes, unambiguous privacy). In a plain
+full-size window (maximized/full-screen state included) and drops
+always-on-top. Entering mini leaves showcase first, and entering
+showcase expands mini first (different scenes, unambiguous privacy). In a plain
 browser the compact layout applies but always-on-top floating needs
 the Electron app — Jarvis says so instead of pretending.
 
@@ -399,7 +401,7 @@ the only source of the briefing's improvements count.
 ## Develop / test
 
 ```sh
-npm test        # 18 unit suites: brain, hands, sync, keys, models, voice, particles, rituals, personality, realtime, showcase, watchtower, wakemusic, handsmode, localvoice, council, office, motion
+npm test        # 19 unit suites: brain, hands, sync, keys, models, voice, particles, rituals, personality, realtime, showcase, watchtower, wakemusic, handsmode, localvoice, council, office, motion, floating
 npm start       # run the app
 ```
 

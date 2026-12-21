@@ -36,12 +36,14 @@
   // Corrupt/hand-edited storage can never break the avatar: unknown
   // preset -> arc, invalid custom -> dropped.
   function normalizeAvatar(raw) {
-    const r = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
-    return {
-      preset: Object.prototype.hasOwnProperty.call(COLOUR_PRESETS, r.preset)
-        ? r.preset : DEFAULT_AVATAR.preset,
-      custom: validHex(r.custom)
-    };
+    try {
+      const r = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+      return {
+        preset: Object.prototype.hasOwnProperty.call(COLOUR_PRESETS, r.preset)
+          ? r.preset : DEFAULT_AVATAR.preset,
+        custom: validHex(r.custom)
+      };
+    } catch { return { preset: DEFAULT_AVATAR.preset, custom: '' }; }
   }
   function resolveColours(raw) {
     const a = normalizeAvatar(raw);
@@ -54,12 +56,16 @@
   const MINI_SIZE = { width: 280, height: 360 };
   function clampBounds(bounds, area) {
     const b = bounds || {}, a = area || {};
-    const ax = Number(a.x) || 0, ay = Number(a.y) || 0;
-    const aw = Number(a.width) || MINI_SIZE.width, ah = Number(a.height) || MINI_SIZE.height;
-    const width = Math.min(Math.max(200, Math.floor(Number(b.width) || MINI_SIZE.width)), Math.max(200, aw));
-    const height = Math.min(Math.max(240, Math.floor(Number(b.height) || MINI_SIZE.height)), Math.max(240, ah));
-    const x = Math.min(Math.max(Number(b.x) || ax, ax), ax + Math.max(0, aw - width));
-    const y = Math.min(Math.max(Number(b.y) || ay, ay), ay + Math.max(0, ah - height));
+    // Finite check, not ||: a legit 0 coordinate on a secondary
+    // display must not collapse to the work-area origin.
+    const num = (v, d) => Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : d;
+    const ax = num(a.x, 0), ay = num(a.y, 0);
+    const aw = num(a.width, 0) > 0 ? num(a.width, 0) : MINI_SIZE.width;
+    const ah = num(a.height, 0) > 0 ? num(a.height, 0) : MINI_SIZE.height;
+    const width = Math.min(Math.max(200, Math.floor(num(b.width, MINI_SIZE.width))), Math.max(200, aw));
+    const height = Math.min(Math.max(240, Math.floor(num(b.height, MINI_SIZE.height))), Math.max(240, ah));
+    const x = Math.min(Math.max(num(b.x, ax), ax), ax + Math.max(0, aw - width));
+    const y = Math.min(Math.max(num(b.y, ay), ay), ay + Math.max(0, ah - height));
     return { x: Math.round(x), y: Math.round(y), width, height };
   }
   // Mini docks bottom-right of the work area (clear of the Dock/menu
@@ -78,26 +84,27 @@
   function fold(text) {
     return String(text || '').toLowerCase().trim()
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
+      .replace(/[.!?]+$/, '').replace(/\s+/g, ' ')
+      .replace(/\s+(please|por favor)$/, '').replace(/,?\s+jarvis$/, '');
   }
   function detectCommand(text) {
     const s = fold(text);
     if (!s) return null;
     const pt = /\b(modo|flutuante|flutua|conexoes|ligacoes|conectado|ligado|completo|expandir|volta|fica)\b/.test(s);
     const lang = pt ? 'pt' : 'en';
-    if (/^(jarvis,? )?(toggle|alternar|alterna) (o )?(mini|floating|flutuante)( mode| modo)?$/.test(s))
+    if (/^(jarvis,? )?(toggle|alternar|alterna) (o )?(modo )?(mini|floating|flutuante)( mode| modo)?$/.test(s))
       return { type: 'mini-toggle', lang };
-    if (/^(jarvis,? )?(go |enter |switch to |entra no |vai para o |fica |stay )?(mini|floating|flutuante)( mode| modo)?$/.test(s) ||
+    if (/^(jarvis,? )?(go |enter |switch to |entra no |entra em |vai para o |vai para |fica |stay )?(modo )?(mini|floating|flutuante)( mode| modo)?$/.test(s) ||
         /^(jarvis,? )?(modo )?(mini|flutuante)$/.test(s) ||
         /^(jarvis,? )?(float|flutua)( on top| por cima)?$/.test(s) ||
-        /^(jarvis,? )?stay on top$/.test(s))
+        /^(jarvis,? )?(stay on top|fica por cima)$/.test(s))
       return { type: 'mini-on', lang };
-    if (/^(jarvis,? )?(exit |leave |sair do |sai do )?(mini|floating|flutuante)( mode| modo)?$/.test(s) ||
+    if (/^(jarvis,? )?(exit |leave |sair do |sai do )?(modo )?(mini|floating|flutuante)( mode| modo)?$/.test(s) ||
         /^(jarvis,? )?(full mode|modo completo|expand|expandir|back to normal|volta ao normal|normal mode|modo normal)$/.test(s))
       return { type: 'mini-off', lang };
     if (/^(jarvis,? )?(show )?(connections|conexoes|ligacoes)$/.test(s) ||
         /^(jarvis,? )?(what is|what's|o que esta) (connected|conectado|ligado)$/.test(s) ||
-        /^(jarvis,? )?mostra (as )?(conexoes|ligacoes)$/.test(s))
+        /^(jarvis,? )?mostra(-me)? (as )?(conexoes|ligacoes)$/.test(s))
       return { type: 'connections', lang };
     return null;
   }
@@ -155,13 +162,17 @@
     }
     return { rows, counts };
   }
-  function connectionsSummary(model, lang) {
-    const c = (model && model.counts) || { configured: 0, viaMuse: 0 };
+  function connectionsSummary(model, lang, formal) {
+    const c = (model && model.counts) || {};
+    const n = (v) => Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) : 0;
+    // Formal toggle honoured like everywhere else: only explicit
+    // false drops Sir/senhor for Leo.
+    const who = formal === false ? 'Leo' : (lang === 'pt' ? 'senhor' : 'Sir');
     return lang === 'pt'
-      ? 'Ligações: ' + c.configured + ' configuradas nesta app, ' + c.viaMuse +
-        ' via chat do Muse (não ligadas aqui dentro). Sem fingir, senhor.'
-      : 'Connections: ' + c.configured + ' configured in this app, ' + c.viaMuse +
-        ' via Muse chat (not connected in here). No pretending, Sir.';
+      ? 'Ligações: ' + n(c.configured) + ' configuradas nesta app, ' + n(c.viaMuse) +
+        ' via chat do Muse (não ligadas aqui dentro). Sem fingir, ' + who + '.'
+      : 'Connections: ' + n(c.configured) + ' configured in this app, ' + n(c.viaMuse) +
+        ' via Muse chat (not connected in here). No pretending, ' + who + '.';
   }
 
   // ---------- Mac health row for system check ----------
@@ -177,14 +188,17 @@
     const clean = (v, max) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max || 60);
     const parts = [];
     const macos = sys.macos && typeof sys.macos === 'object' ? sys.macos : {};
-    if (macos.product || macos.version) parts.push(clean(macos.product + ' ' + macos.version));
+    const macName = [macos.product, macos.version]
+      .filter(v => typeof v === 'string' && v.trim()).join(' ');
+    if (macName) parts.push(clean(macName));
     if (sys.chip) parts.push(clean(sys.chip));
     const ram = Number(sys.ramGB);
     if (Number.isFinite(ram) && ram > 0) parts.push(Math.round(ram) + ' GB RAM');
     let status = 'pass';
     const disk = sys.disk && typeof sys.disk === 'object' ? sys.disk : null;
-    if (disk && Number(disk.totalKB) > 0 && Number.isFinite(Number(disk.freeKB))) {
-      const freePct = Math.round((Number(disk.freeKB) / Number(disk.totalKB)) * 100);
+    if (disk && Number(disk.totalKB) > 0 && Number.isFinite(Number(disk.freeKB)) &&
+        Number(disk.freeKB) >= 0) {
+      const freePct = Math.min(100, Math.round((Number(disk.freeKB) / Number(disk.totalKB)) * 100));
       const freeGB = (Number(disk.freeKB) / 1048576).toFixed(1);
       parts.push(freeGB + ' GB ' + L('disk free', 'livres no disco') + ' (' + freePct + '%)');
       if (freePct < 5) status = 'fail'; else if (freePct < 10) status = 'warn';

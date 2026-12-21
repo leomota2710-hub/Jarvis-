@@ -6,6 +6,7 @@ const fs = require('fs/promises');
 // geometry): the full-size bounds are remembered so expanding
 // returns Leo exactly where he was.
 let mainWin = null, miniMode = false, fullBounds = null;
+let fullWasMaximized = false, fullWasFullScreen = false;
 const floating = require('./renderer/floating');
 
 function createWindow() {
@@ -27,6 +28,7 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   mainWin = win; miniMode = false; fullBounds = null;
+  fullWasMaximized = false; fullWasFullScreen = false;
   win.on('closed', () => { if (mainWin === win) mainWin = null; });
 }
 
@@ -35,26 +37,39 @@ function createWindow() {
 // in the renderer); expanding restores the saved full bounds and
 // drops always-on-top. Boolean payload only; no other window
 // control is exposed to the renderer.
-ipcMain.handle('window:setMini', async (_e, on) => {
-  if (typeof on !== 'boolean' || !mainWin || mainWin.isDestroyed())
+ipcMain.handle('window:setMini', async (e, on) => {
+  // Only our own window may move itself; boolean payload only.
+  if (typeof on !== 'boolean' || !mainWin || mainWin.isDestroyed() ||
+      !e || e.sender !== mainWin.webContents)
     return { ok: false, mini: miniMode };
   if (on === miniMode) return { ok: true, mini: miniMode };
   if (on) {
-    fullBounds = mainWin.getBounds();
+    // Normal bounds, not fullscreen/maximized bounds, so expanding
+    // restores the exact window Leo had (state flags included).
+    fullBounds = mainWin.getNormalBounds();
+    fullWasMaximized = mainWin.isMaximized();
+    fullWasFullScreen = mainWin.isFullScreen();
+    if (fullWasFullScreen) mainWin.setFullScreen(false);
+    if (fullWasMaximized) mainWin.unmaximize();
     const area = screen.getDisplayMatching(fullBounds).workArea;
     mainWin.setMinimumSize(floating.MINI_SIZE.width, floating.MINI_SIZE.height);
     mainWin.setBounds(floating.miniBoundsFor(area));
     mainWin.setAlwaysOnTop(true, 'floating');
+    // Float over other apps on every Space, like a desktop companion.
+    try { mainWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch {}
     mainWin.setResizable(false);
   } else {
     mainWin.setAlwaysOnTop(false);
+    try { mainWin.setVisibleOnAllWorkspaces(false); } catch {}
     mainWin.setResizable(true);
     mainWin.setMinimumSize(900, 640);
     if (fullBounds) {
       const area = screen.getDisplayMatching(fullBounds).workArea;
       mainWin.setBounds(floating.clampBounds(fullBounds, area));
     }
-    fullBounds = null;
+    if (fullWasMaximized) mainWin.maximize();
+    if (fullWasFullScreen) mainWin.setFullScreen(true);
+    fullBounds = null; fullWasMaximized = false; fullWasFullScreen = false;
   }
   miniMode = on;
   return { ok: true, mini: miniMode };

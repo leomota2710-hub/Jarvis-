@@ -1159,21 +1159,26 @@ async function runBriefing(lang, opts) {
 // show). Connections: booleans only — key values never enter the
 // model; WhatsApp/Gmail/etc. are labelled via Muse chat.
 let miniMode = false;
+// Returns 'floating' (Electron window moved), 'layout' (browser:
+// compact layout only) or 'failed' (Electron refused/errored —
+// state left exactly as it was, never a layout/window desync that
+// could hide the expand button inside a still-mini window).
 async function setMiniMode(on) {
-  let floating = false;
+  let result = 'layout';
   if (window.jarvisAPI && window.jarvisAPI.setMiniMode) {
     const r = await window.jarvisAPI.setMiniMode(on).catch(() => null);
-    floating = !!(r && r.ok);
-    if (floating) miniMode = !!r.mini; else miniMode = on;
+    if (r && r.ok) { miniMode = !!r.mini; result = 'floating'; }
+    else result = 'failed';
   } else miniMode = on; // browser: compact layout only, honestly labelled
   document.body.classList.toggle('mini', miniMode);
   const expand = $('#miniExpandBtn'); if (expand) expand.hidden = !miniMode;
-  const chip = $('#miniBtn'); if (chip) chip.classList.toggle('active', miniMode);
-  return floating;
+  const chip = $('#miniBtn');
+  if (chip) { chip.classList.toggle('active', miniMode);
+    chip.setAttribute('aria-pressed', String(miniMode)); }
+  return result;
 }
 async function runConnections(lang, opts) {
   const pt = lang === 'pt';
-  if (miniMode) await setMiniMode(false); // panel needs the full window
   const keys = JarvisBrain.normalizeKeys(settings.keys).keys;
   const model = JarvisFloating.connectionsModel({
     brains: { meta: !!keys.meta, anthropic: !!keys.anthropic, openai: !!keys.openai },
@@ -1181,10 +1186,16 @@ async function runConnections(lang, opts) {
     localVoiceEnabled: localVoiceSettings().enabled === true,
     electron: !!window.jarvisAPI
   }, lang);
+  const summary = JarvisFloating.connectionsSummary(model, lang, settings.formalPersona);
+  if (miniMode) await setMiniMode(false); // panel needs the full window
+  if (miniMode) { // expand failed: HUD would be hidden by mini CSS
+    if (!(opts && opts.quiet)) { addMsg('assistant', summary); await speak(summary, !!(opts && opts.voice)); }
+    return;
+  }
   const body = showHud(pt ? 'Ligações' : 'Connections');
   if (showcaseState.active) {
     // Counts only on camera: which brains are configured stays private.
-    body.append(hudEl('p', 'hudNote', JarvisFloating.connectionsSummary(model, lang)));
+    body.append(hudEl('p', 'hudNote', summary));
   } else {
     const marks = { configured: '✓', 'not-configured': '!', 'via-muse': 'i', 'not-built': 'i' };
     const cls = { configured: 'pass', 'not-configured': 'warn', 'via-muse': 'info', 'not-built': 'info' };
@@ -1198,7 +1209,6 @@ async function runConnections(lang, opts) {
       ? '“Configurada” significa apenas que a chave/pasta existe em Settings — não é um teste ao vivo. WhatsApp, Gmail, Calendar, Notion, Zapier e Spotify vivem no chat do Muse, não nesta app.'
       : '“Configured” only means the key/folder exists in Settings — not a live test. WhatsApp, Gmail, Calendar, Notion, Zapier and Spotify live in Muse chat, not in this app.'));
   }
-  const summary = JarvisFloating.connectionsSummary(model, lang);
   if (!(opts && opts.quiet)) { addMsg('assistant', summary); await speak(summary, !!(opts && opts.voice)); }
   setOrb('idle', pt ? 'Ligações' : 'Connections');
 }
@@ -1209,19 +1219,25 @@ async function runFloatingCommand(cmd, opts) {
   if (cmd.type === 'connections') { await runConnections(cmd.lang, opts); return; }
   const on = cmd.type === 'mini-on' ? true : cmd.type === 'mini-off' ? false : !miniMode;
   // Mini and showcase are different scenes: leaving showcase first
-  // keeps captions/privacy rules unambiguous.
+  // keeps captions/privacy rules unambiguous. Settings (keys on
+  // screen) never rides into the floating window either — a voice
+  // command can arrive while the dialog is open.
   if (on && showcaseState.active && typeof JarvisShowcase !== 'undefined')
     dispatchShowcase({ type: 'exit', lang: cmd.lang });
-  const floating = await setMiniMode(on);
-  const reply = on
-    ? (floating
+  const dlg = $('#settings'); if (dlg && dlg.open) dlg.close();
+  const result = await setMiniMode(on);
+  const reply = result === 'failed'
+    ? (pt ? 'Não consegui mudar o tamanho da janela, ' + who + '. Ficou como estava.'
+          : 'I could not resize the window, ' + who + '. It stayed as it was.')
+    : on
+    ? (result === 'floating'
       ? (pt ? 'Modo flutuante, ' + who + '. Arrasta-me para onde quiseres; “modo completo” para voltar.'
             : 'Floating, ' + who + '. Drag me anywhere; say “full mode” to return.')
       : (pt ? 'Layout mini ligado, ' + who + ' — flutuar por cima das outras janelas precisa da app Electron (npm start).'
             : 'Mini layout on, ' + who + ' — always-on-top floating needs the Electron app (npm start).'))
     : (pt ? 'Modo completo, ' + who + '.' : 'Full mode, ' + who + '.');
   if (!(opts && opts.quiet)) { addMsg('assistant', reply); await speak(reply, !!(opts && opts.voice)); }
-  setOrb('idle', on ? 'Mini' : 'Systems online');
+  setOrb('idle', miniMode ? 'Mini' : 'Systems online');
 }
 
 async function runSystemCheck(lang, opts) {
@@ -1789,6 +1805,10 @@ let materialiseGen = 0;
 function dispatchShowcase(action) {
   const wasActive = showcaseState.active;
   showcaseState = JarvisShowcase.reduce(showcaseState, action);
+  // Scenes are exclusive both ways: entering showcase from the
+  // floating mini window expands first (captions/HUD need the
+  // full window; mini CSS would hide the showcase bar/demo).
+  if (!wasActive && showcaseState.active && miniMode) setMiniMode(false);
   // Every exit path (button, Esc, chip, voice, typed) fades the
   // wake music here — one place, no forgotten button.
   if (wasActive && !showcaseState.active && wakeMusicPlayer)

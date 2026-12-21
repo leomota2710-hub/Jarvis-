@@ -107,4 +107,39 @@ assert.ok(html.includes('id="avatarPreset"') && html.includes('id="avatarCustom"
 assert.ok(app.includes('JarvisFloating.detectCommand'), 'app routes floating commands');
 assert.ok(app.includes('settings.avatar'), 'avatar persists in settings');
 
+// --- Senior Dev regressions (v0.9.0 review) ---
+assert.deepStrictEqual(F.detectCommand('mini mode please'), { type: 'mini-on', lang: 'en' });
+assert.deepStrictEqual(F.detectCommand('modo flutuante por favor'), { type: 'mini-on', lang: 'pt' });
+assert.deepStrictEqual(F.detectCommand('alternar modo flutuante'), { type: 'mini-toggle', lang: 'pt' });
+assert.deepStrictEqual(F.detectCommand('entra em modo mini'), { type: 'mini-on', lang: 'pt' });
+assert.deepStrictEqual(F.detectCommand('sai do modo mini'), { type: 'mini-off', lang: 'pt' });
+assert.deepStrictEqual(F.detectCommand('fica por cima'), { type: 'mini-on', lang: 'pt' });
+assert.deepStrictEqual(F.detectCommand('mostra-me as conexões'), { type: 'connections', lang: 'pt' });
+assert.strictEqual(F.detectCommand('please expand on that'), null);
+// formal toggle: Sir/senhor only when formal, Leo when explicitly off
+assert.ok(F.connectionsSummary(model, 'en', true).endsWith('Sir.'));
+assert.ok(F.connectionsSummary(model, 'en', false).endsWith('Leo.'));
+assert.ok(F.connectionsSummary(model, 'pt', true).endsWith('senhor.'));
+assert.ok(F.connectionsSummary(model, 'pt', false).endsWith('Leo.'));
+assert.ok(!F.connectionsSummary(null, 'en').includes('undefined'));
+// hostile storage getters cannot crash boot normalisation
+const hostile = {}; Object.defineProperty(hostile, 'preset',
+  { get() { throw new Error('boom'); } });
+assert.deepStrictEqual(F.normalizeAvatar(hostile), { preset: 'arc', custom: '' });
+// zero coordinates on a secondary display are real coordinates
+assert.strictEqual(F.clampBounds({ x: 0, y: 0, width: 280, height: 360 },
+  { x: -1440, y: 0, width: 2880, height: 900 }).x, 0);
+// Mac health: missing product never prints "undefined", disk sane
+const h2 = F.systemHealthCheck({ ok: true, macos: { version: '15.1' },
+  disk: { totalKB: 100, freeKB: 250 } }, 'en');
+assert.ok(!h2.detail.includes('undefined') && h2.detail.includes('(100%)'));
+assert.strictEqual(F.systemHealthCheck({ ok: true,
+  disk: { totalKB: 100, freeKB: -5 } }, 'en').status, 'unknown');
+// wiring regressions: failure never desyncs layout/window, scenes exclusive
+assert.ok(app.includes("result === 'failed'"), 'mini IPC failure handled');
+assert.ok(app.includes('settings.formalPersona'), 'connections summary honours formal');
+assert.ok(main.includes('e.sender !== mainWin.webContents'), 'mini IPC sender checked');
+assert.ok(main.includes('getNormalBounds'), 'maximized/fullscreen bounds restored');
+assert.ok(!main.includes('getDisplayMedia'), 'no screen capture surface added');
+
 console.log('floating.test.js: all assertions passed');
