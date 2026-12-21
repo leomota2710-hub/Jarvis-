@@ -81,7 +81,7 @@
         body: JSON.stringify({ model: opts.model, max_tokens: 1024, system, messages: history })
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error('Anthropic error ' + res.status + ': ' + ((data.error && data.error.message) || 'check key/model'));
+      if (!res.ok) throw new Error(res.status === 401 ? 'Claude rejected that key (401). Check the key in Settings — Jarvis auto-detects sk-ant- keys as Claude.' : 'Anthropic error ' + res.status + ': ' + ((data.error && data.error.message) || 'check key/model'));
       const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
       return { text: text || '(empty reply)', demo: false };
     }
@@ -94,7 +94,7 @@
       body: JSON.stringify({ model: opts.model, messages: [{ role: 'system', content: system }, ...history] })
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error((opts.provider === 'meta' ? 'Meta' : 'OpenAI') + ' error ' + res.status + ': ' + ((data.error && data.error.message) || 'check key/model'));
+    if (!res.ok) throw new Error(res.status === 401 ? BRAIN_NAMES[opts.provider] + ' rejected that key (401). Check the key in Settings — sk- keys are auto-detected as ChatGPT.' : (opts.provider === 'meta' ? 'Meta' : 'OpenAI') + ' error ' + res.status + ': ' + ((data.error && data.error.message) || 'check key/model'));
     const text = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
     return { text: (text || '(empty reply)').trim(), demo: false };
   }
@@ -113,9 +113,41 @@
   };
   const BRAIN_NAMES = { anthropic: 'Claude', openai: 'ChatGPT', meta: 'Muse' };
 
+  // Key auto-detection: Leo may paste a key into the wrong field.
+  // sk-ant-... is Anthropic; any other sk-... (incl. sk-proj-) is OpenAI.
+  // Meta keys have no public prefix, so an unrecognised key stays where
+  // it was pasted. Returns corrected keys + friendly notes/warnings.
+  function detectKeyProvider(key) {
+    const k = String(key || '').trim();
+    if (/^sk-ant-/.test(k)) return 'anthropic';
+    if (/^sk-/.test(k)) return 'openai';
+    return null;
+  }
+  function normalizeKeys(input) {
+    const keys = { meta: '', anthropic: '', openai: '' };
+    const notes = [], warnings = [];
+    for (const field of ['meta', 'anthropic', 'openai']) {
+      const raw = String((input && input[field]) || '').trim();
+      if (!raw) continue;
+      if (/\s/.test(raw)) warnings.push(BRAIN_NAMES[field] + ' key contains spaces — re-paste it with no spaces.');
+      const detected = detectKeyProvider(raw);
+      const target = detected || field;
+      if (raw.length < 20) warnings.push('That ' + BRAIN_NAMES[target] + ' key looks too short — check you copied the whole key.');
+      if (keys[target] && keys[target] !== raw)
+        warnings.push('Two ' + BRAIN_NAMES[target] + ' keys were pasted; kept the last one.');
+      keys[target] = raw;
+      if (detected && detected !== field)
+        notes.push('That key in the ' + BRAIN_NAMES[field] + ' field is actually a ' +
+          BRAIN_NAMES[detected] + ' key, so I moved it to ' + BRAIN_NAMES[detected] + ' for you.');
+    }
+    return { keys, notes, warnings };
+  }
+
   function chooseBrain(text, settings) {
     // settings: {mode:'auto'|'anthropic'|'openai'|'meta', keys:{...}, models:{...}}
-    const keys = (settings && settings.keys) || {};
+    // Normalised here too, so a key saved in the wrong field before this
+    // fix still routes to its real provider, never to a keyless brain.
+    const keys = normalizeKeys((settings && settings.keys) || {}).keys;
     const models = (settings && settings.models) || {};
     let wanted = 'meta', reason = 'personal / life context (default)';
     if (settings && settings.mode && settings.mode !== 'auto') {
@@ -141,7 +173,7 @@
       return { text: demoReply(last ? last.content : opts.text), demo: true, brain: choice };
     }
     const r = await callBrain({
-      provider: choice.provider, apiKey: opts.settings.keys[choice.provider],
+      provider: choice.provider, apiKey: normalizeKeys(opts.settings.keys).keys[choice.provider],
       model: choice.model, history: opts.history, vaultNotes: opts.vaultNotes, fetchImpl: opts.fetchImpl
     });
     return { text: r.text, demo: false, brain: choice };
@@ -189,7 +221,7 @@
     return md;
   }
 
-  const api = { SYSTEM_PROMPT, PROVIDERS, BRAIN_NAMES, ROUTES, demoReply, relevantNotes, memoryContext, extractFacts, journalEntry, callBrain, chooseBrain, callBrainRouted };
+  const api = { SYSTEM_PROMPT, PROVIDERS, BRAIN_NAMES, ROUTES, detectKeyProvider, normalizeKeys, demoReply, relevantNotes, memoryContext, extractFacts, journalEntry, callBrain, chooseBrain, callBrainRouted };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisBrain = api;
 })(typeof window !== 'undefined' ? window : globalThis);

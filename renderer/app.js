@@ -14,6 +14,8 @@ let settings = Object.assign(
 // migrate old single-key format
 if (savedSettings.apiKey && savedSettings.provider) settings.keys[savedSettings.provider] = savedSettings.apiKey;
 settings.keys = Object.assign({ meta: '', anthropic: '', openai: '' }, settings.keys);
+const bootNorm = (typeof JarvisBrain !== 'undefined') ? JarvisBrain.normalizeKeys(settings.keys) : { keys: settings.keys, notes: [] };
+settings.keys = bootNorm.keys;
 settings.models = Object.assign({ meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-5-mini' }, settings.models);
 let history = store.get('history', []);
 let vaultNotes = [];
@@ -142,6 +144,15 @@ $('#pickVault').addEventListener('click', async () => {
   if (!window.jarvisAPI) { $('#vaultStatus').textContent = 'Folder picker needs the Electron app (npm start).'; return; }
   const p = await window.jarvisAPI.pickVault(); if (p) $('#vaultPath').value = p;
 });
+$('#syncVault').addEventListener('click', async () => {
+  const st = $('#vaultStatus');
+  if (!window.jarvisAPI || !window.jarvisAPI.syncVault) { st.textContent = 'Sync needs the Electron app (npm start).'; return; }
+  settings.vaultPath = $('#vaultPath').value.trim(); store.set('settings', settings);
+  st.textContent = 'Syncing memory…';
+  const r = await window.jarvisAPI.syncVault(settings.vaultPath);
+  if (r.ok) { st.textContent = 'Memory synced: ' + r.steps.join(' · ') + '.'; await loadVault(); }
+  else st.textContent = 'Sync stopped: ' + r.error;
+});
 $('#clearKey').addEventListener('click', () => { for (const p of ['meta','anthropic','openai']) $('#key-' + p).value = ''; });
 $('#saveSettings').addEventListener('click', async (e) => {
   e.preventDefault();
@@ -149,16 +160,23 @@ $('#saveSettings').addEventListener('click', async (e) => {
     settings.keys[p] = $('#key-' + p).value.trim();
     settings.models[p] = $('#model-' + p).value;
   }
+  const norm = JarvisBrain.normalizeKeys(settings.keys);
+  settings.keys = norm.keys;
+  for (const p of ['meta', 'anthropic', 'openai']) $('#key-' + p).value = settings.keys[p];
   settings.vaultPath = $('#vaultPath').value.trim();
   settings.useVault = $('#useVault').checked; settings.writeMemory = $('#writeMemory').checked; settings.speakReplies = $('#speakReplies').checked;
   store.set('settings', settings); refreshBadge(); await loadVault();
   $('#settings').close();
   const have = Object.keys(settings.keys).filter(k => settings.keys[k]).map(k => JarvisBrain.BRAIN_NAMES[k]);
-  addMsg('assistant', have.length ? 'Brains connected: ' + have.join(', ') + '. Keys stay on this Mac only. Auto mode chooses per task.' : 'Saved. Still in demo mode until you add an API key.');
+  const extra = [...norm.notes, ...norm.warnings].join(' ');
+  addMsg('assistant', (have.length ? 'Brains connected: ' + have.join(', ') + '. Keys stay on this Mac only. Auto mode chooses per task.' : 'Saved. Still in demo mode until you add an API key.') + (extra ? ' ' + extra : ''));
 });
 
 // Boot
+if (bootNorm.notes.length) { store.set('settings', settings); }
 refreshBadge(); loadVault();
+if (bootNorm.notes.length) addMsg('assistant', bootNorm.notes.join(' ') + ' Brains connected: ' +
+  Object.keys(settings.keys).filter(k => settings.keys[k]).map(k => JarvisBrain.BRAIN_NAMES[k]).join(', ') + '.');
 if (history.length) history.slice(-12).forEach(m => addMsg(m.role, m.content));
 else addMsg('assistant', 'Good evening, Leo. Jarvis online' + (Object.values(settings.keys).some(Boolean) ? '. Auto brain routing on.' : ' in demo mode — open Settings and paste an API key to wake my brain.'));
 

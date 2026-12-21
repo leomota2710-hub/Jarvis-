@@ -3,6 +3,7 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   pickVault: () => ipcRenderer.invoke('vault:pick'),
   readVault: (vaultPath) => ipcRenderer.invoke('vault:read', vaultPath),
   appendJournal: (payload) => ipcRenderer.invoke('vault:appendJournal', payload),
+  syncVault: (vaultPath) => ipcRenderer.invoke('vault:sync', vaultPath),
   hands: {
     systemInfo: () => ipcRenderer.invoke('hands:systemInfo'),
     listApps: () => ipcRenderer.invoke('hands:listApps'),

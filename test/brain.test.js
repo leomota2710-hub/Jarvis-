@@ -43,7 +43,7 @@ const brain = require('../renderer/brain.js');
   const mockErr = async () => ({ ok: false, status: 401, json: async () => ({ error: { message: 'bad key' } }) });
   await assert.rejects(
     brain.callBrain({ provider: 'openai', apiKey: 'bad', model: 'gpt-5-mini', history: [], fetchImpl: mockErr }),
-    /OpenAI error 401: bad key/
+    /ChatGPT rejected that key \(401\)/
   );
 
   // Router: Auto picks per task

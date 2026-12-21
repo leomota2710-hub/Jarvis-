@@ -46,7 +46,9 @@ Open **Settings** in the app and paste keys for any brains you have
 | Claude (Anthropic) | https://console.anthropic.com → API keys | Separate from Claude Pro subscription; pay-per-use. |
 | ChatGPT (OpenAI) | https://platform.openai.com → API keys | Separate from ChatGPT Plus; pay-per-use. |
 
-Keys are stored **only on your Mac** (app local storage). They are never in
+Wrong-field keys are auto-detected on save (`sk-ant-…` = Claude, other
+`sk-…` = ChatGPT) and moved with a note; routing only ever picks a brain
+that actually has a key. Keys are stored **only on your Mac** (app local storage). They are never in
 the code, never in this folder, and must never be committed to GitHub.
 Each chat call goes directly from your Mac to that provider.
 
@@ -102,8 +104,13 @@ How it works:
    pause memory reading or journal writing. Keep the vault private — it is
    your life, never commit it to a public repo.
 
-Sync tip: put the vault in iCloud Drive or a **private** Git repo to share it
-between Mac and phone. Never a public repo.
+**Memory bridge (Muse in chat ⇄ this app):** sync the vault through a
+**private** GitHub repo named `jarvis-memory` — never this public repo.
+3 steps: (1) create private `jarvis-memory` on GitHub, (2) clone it and
+choose that folder as the vault in Settings, (3) select `jarvis-memory`
+for the Muse GitHub App and tell Jarvis in chat. Then **Settings →
+Sync memory now** pulls/pushes with your normal git login (no tokens
+stored). Full design + Muse-side rules: [MEMORY-BRIDGE.md](MEMORY-BRIDGE.md).
 
 ## Voice
 

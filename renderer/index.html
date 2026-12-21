@@ -73,6 +73,9 @@
     <label class="check"><input type="checkbox" id="useVault" checked> Shared memory: include Memory/profile + decisions + relevant notes in every brain call</label>
     <label class="check"><input type="checkbox" id="writeMemory" checked> Shared memory: journal each conversation to Memory/journal/ (all brains read it)</label>
     <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (British voice if available)</label>
+    <p class="hint">Memory bridge: point the vault at your cloned <b>private</b> jarvis-memory repo.
+    Sync pulls Muse's updates and pushes yours, using your normal git login. No tokens stored.</p>
+    <span class="row"><button type="button" id="syncVault">Sync memory now</button></span>
     <p class="hint" id="vaultStatus"></p>
     <div class="row end">
       <button type="button" id="clearKey">Remove all keys</button>

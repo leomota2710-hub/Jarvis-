@@ -1,0 +1,47 @@
+// Senior Dev review tests for the memory bridge (sync.js).
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const { syncVault, remoteProblem } = require('../sync');
+
+(async () => {
+  // Remote guardrails: private jarvis-memory only, no embedded tokens.
+  assert.strictEqual(remoteProblem('https://github.com/leomota2710-hub/jarvis-memory.git'), null);
+  assert.strictEqual(remoteProblem('git@github.com:leomota2710-hub/jarvis-memory.git'), null);
+  assert.match(remoteProblem('https://github.com/leomota2710-hub/Jarvis-.git'), /public/);
+  assert.match(remoteProblem('https://user:TOKEN@github.com/x/jarvis-memory.git'), /credentials/);
+  assert.match(remoteProblem('https://github.com/x/some-other-repo.git'), /jarvis-memory/);
+  assert.match(remoteProblem(''), /no git remote/);
+  assert.strictEqual((await syncVault('relative/path')).ok, false);
+  assert.strictEqual((await syncVault('')).ok, false);
+
+  // Integration: bare "private" remote + two clones (Mac app side, Muse side).
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-sync-'));
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+  const bare = path.join(tmp, 'jarvis-memory.git');
+  git(tmp, 'init', '--bare', '-b', 'main', bare);
+  const mac = path.join(tmp, 'mac'); const Muse = path.join(tmp, 'Muse');
+  git(tmp, 'clone', bare, mac); git(tmp, 'clone', bare, Muse);
+  for (const d of [mac, Muse]) { git(d, 'config', 'user.name', 'T'); git(d, 'config', 'user.email', 't@localhost'); }
+  fs.mkdirSync(path.join(mac, 'Memory', 'journal'), { recursive: true });
+  fs.writeFileSync(path.join(mac, 'Memory', 'journal', '2026-12-21.md'), '# 2026-12-21\nMac note\n');
+  let r = await syncVault(mac);
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  git(Muse, 'pull', '--rebase', 'origin', 'main');
+  assert.match(fs.readFileSync(path.join(Muse, 'Memory', 'journal', '2026-12-21.md'), 'utf8'), /Mac note/);
+  // Muse side writes, Mac sync pulls it.
+  fs.appendFileSync(path.join(Muse, 'Memory', 'journal', '2026-12-21.md'), 'Muse note\n');
+  git(Muse, 'add', '-A'); git(Muse, 'commit', '-m', 'Muse'); git(Muse, 'push', 'origin', 'main');
+  r = await syncVault(mac);
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  assert.match(fs.readFileSync(path.join(mac, 'Memory', 'journal', '2026-12-21.md'), 'utf8'), /Muse note/);
+  // Idempotent second sync.
+  r = await syncVault(mac); assert.strictEqual(r.ok, true, JSON.stringify(r));
+  // Non-repo folder refused, nothing touched.
+  const plain = path.join(tmp, 'plain'); fs.mkdirSync(plain);
+  assert.strictEqual((await syncVault(plain)).ok, false);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  console.log('sync.test.js PASS');
+})().catch((e) => { console.error(e); process.exit(1); });

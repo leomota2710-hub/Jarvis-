@@ -69,6 +69,13 @@ ipcMain.handle('vault:appendJournal', async (_e, payload) => {
   } catch (err) { return { ok: false, error: String(err.message || err) }; }
 });
 
+// Shared-memory bridge: sync vault <-> private jarvis-memory repo (sync.js)
+const { syncVault } = require('./sync');
+ipcMain.handle('vault:sync', async (_e, vaultPath) => {
+  try { return await syncVault(vaultPath); }
+  catch (err) { return { ok: false, error: String(err.message || err) }; }
+});
+
 // ---------- Jarvis hands: Mac actions with approval gates ----------
 const { shell } = require('electron');
 const { execFile } = require('child_process');
