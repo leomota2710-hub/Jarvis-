@@ -653,6 +653,26 @@ remain; attention items counted, "no vault data yet"
 when there is no note — never a fake all-clear. Orb label reads
 Falando/Speaking during the briefing and Em espera/Standby after.
 
+## Living orb (v0.16.0)
+
+Leo's design direction: the centre dots keep moving slowly when he
+does nothing — light on RAM/CPU — and move like Jarvis is thinking,
+alive, once he starts talking or typing.
+
+- **Idle:** gentle drift and breathing, 200 particles, ~20fps,
+  DPR 1, pauses when the window is hidden, static frame under
+  prefers-reduced-motion.
+- **Typing / listening / thinking / speaking:** energy surges
+  (swirl, radial pulse, glow, 30fps only while active) with smooth
+  transitions between states; typing settles back to idle drift
+  after ~2s. Particle arrays are reused — no per-frame allocation.
+- **Layout:** orb, status word and Talk button no longer overlap.
+- **Replies** render safe markdown (bold/italic/lists/code) instead
+  of raw `**` marks; all model text is escaped first and no raw
+  HTML or links from a brain can reach the page.
+- **Look:** deeper blue background; right rail reordered — Galway
+  weather and Today on top, shorter news, agents last.
+
 ## Clean front end + right rail (v0.15.0)
 
 Leo photographed v0.14 and called it messy: 16 menu chips across the

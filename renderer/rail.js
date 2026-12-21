@@ -94,7 +94,7 @@
       : NEWS_FEEDS.flatMap(f => f.hosts);
     return hosts.some(h => host === h || host.endsWith('.' + h));
   }
-  const NEWS_MAX = 7;
+  const NEWS_MAX = 5; // v0.16: shorter news block under weather/today
 
   function decodeEntities(s) {
     return String(s || '')

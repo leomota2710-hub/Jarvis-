@@ -146,7 +146,7 @@
   // Minimal REC-friendly status word for the showcase overlay.
   function statusLabel(state, label) {
     const s = String(state || '').toLowerCase();
-    if (s === 'listening') return 'LISTENING';
+    if (s === 'listening' || s === 'typing') return 'LISTENING';
     if (s === 'thinking') return 'THINKING';
     if (s === 'speaking') return 'SPEAKING';
     if (s === 'error' || /\b(error|blocked|unavailable|failed)\b/i.test(String(label || ''))) return 'ERROR';

@@ -3,7 +3,7 @@ const assert = require('assert');
 const P = require('../renderer/particles.js');
 
 // states + status line (reel-style STATUS: LISTENING)
-assert.deepStrictEqual(P.STATES, ['idle', 'listening', 'thinking', 'speaking', 'error']);
+assert.deepStrictEqual(P.STATES, ['idle', 'typing', 'listening', 'thinking', 'speaking', 'error']);
 assert.strictEqual(P.statusText('listening'), 'STATUS: LISTENING');
 assert.strictEqual(P.statusText('speaking'), 'STATUS: SPEAKING');
 assert.strictEqual(P.statusText('nonsense'), 'STATUS: IDLE');
@@ -99,7 +99,7 @@ console.log('temple scene PASS');
 })();
 
 // v0.12 light design perf caps (Intel Mac, no freeze)
-assert.deepStrictEqual(P.PERF, { maxParticles: 260, defaultParticles: 220, fps: 24, maxDpr: 1, stars: 48 });
+assert.deepStrictEqual(P.PERF, { maxParticles: 240, defaultParticles: 200, fps: 30, idleFps: 20, maxDpr: 1, stars: 24 });
 const fs = require('fs');
 const css = fs.readFileSync(__dirname + '/../renderer/styles.css', 'utf8');
 assert.ok(!css.includes('data:image'), 'v0.13 from zero: no photo backdrop');
@@ -109,3 +109,20 @@ assert.ok(fs.statSync(__dirname + '/../renderer/assets/mountain-god.webp').size 
 console.log('light design perf PASS');
 
 assert.ok(css.includes('body.mini header'),'mini mode styled from zero');
+
+// v0.16 living orb: energy ladder + smooth lerp + fps caps
+assert.ok(P.energyFor('idle') < P.energyFor('typing'));
+assert.ok(P.energyFor('typing') < P.energyFor('listening'));
+assert.ok(P.energyFor('listening') < P.energyFor('thinking'));
+assert.ok(P.energyFor('thinking') <= P.energyFor('speaking'));
+assert.strictEqual(P.energyFor('nonsense'), P.energyFor('idle'));
+assert.strictEqual(P.fpsFor('idle'), 20);
+assert.strictEqual(P.fpsFor('thinking'), 30);
+assert.strictEqual(P.normalizeState('typing'), 'typing');
+const e0 = P.energyFor('idle'), e1 = P.energyFor('thinking');
+const step = P.lerpEnergy(e0, e1, 0.05);
+assert.ok(step > e0 && step < e1, 'energy moves part-way, no jump cut');
+let e = e0; for (let i = 0; i < 200; i++) e = P.lerpEnergy(e, e1, 0.05);
+assert.ok(Math.abs(e - e1) < 0.001, 'energy converges');
+assert.strictEqual(P.lerpEnergy(e0, e1, 0), e0);
+console.log('living orb PASS');

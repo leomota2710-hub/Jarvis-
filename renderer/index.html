@@ -116,14 +116,19 @@
   </section>
   </div>
 
-  <!-- Right rail (Leo, 2026-12-21): Galway weather, news, agents,
-       today. Real data only — Open-Meteo + BBC/G1 RSS via main,
+  <!-- Right rail (Leo, 2026-12-21; reordered v0.16 so weather
+       and today sit on top, news shorter below, agents last): Real data only — Open-Meteo + BBC/G1 RSS via main,
        agent status only from vault Memory/agents.md. Hidden in
        showcase/mini and on narrow windows. -->
-  <aside id="rail" aria-label="Galway weather, news and agents">
+  <aside id="rail" aria-label="Galway weather, today, news and agents">
     <section class="railCard" id="weatherCard">
       <h3>Galway</h3>
       <div id="railWeather" aria-live="polite"><p class="railNote">Loading weather…</p></div>
+    </section>
+    <section class="railCard" id="todayCard">
+      <h3>Today</h3>
+      <p class="railToday"><strong id="galwayClock">--:--</strong> <span id="railDate"></span></p>
+      <p class="railNote" id="railMemory">Memory: not connected</p>
     </section>
     <section class="railCard" id="newsCard">
       <h3>News</h3>
@@ -132,11 +137,6 @@
     <section class="railCard" id="agentsCard">
       <h3>Agents</h3>
       <div id="railAgents"><p class="railNote">Loading roster…</p></div>
-    </section>
-    <section class="railCard" id="todayCard">
-      <h3>Today</h3>
-      <p class="railToday"><strong id="galwayClock">--:--</strong> <span id="railDate"></span></p>
-      <p class="railNote" id="railMemory">Memory: not connected</p>
     </section>
   </aside>
 </main>
@@ -249,6 +249,7 @@
 <script src="office.js"></script>
 <script src="secondbrain.js"></script>
 <script src="particles.js"></script>
+<script src="markdown.js"></script>
 <script src="floating.js"></script>
 <script src="rail.js"></script>
 <script src="panels.js"></script>

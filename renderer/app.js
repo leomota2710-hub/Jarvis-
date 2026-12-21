@@ -185,7 +185,18 @@ function addMsg(role, text, brainLabel, opts) {
   div.className = 'msg ' + (role === 'user' ? 'leo' : 'jarvis');
   const who = document.createElement('span'); who.className = 'who';
   who.textContent = role === 'user' ? 'Leo' : 'Jarvis' + (brainLabel ? ' · ' + brainLabel : '');
-  div.append(who, document.createTextNode(text));
+  div.append(who);
+  if (role === 'user' || typeof JarvisMarkdown === 'undefined') {
+    div.append(document.createTextNode(text));
+  } else {
+    // Jarvis replies render safe markdown (v0.16: no raw ** marks).
+    // markdown.js escapes all model text first and emits only its
+    // own fixed tags — no raw HTML/links from a brain reach here.
+    const body = document.createElement('span');
+    body.className = 'msgBody';
+    body.innerHTML = JarvisMarkdown.render(text);
+    div.append(body);
+  }
   // opts.captionText overrides the caption lines only (chat keeps the
   // full text) — e.g. a council command in showcase, where Leo's own
   // line contains the idea and must stay off camera.
@@ -365,7 +376,29 @@ async function ask(text, opts) {
   }
 }
 
+// Living orb (v0.16, Leo): typing wakes the dots — they move
+// like Jarvis is thinking/alive — then settle back to the slow
+// idle drift a couple of seconds after he stops. Never overrides
+// listening/thinking/speaking (voice and brain own those states).
+let typingTimer = null, orbBusy = false, preTypingLabel = null;
+const _setOrb = setOrb;
+setOrb = function (state, label) {
+  orbBusy = state === 'listening' || state === 'thinking' || state === 'speaking';
+  if (orbBusy) { clearTimeout(typingTimer); preTypingLabel = null; }
+  _setOrb(state, label);
+};
+$('#input').addEventListener('input', () => {
+  if (orbBusy) return;
+  if (preTypingLabel === null) preTypingLabel = orbState.textContent;
+  setOrb('typing', 'Listening…'); // wrapper: orbBusy stays false, showcase label follows
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => {
+    if (!orbBusy) setOrb('idle', preTypingLabel || 'Systems online');
+    preTypingLabel = null;
+  }, 2200);
+});
 $('#composer').addEventListener('submit', (e) => {
+  clearTimeout(typingTimer);
   e.preventDefault();
   const v = $('#input').value; $('#input').value = '';
   // Reply lands in chat: leave the panel so Leo sees it. Ritual
