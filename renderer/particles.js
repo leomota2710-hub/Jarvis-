@@ -1,16 +1,17 @@
 // Jarvis humanoid interface: original canvas art, no assets.
-// Full-screen royal-blue nebula with a glowing contour-line female bust:
-// long hair, faceless head, luminous torso seams, sparkle interior.
+// Reference-reel scene (Leo, 2026-12-21): a glowing
+// particle head-and-torso rising over a dark-green mountain valley,
+// a classical temple on the ridge, mist bands and a low moon.
 // States via setState(), captions via setCaption(), head turns via
 // turnHead(-1|0|1). Reduced-motion and hidden-window safe.
 (function (global) {
   'use strict';
   const STATES = ['idle', 'listening', 'thinking', 'speaking', 'error'];
   const STATE_PARAMS = {
-    idle:      { main: '#7dd3fc', bright: '#ffffff', violet: '#a78bfa', core: '#c4b5fd', amp: 0.004, speed: 0.7, glow: 0.75 },
-    listening: { main: '#22d3ee', bright: '#ffffff', violet: '#818cf8', core: '#e0e7ff', amp: 0.009, speed: 1.6, glow: 1.15 },
-    thinking:  { main: '#60a5fa', bright: '#eff6ff', violet: '#c084fc', core: '#ddd6fe', amp: 0.008, speed: 2.1, glow: 1.0 },
-    speaking:  { main: '#38bdf8', bright: '#ffffff', violet: '#a78bfa', core: '#f5f3ff', amp: 0.007, speed: 2.6, glow: 1.25 },
+    idle:      { main: '#f59e0b', bright: '#fff7e8', violet: '#b45309', core: '#fde68a', amp: 0.004, speed: 0.7, glow: 0.8 },
+    listening: { main: '#2dd4bf', bright: '#ffffff', violet: '#059669', core: '#ccfbf1', amp: 0.009, speed: 1.6, glow: 1.2 },
+    thinking:  { main: '#6ee7b7', bright: '#ecfdf5', violet: '#14b8a6', core: '#d1fae5', amp: 0.008, speed: 2.1, glow: 1.05 },
+    speaking:  { main: '#4ade80', bright: '#ffffff', violet: '#0d9488', core: '#f0fdf4', amp: 0.007, speed: 2.6, glow: 1.3 },
     error:     { main: '#f87171', bright: '#fee2e2', violet: '#fb7185', core: '#fecaca', amp: 0.003, speed: 0.5, glow: 0.6 }
   };
   function normalizeState(state, label) {
@@ -48,9 +49,11 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  // Silhouette, normalised: x [-1,1], y [-1,1] down. Long hair + torso.
+  // Silhouette, normalised: x [-1,1], y [-1,1] down. Head, mantle, torso.
   const HEAD = { x: 0, y: -0.62, rx: 0.20, ry: 0.27 };
-  const HAIR = [[-0.10,-0.92],[0.10,-0.92],[0.30,-0.78],[0.36,-0.40],[0.34,0.05],[0.40,0.55],[0.30,0.62],[0.24,0.10],[-0.24,0.10],[-0.30,0.62],[-0.40,0.55],[-0.34,0.05],[-0.36,-0.40],[-0.30,-0.78]];
+  // Cloak/aura behind the shoulders (not long hair): narrow at the
+  // neck, falling wide behind the torso like a god's mantle.
+  const HAIR = [[-0.16,-0.34],[0.16,-0.34],[0.52,-0.10],[0.78,0.34],[0.84,1.02],[-0.84,1.02],[-0.78,0.34],[-0.52,-0.10]];
   const TORSO = [[-0.13,-0.28],[-0.55,-0.08],[-0.72,0.18],[-0.62,1.0],[0.62,1.0],[0.72,0.18],[0.55,-0.08],[0.13,-0.28],[0,-0.16]];
   function pointInPolygon(x, y, poly) {
     let inside = false;
@@ -99,12 +102,11 @@
     const paths = [];
     const add = (pts, w, a) => { paths.push({ pts, w: w || 1, a: a == null ? 1 : a }); };
     const addPair = (pts, w, a) => { add(pts, w, a); add(mirror(pts), w, a); };
-    // Hair outer + inner strands (long, past shoulders)
-    addPair(bez([0,-0.96],[0.34,-0.95],[0.42,-0.55],[0.38,-0.05]), 1.6);
-    addPair(bez([0.38,-0.05],[0.36,0.30],[0.46,0.48],[0.40,0.82]), 1.3, 0.9);
-    addPair(bez([0.05,-0.93],[0.26,-0.88],[0.30,-0.45],[0.27,0.05]), 0.8, 0.65);
-    addPair(bez([0.27,0.05],[0.26,0.35],[0.33,0.52],[0.28,0.72]), 0.7, 0.55);
-    addPair(bez([0.14,-0.90],[0.24,-0.70],[0.22,-0.30],[0.20,0.18]), 0.6, 0.45);
+    // Laurel wreath arcs + mantle edges falling behind the shoulders
+    addPair(bez([0,-0.98],[0.24,-0.96],[0.34,-0.78],[0.32,-0.52]), 1.4, 0.95);
+    addPair(bez([0.06,-0.94],[0.22,-0.88],[0.28,-0.72],[0.26,-0.50]), 0.8, 0.6);
+    addPair(bez([0.16,-0.34],[0.50,-0.12],[0.76,0.30],[0.84,1.02]), 1.5, 0.9);
+    addPair(bez([0.30,-0.22],[0.58,0.06],[0.70,0.48],[0.72,1.02]), 0.8, 0.55);
     // Faceless head oval + jaw/neck
     const head = [];
     for (let i = 0; i <= 48; i++) { const a = i / 48 * Math.PI * 2;
@@ -126,6 +128,15 @@
     return paths;
   }
 
+  // Deterministic landscape geometry (normalised), exported for tests.
+  const SCENE = {
+    ridgeFar: [[0,0.62],[0.10,0.44],[0.20,0.58],[0.32,0.38],[0.44,0.56],[0.56,0.42],[0.68,0.58],[0.80,0.40],[0.90,0.54],[1,0.46]],
+    ridgeMid: [[0,0.74],[0.12,0.56],[0.24,0.70],[0.38,0.50],[0.52,0.68],[0.66,0.54],[0.78,0.60],[0.90,0.52],[1,0.64]],
+    ridgeNear: [[0,0.88],[0.16,0.72],[0.30,0.84],[0.46,0.68],[0.62,0.82],[0.78,0.70],[1,0.84]],
+    temple: { x: 0.42, y: 0.62 }
+  };
+  Object.values(SCENE).forEach(v => { if (Array.isArray(v)) v.forEach(p => Object.freeze(p)); Object.freeze(v); });
+  Object.freeze(SCENE);
   function create(canvas, opts) {
     if (!canvas || typeof canvas.getContext !== 'function') return null;
     const options = opts || {}; const ctx = canvas.getContext('2d');
@@ -133,18 +144,18 @@
     const statusEl = options.statusEl || null, captionEl = options.captionEl || null;
     const reduced = typeof global.matchMedia === 'function' &&
       global.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const particles = makeParticles(options.count || 650);
+    const particles = makeParticles(Math.min(options.count || 220, 260));
     const paths = contourPaths();
     const rand = mulberry32(4242);
-    const blobs = Array.from({ length: 26 }, () => ({ x: rand(), y: rand(), r: 0.12 + rand() * 0.34, h: rand() }));
-    const stars = Array.from({ length: 140 }, () => ({ x: rand(), y: rand(), s: rand() * 1.6 + 0.4, p: rand() * 6.28 }));
-    let state = 'idle', raf = 0, start = 0, destroyed = false;
+    const stars = Array.from({ length: 48 }, () => ({ x: rand(), y: rand(), s: rand() * 1.6 + 0.4, p: rand() * 6.28 }));
+    let state = 'idle', raf = 0, start = 0, destroyed = false, lastFrame = 0;
+    const FRAME_MS = 1000 / 24; // Intel-Mac cap: static backdrop carries the scene
     // Avatar colour customisation (floating.js): validated hex only,
     // overrides the particle/contour accent; error state stays red.
     let accent = '', accent2 = '';
     let turn = 0, turnTarget = 0, turnUntil = 0;
     function resize() {
-      const dpr = Math.min(1.5, global.devicePixelRatio || 1);
+      const dpr = Math.min(1, global.devicePixelRatio || 1);
       canvas.width = Math.round((canvas.clientWidth || 900) * dpr);
       canvas.height = Math.round((canvas.clientHeight || 700) * dpr);
     }
@@ -158,87 +169,30 @@
       turn += (turnTarget - turn) * 0.045;
       const sway = reduced ? 0 : Math.sin(t * 0.45) * 0.12;
       const headTurn = turn + sway * 0.35;
-      // Nebula background
-      const bg = ctx.createRadialGradient(w*0.42, h*0.42, 0, w*0.42, h*0.42, Math.max(w,h)*0.85);
-      bg.addColorStop(0, '#0626b8'); bg.addColorStop(0.45, '#03157e'); bg.addColorStop(1, '#00042e');
-      ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
-      for (const b of blobs) {
-        const g = ctx.createRadialGradient(b.x*w, b.y*h, 0, b.x*w, b.y*h, b.r*Math.max(w,h));
-        g.addColorStop(0, b.h > 0.6 ? 'rgba(59,90,246,0.20)' : 'rgba(14,40,160,0.24)');
-        g.addColorStop(1, 'rgba(0,0,40,0)'); ctx.fillStyle = g;
-        ctx.fillRect(0, 0, w, h);
-      }
-      // Sweeping light streaks
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 4; i++) {
-        ctx.strokeStyle = 'rgba(147,197,253,' + (0.10 + i * 0.03) + ')';
-        ctx.lineWidth = Math.max(1, h * 0.0016);
-        ctx.beginPath();
-        const y0 = h * (0.18 + i * 0.17) + (reduced ? 0 : Math.sin(t*0.3+i)*6);
-        ctx.moveTo(-w*0.05, y0 + h*0.10);
-        ctx.bezierCurveTo(w*0.3, y0 - h*0.12, w*0.65, y0 + h*0.08, w*1.05, y0 - h*0.06);
-        ctx.stroke();
-      }
-      for (const s of stars) {
-        ctx.globalAlpha = reduced ? 0.6 : 0.35 + 0.4 * Math.abs(Math.sin(t + s.p));
-        ctx.fillStyle = '#dbeafe'; ctx.beginPath();
-        ctx.arc(s.x*w, s.y*h, s.s, 0, 6.283); ctx.fill();
-      }
-      ctx.restore(); ctx.globalAlpha = 1;
-      // Figure geometry: dominant, centred left of chat panel
-      const scale = Math.min(h * 0.50, w * 0.34) * (0.92 + 0.08 * ease);
-      const cssW = canvas.clientWidth || w; const cx = cssW > 900 ? w * 0.36 : w * 0.5, cy = h * 0.52;
-      const breathe = reduced ? 1 : 1 + Math.sin(t * p.speed) * 0.008;
-      const X = (x, y) => {
-        const headWeight = Math.max(0, Math.min(1, (-0.05 - y) / 0.7));
-        return cx + (x * breathe + headTurn * 0.085 * headWeight) * scale;
-      };
-      const Y = (y) => cy + y * scale * breathe;
-      // Translucent body fill
-      ctx.save(); ctx.globalAlpha = 0.55 * ease;
-      const fill = ctx.createLinearGradient(cx, cy - scale, cx, cy + scale);
-      fill.addColorStop(0, 'rgba(96,140,255,0.20)'); fill.addColorStop(1, 'rgba(10,20,120,0.34)');
-      ctx.fillStyle = fill;
-      for (const poly of [HAIR, TORSO]) {
-        ctx.beginPath();
-        poly.forEach(([x,y], i) => i ? ctx.lineTo(X(x,y), Y(y)) : ctx.moveTo(X(x,y), Y(y)));
-        ctx.closePath(); ctx.fill();
-      }
-      ctx.beginPath(); ctx.ellipse(X(0, HEAD.y), Y(HEAD.y), HEAD.rx*scale, HEAD.ry*scale, 0, 0, 6.283); ctx.fill();
-      ctx.restore();
-      // Sparkles inside silhouette (vortex in during intro)
+      // v0.12: static WebP backdrop carries the mountain-god scene;
+      // canvas is a transparent sparkle overlay only (light, Intel Mac).
+      ctx.clearRect(0, 0, w, h);
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       for (const pt of particles) {
-        let x = pt.x, y = pt.y;
-        if (!reduced) {
-          x += Math.sin(t * p.speed + pt.phase) * p.amp;
-          y += Math.cos(t * p.speed * 0.9 + pt.phase) * p.amp;
-          if (state === 'speaking') y += Math.sin(pt.x*7 - t*11) * 0.006;
-          if (ease < 1) { const a = (1-ease)*3.2 + pt.phase, r = (1-ease)*0.9;
-            x += Math.cos(a)*r; y += Math.sin(a)*r*0.65; }
-        }
-        ctx.globalAlpha = (pt.bright ? 0.95 : 0.5) * ease;
+        const px = (0.5 + pt.x * 0.42) * w + (reduced ? 0 : Math.sin(t * p.speed + pt.phase) * 3);
+        const py = (0.5 + pt.y * 0.42) * h + (reduced ? 0 : Math.cos(t * p.speed + pt.phase) * 3);
+        ctx.globalAlpha = (pt.bright ? 0.8 : 0.35) * ease;
         ctx.fillStyle = pt.bright ? p.bright : (accent && state !== 'error' ? accent : p.main);
-        ctx.beginPath(); ctx.arc(X(x,y), Y(y), Math.max(0.5, pt.size * scale/420), 0, 6.283); ctx.fill();
+        ctx.beginPath(); ctx.arc(px, py, Math.max(0.6, pt.size), 0, 6.283); ctx.fill();
       }
-      // Glowing contour lines, layered for bloom
-      const pulse = reduced ? 1 : 0.88 + 0.12 * Math.sin(t * (1 + p.speed));
-      for (const pass of [[5,0.10],[2.6,0.28],[1.15,0.95]]) {
-        for (const path of paths) {
-          ctx.globalAlpha = pass[1] * path.a * ease * pulse;
-          ctx.strokeStyle = pass[0] > 2
-            ? (accent2 && state !== 'error' ? accent2 : p.violet) : p.bright;
-          ctx.lineWidth = Math.max(0.7, path.w * pass[0] * scale / 520 * p.glow);
-          ctx.shadowBlur = 0;
-          ctx.beginPath();
-          path.pts.forEach(([x,y], i) => i ? ctx.lineTo(X(x,y), Y(y)) : ctx.moveTo(X(x,y), Y(y)));
-          ctx.stroke();
-        }
+      for (const st of stars) {
+        ctx.globalAlpha = reduced ? 0.4 : 0.2 + 0.3 * Math.abs(Math.sin(t + st.p));
+        ctx.fillStyle = '#fde68a'; ctx.beginPath();
+        ctx.arc(st.x * w, st.y * h * 0.6, st.s, 0, 6.283); ctx.fill();
       }
-      ctx.restore(); ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+      ctx.restore(); ctx.globalAlpha = 1;
     }
     function frame(nowMs) {
-      if (destroyed) return; draw(nowMs);
+      if (destroyed) return;
+      if (!reduced && lastFrame && nowMs - lastFrame < FRAME_MS) {
+        raf = global.requestAnimationFrame(frame); return;
+      }
+      lastFrame = nowMs; draw(nowMs);
       raf = (!reduced && !(typeof document !== 'undefined' && document.hidden))
         ? global.requestAnimationFrame(frame) : 0;
     }
@@ -275,7 +229,8 @@
         if (typeof global.removeEventListener === 'function') global.removeEventListener('resize', onResize); }
     };
   }
-  const api = { STATES, STATE_PARAMS, normalizeState, statusText, truncateCaption,
+  const PERF = Object.freeze({ maxParticles: 260, defaultParticles: 220, fps: 24, maxDpr: 1, stars: 48 });
+  const api = { STATES, STATE_PARAMS, SCENE, PERF, normalizeState, statusText, truncateCaption,
     formatCaption, headTurnDirection, pointInSilhouette, makeParticles, makeBranches, contourPaths, create };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisParticles = api;

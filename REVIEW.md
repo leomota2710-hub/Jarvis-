@@ -289,3 +289,10 @@ Known limits: symlinked vault subfolders are refused (capture
 fails honestly rather than following them); keys remain in
 localStorage (Keychain later); first live capture/second-brain
 test is Leo's on his Mac.
+
+## v0.10.1 + v0.11.0 (21 Dec 2026)
+Fetch-binding hotfix, input-after-Rise, Settings pinned, and the
+dark-green mountain-temple scene (reference reel DgOZWC8hN2a).
+Senior Dev reviewed; first temple pass failed on framing/walkthrough/
+untested draw, second on default colour/gold remnants/framing/docs —
+all fixed and re-reviewed before push. 21 test suites pass.

@@ -55,6 +55,9 @@
     if (/^(system check|check systems|systems check|verificacao do sistema|verifica o sistema|checagem do sistema|checa o sistema|status do sistema|system status)$/.test(bare))
       return { type: 'system-check', lang };
 
+    if (/^(can you |could you )?(walk me through|walk through) (all of )?(my |the |your )?agents$/.test(bare) ||
+        /^(apresenta(-me)?|mostra-me) (todos )?(os )?(meus )?agentes$/.test(bare))
+      return { type: 'agents', lang, walkthrough: true };
     if (/^(split up|split|dividam-se|dividam se|se dividam|agents|agentes|show agents|mostra os agentes|mostrar agentes|agent status|status dos agentes)$/.test(bare))
       return { type: 'agents', lang };
 
@@ -254,6 +257,15 @@
       return { ...a, status: (r && r.status) || a.status, lastReport: r ? r.report : null };
     });
   }
+  // Spoken walkthrough: introduces each agent by name + role, honest
+  // counts only (roster is real; nothing claims live work).
+  function agentsWalkthroughLine(roster, lang, formal) {
+    const who = address(lang, formal);
+    const list = (roster || []).map(a => a.name + ' — ' + a.role).join('; ');
+    return lang === 'pt'
+      ? 'Com todo o gosto, ' + who + '. ' + (roster || []).length + ' agentes: ' + list + '. Publisher e Inbox esperam sempre pelo teu OK.'
+      : 'With pleasure, ' + who + '. ' + (roster || []).length + ' agents: ' + list + '. Publisher and Inbox always wait for your OK.';
+  }
   function findAgentsNote(notes) {
     const all = notes || [];
     return all.find(n => /(^|\/)Memory\/agents\.md$/i.test(n.path)) ||
@@ -372,7 +384,7 @@
     stripAccents, norm, looksPortuguese, address, detectCommand,
     improvementsSummary, parseBriefingNote, findBriefingNote,
     greetingFor, composeBriefing, briefingBrainPrompt,
-    aggregateSystemCheck, AGENTS, parseAgentReports, agentRoster, findAgentsNote,
+    aggregateSystemCheck, AGENTS, parseAgentReports, agentRoster, agentsWalkthroughLine, findAgentsNote,
     SCHEDULED_JOBS, jobsOnDay, nextJob,
     researchPrompt, parseResearchReport, researchSpokenSummary,
     silenceLine, lateNightLine

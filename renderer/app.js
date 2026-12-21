@@ -20,7 +20,7 @@ const savedSettings = (savedSettingsRaw && typeof savedSettingsRaw === 'object' 
 let settings = Object.assign(
   { mode: 'auto', keys: { meta: '', anthropic: '', openai: '' },
     models: { meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-6-luna' },
-    vaultPath: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto', greatMen: true, wakeMusic: { enabled: true, volume: 35 }, localVoice: { enabled: false, baseUrl: 'http://127.0.0.1:3900/v1', voice: '' }, avatar: { preset: 'arc', custom: '' } },
+    vaultPath: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto', greatMen: true, wakeMusic: { enabled: true, volume: 35 }, localVoice: { enabled: false, baseUrl: 'http://127.0.0.1:3900/v1', voice: '' }, avatar: { preset: 'gold', custom: '', migrated: true } },
   savedSettings
 );
 // migrate old single-key format
@@ -104,7 +104,7 @@ async function localSynthesizeViaMain({ text, baseUrl, voice }) {
 // normalise on boot (floating.js whitelist + hex validation).
 settings.avatar = (typeof JarvisFloating !== 'undefined')
   ? JarvisFloating.normalizeAvatar(settings.avatar)
-  : { preset: 'arc', custom: '' };
+  : { preset: 'gold', custom: '' };
 store.set('settings', settings);
 let history = store.get('history', []);
 let vaultNotes = [];
@@ -891,7 +891,7 @@ $('#settingsBtn').addEventListener('click', () => {
   $('#localVoiceName').value = localVoiceSettings().voice;
   $('#localVoiceStatus').textContent = '';
   const avatar = (typeof JarvisFloating !== 'undefined')
-    ? JarvisFloating.normalizeAvatar(settings.avatar) : { preset: 'arc', custom: '' };
+    ? JarvisFloating.normalizeAvatar(settings.avatar) : { preset: 'gold', custom: '' };
   $('#avatarPreset').value = avatar.preset;
   $('#avatarCustomOn').checked = !!avatar.custom;
   if (avatar.custom) $('#avatarCustom').value = avatar.custom;
@@ -959,7 +959,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
   if (wakeMusicPlayer) wakeMusicPlayer.setVolume(wakeMusicSettings().volume);
   settings.personality = readPersonalitySliders();
   settings.avatar = (typeof JarvisFloating !== 'undefined')
-    ? JarvisFloating.normalizeAvatar({ preset: $('#avatarPreset').value,
+    ? JarvisFloating.normalizeAvatar({ migrated: true, migrated12: true, preset: $('#avatarPreset').value,
         custom: $('#avatarCustomOn').checked ? $('#avatarCustom').value : '' })
     : settings.avatar;
   applyAvatarColour();
@@ -1118,7 +1118,7 @@ ask = async function (text, opts) {
     addMsg('user', text);
     if (cmd.type === 'briefing') await runBriefing(cmd.lang, opts);
     else if (cmd.type === 'system-check') await runSystemCheck(cmd.lang, opts);
-    else if (cmd.type === 'agents') await runAgents(cmd.lang, opts);
+    else if (cmd.type === 'agents') await runAgents(cmd.lang, Object.assign({}, opts, { walkthrough: !!cmd.walkthrough }));
     else if (cmd.type === 'research') await runResearch(cmd.topic, cmd.lang, opts);
   } else {
     const m = String(text).trim().match(/^delete (app|cache) (\d+)$/i);
@@ -1435,9 +1435,11 @@ async function runAgents(lang, opts) {
       ' ' + next.time + '.'
     : '';
   const who = JarvisRituals.address(lang, settings.formalPersona);
-  const summary = (pt
-    ? 'Divididos, ' + who + '. ' + roster.length + ' agentes no roster; ' + needsOk + ' esperam sempre pelo teu OK. '
-    : 'Split up, ' + who + '. ' + roster.length + ' agents on the roster; ' + needsOk + ' always wait for your OK. ') + nextText;
+  const summary = ((opts && opts.walkthrough)
+    ? JarvisRituals.agentsWalkthroughLine(roster, lang, settings.formalPersona) + ' '
+    : (pt
+      ? 'Divididos, ' + who + '. ' + roster.length + ' agentes no roster; ' + needsOk + ' esperam sempre pelo teu OK. '
+      : 'Split up, ' + who + '. ' + roster.length + ' agents on the roster; ' + needsOk + ' always wait for your OK. ')) + nextText;
   addMsg('assistant', summary);
   await speak(summary, true);
   setOrb('idle', 'Systems online');
@@ -1976,6 +1978,9 @@ function dispatchShowcase(action) {
   // was on screen before the camera-friendly scene takes over.
   if (!wasActive && showcaseState.active) $('#hudPanel').hidden = true;
   applyShowcaseState();
+  // Input + Talk stay available in showcase (Leo, 2026-12-21):
+  // focus the type box on entering/leaving so he can type at once.
+  if (wasActive !== showcaseState.active) $('#input')?.focus();
   if (showcaseState.materialising) {
     const gen = ++materialiseGen;
     setTimeout(() => {
@@ -2023,8 +2028,8 @@ async function runShowcaseCommand(cmd, opts) {
   applyShowcaseCommandUi(cmd);
   let reply = null;
   if (cmd.type === 'enter') reply = pt
-    ? 'Modo cinema, senhor. Definições, chaves e chat escondidos. Esc para sair.'
-    : 'Showcase mode, Sir. Settings, keys and chat hidden. Esc to exit.';
+    ? 'Modo cinema, senhor. Definições e chaves escondidas; a caixa de texto e o Talk ficam consigo. Esc para sair.'
+    : 'Showcase mode, Sir. Settings and keys hidden; the type box and Talk stay with you. Esc to exit.';
   else if (cmd.type === 'exit') reply = pt ? 'Modo cinema fechado, senhor.' : 'Showcase closed, Sir.';
   else if (cmd.type === 'guide') reply = showcaseState.active
     ? (pt ? (showcaseState.guide ? 'Guia 9:16 ligada.' : 'Guia 9:16 desligada.')
@@ -2072,3 +2077,12 @@ document.addEventListener('keydown', (e) => {
     $('#hudPanel').hidden = true; stopSpeaking();
   }
 });
+
+// Galway clock on the design card: minute updates only (light).
+(function galwayClock() {
+  const el = document.getElementById('galwayClock');
+  if (!el) return;
+  const tick = () => { el.textContent = new Intl.DateTimeFormat('pt-BR',
+    { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Dublin' }).format(new Date()); };
+  tick(); setInterval(tick, 30000);
+})();

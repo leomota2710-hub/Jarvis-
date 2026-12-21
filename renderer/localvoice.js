@@ -8,6 +8,15 @@
 (function (global) {
   'use strict';
 
+  // window.fetch throws "Illegal invocation" when extracted and
+  // called with the wrong receiver (Leo live on v0.9 realtime:
+  // this._fetch = global.fetch, then this._fetch() ran with the
+  // client as `this`, not Window). Bind fetch — injected or
+  // global — to the global object before it is ever called.
+  function bindFetch(fetchImpl) {
+    return typeof fetchImpl === 'function' ? fetchImpl.bind(global) : fetchImpl;
+  }
+
   const DEFAULT_BASE_URL = 'http://127.0.0.1:3900/v1';
   const DEFAULT_LOCAL_VOICE = { enabled: false, baseUrl: DEFAULT_BASE_URL, voice: '' };
   // OpenAI-compatible servers expect a model field; the local server
@@ -210,7 +219,7 @@
     if (!text) throw new Error('Nothing to say out loud, Leo.');
     if (text.length > 4000) throw new Error('That reply is too long to speak in one go, Leo.');
     const url = endpoint(opts && opts.baseUrl, '/audio/speech');
-    const fetchImpl = (opts && opts.fetchImpl) || global.fetch;
+    const fetchImpl = bindFetch((opts && opts.fetchImpl) || global.fetch);
     if (typeof fetchImpl !== 'function') {
       const e = new Error('no fetch available for local voice'); e.code = 'local-voice'; throw e;
     }
@@ -264,7 +273,7 @@
   async function probeLocalVoice(opts) {
     const check = validateLocalVoiceUrl(opts && opts.baseUrl);
     if (!check.ok) return { reachable: false, invalidUrl: true, detail: check.error };
-    const fetchImpl = (opts && opts.fetchImpl) || global.fetch;
+    const fetchImpl = bindFetch((opts && opts.fetchImpl) || global.fetch);
     if (typeof fetchImpl !== 'function')
       return { reachable: false, detail: 'no fetch available' };
     try {

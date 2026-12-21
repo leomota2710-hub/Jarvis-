@@ -31,6 +31,15 @@
 (function (global) {
   'use strict';
 
+  // window.fetch throws "Illegal invocation" when extracted and
+  // called with the wrong receiver (Leo live on v0.9 realtime:
+  // this._fetch = global.fetch, then this._fetch() ran with the
+  // client as `this`, not Window). Bind fetch — injected or
+  // global — to the global object before it is ever called.
+  function bindFetch(fetchImpl) {
+    return typeof fetchImpl === 'function' ? fetchImpl.bind(global) : fetchImpl;
+  }
+
   const CLIENT_SECRETS_URL = 'https://api.openai.com/v1/realtime/client_secrets';
   const CALLS_URL = 'https://api.openai.com/v1/realtime/calls';
   const MODELS = ['gpt-realtime-2.1-mini', 'gpt-realtime-2.1'];
@@ -215,7 +224,7 @@
       this.model = o.model || MODELS[0];
       this.history = Array.isArray(o.history) ? o.history.slice() : [];
       this.maxReconnects = o.maxReconnects == null ? 5 : o.maxReconnects;
-      this._fetch = o.fetchImpl || global.fetch;
+      this._fetch = bindFetch(o.fetchImpl || global.fetch);
       this._PC = o.RTCPeerConnectionImpl || global.RTCPeerConnection;
       this._gum = o.getUserMediaImpl ||
         (global.navigator && global.navigator.mediaDevices &&

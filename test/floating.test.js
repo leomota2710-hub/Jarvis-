@@ -29,14 +29,16 @@ assert.strictEqual(F.detectCommand(''), null);
 assert.strictEqual(F.detectCommand(null), null);
 
 // --- avatar colours: presets, custom, corrupt storage ---
-assert.deepStrictEqual(F.normalizeAvatar(null), { preset: 'arc', custom: '' });
+assert.deepStrictEqual(F.normalizeAvatar(null), { preset: 'gold', custom: '', migrated: true, migrated12: true });
 assert.deepStrictEqual(F.normalizeAvatar({ preset: 'nope', custom: 'red' }),
-  { preset: 'arc', custom: '' });
+  { preset: 'gold', custom: '', migrated: true, migrated12: true });
 assert.deepStrictEqual(F.normalizeAvatar({ preset: 'gold', custom: '#FF8800' }),
-  { preset: 'gold', custom: '#ff8800' });
-assert.deepStrictEqual(F.normalizeAvatar({ preset: '__proto__' }), { preset: 'arc', custom: '' });
+  { preset: 'gold', custom: '#ff8800', migrated: true, migrated12: true });
+assert.deepStrictEqual(F.normalizeAvatar({ preset: '__proto__' }), { preset: 'gold', custom: '', migrated: true, migrated12: true });
+assert.deepStrictEqual(F.resolveColours({ preset: 'emerald', migrated12: true }),
+  { accent: '#34d399', accent2: '#a7f3d0' }); // explicit emerald kept
 assert.deepStrictEqual(F.resolveColours({ preset: 'emerald' }),
-  { accent: '#34d399', accent2: '#a7f3d0' });
+  { accent: '#f59e0b', accent2: '#fde68a' }); // v0.12 default migration
 const custom = F.resolveColours({ preset: 'arc', custom: '#000000' });
 assert.strictEqual(custom.accent, '#000000');
 assert.ok(/^#[0-9a-f]{6}$/.test(custom.accent2) && custom.accent2 !== '#000000');
@@ -125,7 +127,7 @@ assert.ok(!F.connectionsSummary(null, 'en').includes('undefined'));
 // hostile storage getters cannot crash boot normalisation
 const hostile = {}; Object.defineProperty(hostile, 'preset',
   { get() { throw new Error('boom'); } });
-assert.deepStrictEqual(F.normalizeAvatar(hostile), { preset: 'arc', custom: '' });
+assert.deepStrictEqual(F.normalizeAvatar(hostile), { preset: 'gold', custom: '', migrated: true, migrated12: true });
 // zero coordinates on a secondary display are real coordinates
 assert.strictEqual(F.clampBounds({ x: 0, y: 0, width: 280, height: 360 },
   { x: -1440, y: 0, width: 2880, height: 900 }).x, 0);
@@ -143,3 +145,7 @@ assert.ok(main.includes('getNormalBounds'), 'maximized/fullscreen bounds restore
 assert.ok(!main.includes('getDisplayMedia'), 'no screen capture surface added');
 
 console.log('floating.test.js: all assertions passed');
+
+assert.deepStrictEqual(F.normalizeAvatar({preset:'arc'}),{preset:'gold',custom:'',migrated:true,migrated12:true},'arc default migrates');
+assert.strictEqual(F.DEFAULT_AVATAR.preset,'gold');
+assert.deepStrictEqual(F.normalizeAvatar({preset:'arc',custom:'',migrated:true,migrated12:true}),{preset:'arc',custom:'',migrated:true,migrated12:true},'explicit Arc persists');

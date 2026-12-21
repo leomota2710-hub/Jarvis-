@@ -91,17 +91,20 @@ const cap = S.captionForShowcase('assistant', dirty);
 assert.ok(cap.startsWith('Jarvis: ') && !cap.includes('sk-'));
 assert.ok(S.captionForShowcase('user', 'x'.repeat(500)).length <= 230);
 // hidden chrome + personal-panel gate
-for (const id of ['header', 'settings', 'chatPanel', 'cards', 'modeBadge'])
+for (const id of ['header', 'settings', 'messages', 'brainBar', 'cards', 'modeBadge'])
   assert.strictEqual(S.panelVisibleInShowcase(id, true), false, id + ' must hide');
+// Leo 2026-12-21: type box + Talk stay visible/clickable in showcase
+for (const id of ['composer', 'chatPanel', 'talkBtn', 'input'])
+  assert.strictEqual(S.panelVisibleInShowcase(id, true), true, id + ' must stay');
 assert.strictEqual(S.panelVisibleInShowcase('hudPanel', false), false);
 assert.strictEqual(S.panelVisibleInShowcase('hudPanel', true), true);
 
 // --- ritual lines + lore (original, fiction labelled) ---
 const evening = new Date(2026, 11, 21, 21, 0);
 assert.strictEqual(S.wakeLine(evening, 'en', true),
-  'At your service, Sir. Good evening. What do you need, Sir?');
+  'Rising now, Sir. Good evening. What do you need, Sir?');
 assert.strictEqual(S.wakeLine(new Date(2026, 11, 21, 8, 0), 'pt', true),
-  'Às suas ordens, senhor. Bom dia. O que precisa, senhor?');
+  'A levantar-me, senhor. Bom dia. O que precisa, senhor?');
 assert.ok(S.wakeLine(evening, 'en', false).includes('Leo'));
 assert.ok(!S.wakeLine(evening, 'en', false).includes('Sir'));
 assert.ok(S.goodNightLine('en', true).startsWith('Good night, Sir.'));
@@ -109,14 +112,14 @@ assert.ok(S.goodNightLine('pt', true).startsWith('Boa noite, senhor.'));
 assert.ok(!/sanctum|hundred eyes|lights low/i.test(S.goodNightLine('en', true)),
   'closing line must be original, not copied');
 assert.strictEqual(S.LORE.fictional, true);
-assert.ok(/Galway Bay/.test(S.loreLine('en', true)) && /Mont Blanc/.test(S.loreLine('en', true)));
+assert.ok(/temple of green stone/.test(S.loreLine('en', true)) && /Mont Blanc/.test(S.loreLine('en', true)) && /Entirely invented/.test(S.loreLine('en', true)));
 assert.ok(/invent/i.test(S.loreLine('en', true)), 'lore keeps its fiction label');
 assert.ok(/ficção/.test(S.loreLine('pt', true)) && /inventado/.test(S.loreLine('pt', true)));
 // personality config carries the same lore, in every prompt flavour
 assert.strictEqual(P.DEFAULTS.lore.en, S.LORE.en);
 assert.strictEqual(P.DEFAULTS.lore.pt, S.LORE.pt);
-assert.ok(P.buildSystemPrompt().includes('watch-post above Galway Bay'));
-assert.ok(P.buildVoiceInstructions().includes('watch-post above Galway Bay'));
+assert.ok(P.buildSystemPrompt().includes('temple of green stone on a mountain ridge'));
+assert.ok(P.buildVoiceInstructions().includes('temple of green stone on a mountain ridge'));
 assert.ok(/never fact/i.test(P.buildSystemPrompt()));
 
 // --- demo script integrity ---
@@ -155,6 +158,23 @@ for (const id of ['showcaseBtn', 'showcaseBackdrop', 'showcaseCaption', 'showcas
   assert.ok(html.includes(id), 'index.html missing ' + id);
 const css = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'styles.css'), 'utf8');
 assert.ok(/body\.showcase header/.test(css) && /prefers-reduced-motion/.test(css));
+// Mountain-temple scene + composer/Talk always available in showcase
+assert.ok(css.includes('Mountain-temple scene') && !css.includes('olympus.webp'), 'temple scene wired, golden backdrop gone');
+assert.ok(/body\.showcase #chatPanel\{display:block!important/.test(css),
+  'composer container visible in showcase');
+assert.ok(/body\.showcase #brainBar,body\.showcase #messages\{display:none!important\}/.test(css),
+  'chat history + brain bar stay hidden in showcase');
+assert.ok(/body\.showcase #talkBtn\{[^}]*opacity:1;z-index:60;pointer-events:auto/.test(css),
+  'Talk opaque, topmost, clickable in showcase');
+assert.ok(/#showcaseBackdrop,#frameGuide,#showcaseCaption,#showcaseStatus\{pointer-events:none\}/.test(css),
+  'backdrop/guide/caption never block clicks');
+// Top bar: Settings pinned outside the scrolling chip row (Leo 2026-12-21)
+assert.ok(html.indexOf('</nav>') < html.indexOf('id="settingsBtn"'),
+  'Settings button lives outside #chips scroller');
+assert.ok(/#chips\{flex:1 1 auto;min-width:0;overflow-x:auto/.test(css),
+  'chip row shrinks and scrolls instead of overflowing');
+assert.ok(/#settingsBtn\{flex:0 0 auto;margin-left:auto/.test(css),
+  'Settings pinned right, never shrinks away');
 const app = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8');
 assert.ok(app.includes('JarvisShowcase.detectCommand'), 'app.js must parse showcase commands');
 assert.ok(app.indexOf('JarvisShowcase.detectCommand') < app.indexOf('JarvisRituals.detectCommand'),

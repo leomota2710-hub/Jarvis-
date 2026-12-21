@@ -1,7 +1,7 @@
 # Jarvis — Mac app prototype
 
 Leo's Jarvis interface installed on his MacBook: black HUD, a particle
-humanoid face (blue particles, warm core, `STATUS:` line + live captions
+humanoid face (emerald particles over a dark-green mountain temple, `STATUS:` line + live captions
 that react to listening/thinking/speaking), chat,
 voice, Obsidian vault context, and a **brain router** that chooses between
 Muse (Meta), Claude (Anthropic) and ChatGPT (OpenAI) per task.
@@ -243,6 +243,48 @@ and the team works via Muse chat. A mission needs explicit syntax
 vault reports and mission goal details stay off camera, including
 your own command-line caption and Jarvis's acknowledgement caption.
 
+## Light mountain-god design (v0.12.0)
+
+ChatGPT's design Leo approved, rebuilt light so the Intel Mac does not
+freeze: a static 59KB WebP backdrop (`renderer/assets/mountain-god.webp`,
+cropped from the design photo), dark-green/orange glass cards (Galway
+clock, Recuperação, Hoje, Agentes — honest dashes where no data is
+connected), Portuguese menu (Início/Agentes/Memória/Saúde/Projetos).
+Canvas is capped at 24fps, 220 particles, DPR 1, pauses when hidden,
+static under reduced-motion; expensive backdrop blur is off. The bottom
+typing area is always visible, including after "Rise, Jarvis".
+
+## Mountain-temple scene (v0.11.0)
+
+Leo's reference reel (DgOZWC8hN2a): a glowing particle head-and-torso
+rising over a dark-green mountain valley with a classical temple
+behind the figure, mist bands and a low moon — all drawn in canvas
+(`renderer/particles.js`), no image assets, not too colourful.
+Emerald is the default avatar colour (a saved old Arc-blue default
+migrates once; re-pick Arc in Settings any time). "Rise, Jarvis"
+answers "Rising now, Sir…", "where do you live?" gives the fictional
+green-stone temple lore, good night dims the temple lamps, and
+"walk me through all of my agents" introduces each agent by name and
+role with honest counts. Showcase keeps the typing box + Talk visible
+after Rise, and Settings is pinned outside the scrolling chip row.
+
+## Fetch binding hotfix (v0.10.1)
+
+Live on v0.9, real-time voice died with Chromium's
+`Failed to execute 'fetch' on 'Window': Illegal invocation`:
+`realtime.js` stored `this._fetch = o.fetchImpl || global.fetch`
+and called `this._fetch(...)`, so `window.fetch` ran with the
+client — not Window — as its receiver. The same
+extract-then-call-unbound pattern was in `brain.js`, `voice.js`
+(transcribe + speech) and `localvoice.js` (synthesis + probe).
+All four modules now bind fetch — injected or global — to the
+global object (`bindFetch(...)`) before calling it.
+`test/fetchbinding.test.js` regression-tests every path with a
+strict fetch that throws unless its receiver is the global
+object, including the no-`fetchImpl` default-global path Leo
+actually hit; it fails on the pre-fix code with the same
+Illegal invocation error.
+
 ## Second brain — Obsidian vault upgrade (v0.10.0)
 
 Inspired by the Obsidian second-brain repos reel (vault templates,
@@ -393,11 +435,11 @@ UI moves too and Jarvis answers in character):
 | Say / type | What happens |
 |---|---|
 | `showcase mode` / `modo cinema` / `modo apresentação` | Cinematic mode: header, Settings, keys, chat and cards hidden; vignette + mountain ridges; big captions bottom-centre (vertical-crop safe); minimal `READY / LISTENING / THINKING / SPEAKING` status. |
-| `Rise, Jarvis` / `Acorda, Jarvis` | Wake ritual: humanoid materialises over an original ambient swell generated live in the app (no copyrighted track — safe to record; Settings toggle/volume/preview, ducked under speech, fades out alone or on good-night), greeting by time of day — "At your service, Sir. Good evening. What do you need, Sir?" |
+| `Rise, Jarvis` / `Acorda, Jarvis` | Wake ritual: humanoid materialises over an original ambient swell generated live in the app (no copyrighted track — safe to record; Settings toggle/volume/preview, ducked under speech, fades out alone or on good-night), greeting by time of day — "Rising now, Sir. Good evening. What do you need, Sir?" |
 | `Good night, Jarvis` / `Boa noite, Jarvis` | Closing ritual: calm sign-off line and the scene dims for the final shot. (A bare `boa noite` without "Jarvis" is still the briefing.) |
-| `Jarvis, where do you live?` / `onde vives?` | Lore beat: the fictional watch-post above Galway Bay, on the road to Mont Blanc — labelled as invented in the line itself, never presented as fact. |
+| `Jarvis, where do you live?` / `onde vives?` | Lore beat: the fictional green-stone temple on a mountain ridge, on the road to Mont Blanc — labelled as invented in the line itself, never presented as fact. |
 | `9:16 guide` / `mostra a guia vertical` | Dashed 9:16 safe-frame overlay for vertical crops (also the **9:16 guide** button in the top-right, which fades until hovered). |
-| `demo script` / `roteiro de demonstração` | Guided 60–90s teleprompter (EN/PT): hook → wake → system check → split up → watchtower ("what have you noticed?", counts-only on camera) → briefing teaser → lore → closing. Leo says each line for real; `next line` / `próxima linha` or the buttons advance. Full text: [SHOWCASE-SCRIPT.md](SHOWCASE-SCRIPT.md). |
+| `demo script` / `roteiro de demonstração` | Guided 60–90s teleprompter (EN/PT): hook → wake → system check → walk me through my agents → watchtower ("what have you noticed?", counts-only on camera) → briefing teaser → lore → closing. Leo says each line for real; `next line` / `próxima linha` or the buttons advance. Full text: [SHOWCASE-SCRIPT.md](SHOWCASE-SCRIPT.md). |
 | `exit showcase` / `sair do modo cinema` / **Esc** | Back to the normal interface. |
 
 Privacy on camera, by design: entering showcase closes Settings and
@@ -450,7 +492,7 @@ the only source of the briefing's improvements count.
 ## Develop / test
 
 ```sh
-npm test        # 20 unit suites: brain, hands, sync, keys, models, voice, particles, rituals, personality, realtime, showcase, watchtower, wakemusic, handsmode, localvoice, council, office, motion, floating, secondbrain
+npm test        # 21 unit suites: brain, hands, sync, keys, models, voice, particles, rituals, personality, realtime, showcase, watchtower, wakemusic, handsmode, localvoice, council, office, motion, floating, secondbrain, fetchbinding
 npm start       # run the app
 ```
 
@@ -584,7 +626,7 @@ its sarcasm slider and serious flag were adopted in this stronger
 form; its en-GB default was not — Auto preserves language-matching.)
 
 ### Rollback
-Previous working version is v0.9.0 — the commit before v0.10.0 on GitHub. If you
+Previous working version is v0.10.0 on GitHub (v0.10.1 fetch fix and v0.11.0 temple scene ship together). If you
 installed from a git clone, roll back by quitting Jarvis (Cmd+Q), then in
 Terminal paste separately: `git log --oneline -5`, note the previous
 commit, `git checkout <commit>`, `npm start`. To return:

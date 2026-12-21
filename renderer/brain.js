@@ -2,6 +2,15 @@
 (function (global) {
   'use strict';
 
+  // window.fetch throws "Illegal invocation" when extracted and
+  // called with the wrong receiver (Leo live on v0.9 realtime:
+  // this._fetch = global.fetch, then this._fetch() ran with the
+  // client as `this`, not Window). Bind fetch — injected or
+  // global — to the global object before it is ever called.
+  function bindFetch(fetchImpl) {
+    return typeof fetchImpl === 'function' ? fetchImpl.bind(global) : fetchImpl;
+  }
+
   // Centralised personality (renderer/personality.js): one character
   // shared by every provider. In the renderer it is loaded before
   // brain.js (see index.html) as window.JarvisPersonality; in Node
@@ -140,7 +149,7 @@
   }
 
   async function callBrainOnce(opts) {
-    const fetchImpl = opts.fetchImpl || global.fetch;
+    const fetchImpl = bindFetch(opts.fetchImpl || global.fetch);
     if (!opts.apiKey) {
       const last = [...(opts.history || [])].reverse().find(m => m.role === 'user');
       return { text: demoReply(last ? last.content : ''), demo: true };

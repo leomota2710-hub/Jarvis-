@@ -20,7 +20,7 @@
     crimson: { accent: '#f87171', accent2: '#fca5a5' },
     ice:     { accent: '#93c5fd', accent2: '#e0f2fe' }
   };
-  const DEFAULT_AVATAR = { preset: 'arc', custom: '' };
+  const DEFAULT_AVATAR = { preset: 'gold', custom: '', migrated: true, migrated12: true };
 
   function validHex(v) {
     return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.trim())
@@ -34,16 +34,22 @@
     return '#' + ch(1) + ch(3) + ch(5);
   }
   // Corrupt/hand-edited storage can never break the avatar: unknown
-  // preset -> arc, invalid custom -> dropped.
+  // preset -> emerald, invalid custom -> dropped. Migration (v0.11):
+  // a saved 'arc' with no custom colour was the old default, so it
+  // becomes emerald to match the mountain-temple scene; Leo can
+  // re-pick Arc blue in Settings any time (custom colours untouched).
   function normalizeAvatar(raw) {
     try {
       const r = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
-      return {
-        preset: Object.prototype.hasOwnProperty.call(COLOUR_PRESETS, r.preset)
-          ? r.preset : DEFAULT_AVATAR.preset,
-        custom: validHex(r.custom)
-      };
-    } catch { return { preset: DEFAULT_AVATAR.preset, custom: '' }; }
+      const custom = validHex(r.custom);
+      let preset = Object.prototype.hasOwnProperty.call(COLOUR_PRESETS, r.preset)
+        ? r.preset : DEFAULT_AVATAR.preset;
+      // One-time migration only: after it (or an explicit Settings
+      // save, which sets migrated) Arc blue can be re-picked freely.
+      if (preset === 'arc' && !custom && r.migrated !== true) preset = 'emerald';
+      if (preset === 'emerald' && !custom && r.migrated12 !== true) preset = 'gold'; // v0.12 orange design default, once
+      return { preset, custom, migrated: true, migrated12: true };
+    } catch { return { preset: DEFAULT_AVATAR.preset, custom: '', migrated: true, migrated12: true }; }
   }
   function resolveColours(raw) {
     const a = normalizeAvatar(raw);

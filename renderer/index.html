@@ -10,15 +10,15 @@
 <header>
   <div class="brand"><span class="dot"></span> JARVIS <span id="modeBadge" class="badge">demo mode</span></div>
   <nav id="chips">
-    <button class="chip active" data-chip="chat">Chat</button>
+    <button class="chip active" data-chip="chat">Início</button>
     <button class="chip" data-chip="briefing">Briefing</button>
-    <button class="chip" data-chip="training">Training</button>
-    <button class="chip" data-chip="channel">Channel</button>
+    <button class="chip" data-chip="training">Saúde</button>
+    <button class="chip" data-chip="channel">Projetos</button>
     <button class="chip" data-chip="flights">Flights</button>
     <button class="chip" data-chip="snus">Snus</button>
-    <button class="chip" data-chip="vault">Obsidian</button>
+    <button class="chip" data-chip="vault">Memória</button>
     <button class="chip" data-chip="secondbrain">Second brain</button>
-    <button class="chip" data-chip="agents">Agents</button>
+    <button class="chip" data-chip="agents">Agentes</button>
     <button class="chip" data-chip="office">Office</button>
     <button class="chip" data-chip="watchtower">Watchtower</button>
     <button class="chip" data-chip="hands">Hands</button>
@@ -27,8 +27,9 @@
     <button class="chip" id="connectionsBtn" title="What is connected in this app (honestly labelled)">Connections</button>
     <button class="chip" id="cardsBtn">Panels</button>
     <button class="chip" id="showcaseBtn" title="Cinematic showcase mode for recording (Esc exits)">Showcase</button>
-    <button class="chip" id="settingsBtn">Settings</button>
   </nav>
+  <!-- Settings pinned outside the scrolling chip row: always reachable -->
+  <button class="chip" id="settingsBtn">Settings</button>
 </header>
 
 <main>
@@ -55,6 +56,12 @@
       <button type="button" id="demoClose">Close</button>
     </div>
   </section>
+  <aside id="designCards" aria-label="Jarvis overview">
+    <article class="designCard dcTime"><span>◎ Galway</span><strong id="galwayClock">--:--</strong><small>Clima · —</small></article>
+    <article class="designCard dcRecovery"><span>❧ Recuperação</span><small>Sono · —<br>HRV · —</small></article>
+    <article class="designCard dcToday"><span>▦ Hoje</span><small>Agenda · —</small></article>
+    <article class="designCard dcAgents"><span>⬡ Agentes</span><small>Claude · configurações<br>GPT · configurações</small></article>
+  </aside>
   <section id="left">
     <div id="orbWrap">
       <canvas id="particleCanvas" width="340" height="380" aria-hidden="true"></canvas>
@@ -136,8 +143,8 @@
       mini mode. Saved on this Mac. Pick a preset, or tick custom and choose any colour.</p>
       <label>Colour preset
         <select id="avatarPreset">
-          <option value="arc">Arc blue (default)</option>
-          <option value="gold">Gold</option>
+          <option value="arc">Arc blue</option>
+          <option value="gold" selected>Gold (default)</option>
           <option value="emerald">Emerald</option>
           <option value="violet">Violet</option>
           <option value="crimson">Crimson</option>
@@ -145,7 +152,7 @@
         </select>
       </label>
       <label class="check"><input type="checkbox" id="avatarCustomOn"> Use a custom colour instead</label>
-      <label>Custom colour <input type="color" id="avatarCustom" value="#38bdf8"></label>
+      <label>Custom colour <input type="color" id="avatarCustom" value="#34d399"></label>
     </fieldset>
     <label class="check"><input type="checkbox" id="formalPersona"> Formal butler persona — address me as senhor / sir</label>
     <label class="check"><input type="checkbox" id="wakeMusic" checked> Wake music — original ambient swell when Jarvis rises ("Rise, Jarvis"), generated live, no copyrighted track</label>

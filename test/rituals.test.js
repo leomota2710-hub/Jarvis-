@@ -164,3 +164,11 @@ const Brain = require('../renderer/brain.js');
 
   console.log('rituals.test.js PASS');
 })().catch(e => { console.error(e); process.exit(1); });
+
+assert.deepStrictEqual(R.detectCommand('Jarvis, walk me through all of my agents'), { type: 'agents', lang: 'en', walkthrough: true });
+assert.strictEqual(R.detectCommand('can you walk me through your agents').walkthrough, true);
+assert.strictEqual(R.detectCommand('apresenta-me todos os agentes').walkthrough, true);
+assert.strictEqual(R.detectCommand('I walked through my agents list yesterday'), null);
+const wl = R.agentsWalkthroughLine(R.agentRoster({}), 'en', true);
+assert.ok(wl.includes('7 agents') && wl.includes('Scout') && wl.includes('Senior Dev') && wl.includes('wait for your OK'));
+console.log('agents walkthrough PASS');

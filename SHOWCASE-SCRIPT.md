@@ -15,15 +15,15 @@ Nothing publishes without Leo's explicit approval.
    *Note:* Hook in the first 2 seconds. Record vertical or crop with the 9:16 guide on. (~6s)
 
 2. **Leo:** Rise, Jarvis.  
-   **Jarvis (expected):** Humanoid materialises over the cinematic backdrop: “At your service, Sir. Good evening. What do you need, Sir?” (greeting follows the time of day)  
+   **Jarvis (expected):** Particle figure rises over the dark-green mountain temple: “Rising now, Sir. Good evening. What do you need, Sir?” (greeting follows the time of day)  
    *Note:* Real ritual command — typed or classic Talk. Pause a beat after it lands. (~10s)
 
 3. **Leo:** Jarvis, system check.  
    **Jarvis (expected):** Real checklist panel + spoken summary. Counts are the real checks; “all clear” only if every check passes.  
    *Note:* In showcase the vault path is redacted on screen. Check the panel once off-camera first. (~12s)
 
-4. **Leo:** Jarvis, split up.  
-   **Jarvis (expected):** Agent nodes appear with honest status (ready / needs your OK) and today’s scheduled-jobs timeline.  
+4. **Leo:** Jarvis, walk me through all of my agents.  
+   **Jarvis (expected):** Agent nodes appear and Jarvis introduces each by name and role, honest status (ready / needs your OK), plus today’s scheduled-jobs timeline.  
    *Note:* Honest roster only — never claim agents are live-working if they are not. (~12s)
 
 5. **Leo:** Jarvis, what have you noticed?  
@@ -35,11 +35,11 @@ Nothing publishes without Leo's explicit approval.
    *Note:* Do NOT run the real briefing on camera unless you have checked Memory/briefing.md first — it can contain personal data. This teaser question is the safe version. (~12s)
 
 7. **Leo:** Jarvis, where do you live?  
-   **Jarvis (expected):** The watch-post above Galway Bay line — playful fiction, labelled as invented in the line itself.  
+   **Jarvis (expected):** The green-stone temple on the mountain ridge line — playful fiction, labelled as invented in the line itself.  
    *Note:* Personality beat. Let it land; do not explain the joke. (~12s)
 
 8. **Leo:** Good night, Jarvis.  
-   **Jarvis (expected):** Closing line + the scene dims: “Good night, Sir. I will keep watch over the house and the mountain road…”  
+   **Jarvis (expected):** Closing line + the scene dims: “Good night, Sir. I will dim the temple lamps…”  
    *Note:* Hold the dimmed shot 2 seconds, then CTA to camera: “Follow for day two of building Jarvis.” Nothing publishes without Leo. (~10s)
 
 ## Português (~86s)
@@ -49,15 +49,15 @@ Nothing publishes without Leo's explicit approval.
    *Note:* Hook nos primeiros 2 segundos. Grava na vertical ou corta com a guia 9:16 ligada. (~6s)
 
 2. **Leo:** Acorda, Jarvis.  
-   **Jarvis (expected):** O humanoide materializa-se sobre o fundo cinematográfico: “Às suas ordens, senhor. Boa noite. O que precisa, senhor?” (a saudação segue a hora do dia)  
+   **Jarvis (expected):** A figura de partículas levanta-se sobre o templo verde da montanha: “A levantar-me, senhor. Boa noite. O que precisa, senhor?” (a saudação segue a hora do dia)  
    *Note:* Comando ritual real — escrito ou Talk clássico. Faz uma pausa depois da resposta. (~10s)
 
 3. **Leo:** Jarvis, verificação do sistema.  
    **Jarvis (expected):** Painel real de verificações + resumo falado. As contagens são as verificações reais; “tudo certo” só se tudo passar.  
    *Note:* No modo cinema o caminho do cofre fica escondido no ecrã. Vê o painel uma vez fora de câmara primeiro. (~12s)
 
-4. **Leo:** Jarvis, dividam-se.  
-   **Jarvis (expected):** Os nós dos agentes aparecem com estado honesto (ready / precisa do teu OK) e a linha do tempo das tarefas de hoje.  
+4. **Leo:** Jarvis, apresenta-me todos os agentes.  
+   **Jarvis (expected):** Os nós dos agentes aparecem e o Jarvis apresenta cada um pelo nome e função, estado honesto (ready / precisa do teu OK), mais a linha do tempo das tarefas de hoje.  
    *Note:* Roster honesto apenas — nunca dizer que agentes estão a trabalhar ao vivo se não estão. (~12s)
 
 5. **Leo:** Jarvis, o que você percebeu?  
@@ -69,9 +69,9 @@ Nothing publishes without Leo's explicit approval.
    *Note:* NÃO corras o briefing real em câmara sem veres primeiro o Memory/briefing.md — pode ter dados pessoais. Esta pergunta teaser é a versão segura. (~12s)
 
 7. **Leo:** Jarvis, onde vives?  
-   **Jarvis (expected):** A linha do posto de vigia sobre a baía de Galway — ficção divertida, assumida como inventada na própria frase.  
+   **Jarvis (expected):** A linha do templo de pedra verde na crista da montanha — ficção divertida, assumida como inventada na própria frase.  
    *Note:* Momento de personalidade. Deixa a frase pousar; não expliques a piada. (~12s)
 
 8. **Leo:** Boa noite, Jarvis.  
-   **Jarvis (expected):** Frase de fecho + a cena escurece: “Boa noite, senhor. Fico de vigia sobre a casa e a estrada da montanha…”  
+   **Jarvis (expected):** Frase de fecho + a cena escurece: “Boa noite, senhor. Baixo as lâmpadas do templo…”  
    *Note:* Segura o plano escurecido 2 segundos, depois CTA para a câmara: “Segue para o dia dois a construir o Jarvis.” Nada é publicado sem o Leo. (~10s)

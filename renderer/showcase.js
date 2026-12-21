@@ -155,9 +155,12 @@
 
   // ---------- privacy: what may never appear on camera ----------
   // Panels/chrome hidden in showcase regardless of anything else.
+  // Leo (2026-12-21): the composer (input + Send) and Talk stay
+  // visible/clickable in showcase — only chat history and the brain
+  // bar hide. What Leo types is visible by his own choice.
   const HIDDEN_IN_SHOWCASE = Object.freeze([
-    'header', 'chips', 'settings', 'settingsBtn', 'chatPanel',
-    'brainBar', 'composer', 'cards', 'modeBadge'
+    'header', 'chips', 'settings', 'settingsBtn',
+    'brainBar', 'messages', 'cards', 'modeBadge'
   ]);
   // Personal panels (briefing HUD etc.) only show when Leo explicitly
   // asked for that content in this session; demo data must be labelled.
@@ -202,13 +205,13 @@
   }
 
   // ---------- ritual lines + lore (original wording) ----------
-  // Playful fiction, consistent with Leo: Galway weather, the Atlantic,
+  // Playful fiction, consistent with Leo: green-stone mountain temple,
   // and the long road to Mont Blanc. Never presented as fact — the line
   // itself says so, and personality.js carries the same lore.
   const LORE = Object.freeze({
     fictional: true,
-    en: 'In my own small fiction, Sir, I keep a watch-post above Galway Bay — Atlantic weather on one side, and the long road to Mont Blanc on the other. Entirely invented, but the kettle is always on.',
-    pt: 'Na minha pequena ficção, senhor, guardo um posto de vigia sobre a baía de Galway — o tempo do Atlântico de um lado, e a longa estrada para o Mont Blanc do outro. Tudo inventado, mas a chaleira está sempre ao lume.'
+    en: 'In my own small fiction, Sir, I live in a temple of green stone on a mountain ridge above a misty valley — the long road to Mont Blanc on one side, Galway weather on the other. Entirely invented, but the lights are always on for you.',
+    pt: 'Na minha pequena ficção, senhor, vivo num templo de pedra verde numa crista de montanha sobre um vale de névoa — a longa estrada para o Mont Blanc de um lado, o tempo de Galway do outro. Tudo inventado, mas as luzes estão sempre acesas para si.'
   });
   function loreLine(lang, formal) {
     if (formal === false)
@@ -225,14 +228,14 @@
     const who = address(lang, formal);
     const greet = greetingForHour((now || new Date()).getHours(), lang);
     return lang === 'pt'
-      ? 'Às suas ordens, ' + who + '. ' + greet + '. O que precisa, ' + who + '?'
-      : 'At your service, ' + who + '. ' + greet + '. What do you need, ' + who + '?';
+      ? 'A levantar-me, ' + who + '. ' + greet + '. O que precisa, ' + who + '?'
+      : 'Rising now, ' + who + '. ' + greet + '. What do you need, ' + who + '?';
   }
   function goodNightLine(lang, formal) {
     const who = address(lang, formal);
     return lang === 'pt'
-      ? 'Boa noite, ' + who + '. Fico de vigia sobre a casa e a estrada da montanha. Descanse bem — amanhã subimos outra vez.'
-      : 'Good night, ' + who + '. I will keep watch over the house and the mountain road. Rest well — tomorrow we climb again.';
+      ? 'Boa noite, ' + who + '. Baixo as lâmpadas do templo e fico de vigia sobre a estrada da montanha. Descanse bem — amanhã subimos outra vez.'
+      : 'Good night, ' + who + '. I will dim the temple lamps and keep watch over the mountain road. Rest well — tomorrow we climb again.';
   }
 
   // ---------- guided demo script (60-90s, EN + PT) ----------
@@ -247,15 +250,15 @@
         note: 'Hook in the first 2 seconds. Record vertical or crop with the 9:16 guide on.' },
       { id: 'wake', seconds: 10, action: 'wake',
         leo: 'Rise, Jarvis.',
-        expected: 'Humanoid materialises over the cinematic backdrop: “At your service, Sir. Good evening. What do you need, Sir?” (greeting follows the time of day)',
+        expected: 'Particle figure rises over the dark-green mountain temple: “Rising now, Sir. Good evening. What do you need, Sir?” (greeting follows the time of day)',
         note: 'Real ritual command — typed or classic Talk. Pause a beat after it lands.' },
       { id: 'system-check', seconds: 12, action: 'system-check',
         leo: 'Jarvis, system check.',
         expected: 'Real checklist panel + spoken summary. Counts are the real checks; “all clear” only if every check passes.',
         note: 'In showcase the vault path is redacted on screen. Check the panel once off-camera first.' },
       { id: 'agents', seconds: 12, action: 'agents',
-        leo: 'Jarvis, split up.',
-        expected: 'Agent nodes appear with honest status (ready / needs your OK) and today’s scheduled-jobs timeline.',
+        leo: 'Jarvis, walk me through all of my agents.',
+        expected: 'Agent nodes appear and Jarvis introduces each by name and role, honest status (ready / needs your OK), plus today’s scheduled-jobs timeline.',
         note: 'Honest roster only — never claim agents are live-working if they are not.' },
             { id: 'watchtower', seconds: 12, action: 'watchtower',
         leo: 'Jarvis, what have you noticed?',
@@ -267,11 +270,11 @@
         note: 'Do NOT run the real briefing on camera unless you have checked Memory/briefing.md first — it can contain personal data. This teaser question is the safe version.' },
       { id: 'lore', seconds: 12, action: 'lore',
         leo: 'Jarvis, where do you live?',
-        expected: 'The watch-post above Galway Bay line — playful fiction, labelled as invented in the line itself.',
+        expected: 'The green-stone temple on the mountain ridge line — playful fiction, labelled as invented in the line itself.',
         note: 'Personality beat. Let it land; do not explain the joke.' },
       { id: 'closing', seconds: 10, action: 'goodnight',
         leo: 'Good night, Jarvis.',
-        expected: 'Closing line + the scene dims: “Good night, Sir. I will keep watch over the house and the mountain road…”',
+        expected: 'Closing line + the scene dims: “Good night, Sir. I will dim the temple lamps…”',
         note: 'Hold the dimmed shot 2 seconds, then CTA to camera: “Follow for day two of building Jarvis.” Nothing publishes without Leo.' }
     ]),
     pt: Object.freeze([
@@ -281,15 +284,15 @@
         note: 'Hook nos primeiros 2 segundos. Grava na vertical ou corta com a guia 9:16 ligada.' },
       { id: 'wake', seconds: 10, action: 'wake',
         leo: 'Acorda, Jarvis.',
-        expected: 'O humanoide materializa-se sobre o fundo cinematográfico: “Às suas ordens, senhor. Boa noite. O que precisa, senhor?” (a saudação segue a hora do dia)',
+        expected: 'A figura de partículas levanta-se sobre o templo verde da montanha: “A levantar-me, senhor. Boa noite. O que precisa, senhor?” (a saudação segue a hora do dia)',
         note: 'Comando ritual real — escrito ou Talk clássico. Faz uma pausa depois da resposta.' },
       { id: 'system-check', seconds: 12, action: 'system-check',
         leo: 'Jarvis, verificação do sistema.',
         expected: 'Painel real de verificações + resumo falado. As contagens são as verificações reais; “tudo certo” só se tudo passar.',
         note: 'No modo cinema o caminho do cofre fica escondido no ecrã. Vê o painel uma vez fora de câmara primeiro.' },
       { id: 'agents', seconds: 12, action: 'agents',
-        leo: 'Jarvis, dividam-se.',
-        expected: 'Os nós dos agentes aparecem com estado honesto (ready / precisa do teu OK) e a linha do tempo das tarefas de hoje.',
+        leo: 'Jarvis, apresenta-me todos os agentes.',
+        expected: 'Os nós dos agentes aparecem e o Jarvis apresenta cada um pelo nome e função, estado honesto (ready / precisa do teu OK), mais a linha do tempo das tarefas de hoje.',
         note: 'Roster honesto apenas — nunca dizer que agentes estão a trabalhar ao vivo se não estão.' },
             { id: 'watchtower', seconds: 12, action: 'watchtower',
         leo: 'Jarvis, o que você percebeu?',
@@ -301,11 +304,11 @@
         note: 'NÃO corras o briefing real em câmara sem veres primeiro o Memory/briefing.md — pode ter dados pessoais. Esta pergunta teaser é a versão segura.' },
       { id: 'lore', seconds: 12, action: 'lore',
         leo: 'Jarvis, onde vives?',
-        expected: 'A linha do posto de vigia sobre a baía de Galway — ficção divertida, assumida como inventada na própria frase.',
+        expected: 'A linha do templo de pedra verde na crista da montanha — ficção divertida, assumida como inventada na própria frase.',
         note: 'Momento de personalidade. Deixa a frase pousar; não expliques a piada.' },
       { id: 'closing', seconds: 10, action: 'goodnight',
         leo: 'Boa noite, Jarvis.',
-        expected: 'Frase de fecho + a cena escurece: “Boa noite, senhor. Fico de vigia sobre a casa e a estrada da montanha…”',
+        expected: 'Frase de fecho + a cena escurece: “Boa noite, senhor. Baixo as lâmpadas do templo…”',
         note: 'Segura o plano escurecido 2 segundos, depois CTA para a câmara: “Segue para o dia dois a construir o Jarvis.” Nada é publicado sem o Leo.' }
     ])
   });

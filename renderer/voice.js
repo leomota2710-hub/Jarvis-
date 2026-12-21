@@ -6,6 +6,15 @@
 (function (global) {
   'use strict';
 
+  // window.fetch throws "Illegal invocation" when extracted and
+  // called with the wrong receiver (Leo live on v0.9 realtime:
+  // this._fetch = global.fetch, then this._fetch() ran with the
+  // client as `this`, not Window). Bind fetch — injected or
+  // global — to the global object before it is ever called.
+  function bindFetch(fetchImpl) {
+    return typeof fetchImpl === 'function' ? fetchImpl.bind(global) : fetchImpl;
+  }
+
   // Dec 2026: whisper-1 / gpt-4o-(mini-)transcribe deprecated, shutdown
   // 26 Feb 2027; OpenAI's replacement for recorded audio is gpt-transcribe.
   // Cheap/current first, fall back on model-gone errors only.
@@ -51,7 +60,7 @@
     if (!opts || !opts.blob || !opts.blob.size) throw new Error('I did not catch any audio, Leo. Tap Talk and speak a bit longer.');
     if (opts.blob.size > 25 * 1024 * 1024) throw new Error('That recording is too long to transcribe, Leo. Keep each turn under a minute or so.');
     if (!opts.apiKey) throw new Error('Voice needs your ChatGPT (OpenAI) key for transcription, Leo. Add it in Settings — typing works without it.');
-    const fetchImpl = opts.fetchImpl || global.fetch;
+    const fetchImpl = bindFetch(opts.fetchImpl || global.fetch);
     const FormDataImpl = opts.FormDataImpl || global.FormData;
     const models = (opts.models && opts.models.length) ? opts.models : TRANSCRIBE_MODELS;
     let lastErr;
@@ -168,7 +177,7 @@
     if (!text) throw new Error('Nothing to say out loud, Leo.');
     if (!opts.apiKey) throw new Error('Voice replies need your ChatGPT (OpenAI) key, Leo. Add it in Settings.');
     if (text.length > 4000) throw new Error('That reply is too long to speak in one go, Leo.');
-    const fetchImpl = opts.fetchImpl || global.fetch;
+    const fetchImpl = bindFetch(opts.fetchImpl || global.fetch);
     const models = (opts.models && opts.models.length) ? opts.models : TTS_MODELS;
     let lastErr;
     for (let i = 0; i < models.length; i++) {
