@@ -12,7 +12,7 @@ const savedSettings = (savedSettingsRaw && typeof savedSettingsRaw === 'object' 
 let settings = Object.assign(
   { mode: 'auto', keys: { meta: '', anthropic: '', openai: '' },
     models: { meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-6-luna' },
-    vaultPath: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto', greatMen: true, wakeMusic: { enabled: true, volume: 35 }, localVoice: { enabled: false, baseUrl: 'http://127.0.0.1:3900/v1', voice: '' } },
+    vaultPath: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto', greatMen: true, wakeMusic: { enabled: true, volume: 35 }, localVoice: { enabled: false, baseUrl: 'http://127.0.0.1:3900/v1', voice: '' }, avatar: { preset: 'arc', custom: '' } },
   savedSettings
 );
 // migrate old single-key format
@@ -87,6 +87,11 @@ async function localSynthesizeViaMain({ text, baseUrl, voice }) {
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return { audio: bytes.buffer, contentType: r.contentType || 'audio/mpeg', provider: 'local' };
 }
+// Avatar colour persists as settings.avatar {preset, custom};
+// normalise on boot (floating.js whitelist + hex validation).
+settings.avatar = (typeof JarvisFloating !== 'undefined')
+  ? JarvisFloating.normalizeAvatar(settings.avatar)
+  : { preset: 'arc', custom: '' };
 store.set('settings', settings);
 let history = store.get('history', []);
 let vaultNotes = [];
@@ -99,6 +104,16 @@ const particleFace = (typeof JarvisParticles !== 'undefined')
       { statusEl: $('#particleStatus'), captionEl: $('#caption') })
   : null;
 if (particleFace) $('#orbWrap').classList.add('particles-on');
+// Apply the saved avatar colour: CSS variables (orb/dot/buttons)
+// + particle accent. Validated hex only, via floating.js.
+function applyAvatarColour() {
+  if (typeof JarvisFloating === 'undefined') return;
+  const c = JarvisFloating.resolveColours(settings.avatar);
+  document.documentElement.style.setProperty('--jarvis-accent', c.accent);
+  document.documentElement.style.setProperty('--jarvis-accent2', c.accent2);
+  if (particleFace && particleFace.setAccent) particleFace.setAccent(c.accent, c.accent2);
+}
+applyAvatarColour();
 // Showcase/cinematic mode state (pure logic in showcase.js). Declared
 // early: boot messages below already route through addMsg/setOrb.
 let showcaseState = (typeof JarvisShowcase !== 'undefined')
@@ -554,6 +569,8 @@ async function startRealtime() {
             ? JarvisCouncil.detectCommand(clean) : null;
           const oc = (!sc && !wt && !hm && !cc && typeof JarvisOffice !== 'undefined')
             ? JarvisOffice.detectCommand(clean) : null;
+          const fc = (!sc && !wt && !hm && !cc && !oc && typeof JarvisFloating !== 'undefined')
+            ? JarvisFloating.detectCommand(clean) : null;
           // A mission line carries Leo's goal: same off-camera
           // caption treatment as a council idea.
           addMsg('user', clean, null, !showcaseState.active ? null
@@ -584,6 +601,9 @@ async function startRealtime() {
             if (oc.type === 'mission') officeAckLang = oc.lang;
             runOffice(oc, { quiet: true });
           }
+          // Mini/connections likewise: UI moves quietly, realtime
+          // speaks the acknowledgement itself.
+          if (fc) { lastLang = fc.lang; runFloatingCommand(fc, { quiet: true }); }
         } else if (text) {
           // Partial transcript: suppress as soon as it reads as a
           // council command, before the idea finishes streaming in.
@@ -698,6 +718,12 @@ $('#talkBtn').addEventListener('click', async () => {
 
 // Panels toggle: cards/Mac health stay out of the humanoid's way until asked
 $('#cardsBtn')?.addEventListener('click', () => $('#cards').classList.toggle('open'));
+$('#miniBtn')?.addEventListener('click', () =>
+  runFloatingCommand({ type: 'mini-toggle', lang: lastLang }, {}));
+$('#connectionsBtn')?.addEventListener('click', () =>
+  runFloatingCommand({ type: 'connections', lang: lastLang }, {}));
+$('#miniExpandBtn')?.addEventListener('click', () =>
+  runFloatingCommand({ type: 'mini-off', lang: lastLang }, {}));
 
 // Brain override buttons
 document.querySelectorAll('.brainBtn').forEach(b => b.addEventListener('click', () => {
@@ -818,6 +844,11 @@ $('#settingsBtn').addEventListener('click', () => {
   $('#localVoiceBaseUrl').value = localVoiceSettings().baseUrl;
   $('#localVoiceName').value = localVoiceSettings().voice;
   $('#localVoiceStatus').textContent = '';
+  const avatar = (typeof JarvisFloating !== 'undefined')
+    ? JarvisFloating.normalizeAvatar(settings.avatar) : { preset: 'arc', custom: '' };
+  $('#avatarPreset').value = avatar.preset;
+  $('#avatarCustomOn').checked = !!avatar.custom;
+  if (avatar.custom) $('#avatarCustom').value = avatar.custom;
   $('#settings').showModal();
 });
 $('#pickVault').addEventListener('click', async () => {
@@ -881,6 +912,11 @@ $('#saveSettings').addEventListener('click', async (e) => {
   stopWakeMusicPreview(); // Save ends preview; Rise plays it for real
   if (wakeMusicPlayer) wakeMusicPlayer.setVolume(wakeMusicSettings().volume);
   settings.personality = readPersonalitySliders();
+  settings.avatar = (typeof JarvisFloating !== 'undefined')
+    ? JarvisFloating.normalizeAvatar({ preset: $('#avatarPreset').value,
+        custom: $('#avatarCustomOn').checked ? $('#avatarCustom').value : '' })
+    : settings.avatar;
+  applyAvatarColour();
   store.set('settings', settings); refreshBadge();
   const personalityChanged = JSON.stringify(settings.personality) !== oldPersonality ||
     (settings.formalPersona !== false) !== oldFormalPersona ||
@@ -992,6 +1028,11 @@ ask = async function (text, opts) {
     lastLang = showCmd.lang;
     addMsg('user', text);
     await runShowcaseCommand(showCmd, opts);
+  } else if (typeof JarvisFloating !== 'undefined' && JarvisFloating.detectCommand(text)) {
+    const fc = JarvisFloating.detectCommand(text);
+    lastLang = fc.lang;
+    addMsg('user', text);
+    await runFloatingCommand(fc, opts);
   } else if (typeof JarvisWatchtower !== 'undefined' && JarvisWatchtower.detectCommand(text)) {
     const wt = JarvisWatchtower.detectCommand(text);
     lastLang = wt.lang;
@@ -1112,6 +1153,77 @@ async function runBriefing(lang, opts) {
   setOrb('idle', 'Systems online');
 }
 
+// ---------- Floating mini mode + connections (floating.js) ----------
+// Mini: compact always-on-top draggable orb/humanoid (main.js
+// resizes; CSS hides chat/settings/cards so nothing private can
+// show). Connections: booleans only — key values never enter the
+// model; WhatsApp/Gmail/etc. are labelled via Muse chat.
+let miniMode = false;
+async function setMiniMode(on) {
+  let floating = false;
+  if (window.jarvisAPI && window.jarvisAPI.setMiniMode) {
+    const r = await window.jarvisAPI.setMiniMode(on).catch(() => null);
+    floating = !!(r && r.ok);
+    if (floating) miniMode = !!r.mini; else miniMode = on;
+  } else miniMode = on; // browser: compact layout only, honestly labelled
+  document.body.classList.toggle('mini', miniMode);
+  const expand = $('#miniExpandBtn'); if (expand) expand.hidden = !miniMode;
+  const chip = $('#miniBtn'); if (chip) chip.classList.toggle('active', miniMode);
+  return floating;
+}
+async function runConnections(lang, opts) {
+  const pt = lang === 'pt';
+  if (miniMode) await setMiniMode(false); // panel needs the full window
+  const keys = JarvisBrain.normalizeKeys(settings.keys).keys;
+  const model = JarvisFloating.connectionsModel({
+    brains: { meta: !!keys.meta, anthropic: !!keys.anthropic, openai: !!keys.openai },
+    vaultSet: !!settings.vaultPath,
+    localVoiceEnabled: localVoiceSettings().enabled === true,
+    electron: !!window.jarvisAPI
+  }, lang);
+  const body = showHud(pt ? 'Ligações' : 'Connections');
+  if (showcaseState.active) {
+    // Counts only on camera: which brains are configured stays private.
+    body.append(hudEl('p', 'hudNote', JarvisFloating.connectionsSummary(model, lang)));
+  } else {
+    const marks = { configured: '✓', 'not-configured': '!', 'via-muse': 'i', 'not-built': 'i' };
+    const cls = { configured: 'pass', 'not-configured': 'warn', 'via-muse': 'info', 'not-built': 'info' };
+    for (const r of model.rows) {
+      const row = hudEl('div', 'checkRow ' + (cls[r.status] || 'info'));
+      row.append(hudEl('span', 'mark', marks[r.status] || 'i'),
+        hudEl('span', null, r.label), hudEl('span', 'detail', r.detail));
+      body.append(row);
+    }
+    body.append(hudEl('p', 'hudNote', pt
+      ? '“Configurada” significa apenas que a chave/pasta existe em Settings — não é um teste ao vivo. WhatsApp, Gmail, Calendar, Notion, Zapier e Spotify vivem no chat do Muse, não nesta app.'
+      : '“Configured” only means the key/folder exists in Settings — not a live test. WhatsApp, Gmail, Calendar, Notion, Zapier and Spotify live in Muse chat, not in this app.'));
+  }
+  const summary = JarvisFloating.connectionsSummary(model, lang);
+  if (!(opts && opts.quiet)) { addMsg('assistant', summary); await speak(summary, !!(opts && opts.voice)); }
+  setOrb('idle', pt ? 'Ligações' : 'Connections');
+}
+async function runFloatingCommand(cmd, opts) {
+  if (typeof JarvisFloating === 'undefined') return;
+  const pt = cmd.lang === 'pt';
+  const who = pt ? (settings.formalPersona !== false ? 'senhor' : 'Leo') : addressName();
+  if (cmd.type === 'connections') { await runConnections(cmd.lang, opts); return; }
+  const on = cmd.type === 'mini-on' ? true : cmd.type === 'mini-off' ? false : !miniMode;
+  // Mini and showcase are different scenes: leaving showcase first
+  // keeps captions/privacy rules unambiguous.
+  if (on && showcaseState.active && typeof JarvisShowcase !== 'undefined')
+    dispatchShowcase({ type: 'exit', lang: cmd.lang });
+  const floating = await setMiniMode(on);
+  const reply = on
+    ? (floating
+      ? (pt ? 'Modo flutuante, ' + who + '. Arrasta-me para onde quiseres; “modo completo” para voltar.'
+            : 'Floating, ' + who + '. Drag me anywhere; say “full mode” to return.')
+      : (pt ? 'Layout mini ligado, ' + who + ' — flutuar por cima das outras janelas precisa da app Electron (npm start).'
+            : 'Mini layout on, ' + who + ' — always-on-top floating needs the Electron app (npm start).'))
+    : (pt ? 'Modo completo, ' + who + '.' : 'Full mode, ' + who + '.');
+  if (!(opts && opts.quiet)) { addMsg('assistant', reply); await speak(reply, !!(opts && opts.voice)); }
+  setOrb('idle', on ? 'Mini' : 'Systems online');
+}
+
 async function runSystemCheck(lang, opts) {
   const pt = lang === 'pt';
   await loadVault();
@@ -1146,6 +1258,11 @@ async function runSystemCheck(lang, opts) {
       : { reachable: false, detail: L('needs the Electron app (npm start)', 'precisa da app Electron (npm start)') };
   }
   const localReachable = !!(localProbe && localProbe.reachable);
+  // Mac health (read-only): macOS/chip/RAM/disk-free. Username from
+  // the IPC is never read (floating.js), so showcase stays clean.
+  let macHealth = null;
+  if (window.jarvisAPI && window.jarvisAPI.hands && window.jarvisAPI.hands.systemInfo)
+    macHealth = await window.jarvisAPI.hands.systemInfo().catch(() => null);
   const checks = [
     { id: 'mic', label: L('Microphone permission', 'Permissão do microfone'),
       status: mic.status === 'granted' ? 'pass' : mic.status === 'not-determined' ? 'warn' : mic.status === 'unknown' ? 'unknown' : 'fail',
@@ -1177,6 +1294,10 @@ async function runSystemCheck(lang, opts) {
         ? L('remote URL contains embedded credentials — remove them', 'URL do remoto tem credenciais embutidas — remove-as')
         : vault && vault.remoteRepo ? vault.remoteRepo
         : L('no jarvis-memory remote yet', 'ainda sem remoto jarvis-memory') },
+    (typeof JarvisFloating !== 'undefined'
+      ? JarvisFloating.systemHealthCheck(macHealth, lang)
+      : { id: 'mac-health', label: L('Mac health (read-only)', 'Saúde do Mac (só leitura)'),
+          status: 'info', detail: L('unavailable in this build', 'indisponível nesta build') }),
     { id: 'internet', label: 'Internet', status: online ? 'pass' : 'fail',
       detail: online ? L('reachable', 'alcançável') : L('offline', 'sem ligação') },
     { id: 'version', label: L('App version', 'Versão da app'),
@@ -1766,8 +1887,9 @@ document.addEventListener('keydown', (e) => {
   if (dlg && dlg.open) return; // dialog owns Esc (closes itself only)
   // Esc/stop safety gate (handsmode.js): Esc exits showcase, closes
   // any open HUD panel and stops speech — nothing carries on.
-  if (e.key === 'Escape' && (showcaseState.active || !$('#hudPanel').hidden)) {
+  if (e.key === 'Escape' && (showcaseState.active || miniMode || !$('#hudPanel').hidden)) {
     if (showcaseState.active) dispatchShowcase({ type: 'exit' });
+    if (miniMode) setMiniMode(false); // Esc also un-floats
     $('#hudPanel').hidden = true; stopSpeaking();
   }
 });

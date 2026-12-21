@@ -92,6 +92,8 @@ assert.ok(Object.values(par.layers).every(l => l.x === 0 && l.y === 0),
 assert.deepStrictEqual(M.normalisePointer(0, 0, 1000, 500), { x: -1, y: -1 });
 assert.deepStrictEqual(M.normalisePointer(500, 250, 1000, 500), { x: 0, y: 0 });
 assert.deepStrictEqual(M.normalisePointer(10, 10, 0, 0), { x: 0, y: 0 });
+assert.deepStrictEqual(M.normalisePointer(NaN, undefined, 1000, 500), { x: 0, y: 0 },
+  'non-finite pointer coords never yield NaN offsets');
 
 // --- pullback: starts close, reveals, wake syncs to materialise ---
 let pull = M.pullbackPlan({ trigger: 'wake' });
@@ -124,6 +126,9 @@ assert.ok(!/\.innerHTML\s*=/.test(motionSrc),
 assert.ok(motionSrc.includes('inner.textContent = word.text'));
 assert.ok(motionSrc.includes("getElementById('showcaseCaption')"),
   'wiring observes the showcase caption app.js already redacted');
+assert.ok(!motionSrc.includes("mask.setAttribute('aria-hidden'") &&
+  !motionSrc.includes("caption.setAttribute('aria-label'"),
+  'caption words stay readable by AT; no stale aria-label can outlive a line');
 const index = fs.readFileSync(
   path.join(__dirname, '..', 'renderer', 'index.html'), 'utf8');
 assert.ok(index.indexOf('src="motion.js"') > index.indexOf('src="showcase.js"') &&
@@ -135,10 +140,20 @@ for (const needle of ['.motionWord', 'motionPullback', '.motionGrain',
   'hudWipe', '--par-near-x']) {
   assert.ok(css.includes(needle), 'styles.css has ' + needle);
 }
-const reducedBlock = css.slice(css.lastIndexOf('@media(prefers-reduced-motion:reduce)'));
+// Anchor to the motion section: other features append their own
+// reduced-motion blocks after this one, so lastIndexOf would drift.
+const motionCss = css.slice(css.indexOf('/* Motion design (motion.js)'));
+const reducedBlock = motionCss.slice(
+  motionCss.indexOf('@media(prefers-reduced-motion:reduce)'));
 assert.ok(reducedBlock.includes('.motionWordInner') &&
   reducedBlock.includes('motion-pullback') &&
   reducedBlock.includes('#hudPanel'),
   'reduced-motion block stills the new animations');
+assert.ok(!/body\.showcase #orbWrap\{transform:translate3d\(var\(--par-humanoid/.test(css),
+  'parallax never moves #orbWrap (the Talk button must not drift)');
+assert.ok(css.includes('body.showcase #particleCanvas{transform:translate3d(var(--par-humanoid-x'),
+  'humanoid parallax moves the canvas, keeping its base transform');
+assert.ok(!css.includes('.motionWordInner{display:inline-block;will-change'),
+  'no persistent will-change layers left on caption words');
 
 console.log('motion.test.js PASS');

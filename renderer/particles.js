@@ -139,6 +139,9 @@
     const blobs = Array.from({ length: 26 }, () => ({ x: rand(), y: rand(), r: 0.12 + rand() * 0.34, h: rand() }));
     const stars = Array.from({ length: 140 }, () => ({ x: rand(), y: rand(), s: rand() * 1.6 + 0.4, p: rand() * 6.28 }));
     let state = 'idle', raf = 0, start = 0, destroyed = false;
+    // Avatar colour customisation (floating.js): validated hex only,
+    // overrides the particle/contour accent; error state stays red.
+    let accent = '', accent2 = '';
     let turn = 0, turnTarget = 0, turnUntil = 0;
     function resize() {
       const dpr = Math.min(1.5, global.devicePixelRatio || 1);
@@ -215,7 +218,7 @@
             x += Math.cos(a)*r; y += Math.sin(a)*r*0.65; }
         }
         ctx.globalAlpha = (pt.bright ? 0.95 : 0.5) * ease;
-        ctx.fillStyle = pt.bright ? p.bright : p.main;
+        ctx.fillStyle = pt.bright ? p.bright : (accent && state !== 'error' ? accent : p.main);
         ctx.beginPath(); ctx.arc(X(x,y), Y(y), Math.max(0.5, pt.size * scale/420), 0, 6.283); ctx.fill();
       }
       // Glowing contour lines, layered for bloom
@@ -223,7 +226,8 @@
       for (const pass of [[5,0.10],[2.6,0.28],[1.15,0.95]]) {
         for (const path of paths) {
           ctx.globalAlpha = pass[1] * path.a * ease * pulse;
-          ctx.strokeStyle = pass[0] > 2 ? p.violet : p.bright;
+          ctx.strokeStyle = pass[0] > 2
+            ? (accent2 && state !== 'error' ? accent2 : p.violet) : p.bright;
           ctx.lineWidth = Math.max(0.7, path.w * pass[0] * scale / 520 * p.glow);
           ctx.shadowBlur = 0;
           ctx.beginPath();
@@ -259,6 +263,12 @@
       turnHead(dir) { turnTarget = Math.max(-1, Math.min(1, Number(dir) || 0));
         turnUntil = turnTarget ? performance.now() + 2600 : 0; if (reduced) { turn = turnTarget; kick(); if (turnTarget) setTimeout(() => { turnTarget = 0; turn = 0; kick(); }, 2600); }
         return turnTarget; },
+      setAccent(nextAccent, nextAccent2) {
+        const hex = (v) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) ? v : '';
+        accent = hex(nextAccent); accent2 = hex(nextAccent2);
+        if (reduced) kick();
+        return { accent, accent2 };
+      },
       getState() { return state; },
       destroy() { destroyed = true; if (raf) global.cancelAnimationFrame(raf); if (ro) ro.disconnect();
         if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);

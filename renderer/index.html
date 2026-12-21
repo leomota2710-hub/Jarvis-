@@ -22,6 +22,8 @@
     <button class="chip" data-chip="watchtower">Watchtower</button>
     <button class="chip" data-chip="hands">Hands</button>
     <button class="chip" data-chip="system">System check</button>
+    <button class="chip" id="miniBtn" title="Floating mini mode — compact, always on top, draggable">Mini</button>
+    <button class="chip" id="connectionsBtn" title="What is connected in this app (honestly labelled)">Connections</button>
     <button class="chip" id="cardsBtn">Panels</button>
     <button class="chip" id="showcaseBtn" title="Cinematic showcase mode for recording (Esc exits)">Showcase</button>
     <button class="chip" id="settingsBtn">Settings</button>
@@ -60,6 +62,7 @@
       <div id="orbState">Systems online</div>
       <div id="caption" aria-live="polite"></div>
       <button type="button" id="talkBtn" title="Talk to Jarvis">🎙 Talk</button>
+      <button type="button" id="miniExpandBtn" title="Back to full Jarvis" hidden>⤢ Full</button>
     </div>
     <section id="hudPanel" hidden aria-live="polite">
       <div class="hudHead"><h2 id="hudTitle">Jarvis</h2><button id="hudClose" title="Close panel">✕</button></div>
@@ -126,6 +129,23 @@
       <label>Voice name (as named in your local voice server; blank = its default) <input id="localVoiceName" type="text" placeholder="e.g. Jarvis" autocomplete="off" spellcheck="false"></label>
       <p class="hint" id="localVoiceStatus" aria-live="polite"></p>
     </fieldset>
+    <fieldset id="avatarSettings">
+      <legend>Avatar colour</legend>
+      <p class="hint">Recolours the orb/humanoid accent everywhere, including floating
+      mini mode. Saved on this Mac. Pick a preset, or tick custom and choose any colour.</p>
+      <label>Colour preset
+        <select id="avatarPreset">
+          <option value="arc">Arc blue (default)</option>
+          <option value="gold">Gold</option>
+          <option value="emerald">Emerald</option>
+          <option value="violet">Violet</option>
+          <option value="crimson">Crimson</option>
+          <option value="ice">Ice</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="avatarCustomOn"> Use a custom colour instead</label>
+      <label>Custom colour <input type="color" id="avatarCustom" value="#38bdf8"></label>
+    </fieldset>
     <label class="check"><input type="checkbox" id="formalPersona"> Formal butler persona — address me as senhor / sir</label>
     <label class="check"><input type="checkbox" id="wakeMusic" checked> Wake music — original ambient swell when Jarvis rises ("Rise, Jarvis"), generated live, no copyrighted track</label>
     <label class="traitRow" for="wakeMusicVolume"><span>Wake music volume <output id="wakeMusicVolumeValue" for="wakeMusicVolume">35%</output></span><input type="range" min="0" max="100" step="1" value="35" id="wakeMusicVolume" aria-label="Wake music volume" aria-valuetext="35 percent"></label>
@@ -181,6 +201,7 @@
 <script src="council.js"></script>
 <script src="office.js"></script>
 <script src="particles.js"></script>
+<script src="floating.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

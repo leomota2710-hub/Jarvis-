@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   openMicSettings: () => ipcRenderer.invoke('mic:openSettings'),
   localVoiceTts: (payload) => ipcRenderer.invoke('localVoice:tts', payload),
   localVoiceProbe: (payload) => ipcRenderer.invoke('localVoice:probe', payload),
+  setMiniMode: (on) => ipcRenderer.invoke('window:setMini', on === true),
   hands: {
     systemInfo: () => ipcRenderer.invoke('hands:systemInfo'),
     listApps: () => ipcRenderer.invoke('hands:listApps'),

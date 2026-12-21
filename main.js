@@ -1,6 +1,12 @@
-const { app, BrowserWindow, ipcMain, dialog, session, systemPreferences, shell: electronShell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, screen, systemPreferences, shell: electronShell } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
+
+// Floating mini mode state (renderer/floating.js holds the pure
+// geometry): the full-size bounds are remembered so expanding
+// returns Leo exactly where he was.
+let mainWin = null, miniMode = false, fullBounds = null;
+const floating = require('./renderer/floating');
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -20,7 +26,39 @@ function createWindow() {
     if (!url.startsWith('file://')) event.preventDefault();
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  mainWin = win; miniMode = false; fullBounds = null;
+  win.on('closed', () => { if (mainWin === win) mainWin = null; });
 }
+
+// ---------- Floating mini mode ----------
+// Compact always-on-top orb Leo can drag anywhere (CSS app-region
+// in the renderer); expanding restores the saved full bounds and
+// drops always-on-top. Boolean payload only; no other window
+// control is exposed to the renderer.
+ipcMain.handle('window:setMini', async (_e, on) => {
+  if (typeof on !== 'boolean' || !mainWin || mainWin.isDestroyed())
+    return { ok: false, mini: miniMode };
+  if (on === miniMode) return { ok: true, mini: miniMode };
+  if (on) {
+    fullBounds = mainWin.getBounds();
+    const area = screen.getDisplayMatching(fullBounds).workArea;
+    mainWin.setMinimumSize(floating.MINI_SIZE.width, floating.MINI_SIZE.height);
+    mainWin.setBounds(floating.miniBoundsFor(area));
+    mainWin.setAlwaysOnTop(true, 'floating');
+    mainWin.setResizable(false);
+  } else {
+    mainWin.setAlwaysOnTop(false);
+    mainWin.setResizable(true);
+    mainWin.setMinimumSize(900, 640);
+    if (fullBounds) {
+      const area = screen.getDisplayMatching(fullBounds).workArea;
+      mainWin.setBounds(floating.clampBounds(fullBounds, area));
+    }
+    fullBounds = null;
+  }
+  miniMode = on;
+  return { ok: true, mini: miniMode };
+});
 
 // ---------- Microphone permission (Talk button) ----------
 // Two gates must both open or getUserMedia fails instantly:

@@ -128,7 +128,8 @@ assert.ok(app.includes("runHandsMode(hm.lang, { quiet: true })"),
 assert.ok(app.includes('showcase: showcaseState.active'),
   'hands mode must compose counts/labels-only while showcase is active');
 // Esc/stop gate is real: Esc closes an open HUD outside showcase
-assert.ok(/Escape' && \(showcaseState\.active \|\| !\$\('#hudPanel'\)\.hidden\)/.test(app));
+// (and un-floats mini mode since v0.9.0)
+assert.ok(/Escape' && \(showcaseState\.active \|\| miniMode \|\| !\$\('#hudPanel'\)\.hidden\)/.test(app));
 // this slice adds NO screen capture / clicking / typing automation
 const mod = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'handsmode.js'), 'utf8');
 for (const banned of ['getDisplayMedia', 'desktopCapturer', 'capturePage',
@@ -138,12 +139,12 @@ for (const banned of ['getDisplayMedia', 'desktopCapturer', 'capturePage',
 const css = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'styles.css'), 'utf8');
 assert.ok(/\.modeCard\.not-available/.test(css));
 const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-assert.strictEqual(pkg.version, '0.8.0'); // council bumped minor from handsmode 0.7.0
+assert.strictEqual(pkg.version, '0.9.0'); // floating mini bumped minor from council 0.8.0
 assert.ok(pkg.scripts.test.includes('test/handsmode.test.js'));
 const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
 assert.ok(/Hands — computer control \(v0\.7\.0\)/.test(readme) &&
   /NOT AVAILABLE on this Intel Mac/.test(readme));
-assert.ok(/Previous working version is v0\.7\.0/.test(readme),
-  'rollback must name v0.7.0 as the previous version');
+assert.ok(/Previous working version is v0\.8\.0/.test(readme),
+  'rollback must name v0.8.0 as the previous version');
 
 console.log('handsmode.test.js PASS');

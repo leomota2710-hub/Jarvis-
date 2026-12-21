@@ -55,9 +55,9 @@
 
   // ---------- reduced motion ----------
   // Accepts a boolean, a matchMedia-like function, or nothing (then
-  // asks the renderer, if there is one). Fail safe: unknown = animate
-  // only when we positively know reduced motion is off in browser;
-  // in Node with no signal, treat as not reduced (plans are data).
+  // asks the renderer, if there is one). No signal (Node, or a broken
+  // matchMedia) = not reduced: plans are data, and the renderer's
+  // CSS @media block still stills everything if the OS asks.
   function prefersReducedMotion(signal) {
     if (typeof signal === 'boolean') return signal;
     if (typeof signal === 'function') {
@@ -93,9 +93,9 @@
   }
 
   // Caption reveal plan: each word mask-reveals (rise + fade) on a
-  // stagger timed roughly to speech (~2.6 words/sec for short lines),
-  // compressed for long lines so the whole caption lands within
-  // ~2.6s and never lags far behind the voice.
+  // stagger (<=150ms/word, so words land a little ahead of the voice
+  // and stay readable), compressed for long lines so the whole
+  // caption lands within ~2.6s and never lags far behind the voice.
   function captionRevealPlan(text, opts) {
     const o = opts || {};
     const reduced = prefersReducedMotion(o.reducedMotion);
@@ -157,11 +157,13 @@
   // Normalise client coords to -1..1 around the viewport centre.
   function normalisePointer(clientX, clientY, width, height) {
     const w = Number(width), h = Number(height);
-    if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0)
+    const cx = Number(clientX), cy = Number(clientY);
+    if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0 ||
+        !Number.isFinite(cx) || !Number.isFinite(cy))
       return { x: 0, y: 0 };
     return {
-      x: Math.max(-1, Math.min(1, (Number(clientX) / w) * 2 - 1)),
-      y: Math.max(-1, Math.min(1, (Number(clientY) / h) * 2 - 1))
+      x: Math.max(-1, Math.min(1, (cx / w) * 2 - 1)),
+      y: Math.max(-1, Math.min(1, (cy / h) * 2 - 1))
     };
   }
 
@@ -217,7 +219,7 @@
   // Grain + glow overlay strengths: subtle, static (no animated
   // noise loop — that is what makes cheap edits look cheap AND
   // costs frames). CSS in styles.css mirrors these values.
-  const GRAIN_GLOW = Object.freeze({ grainOpacity: 0.05, glowOpacity: 0.5 });
+  const GRAIN_GLOW = Object.freeze({ grainOpacity: 0.05, glowOpacity: 0.16 });
 
   const api = {
     clamp01, EASINGS, EASING_CSS, ease, prefersReducedMotion,
@@ -236,7 +238,14 @@
     const caption = document.getElementById('showcaseCaption');
     const backdrop = document.getElementById('showcaseBackdrop');
     if (!caption || !backdrop) return;
-    const reduced = () => prefersReducedMotion();
+    // Cache the MediaQueryList: pointermove asks on every event, and
+    // building a fresh matchMedia each time is wasted work.
+    let motionQuery = null;
+    try {
+      motionQuery = typeof global.matchMedia === 'function'
+        ? global.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    } catch (e) { motionQuery = null; }
+    const reduced = () => !!(motionQuery && motionQuery.matches);
 
     // Grain + glow overlay inside the backdrop (aria-hidden scene).
     if (!backdrop.querySelector('.motionGrain')) {
@@ -256,16 +265,18 @@
       if (first && first.nodeType === 1 &&
           first.classList && first.classList.contains('motionWord')) return;
       const text = caption.textContent || '';
-      if (!text.trim()) { caption.removeAttribute('aria-label'); return; }
+      // Words stay in the accessibility tree (no aria-hidden/label
+      // games): the spans + spaces read as the plain caption did in
+      // the aria-live region, and no stale label can outlive a line.
+      caption.removeAttribute('aria-label');
+      if (!text.trim()) return;
       const plan = captionRevealPlan(text, { reducedMotion: reduced() });
       if (!plan.animate) return; // plain text, exactly as app.js set it
-      caption.setAttribute('aria-label', text);
       const frag = document.createDocumentFragment();
       plan.words.forEach((word, i) => {
         if (i > 0) frag.appendChild(document.createTextNode(' '));
         const mask = document.createElement('span');
         mask.className = 'motionWord';
-        mask.setAttribute('aria-hidden', 'true');
         const inner = document.createElement('span');
         inner.className = 'motionWordInner';
         inner.textContent = word.text; // textContent only, never HTML
@@ -278,6 +289,7 @@
     }
     new MutationObserver(renderCaption)
       .observe(caption, { childList: true });
+    renderCaption(); // in case a caption landed before init ran
 
     // Pullback on showcase entry and on Rise/materialising.
     let wasActive = document.body.classList.contains('showcase');
@@ -301,7 +313,14 @@
       const materialising = document.body.classList.contains('materialising');
       if (active && materialising && !wasMaterialising) startPullback('wake');
       else if (active && !wasActive) startPullback('enter');
-      if (!active) document.body.classList.remove('motion-pullback');
+      if (!active) {
+        document.body.classList.remove('motion-pullback');
+        // Drop stale parallax so re-entry starts centred, not offset
+        // by wherever the pointer was when showcase last closed.
+        for (const v of ['--par-far-x', '--par-far-y', '--par-near-x',
+          '--par-near-y', '--par-humanoid-x', '--par-humanoid-y'])
+          document.body.style.removeProperty(v);
+      }
       wasActive = active;
       wasMaterialising = materialising;
     }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
@@ -309,7 +328,7 @@
     // Pointer parallax over the ridge layers + humanoid. rAF-throttled,
     // CSS vars only, showcase-only, off under reduced motion.
     let rafPending = false, lastEvent = null;
-    window.addEventListener('pointermove', event => {
+    global.addEventListener('pointermove', event => {
       if (!document.body.classList.contains('showcase') || reduced()) return;
       lastEvent = event;
       if (rafPending) return;
@@ -318,7 +337,7 @@
         rafPending = false;
         if (!lastEvent) return;
         const p = normalisePointer(lastEvent.clientX, lastEvent.clientY,
-          window.innerWidth, window.innerHeight);
+          global.innerWidth, global.innerHeight);
         const layers = parallaxOffsets(p.x, p.y).layers;
         const style = document.body.style;
         style.setProperty('--par-far-x', layers.far.x + 'px');

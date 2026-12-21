@@ -243,10 +243,15 @@ body.showcase #left,body.showcase #showcaseBackdrop{transition:filter 1.2s ease}
 /* Motion design (motion.js): easing, pullback, parallax, mask reveal,
    split-text captions, grain + glow. Transform/opacity/clip-path only,
    static grain (no noise loop) — Intel-Mac friendly. */
-body.showcase .ridge{left:-24px;right:-24px;transition:transform .4s cubic-bezier(.22,.61,.36,1)}
+body.showcase .ridge{left:-24px;right:-24px;bottom:-12px;transition:transform .4s cubic-bezier(.22,.61,.36,1)}
 body.showcase .rFar{transform:translate3d(var(--par-far-x,0),var(--par-far-y,0),0)}
 body.showcase .rNear{transform:translate3d(var(--par-near-x,0),var(--par-near-y,0),0)}
-body.showcase #orbWrap{transform:translate3d(var(--par-humanoid-x,0),var(--par-humanoid-y,0),0);
+/* Humanoid parallax moves the figure only (canvas, or the fallback
+   orb with its centring kept) — never #orbWrap, whose Talk button
+   must not drift under the pointer during a recording. */
+body.showcase #particleCanvas{transform:translate3d(var(--par-humanoid-x,0),var(--par-humanoid-y,0),0) translateX(13%) scale(1.1);
+  transition:transform .4s cubic-bezier(.22,.61,.36,1)}
+body.showcase #orb{transform:translate(-50%,-50%) translate3d(var(--par-humanoid-x,0),var(--par-humanoid-y,0),0);
   transition:transform .4s cubic-bezier(.22,.61,.36,1)}
 /* Static film grain + centre glow over the backdrop, under the scene */
 body.showcase .motionGrain{position:absolute;inset:0;pointer-events:none;
@@ -258,21 +263,23 @@ body.showcase .motionGrain{position:absolute;inset:0;pointer-events:none;
    (g, p, ç) from being clipped by the mask. */
 #showcaseCaption .motionWord{display:inline-block;overflow:hidden;vertical-align:bottom;
   padding-bottom:.09em;margin-bottom:-.09em}
-#showcaseCaption .motionWordInner{display:inline-block;will-change:transform,opacity;
+#showcaseCaption .motionWordInner{display:inline-block;
   animation-name:motionWordIn;animation-timing-function:cubic-bezier(.22,.61,.36,1);
-  animation-fill-mode:both}
+  animation-fill-mode:backwards}
 @keyframes motionWordIn{from{opacity:0;transform:translateY(112%)}to{opacity:1;transform:translateY(0)}}
 /* Pullback: camera starts close on the humanoid, eases out to reveal
-   the scene; ridges scale less (parallax depth). Ends exactly on the
-   pointer-parallax transform so there is no jump when the class lifts. */
+   the scene; ridges scale less (parallax depth). The wrap carries no
+   parallax of its own (the canvas inside does), so it ends exactly
+   at rest and there is no jump when the class lifts. Fill backwards
+   only: the end state IS the natural state, nothing to hold. */
 body.showcase.motion-pullback #orbWrap{transform-origin:50% 46%;
-  animation:motionPullback var(--motion-pullback-ms,1400ms) cubic-bezier(.16,1,.3,1) both}
-body.showcase.motion-pullback .rFar{animation:motionPullbackFar var(--motion-pullback-ms,1400ms) cubic-bezier(.16,1,.3,1) both}
-body.showcase.motion-pullback .rNear{animation:motionPullbackNear var(--motion-pullback-ms,1400ms) cubic-bezier(.16,1,.3,1) both}
+  animation:motionPullback var(--motion-pullback-ms,1400ms) cubic-bezier(.16,1,.3,1) backwards}
+body.showcase.motion-pullback .rFar{animation:motionPullbackFar var(--motion-pullback-ms,1400ms) cubic-bezier(.16,1,.3,1) backwards}
+body.showcase.motion-pullback .rNear{animation:motionPullbackNear var(--motion-pullback-ms,1400ms) cubic-bezier(.16,1,.3,1) backwards}
 @keyframes motionPullback{
-  from{opacity:.55;transform:translate3d(var(--par-humanoid-x,0),calc(var(--par-humanoid-y,0px) + 1.6vh),0) scale(1.17)}
+  from{opacity:.55;transform:translateY(1.6vh) scale(1.17)}
   55%{opacity:1}
-  to{opacity:1;transform:translate3d(var(--par-humanoid-x,0),var(--par-humanoid-y,0),0) scale(1)}}
+  to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes motionPullbackFar{
   from{transform:translate3d(var(--par-far-x,0),var(--par-far-y,0),0) scale(1.05)}
   to{transform:translate3d(var(--par-far-x,0),var(--par-far-y,0),0) scale(1)}}
@@ -281,12 +288,40 @@ body.showcase.motion-pullback .rNear{animation:motionPullbackNear var(--motion-p
   to{transform:translate3d(var(--par-near-x,0),var(--par-near-y,0),0) scale(1)}}
 /* HUD wipe / mask reveal when a panel opens (clip-path only, so the
    showcase centring transform on #hudPanel is never disturbed) */
-#hudPanel:not([hidden]){animation:hudWipe .56s cubic-bezier(.16,1,.3,1) both}
+#hudPanel:not([hidden]){animation:hudWipe .56s cubic-bezier(.16,1,.3,1) backwards}
 @keyframes hudWipe{from{opacity:0;clip-path:inset(0 0 100% 0)}to{opacity:1;clip-path:inset(0 0 0 0)}}
 @media(prefers-reduced-motion:reduce){
-  body.showcase .ridge,body.showcase #orbWrap{transition:none;transform:none}
+  body.showcase .ridge{transition:none;transform:none}
+  body.showcase #particleCanvas{transition:none;transform:translateX(13%) scale(1.1)}
+  body.showcase #orb{transition:none;transform:translate(-50%,-50%)}
   body.showcase.motion-pullback #orbWrap,body.showcase.motion-pullback .rFar,
   body.showcase.motion-pullback .rNear{animation:none}
   #showcaseCaption .motionWordInner{animation:none}
   #hudPanel:not([hidden]){animation:none}
 }
+
+/* Avatar colour (floating.js resolveColours -> CSS variables set by
+   app.js) + floating mini mode. Mini hides every panel that could
+   carry keys/paths/chat, leaving orb/humanoid + Talk + expand;
+   the whole window drags except the buttons. */
+:root{--jarvis-accent:#38bdf8;--jarvis-accent2:#a78bfa}
+.dot{background:var(--jarvis-accent);box-shadow:0 0 12px var(--jarvis-accent)}
+#orb .core{background:radial-gradient(circle at 35% 35%,#fff,var(--jarvis-accent) 45%,var(--jarvis-accent2) 78%,#020617);
+  box-shadow:0 0 60px var(--jarvis-accent),inset 0 0 30px rgba(255,255,255,.35)}
+#orb .ring{border-color:var(--jarvis-accent)}
+#talkBtn{border-color:var(--jarvis-accent)}
+#miniExpandBtn{display:none}
+body.mini{-webkit-app-region:drag;background:#000}
+body.mini header,body.mini #chatPanel,body.mini #cards,body.mini #hudPanel,
+body.mini #showcaseBar,body.mini #demoPanel{display:none!important}
+body.mini #particleCanvas{width:100%;height:100%}
+body.mini #orb{left:50%;width:150px;height:150px}
+body.mini #caption{left:50%;bottom:96px;width:92vw;font-size:13px}
+body.mini #talkBtn{left:38%;bottom:18px;padding:9px 20px;-webkit-app-region:no-drag}
+body.mini #miniExpandBtn{display:block;position:absolute;left:72%;bottom:18px;transform:translateX(-50%);
+  background:rgba(10,30,140,.55);color:#e0f2fe;border:1px solid var(--jarvis-accent);border-radius:999px;
+  padding:9px 16px;cursor:pointer;font-size:13px;-webkit-app-region:no-drag;z-index:30}
+body.mini #orbState{left:14px;bottom:64px}
+body.mini #particleStatus{left:14px;bottom:46px}
+dialog input[type=color]{width:64px;height:36px;margin-top:6px;background:#000;
+  border:1px solid #1e3a5f;border-radius:8px;cursor:pointer}

@@ -182,7 +182,7 @@ and also from the **Briefing / Agents / Office / Watchtower / Hands / System che
 | Say / type | What happens |
 |---|---|
 | `Bom dia, Jarvis` / `Good morning Jarvis` | Spoken morning briefing beside the humanoid: greeting, date, honest improvements count from `renderer/changelog.js` ("N since yesterday" only when entries are really that new), then agenda / health / inbox / pending commitments / weather / news **only from `Memory/briefing.md` in your vault**. No file yet = Jarvis says inbox/commitments are not connected to this app (real triage lives in Muse chat) and never invents numbers; the brain adds a short note from shared memory only. |
-| `system check` / `verificação do sistema` | Checklist panel: microphone permission, brain key present (never the value), TTS + transcription readiness, local-voice reachability (info only when the optional provider is off), memory vault path/notes, sync remote (repo name only), internet, app version. Spoken summary; "all clear" only if **every** real check passes. |
+| `system check` / `verificação do sistema` | Checklist panel: microphone permission, brain key present (never the value), TTS + transcription readiness, local-voice reachability (info only when the optional provider is off), memory vault path/notes, sync remote (repo name only), read-only Mac health (macOS/chip/RAM/disk free, no username), internet, app version. Spoken summary; "all clear" only if **every** real check passes. |
 | `split up` / `dividam-se` (or Agents chip) | Agent nodes — Scout, Builder, Senior Dev, Editor, Publisher, Inbox, Training — with status (ready / working / needs your OK), last report from `Memory/agents.md` if present, and a 24h timeline of scheduled Jarvis jobs (07:35 Space refresh, 08:00 briefing, Mon 11:04 PC watch, 21:02 snus check-in, 23:00 Garmin, 01:30 snus nudge, Sat 19:27 podcast) with the next one highlighted. Honest label: agents run via Muse chat/scheduled jobs; the app shows the roster, not invented live status. |
 | `Jarvis, research X` / `pesquisa X` | The brain writes a structured report rendered as HUD blocks (title, key points, sources) with block/source counts taken only from the actual reply, plus a spoken walkthrough summary. No live browsing in the app — labelled as brain knowledge, source links only if the brain really provides URLs. |
 
@@ -295,6 +295,42 @@ open a web search) — the Hands panel lists them, it runs nothing.
 In showcase mode the panel is **counts/labels only** (mode labels +
 availability, gate/action counts), safe on camera.
 
+## Floating mini mode, avatar colours, connections (v0.9.0)
+
+Kobi-inspired, kept honest. **Mini chip**, `mini mode` / `go floating`
+/ `float on top` — PT: `modo mini` / `modo flutuante` / `fica
+flutuante` — typed, classic Talk, or real-time voice, shrinks Jarvis
+to a compact (280×360) **always-on-top** orb/humanoid docked
+bottom-right; drag it anywhere (buttons stay clickable), Talk still
+works, and chat/settings/cards are hidden so nothing private can
+show. `full mode` / `expand` — PT: `modo completo` / `volta ao
+normal` — the **⤢ Full** button, or **Esc** restores the exact
+full-size window and drops always-on-top. Entering mini leaves
+showcase first (different scenes, unambiguous privacy). In a plain
+browser the compact layout applies but always-on-top floating needs
+the Electron app — Jarvis says so instead of pretending.
+
+**Settings → Avatar colour**: presets (Arc blue, Gold, Emerald,
+Violet, Crimson, Ice) or a custom colour, persisted on the Mac
+(`settings.avatar`, validated hex only) and applied to the
+orb/humanoid particles, rings and buttons — including in mini mode.
+The error state stays red whatever you pick.
+
+**Connections chip**, `connections` / `what's connected?` — PT:
+`conexões` / `o que está conectado?` — opens an honest panel:
+Muse/Claude/ChatGPT keys, Obsidian vault, local voice and Mac hands
+show **configured / not configured** from booleans only (key values
+never enter the panel; "configured" = present in Settings, not a
+live test), while WhatsApp, Gmail, Google Calendar, Notion, Zapier
+and Spotify are labelled **via Muse chat — not connected inside
+this app**. In showcase the panel is counts-only. **Screen recorder:
+deliberately not built** — it would need loosening the audio-only
+media permission and macOS Screen Recording access, against the
+showcase-privacy design; use macOS **Cmd+Shift+5** and Jarvis never
+records your screen. The **system check** also gains a read-only
+**Mac health** row (macOS version, chip, RAM, disk free with a
+low-disk warning; the Mac username is never shown).
+
 ## Showcase / cinematic mode — record Jarvis (v0.5.0)
 
 For showing Jarvis to the world: a recording-friendly scene with the
@@ -320,8 +356,17 @@ the path; personal briefing data only appears if Leo explicitly runs
 the briefing in showcase (check `Memory/briefing.md` before filming
 that — the demo script uses a safe teaser question instead). Demo
 data stays labelled demo, and agent counts/status are the honest
-roster, never staged numbers. Reduced-motion settings disable the
-materialise animation. Recording checklist + the immersion bot team:
+roster, never staged numbers. Motion design (`renderer/motion.js`,
+from the @lucas_ddesign reel Leo shared): entering showcase or
+"Rise, Jarvis" pulls the camera back from close on the humanoid to
+reveal the scene, the mountain ridges and humanoid parallax gently
+with the pointer, captions reveal word-by-word through masks timed
+roughly to the voice (redaction still happens first, words render as
+text only), HUD panels wipe in, and a subtle static grain + glow sits
+over the backdrop — transform/opacity only, no blur loops, so it
+stays smooth on the Intel Mac. Reduced-motion settings disable the
+materialise, pullback, parallax and caption animations. Recording
+checklist + the immersion bot team:
 `jarvis-agents/SHOWCASE.md` and `jarvis-agents/agents/`.
 
 Vault files behind this (templates in `vault-template/Memory/`):
@@ -354,7 +399,7 @@ the only source of the briefing's improvements count.
 ## Develop / test
 
 ```sh
-npm test        # 17 unit suites: brain, hands, sync, keys, models, voice, particles, rituals, personality, realtime, showcase, watchtower, wakemusic, handsmode, localvoice, council, office
+npm test        # 18 unit suites: brain, hands, sync, keys, models, voice, particles, rituals, personality, realtime, showcase, watchtower, wakemusic, handsmode, localvoice, council, office, motion
 npm start       # run the app
 ```
 
@@ -488,7 +533,7 @@ its sarcasm slider and serious flag were adopted in this stronger
 form; its en-GB default was not — Auto preserves language-matching.)
 
 ### Rollback
-Previous working version is v0.7.0 — the commit before v0.8.0 on GitHub. If you
+Previous working version is v0.8.0 — the commit before v0.9.0 on GitHub. If you
 installed from a git clone, roll back by quitting Jarvis (Cmd+Q), then in
 Terminal paste separately: `git log --oneline -5`, note the previous
 commit, `git checkout <commit>`, `npm start`. To return:

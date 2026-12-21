@@ -1,0 +1,110 @@
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const F = require('../renderer/floating.js');
+
+// --- commands EN + PT ---
+assert.deepStrictEqual(F.detectCommand('mini mode'), { type: 'mini-on', lang: 'en' });
+assert.deepStrictEqual(F.detectCommand('Jarvis, go floating'), { type: 'mini-on', lang: 'en' });
+assert.deepStrictEqual(F.detectCommand('float on top'), { type: 'mini-on', lang: 'en' });
+assert.deepStrictEqual(F.detectCommand('modo mini'), { type: 'mini-on', lang: 'pt' });
+assert.deepStrictEqual(F.detectCommand('modo flutuante'), { type: 'mini-on', lang: 'pt' });
+assert.deepStrictEqual(F.detectCommand('fica flutuante'), { type: 'mini-on', lang: 'pt' });
+assert.deepStrictEqual(F.detectCommand('full mode'), { type: 'mini-off', lang: 'en' });
+assert.deepStrictEqual(F.detectCommand('expand'), { type: 'mini-off', lang: 'en' });
+assert.deepStrictEqual(F.detectCommand('modo completo'), { type: 'mini-off', lang: 'pt' });
+assert.deepStrictEqual(F.detectCommand('volta ao normal'), { type: 'mini-off', lang: 'pt' });
+assert.deepStrictEqual(F.detectCommand('toggle mini'), { type: 'mini-toggle', lang: 'en' });
+assert.deepStrictEqual(F.detectCommand('connections'), { type: 'connections', lang: 'en' });
+assert.deepStrictEqual(F.detectCommand("what's connected?"), { type: 'connections', lang: 'en' });
+assert.deepStrictEqual(F.detectCommand('conexões'), { type: 'connections', lang: 'pt' });
+assert.deepStrictEqual(F.detectCommand('o que está conectado?'), { type: 'connections', lang: 'pt' });
+// ordinary chat is not hijacked
+assert.strictEqual(F.detectCommand('what is mini mode in retail?'), null);
+assert.strictEqual(F.detectCommand('I love floating shelves'), null);
+assert.strictEqual(F.detectCommand('expand on that idea'), null);
+assert.strictEqual(F.detectCommand('connections are everything in business'), null);
+assert.strictEqual(F.detectCommand(''), null);
+assert.strictEqual(F.detectCommand(null), null);
+
+// --- avatar colours: presets, custom, corrupt storage ---
+assert.deepStrictEqual(F.normalizeAvatar(null), { preset: 'arc', custom: '' });
+assert.deepStrictEqual(F.normalizeAvatar({ preset: 'nope', custom: 'red' }),
+  { preset: 'arc', custom: '' });
+assert.deepStrictEqual(F.normalizeAvatar({ preset: 'gold', custom: '#FF8800' }),
+  { preset: 'gold', custom: '#ff8800' });
+assert.deepStrictEqual(F.normalizeAvatar({ preset: '__proto__' }), { preset: 'arc', custom: '' });
+assert.deepStrictEqual(F.resolveColours({ preset: 'emerald' }),
+  { accent: '#34d399', accent2: '#a7f3d0' });
+const custom = F.resolveColours({ preset: 'arc', custom: '#000000' });
+assert.strictEqual(custom.accent, '#000000');
+assert.ok(/^#[0-9a-f]{6}$/.test(custom.accent2) && custom.accent2 !== '#000000');
+assert.strictEqual(F.validHex('#12345'), '');
+assert.strictEqual(F.validHex('javascript:alert(1)'), '');
+for (const p of Object.values(F.COLOUR_PRESETS)) {
+  assert.ok(F.validHex(p.accent) && F.validHex(p.accent2));
+}
+
+// --- mini geometry stays on screen ---
+assert.deepStrictEqual(F.miniBoundsFor({ x: 0, y: 0, width: 1440, height: 900 }),
+  { x: 1136, y: 516, width: 280, height: 360 });
+const clamped = F.clampBounds({ x: 99999, y: -50, width: 280, height: 360 },
+  { x: 0, y: 25, width: 1280, height: 800 });
+assert.ok(clamped.x + clamped.width <= 1280 && clamped.y >= 25);
+assert.deepStrictEqual(F.clampBounds(null, null).width, 280);
+
+// --- connections: booleans only, external honestly via Muse ---
+const model = F.connectionsModel({
+  brains: { meta: true, anthropic: false, openai: 'sk-SECRET-VALUE' },
+  vaultSet: true, localVoiceEnabled: false, electron: true
+}, 'en');
+const byId = Object.fromEntries(model.rows.map(r => [r.id, r]));
+assert.strictEqual(byId['brain-meta'].status, 'configured');
+assert.strictEqual(byId['brain-anthropic'].status, 'not-configured');
+// a key STRING is not a boolean: never counted, never echoed
+assert.strictEqual(byId['brain-openai'].status, 'not-configured');
+assert.ok(!JSON.stringify(model).includes('sk-SECRET-VALUE'));
+for (const id of ['whatsapp', 'gmail', 'calendar', 'notion', 'zapier', 'spotify']) {
+  assert.strictEqual(byId[id].status, 'via-muse', id);
+  assert.ok(byId[id].detail.includes('via Muse chat'), id);
+}
+assert.strictEqual(byId['screen-recorder'].status, 'not-built');
+assert.strictEqual(model.counts.configured, 3);
+assert.strictEqual(model.counts.viaMuse, 6);
+assert.ok(F.connectionsSummary(model, 'en').includes('3 configured'));
+assert.ok(F.connectionsSummary(model, 'pt').includes('via chat do Muse'));
+const empty = F.connectionsModel(null, 'en');
+assert.strictEqual(empty.counts.configured, 0);
+
+// --- Mac health row: facts only, username never surfaces ---
+const health = F.systemHealthCheck({ ok: true, user: 'secretuser',
+  macos: { product: 'macOS', version: '15.1' }, chip: 'Intel Core i5', ramGB: 16,
+  disk: { totalKB: 100 * 1048576, freeKB: 40 * 1048576 } }, 'en');
+assert.strictEqual(health.status, 'pass');
+assert.ok(health.detail.includes('macOS 15.1') && health.detail.includes('40.0 GB'));
+assert.ok(!JSON.stringify(health).includes('secretuser'));
+assert.strictEqual(F.systemHealthCheck({ ok: true,
+  disk: { totalKB: 100, freeKB: 7 } }, 'en').status, 'warn');
+assert.strictEqual(F.systemHealthCheck({ ok: true,
+  disk: { totalKB: 100, freeKB: 2 } }, 'en').status, 'fail');
+assert.strictEqual(F.systemHealthCheck(null, 'pt').status, 'info');
+
+// --- wiring: main/preload/renderer contract (static, no Electron) ---
+const root = path.join(__dirname, '..');
+const main = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+const preload = fs.readFileSync(path.join(root, 'preload.js'), 'utf8');
+const html = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+const app = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
+assert.ok(main.includes("ipcMain.handle('window:setMini'"), 'main mini IPC');
+assert.ok(main.includes('setAlwaysOnTop'), 'mini stays on top');
+assert.ok(!main.includes('desktopCapturer'), 'no screen capture surface added');
+assert.ok(preload.includes('setMiniMode'), 'preload exposes setMiniMode');
+assert.ok(html.includes('floating.js'), 'index loads floating.js');
+assert.ok(html.includes('id="miniBtn"') && html.includes('id="connectionsBtn"'), 'chips present');
+assert.ok(html.includes('id="avatarPreset"') && html.includes('id="avatarCustom"'),
+  'Settings colour controls present');
+assert.ok(app.includes('JarvisFloating.detectCommand'), 'app routes floating commands');
+assert.ok(app.includes('settings.avatar'), 'avatar persists in settings');
+
+console.log('floating.test.js: all assertions passed');
