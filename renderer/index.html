@@ -17,6 +17,8 @@
     <button class="chip" data-chip="flights">Flights</button>
     <button class="chip" data-chip="snus">Snus</button>
     <button class="chip" data-chip="vault">Obsidian</button>
+    <button class="chip" data-chip="agents">Agents</button>
+    <button class="chip" data-chip="system">System check</button>
     <button class="chip" id="cardsBtn">Panels</button>
     <button class="chip" id="settingsBtn">Settings</button>
   </nav>
@@ -32,6 +34,10 @@
       <div id="caption" aria-live="polite"></div>
       <button id="talkBtn" title="Talk to Jarvis">🎙 Talk</button>
     </div>
+    <section id="hudPanel" hidden aria-live="polite">
+      <div class="hudHead"><h2 id="hudTitle">Jarvis</h2><button id="hudClose" title="Close panel">✕</button></div>
+      <div id="hudBody"></div>
+    </section>
     <div id="cards">
       <article class="card"><h3>Training · demo</h3><p>Readiness — · Body Battery —<br>Your goal · from your vault</p><small>Demo data — edit in app.js</small></article>
       <article class="card"><h3>Flights · demo</h3><p>Next trip · from your notes<br>not booked</p><small>Demo data — edit in app.js</small></article>
@@ -77,6 +83,7 @@
     <label class="check"><input type="checkbox" id="useVault" checked> Shared memory: include Memory/profile + decisions + relevant notes in every brain call</label>
     <label class="check"><input type="checkbox" id="writeMemory" checked> Shared memory: journal each conversation to Memory/journal/ (all brains read it)</label>
     <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (British voice if available)</label>
+    <label class="check"><input type="checkbox" id="formalPersona"> Formal butler persona — address me as senhor / sir</label>
     <p class="hint">Memory bridge: point the vault at your cloned <b>private</b> jarvis-memory repo.
     Sync pulls Muse's updates and pushes yours, using your normal git login. No tokens stored.</p>
     <span class="row"><button type="button" id="syncVault">Sync memory now</button></span>
@@ -91,6 +98,8 @@
 
 <script src="brain.js"></script>
 <script src="voice.js"></script>
+<script src="changelog.js"></script>
+<script src="rituals.js"></script>
 <script src="particles.js"></script>
 <script src="app.js"></script>
 </body>

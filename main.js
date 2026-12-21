@@ -51,6 +51,12 @@ ipcMain.handle('mic:request', async () => {
   }
   return { ok: status === 'granted', status, appName };
 });
+// Read-only status for "system check": never prompts, never opens settings.
+ipcMain.handle('mic:status', async () => ({
+  status: micStatus(),
+  appName: app.isPackaged ? app.getName() : 'Electron',
+  version: app.getVersion()
+}));
 ipcMain.handle('mic:openSettings', async () => {
   if (process.platform !== 'darwin') return { ok: false };
   await electronShell.openExternal(
@@ -110,6 +116,33 @@ ipcMain.handle('vault:appendJournal', async (_e, payload) => {
     await fs.appendFile(file, header + entry, 'utf8');
     return { ok: true, file: path.relative(vaultPath, file) };
   } catch (err) { return { ok: false, error: String(err.message || err) }; }
+});
+
+// Vault info for "system check": path exists? git repo? sync remote?
+// Only the remote's repo name is returned — never the full URL, which
+// could carry a username or embedded credentials.
+ipcMain.handle('vault:info', async (_e, vaultPath) => {
+  if (!vaultPath || typeof vaultPath !== 'string') return { ok: false, error: 'No vault path set' };
+  let exists = false;
+  try { exists = (await fs.stat(vaultPath)).isDirectory(); } catch { exists = false; }
+  if (!exists) return { ok: true, exists: false, isGit: false, remoteRepo: null };
+  const { execFile: execFileCb } = require('child_process');
+  const git = (args) => new Promise(res => execFileCb('git', ['-c', 'core.fsmonitor=false', ...args],
+    { cwd: vaultPath, timeout: 15000, env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' }) },
+    (err, stdout) => res(err ? '' : String(stdout || '').trim())));
+  const inside = await git(['rev-parse', '--is-inside-work-tree']);
+  let remoteRepo = null, remoteHasCredentials = false;
+  if (inside === 'true') {
+    const url = await git(['remote', 'get-url', 'origin']);
+    // Embedded credentials (https://user:TOKEN@host/...) must never reach
+    // the renderer, chat history or the spoken summary.
+    remoteHasCredentials = /^https?:\/\/[^/@\s]+@/i.test(url);
+    if (url && !remoteHasCredentials) {
+      const base = url.replace(/\/+$/, '').split(/[/:]/).pop().replace(/\.git$/, '');
+      if (/^[A-Za-z0-9._-]{1,100}$/.test(base)) remoteRepo = base;
+    }
+  }
+  return { ok: true, exists: true, isGit: inside === 'true', remoteRepo, remoteHasCredentials };
 });
 
 // Shared-memory bridge: sync vault <-> private jarvis-memory repo (sync.js)

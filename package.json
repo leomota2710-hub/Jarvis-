@@ -7,9 +7,9 @@
   "name": "jarvis",
   "scripts": {
     "start": "node scripts/start.js",
-    "test": "node test/brain.test.js && node test/hands.test.js && node test/sync.test.js && node test/keys.test.js && node test/models.test.js && node test/voice.test.js && node test/particles.test.js"
+    "test": "node test/brain.test.js && node test/hands.test.js && node test/sync.test.js && node test/keys.test.js && node test/models.test.js && node test/voice.test.js && node test/particles.test.js && node test/rituals.test.js"
   },
-  "version": "0.1.0",
+  "version": "0.2.0",
   "engines": {
     "node": ">=20"
   },

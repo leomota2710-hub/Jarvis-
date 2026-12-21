@@ -55,3 +55,29 @@ existing `setOrb` calls, including `idle` + error label -> error state.
 Verified: `npm test` (incl. new test/particles.test.js), `node --check`
 on renderer files, headless fake-canvas smoke for all five states,
 hidden-pause, reduced-motion and destroy().
+
+## v0.2.0 reel package (21 Dec 2026)
+Senior Dev review of rituals.js/changelog.js/app.js/index.html/styles.css/
+brain.js/main.js/preload.js/package.json/README/vault templates/rituals tests.
+Confirmed good: HUD/chat render brain+vault text via textContent only (no
+innerHTML with untrusted data, source URLs shown as text, never links);
+mic:status is read-only (status/app name/version, no prompt, no key);
+vault:info returns only exists/isGit/repo basename; command detection is
+anchored (ordinary sentences pass through); briefing inbox/commitments/
+weather/news come only from Memory/briefing.md, improvements counted only
+from changelog.js, "all clear" only when every check passes; research
+refuses demo mode and labels brain knowledge vs source links.
+Fixed: credential-bearing git remote URLs no longer reach the renderer
+(remoteHasCredentials flag instead) and git runs with fsmonitor disabled;
+system check refreshes vault notes before judging them and labels TTS/STT
+as key-present/not-live-tested; agents + research-demo summaries respect
+the formal senhor/sir toggle; polite commands ("system check please",
+"dividam-se por favor") work and trailing please/Jarvis no longer pollutes
+research topics; future-dated/title-less changelog entries never counted;
+multi-line HTML comments in briefing.md are never spoken; research source
+links labelled unverified; research exchanges journalled to shared memory
+like chat; loadVault failures no longer break the voice loop; chips default
+to Portuguese on a PT Mac; README stray fragment + outdated security note.
+Known, accepted: snus/flight-decision wording in the public repo is
+feature naming Leo requested; keys remain in localStorage (Keychain later).
+Verified: npm test (8 suites) + node --check on renderer/main/preload.

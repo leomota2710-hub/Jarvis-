@@ -88,6 +88,7 @@
       return { text: demoReply(last ? last.content : ''), demo: true };
     }
     let system = SYSTEM_PROMPT;
+    if (opts.systemExtra) system += '\n' + opts.systemExtra;
     if (opts.vaultNotes && opts.vaultNotes.length) {
       system += '\n\nRelevant notes from Leo\'s Obsidian vault:\n' +
         opts.vaultNotes.map(n => '--- ' + n.path + ' ---\n' + n.text).join('\n\n');
@@ -223,7 +224,8 @@
     }
     const r = await callBrain({
       provider: choice.provider, apiKey: normalizeKeys(opts.settings.keys).keys[choice.provider],
-      model: choice.model, history: opts.history, vaultNotes: opts.vaultNotes, fetchImpl: opts.fetchImpl
+      model: choice.model, history: opts.history, vaultNotes: opts.vaultNotes, fetchImpl: opts.fetchImpl,
+      systemExtra: opts.systemExtra
     });
     return { text: r.text, demo: false, brain: { ...choice, model: r.modelUsed || choice.model }, modelUsed: r.modelUsed, fellBackFrom: r.fellBackFrom };
   }

@@ -32,7 +32,6 @@ Notes that save tears:
   Electron's script (`allowScripts` in `package.json`), so a fresh install
   works first try. If you ever see "Electron failed to install correctly",
   `npm start` repairs it automatically by downloading Electron directly.
-  line to paste.
 - Versions are pinned (Electron 39.8.10) so installs are reproducible.
 
 Jarvis opens. Without any API key it runs in **demo mode** so you can test the UI.
@@ -134,19 +133,45 @@ builds show **Jarvis**), then quit (Cmd+Q) and restart. Jarvis opens that
 Settings page for you and shows the steps in chat. Web Speech recognition
 cannot work in Electron, which is why Talk records + transcribes instead.
 
+## Rituals — say it or type it (EN + PT)
+
+The reel-inspired commands work identically spoken via **Talk** or typed,
+and also from the **Briefing / Agents / System check** chips:
+
+| Say / type | What happens |
+|---|---|
+| `Bom dia, Jarvis` / `Good morning Jarvis` | Spoken morning briefing beside the humanoid: greeting, date, honest improvements count from `renderer/changelog.js` ("N since yesterday" only when entries are really that new), then agenda / health / inbox / pending commitments / weather / news **only from `Memory/briefing.md` in your vault**. No file yet = Jarvis says inbox/commitments are not connected to this app (real triage lives in Muse chat) and never invents numbers; the brain adds a short note from shared memory only. |
+| `system check` / `verificação do sistema` | Checklist panel: microphone permission, brain key present (never the value), TTS + transcription readiness, memory vault path/notes, sync remote (repo name only), internet, app version. Spoken summary; "all clear" only if **every** check passes. |
+| `split up` / `dividam-se` (or Agents chip) | Agent nodes — Scout, Builder, Senior Dev, Editor, Publisher, Inbox, Training — with status (ready / working / needs your OK), last report from `Memory/agents.md` if present, and a 24h timeline of scheduled Jarvis jobs (07:35 Space refresh, 08:00 briefing, Mon 11:04 PC watch, 21:02 snus check-in, 23:00 Garmin, 01:30 snus nudge, Sat 19:27 podcast) with the next one highlighted. Honest label: agents run via Muse chat/scheduled jobs; the app shows the roster, not invented live status. |
+| `Jarvis, research X` / `pesquisa X` | The brain writes a structured report rendered as HUD blocks (title, key points, sources) with block/source counts taken only from the actual reply, plus a spoken walkthrough summary. No live browsing in the app — labelled as brain knowledge, source links only if the brain really provides URLs. |
+
+Personality: silence mid voice-session gets one dry line before Jarvis goes
+quiet; working after 01:00 gets one gentle comment per session. Settings has
+a **formal butler persona** toggle (senhor/sir) that applies to rituals and
+brain replies.
+
+Vault files behind this (templates in `vault-template/Memory/`):
+`briefing.md` (Muse writes it from Gmail/Calendar/Garmin/commitments and
+syncs it via the private `jarvis-memory` repo; the app only reads) and
+`agents.md` (one last-report line per agent). Every shipped improvement gets
+a dated line in `renderer/changelog.js` in the same change — that file is
+the only source of the briefing's improvements count.
+
 ## Security notes
 
 - API keys: local only, never commit, never paste into chats or repos.
 - Personal vault notes: keep the vault private; code can be public, your
   life never goes in a public repo.
 - Approval gates are in Jarvis's system prompt (spending, deleting,
-  publishing, messaging others need Leo's explicit approval) — but this
-  prototype only chats; it cannot book, buy or send anything.
+  publishing, messaging others need Leo's explicit approval). The app
+  cannot book, buy or message anyone; its only Mac actions are the
+  approval-gated hands below (Trash, never permanent deletion).
 
 ## Honest limits of this prototype
 
 - Quick-glance cards (training/flights/snus/briefing) are **demo data** —
-  edit `renderer/index.html`/`app.js`; live Garmin/email data stays in Muse.
+  edit `renderer/index.html`/`app.js`; live Garmin/email data stays in Muse
+  and reaches the app only through `Memory/briefing.md` in the vault.
 - Chat history and settings persist locally; no cloud sync.
 - Model names may change; pick from the dropdowns or edit `renderer/brain.js`.
 - API usage costs money per message on your provider accounts. Start with
@@ -155,7 +180,7 @@ cannot work in Electron, which is why Talk records + transcribes instead.
 ## Develop / test
 
 ```sh
-npm test        # brain + router unit tests (mocked APIs, no keys needed)
+npm test        # 8 unit suites: brain, hands, sync, keys, models, voice, particles, rituals
 npm start       # run the app
 ```
 
