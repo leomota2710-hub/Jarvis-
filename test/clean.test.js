@@ -39,7 +39,7 @@ assert(css.includes('#centre:has(.msg:nth-child(5)) #particleCanvas'),
   'orb eases smaller as conversation grows');
 assert(!app.includes("who.className = 'who'"), 'no label over every message');
 assert(app.includes("sr.className = 'srOnly'"), 'speaker kept for assistive tech');
-assert(html.includes('placeholder="Message Jarvis…"'), 'quiet composer placeholder');
+assert(html.includes('placeholder="How can I help, sir?"'), 'quiet composer placeholder');
 assert(css.includes('.chartGrid{') && css.includes('.chartCard{'), 'projects charts styled');
 assert(app.includes('renderProjectsCharts') && app.includes('donutSlices'),
   'projects charts rendered from stage model');

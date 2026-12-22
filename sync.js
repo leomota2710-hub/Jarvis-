@@ -7,19 +7,21 @@ const path = require('path');
 
 const PUBLIC_APP_REPO = /(^|[/:])jarvis-(\.git)?$/i;
 
-function remoteProblem(url) {
+function remoteProblem(url, testLocalRemote) {
   if (!url || typeof url !== 'string') return 'Vault has no git remote "origin". Clone your private jarvis-memory repo and choose that folder.';
   const u = url.trim();
   // Embedded credentials in an https URL would mean a token stored on disk.
   if (/^https?:\/\/[^/@\s]+@/i.test(u)) return 'Remote URL contains embedded credentials. Remove them; Jarvis uses your normal git login, never a stored token.';
   if (PUBLIC_APP_REPO.test(u)) return 'Refused: that remote is the public Jarvis app repo. Memory syncs only to your PRIVATE jarvis-memory repo.';
-  if (!/jarvis-memory(\.git)?$/i.test(u)) return 'Refused: memory sync only targets a repo named jarvis-memory (private). Check the vault folder you chose.';
+  if (testLocalRemote && u === testLocalRemote) return null;
+  if (!/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)leomota2710-hub\/jarvis-memory(?:\.git)?$/i.test(u))
+    return 'Refused: memory sync only targets the authorized GitHub jarvis-memory repository. Keep it private.';
   return null;
 }
 
 function makeRunner(vaultPath) {
   return (args) => new Promise((resolve) => {
-    execFile('git', args, {
+    execFile('git', ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', ...args], {
       cwd: vaultPath, timeout: 120000, maxBuffer: 4e6,
       env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' })
     }, (err, stdout, stderr) => resolve({
@@ -30,7 +32,7 @@ function makeRunner(vaultPath) {
 }
 
 // run: async (argsArray) => {ok, out, err}. Injectable for tests.
-async function syncVault(vaultPath, run) {
+async function syncVault(vaultPath, run, testLocalRemote) {
   if (!vaultPath || typeof vaultPath !== 'string' || vaultPath.length > 1000 || !path.isAbsolute(vaultPath))
     return { ok: false, error: 'Choose your vault folder in Settings first.' };
   run = run || makeRunner(vaultPath);
@@ -41,9 +43,15 @@ async function syncVault(vaultPath, run) {
   if (!inside.ok || inside.out !== 'true')
     return fail('That folder is not a git repo yet. Clone your private jarvis-memory repo, then choose that folder as the vault.');
 
-  const remote = await run(['remote', 'get-url', 'origin']);
-  const problem = remoteProblem(remote.ok ? remote.out : '');
-  if (problem) return fail(problem);
+  const root = await run(['rev-parse', '--show-toplevel']);
+  if (!root.ok || path.resolve(root.out) !== path.resolve(vaultPath))
+    return fail('Select the root of your private memory repository, not a subfolder.');
+  const remote = await run(['remote', 'get-url', '--all', 'origin']);
+  const pushRemote = await run(['remote', 'get-url', '--push', '--all', 'origin']);
+  for (const result of [remote, pushRemote]) {
+    const problem = remoteProblem(result.ok ? result.out : '', testLocalRemote);
+    if (problem) return fail(problem);
+  }
 
   let branch = await run(['rev-parse', '--abbrev-ref', 'HEAD']);
   if (!branch.ok || !branch.out || branch.out === 'HEAD')
@@ -81,7 +89,8 @@ async function syncVault(vaultPath, run) {
 
   // 2. Pull Muse's / other devices' updates (rebase keeps history linear).
   const remoteBranch = await run(['ls-remote', '--heads', 'origin', branch.out]);
-  const pull = remoteBranch.ok && remoteBranch.out
+  if (!remoteBranch.ok) return fail('Cannot verify the remote branch; no push attempted.');
+  const pull = remoteBranch.out
     ? await run(['pull', '--rebase', 'origin', branch.out])
     : { ok: true, out: 'already up to date (first sync)' };
   if (!pull.ok) {

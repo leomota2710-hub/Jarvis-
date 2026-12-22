@@ -1,5 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('jarvisAPI', {
+  loadCredentials: () => ipcRenderer.invoke('credentials:load'),
+  saveCredentials: (values) => ipcRenderer.invoke('credentials:save', values),
   pickVault: () => ipcRenderer.invoke('vault:pick'),
   readVault: (vaultPath) => ipcRenderer.invoke('vault:read', vaultPath),
   appendJournal: (payload) => ipcRenderer.invoke('vault:appendJournal', payload),

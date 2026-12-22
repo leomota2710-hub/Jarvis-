@@ -105,7 +105,7 @@ const css = fs.readFileSync(__dirname + '/../renderer/styles.css', 'utf8');
 assert.ok(!css.includes('data:image'), 'v0.13 from zero: no photo backdrop');
 assert.ok(!css.includes('backdrop-filter'), 'no expensive blur');
 assert.ok(/body\.showcase #composer\{display:flex\}/.test(css), 'typing always visible in showcase');
-assert.ok(fs.statSync(__dirname + '/../renderer/assets/mountain-god.webp').size < 120000, 'backdrop <120KB');
+assert.ok(!css.includes('mountain-god.webp'), 'removed photo backdrop must not be referenced');
 console.log('light design perf PASS');
 
 assert.ok(css.includes('body.mini header'),'mini mode styled from zero');

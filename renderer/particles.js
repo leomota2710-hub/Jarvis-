@@ -297,6 +297,20 @@
   const SCULPTURE = BLACKHOLE;
   const makeSculpture = makeBlackHole;
   const projectSculpture = projectBlackHole;
+  const QUALITY = Object.freeze({
+    eco: Object.freeze({ count: 100, idle: 5, active: 12, scale: 0.65 }),
+    balanced: Object.freeze({ count: 200, idle: 12, active: 20, scale: 0.85 }),
+    cinematic: Object.freeze({ count: 340, idle: 20, active: 30, scale: 1 })
+  });
+  function normalizePerformance(mode) {
+    return ['auto', 'eco', 'balanced', 'cinematic'].includes(mode) ? mode : 'auto';
+  }
+  function performanceProfile(mode, active, autoTier) {
+    const name = normalizePerformance(mode);
+    const tier = name === 'auto' ? (autoTier === 'eco' ? 'eco' : 'balanced') : name;
+    const q = QUALITY[tier];
+    return { mode: tier, count: q.count, fps: active ? q.active : q.idle, scale: q.scale };
+  }
   function create(canvas, opts) {
     if (!canvas || typeof canvas.getContext !== 'function') return null;
     const options = opts || {}; const ctx = canvas.getContext('2d');
@@ -304,7 +318,21 @@
     const statusEl = options.statusEl || null, captionEl = options.captionEl || null;
     const reduced = typeof global.matchMedia === 'function' &&
       global.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const particles = makeBlackHole(options.count);
+    let mode = normalizePerformance(options.performanceMode), autoTier = 'balanced';
+    let profile = performanceProfile(mode, false, autoTier);
+    let particles = makeBlackHole(options.count || profile.count);
+    let slowFrames = 0, healthyFrames = 0;
+    function reportPerformance() {
+      if (typeof options.onPerformance === 'function')
+        options.onPerformance({ ...profile, requestedMode: mode });
+    }
+    function refreshPerformance() {
+      const next = performanceProfile(mode, state !== 'idle' && state !== 'error', autoTier);
+      const changed = next.mode !== profile.mode;
+      profile = next;
+      if (changed) { particles = makeBlackHole(options.count || profile.count); cachedHalo = null; resize(); }
+      reportPerformance();
+    }
     const ticks = ancientTicks(); // hoisted: no per-frame alloc
     const rand = mulberry32(4242);
     const stars = Array.from({ length: 14 }, () => ({ x: rand(), y: rand(), s: rand() * 1.3 + 0.4, p: rand() * 6.28 }));
@@ -321,7 +349,7 @@
       // means no layout — keep the old backing store and let
       // frame() skip drawing instead of painting 900x700 unseen.
       if (!canvas.clientWidth || !canvas.clientHeight) return;
-      const dpr = Math.min(1, global.devicePixelRatio || 1);
+      const dpr = Math.min(1, global.devicePixelRatio || 1) * profile.scale;
       canvas.width = Math.round(canvas.clientWidth * dpr);
       canvas.height = Math.round(canvas.clientHeight * dpr);
     }
@@ -625,12 +653,24 @@
     function frame(nowMs) {
       if (destroyed) return;
       // Intel-Mac cap: ~20fps idle drift, 30fps only while alive.
-      if (!reduced && lastFrame && nowMs - lastFrame < 1000 / fpsFor(state)) {
+      if (!reduced && lastFrame && nowMs - lastFrame < 1000 / profile.fps) {
         raf = global.requestAnimationFrame(frame); return;
       }
       lastFrame = nowMs;
       if (!canvas.clientWidth || !canvas.clientHeight) { raf = 0; return; }
+      const before = performance.now();
       draw(nowMs);
+      // Auto reacts to actual drawing cost, not a fictional GPU percentage.
+      if (mode === 'auto' && !reduced) {
+        const elapsed = performance.now() - before;
+        if (elapsed > 1000 / profile.fps * 0.65) { slowFrames++; healthyFrames = 0; }
+        else { healthyFrames++; slowFrames = Math.max(0, slowFrames - 1); }
+        if (autoTier === 'balanced' && slowFrames >= 6) {
+          autoTier = 'eco'; slowFrames = healthyFrames = 0; refreshPerformance();
+        } else if (autoTier === 'eco' && healthyFrames >= 180 && state === 'idle') {
+          autoTier = 'balanced'; slowFrames = healthyFrames = 0; refreshPerformance();
+        }
+      }
       raf = (!reduced && !(typeof document !== 'undefined' && document.hidden))
         ? global.requestAnimationFrame(frame) : 0;
     }
@@ -652,11 +692,11 @@
     if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(onResize); ro.observe(canvas); }
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
     if (typeof global.addEventListener === 'function') global.addEventListener('resize', onResize);
-    kick();
+    reportPerformance(); kick();
     return {
       setState(next, label) { state = normalizeState(next, label);
         if (statusEl) statusEl.textContent = statusText(state);
-        if (reduced) kick(); return state; },
+        refreshPerformance(); kick(); return state; },
       setCaption(role, text) { if (captionEl) captionEl.textContent = formatCaption(role, text); },
       turnHead(dir) { turnTarget = Math.max(-1, Math.min(1, Number(dir) || 0));
         turnUntil = turnTarget ? performance.now() + 2600 : 0; if (reduced) { turn = turnTarget; kick(); if (turnTarget) setTimeout(() => { turnTarget = 0; turn = 0; kick(); }, 2600); }
@@ -668,6 +708,12 @@
         return { accent, accent2 };
       },
       setTheme(name) { themeName = normalizeTheme(name); kick(); return themeName; },
+      setPerformanceMode(next) {
+        const normalized = normalizePerformance(next);
+        if (mode !== normalized) { mode = normalized; autoTier = 'balanced'; slowFrames = healthyFrames = 0; }
+        refreshPerformance(); kick(); return mode;
+      },
+      getPerformance() { return { ...profile, requestedMode: mode }; },
       getTheme() { return themeName; },
       getState() { return state; },
       getEnergy() { return energy; },
@@ -677,7 +723,7 @@
     };
   }
   const PERF = Object.freeze({ maxParticles: 420, defaultParticles: 340, fps: 30, idleFps: 20, maxDpr: 1, stars: 14 });
-  const api = { STATES, STATE_PARAMS, SCENE, PERF, BLACKHOLE, THEMES, normalizeTheme, themeFor, breathEnvelope, ancientTicks, makeBlackHole, projectBlackHole, discRadius, SCULPTURE, makeSculpture, projectSculpture, normalizeState, statusText, energyFor, fpsFor, lerpEnergy, truncateCaption,
+  const api = { STATES, STATE_PARAMS, SCENE, PERF, QUALITY, normalizePerformance, performanceProfile, BLACKHOLE, THEMES, normalizeTheme, themeFor, breathEnvelope, ancientTicks, makeBlackHole, projectBlackHole, discRadius, SCULPTURE, makeSculpture, projectSculpture, normalizeState, statusText, energyFor, fpsFor, lerpEnergy, truncateCaption,
     formatCaption, headTurnDirection, pointInSilhouette, makeParticles, makeBranches, contourPaths, create };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisParticles = api;

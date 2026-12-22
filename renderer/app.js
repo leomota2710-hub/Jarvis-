@@ -1,10 +1,20 @@
 'use strict';
 const $ = (s) => document.querySelector(s);
+let secretsMigrated = false;
 const store = {
   get(k, d) { try { const v = localStorage.getItem('jarvis.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   // Never throw: a full/blocked localStorage must not kill the app
   // at boot (settings simply will not persist that time).
-  set(k, v) { try { localStorage.setItem('jarvis.' + k, JSON.stringify(v)); return true; } catch { return false; } }
+  set(k, v) { try {
+    if (k === 'settings') {
+      v = { ...v }; delete v.keys; delete v.garminKey; delete v.apiKey;
+      if (!secretsMigrated) {
+        const previous = JSON.parse(localStorage.getItem('jarvis.settings') || '{}');
+        for (const key of ['keys','garminKey','apiKey','provider']) if (previous[key] !== undefined) v[key] = previous[key];
+      }
+    }
+    localStorage.setItem('jarvis.' + k, JSON.stringify(v)); return true;
+  } catch { return false; } }
 };
 // Daily vault files (journal/inbox) are filed by Leo's LOCAL date:
 // toISOString() is UTC and would file a 00:30 capture under
@@ -28,6 +38,40 @@ if (savedSettings.apiKey && savedSettings.provider) settings.keys[savedSettings.
 settings.keys = Object.assign({ meta: '', anthropic: '', openai: '' }, settings.keys);
 const bootNorm = (typeof JarvisBrain !== 'undefined') ? JarvisBrain.normalizeKeys(settings.keys) : { keys: settings.keys, notes: [] };
 settings.keys = bootNorm.keys;
+function credentialValues(keys, garmin) { return { ...JarvisBrain.normalizeKeys(keys).keys, garmin: garmin || '' }; }
+function credentialStatus(message) { const el = $('#credentialStatus'); if (el) el.textContent = message; }
+async function initialiseCredentials() {
+  const api = window.jarvisAPI;
+  if (!api?.loadCredentials || !api?.saveCredentials) return false;
+  try {
+    const result = await api.loadCredentials();
+    if (!result?.ok) throw Error('unavailable');
+    const legacy = credentialValues(settings.keys, settings.garminKey);
+    const values = result.exists ? result.values : legacy;
+    if (!result.exists && !(await api.saveCredentials(values))?.ok) throw Error('unavailable');
+    settings.keys = JarvisBrain.normalizeKeys(values).keys;
+    settings.garminKey = values.garmin || '';
+    // A prior migration may have saved successfully but failed to scrub localStorage.
+    secretsMigrated = true;
+    const scrubbed = store.set('settings', settings);
+    credentialStatus(scrubbed ? 'Encrypted storage active on this Mac.' : 'Encrypted storage active, but old local settings could not be cleared.');
+    refreshBadge();
+    return true;
+  } catch {
+    credentialStatus('Secure storage unavailable. Existing legacy keys were preserved; new keys will not be saved.');
+    return false;
+  }
+}
+async function saveCredentials(keys, garmin) {
+  if (!(await credentialsReady)) { credentialStatus('Secure storage unavailable. No new keys were saved.'); return false; }
+  try {
+    const r = await window.jarvisAPI.saveCredentials(credentialValues(keys, garmin));
+    if (!r?.ok) throw Error('unavailable');
+    credentialStatus('Encrypted storage active on this Mac.');
+    return true;
+  } catch { credentialStatus('Could not save credentials securely. No new keys were saved.'); return false; }
+}
+
 settings.models = Object.assign({ meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-6-luna' }, settings.models);
 for (const p of ['meta', 'anthropic', 'openai'])
   settings.models[p] = JarvisBrain.normalizeModel(p, settings.models[p]);
@@ -102,6 +146,8 @@ async function localSynthesizeViaMain({ text, baseUrl, voice }) {
 }
 // Avatar colour persists as settings.avatar {preset, custom};
 // normalise on boot (floating.js whitelist + hex validation).
+settings.performanceMode = JarvisParticles.normalizePerformance(settings.performanceMode);
+settings.proactiveEnabled = settings.proactiveEnabled !== false;
 settings.avatar = (typeof JarvisFloating !== 'undefined')
   ? JarvisFloating.normalizeAvatar(settings.avatar)
   : { preset: 'arc', custom: '' };
@@ -210,13 +256,32 @@ let bridgeSeenMemory = null; // in-memory dedupe if localStorage fails
 let lastLang = /^pt/i.test(navigator.language || '') ? 'pt' : 'en';
 
 const orb = $('#orb'), orbState = $('#orbState');
+const horizon = $('#horizonImage');
+if (horizon) {
+  const fallback = () => $('#orbWrap').classList.add('art-failed');
+  horizon.addEventListener('error', fallback);
+  if (horizon.complete && !horizon.naturalWidth) fallback();
+}
+function setCommandView(view) {
+  document.body.dataset.view = view;
+  document.querySelectorAll('.navItem').forEach(n => {
+    const active = view === 'chat' ? n.dataset.nav === 'conversation' : n.dataset.panel === 'chat';
+    n.classList.toggle('active', active);
+  });
+  if (view === 'chat') $('#messages').scrollTop = $('#messages').scrollHeight;
+}
 // Particle humanoid (particles.js) mirrors every orb state; if it fails
 // to start, the CSS orb below stays visible as the fallback.
 const particleFace = (typeof JarvisParticles !== 'undefined')
   ? JarvisParticles.create($('#particleCanvas'),
-      { captionEl: $('#caption') })
+      { captionEl: $('#caption'), performanceMode: settings.performanceMode, onPerformance: info => { const el = $('#performanceStatus'); if (el) el.textContent = info.mode + ' · ' + info.fps + ' fps target'; document.body.dataset.effectivePerformance = info.mode; } })
   : null;
 if (particleFace) $('#orbWrap').classList.add('particles-on');
+function applyPerformance() {
+  document.body.dataset.performance = settings.performanceMode;
+  if (particleFace) particleFace.setPerformanceMode(settings.performanceMode);
+}
+applyPerformance();
 // Apply the saved avatar colour: CSS variables (orb/dot/buttons)
 // + particle accent. Validated hex only, via floating.js.
 function applyAvatarColour() {
@@ -232,7 +297,7 @@ applyAvatarColour();
 let showcaseState = (typeof JarvisShowcase !== 'undefined')
   ? Object.assign({}, JarvisShowcase.INITIAL_STATE) : { active: false };
 function setOrb(state, label) {
-  orb.className = state; orbState.textContent = label;
+  orb.className = state; orbState.textContent = label; $('#orbWrap').dataset.state = state;
   if (particleFace) particleFace.setState(state, label);
   if (showcaseState.active && typeof JarvisShowcase !== 'undefined')
     $('#showcaseStatus').textContent = JarvisShowcase.statusLabel(state, label);
@@ -249,6 +314,17 @@ function refreshBadge() {
   document.querySelectorAll('.brainBtn').forEach(x => x.classList.toggle('active', x.dataset.mode === settings.mode));
 }
 
+function operationsSnapshot() {
+  const note = vaultNotes.find(n => /(^|\/)Memory\/tasks\.md$/i.test(n.path));
+  return JarvisOperations.taskSnapshot(note?.text || '');
+}
+function refreshLocalPriority() {
+  const el = $('#railPriority'); if (!el) return;
+  if (!settings.proactiveEnabled || !settings.useVault || !vaultVerified) { el.textContent = ''; return; }
+  const briefing = JarvisRituals.findBriefingNote(vaultNotes);
+  el.textContent = JarvisOperations.priority(operationsSnapshot(),
+    JarvisRituals.parseBriefingNote(briefing?.text || ''), localDateISO(new Date()), lastLang);
+}
 let memoryExpanded = false;
 function refreshMemoryStatus(state) {
   const btn = $('#memoryBtn'), panel = $('#memoryPanel');
@@ -258,11 +334,12 @@ function refreshMemoryStatus(state) {
   // v0.15: once connected the setup panel collapses to the header
   // pill (Leo photographed it expanded over his chat). A status
   // message re-opens it so sync results are never hidden; tapping
-  // the pill toggles it. Not connected = always visible.
+  // the pill toggles it. The new home keeps setup tucked away until requested.
   if (state) memoryExpanded = true;
-  panel.hidden = connected && !memoryExpanded;
+  panel.hidden = !memoryExpanded;
   btn.setAttribute('aria-expanded', String(!panel.hidden));
   const railMemory = $('#railMemory');
+  refreshLocalPriority();
   if (railMemory) railMemory.textContent = connected
     ? 'Memory connected · ' + vaultNotes.length + ' notes'
     : chosen ? 'Memory: vault loaded, not verified'
@@ -280,6 +357,7 @@ function refreshMemoryStatus(state) {
   if (state) $('#memoryText').textContent = state;
 }
 function addMsg(role, text, brainLabel, opts) {
+  if (!(opts && opts.background) && !showcaseState.active && !document.body.classList.contains('panel-open')) setCommandView('chat');
   const div = document.createElement('div');
   div.className = 'msg ' + (role === 'user' ? 'leo' : 'jarvis');
   // Clean shot (Leo, v0.17): no label over every message —
@@ -359,7 +437,7 @@ async function loadVault(expectedPath) {
   try {
     const r = await window.jarvisAPI.readVault(pathToLoad);
     if (settings.vaultPath !== pathToLoad) return false; // changed mid-read
-    if (r.ok) { vaultNotes = r.notes; try { const info = window.jarvisAPI.vaultInfo ? await window.jarvisAPI.vaultInfo(pathToLoad) : null; vaultVerified = !!(info && info.isGit && info.remoteRepo === 'jarvis-memory'); } catch { vaultVerified = false; } $('#vaultStatus').textContent = 'Vault loaded: ' + vaultNotes.length + ' notes.'; refreshMemoryStatus(); announceBridgeResults(); return true; }
+    if (r.ok) { vaultNotes = r.notes; try { const info = window.jarvisAPI.vaultInfo ? await window.jarvisAPI.vaultInfo(pathToLoad) : null; vaultVerified = !!(info && info.isGit && info.verifiedRemote === true); } catch { vaultVerified = false; } $('#vaultStatus').textContent = 'Vault loaded: ' + vaultNotes.length + ' notes.'; refreshMemoryStatus(); announceBridgeResults(); return true; }
     $('#vaultStatus').textContent = 'Vault error: ' + r.error; refreshMemoryStatus('Memory could not load: ' + r.error);
   } catch (err) { $('#vaultStatus').textContent = 'Vault error: ' + err.message; refreshMemoryStatus('Memory could not load: ' + err.message); }
   return false;
@@ -594,7 +672,7 @@ document.querySelectorAll('.chip[data-chip]').forEach(c => c.addEventListener('c
   c.classList.add('active');
   setDrawer(false);
   const chip = c.dataset.chip, panel = { quiet: true, panel: true };
-  if (chip === 'chat') { closePanel(); $('#input').focus(); }
+  if (chip === 'chat') { closePanel(); setCommandView('home'); $('#input').focus(); }
   else if (chip === 'briefing') renderBriefingPanel(lastLang);
   else if (chip === 'training') renderTopicPanel('training', lastLang);
   else if (chip === 'training-agent') renderTopicPanel('training', lastLang);
@@ -621,6 +699,12 @@ document.querySelectorAll('.navItem[data-panel]').forEach(n => n.addEventListene
 }));
 document.querySelectorAll('.navItem[data-nav="settings"]').forEach(n =>
   n.addEventListener('click', () => $('#settingsBtn').click()));
+document.querySelector('.navItem[data-nav="conversation"]')?.addEventListener('click', () => {
+  closePanel(); setCommandView('chat'); $('#input').focus();
+});
+document.querySelectorAll('.statusLink').forEach(n => n.addEventListener('click', () => {
+  document.querySelector('.navItem[data-panel="' + n.dataset.route + '"]')?.click();
+}));
 const composerMic = document.getElementById('composerMic');
 if (composerMic) composerMic.addEventListener('click', () => $('#talkBtn').click());
 
@@ -1204,8 +1288,11 @@ $('#wakeMusic')?.addEventListener('change', () => {
   if (!$('#wakeMusic').checked) stopWakeMusicPreview();
 });
 $('#settings')?.addEventListener('close', stopWakeMusicPreview);
-$('#settingsBtn').addEventListener('click', () => {
+$('#settingsBtn').addEventListener('click', async () => {
+  await credentialsReady;
   fillModels();
+  $('#performanceMode').value = settings.performanceMode;
+  $('#proactiveEnabled').checked = settings.proactiveEnabled;
   fillPersonalitySliders(settings.personality);
   $('#vaultPath').value = settings.vaultPath;
   $('#useVault').checked = settings.useVault; $('#writeMemory').checked = settings.writeMemory !== false; $('#speakReplies').checked = settings.speakReplies;
@@ -1238,7 +1325,7 @@ $('#syncVault').addEventListener('click', async () => {
   const st = $('#vaultStatus');
   if (!window.jarvisAPI || !window.jarvisAPI.syncVault) { st.textContent = 'Sync needs the Electron app (npm start).'; return; }
   settings.vaultPath = $('#vaultPath').value.trim();
-  settings.garminKey = ($('#key-garmin')?.value || '').trim(); store.set('settings', settings);
+  store.set('settings', settings);
   st.textContent = 'Syncing memory…';
   const r = await runVaultSync();
   if (r.ok) st.textContent = 'Memory synced: ' + r.steps.join(' · ') + '.';
@@ -1342,15 +1429,21 @@ $('#saveSettings').addEventListener('click', async (e) => {
   const oldGreatMen = settings.greatMen !== false;
   const oldUseVault = settings.useVault !== false;
   const oldVaultPath = settings.vaultPath;
+  const nextKeys = Object.fromEntries(['meta','anthropic','openai'].map(p => [p, $('#key-' + p).value.trim()]));
+  const nextGarmin = ($('#key-garmin')?.value || '').trim();
+  if (!(await saveCredentials(nextKeys, nextGarmin))) {
+    const unchanged = JSON.stringify(credentialValues(nextKeys, nextGarmin)) === JSON.stringify(credentialValues(settings.keys, settings.garminKey));
+    if (!unchanged) return;
+  }
   for (const p of ['meta', 'anthropic', 'openai']) {
-    settings.keys[p] = $('#key-' + p).value.trim();
+    settings.keys[p] = nextKeys[p];
     settings.models[p] = $('#model-' + p).value;
   }
   const norm = JarvisBrain.normalizeKeys(settings.keys);
   settings.keys = norm.keys;
   for (const p of ['meta', 'anthropic', 'openai']) $('#key-' + p).value = settings.keys[p];
-  settings.garminKey = ($('#key-garmin')?.value || '').trim();
-  const gs = $('#garminStatus'); if (gs) gs.textContent = settings.garminKey ? 'Garmin key saved on this Mac. Open Health to test it live.' : 'No Garmin key saved.';
+  settings.garminKey = nextGarmin;
+  const gs = $('#garminStatus'); if (gs) gs.textContent = settings.garminKey ? 'Garmin key available on this Mac. Open Health to test it live.' : 'No Garmin key saved.';
   settings.vaultPath = $('#vaultPath').value.trim();
   settings.useVault = $('#useVault').checked; settings.writeMemory = $('#writeMemory').checked; settings.speakReplies = $('#speakReplies').checked;
   settings.formalPersona = $('#formalPersona').checked; settings.realtimeVoice = $('#realtimeVoice').checked;
@@ -1371,6 +1464,9 @@ $('#saveSettings').addEventListener('click', async (e) => {
     ? JarvisFloating.normalizeAvatar({ migrated: true, migrated12: true, migrated13: true, preset: $('#avatarPreset').value,
         custom: $('#avatarCustomOn').checked ? $('#avatarCustom').value : '' })
     : settings.avatar;
+  settings.performanceMode = JarvisParticles.normalizePerformance($('#performanceMode').value);
+  settings.proactiveEnabled = $('#proactiveEnabled').checked;
+  applyPerformance();
   applyAvatarColour();
   store.set('settings', settings); refreshBadge();
   const personalityChanged = JSON.stringify(settings.personality) !== oldPersonality ||
@@ -1397,12 +1493,13 @@ $('#saveSettings').addEventListener('click', async (e) => {
 });
 
 // Boot
+const credentialsReady = initialiseCredentials();
 if (bootNorm.notes.length) { store.set('settings', settings); }
 refreshBadge(); refreshMemoryStatus(); refreshCostMeter(); loadVault();
 if (bootNorm.notes.length) addMsg('assistant', bootNorm.notes.join(' ') + ' Brains connected: ' +
-  JarvisBrain.connectedBrains(settings).map(k => JarvisBrain.BRAIN_NAMES[k]).join(', ') + '.');
-if (history.length) history.slice(-12).forEach(m => addMsg(m.role, m.content));
-else addMsg('assistant', 'Good evening, Leo. Jarvis online' + (Object.values(settings.keys).some(Boolean) ? '. Auto brain routing on.' : ' in demo mode — open Settings and paste an API key to wake my brain.'));
+  JarvisBrain.connectedBrains(settings).map(k => JarvisBrain.BRAIN_NAMES[k]).join(', ') + '.', null, { background: true });
+if (history.length) history.slice(-12).forEach(m => addMsg(m.role, m.content, null, { background: true }));
+else credentialsReady.then(() => addMsg('assistant', 'Jarvis online' + (Object.values(settings.keys).some(Boolean) ? '. Auto brain routing on.' : ' in demo mode — open Settings and paste an API key to wake my brain.'), null, { background: true }));
 
 // ---------- Jarvis hands: Mac scans + approval-gated actions ----------
 // Route chosen: intent buttons run read-only scans, results go to the brain
@@ -2487,6 +2584,7 @@ function closePanel() {
   panelGen++;
   $('#panelView').hidden = true;
   document.body.classList.remove('panel-open');
+  setCommandView(document.body.dataset.view || 'home');
   document.querySelectorAll('.chip[data-chip]').forEach(x =>
     x.classList.toggle('active', x.dataset.chip === 'chat'));
 }
@@ -3072,6 +3170,45 @@ async function runSystemCheck(lang, opts) {
   setOrb('idle', result.allClear ? 'All clear' : 'Systems online');
 }
 
+function addMultiBrainReview(body, pt) {
+  const area = hudEl('div', 'bridgeSection');
+  area.append(hudEl('div', 'bridgeTitle', pt ? 'REVISÃO INDEPENDENTE' : 'INDEPENDENT REVIEW'));
+  const providers = JarvisOperations.reviewProviders(JarvisBrain.connectedBrains(settings));
+  if (providers.length < 2) {
+    area.append(hudEl('p', 'hudNote', pt ? 'Conecte pelo menos dois provedores reais nas configurações.' : 'Connect at least two real providers in Settings.'));
+    body.append(area); return;
+  }
+  const input = hudEl('textarea', null); input.maxLength = 1800;
+  input.placeholder = pt ? 'Escreva a tarefa ou decisão a revisar…' : 'Enter a task or decision to review…';
+  input.setAttribute('aria-label', input.placeholder);
+  const status = hudEl('p', 'hudNote', providers.map(p => JarvisBrain.BRAIN_NAMES[p] + ' / ' + settings.models[p]).join(' + ') +
+    (pt ? ' · Duas chamadas pagas, preços dependem dos tokens/modelos. Apenas o texto digitado é enviado, sem notas do cofre.' : ' · Two paid calls, cost depends on tokens/models. Only entered text is sent; no vault notes.'));
+  const button = hudEl('button', 'approvalBtn', pt ? 'Autorizar duas consultas de IA' : 'Authorize two AI requests');
+  button.type = 'button';
+  const results = hudEl('div', 'bridgeSection');
+  button.addEventListener('click', async () => {
+    const task = input.value.trim();
+    if (!task || !confirm(pt ? 'Enviar este texto para dois provedores de IA, com cobrança por uso?' : 'Send this text to two AI providers, billed by usage?')) return;
+    button.disabled = true; results.replaceChildren();
+    for (const provider of providers) {
+      const model = settings.models[provider];
+      const key = JarvisBrain.normalizeKeys(settings.keys).keys[provider];
+      if (!key) { results.append(hudEl('p','hudNote',JarvisBrain.BRAIN_NAMES[provider] + ': missing key')); continue; }
+      try {
+        const r = await JarvisBrain.callBrain({ provider, apiKey: key, model,
+          maxTokens: 700, strictModel: true, history: [{ role: 'user', content: (pt ? 'Revise independentemente esta tarefa; indique riscos e um próximo passo. ' : 'Independently review this task; give risks and a next step. ') + task }],
+          traits: settings.personality, formalPersona: settings.formalPersona, replyLanguage: settings.replyLanguage });
+        recordUsage(provider, r.modelUsed || model, r.usage, r.costUsd);
+        hudSection(results, JarvisBrain.BRAIN_NAMES[provider] + ' · ' + (r.modelUsed || model) + ' · ' + JarvisIntelligence.formatCost(r.costUsd),
+          [JarvisBrain.redactSecrets(r.text)]);
+      } catch {
+        results.append(hudEl('p','hudNote',JarvisBrain.BRAIN_NAMES[provider] + (pt ? ': consulta falhou.' : ': request failed.')));
+      }
+    }
+    button.disabled = false;
+  });
+  area.append(status, input, button, results); body.append(area);
+}
 async function runAgents(lang, opts) {
   const pt = lang === 'pt';
   await loadVault();
@@ -3112,6 +3249,18 @@ async function runAgents(lang, opts) {
     grid.append(node);
   });
   body.append(grid);
+  const snapshot = operationsSnapshot();
+  const work = hudEl('div', 'bridgeSection');
+  work.append(hudEl('div', 'bridgeTitle', pt ? 'FILA DA EQUIPE' : 'TEAM QUEUE'));
+  if (!settings.useVault || !vaultVerified) work.append(hudEl('p', 'hudNote', pt ? 'Memória não verificada ou leitura desligada.' : 'Memory not verified or reading disabled.'));
+  else {
+    work.append(hudEl('p', 'hudNote', Object.entries(snapshot.counts).map(([k,v]) => k + ': ' + v).join(' · ')));
+    if (!showcaseState.active) for (const t of snapshot.tasks.slice(0, 15)) {
+      work.append(hudEl('p', 'hudNote', t.agent + ' [' + t.status + '] ' + t.task + (t.date ? ' · ' + t.date : '')));
+    }
+  }
+  body.append(work);
+  if (!showcaseState.active) addMultiBrainReview(body, pt);
   // v0.26 Muse bridge: handoff/working/done/needs-ok lines from
   // Memory/tasks.md with Muse's result notes. Honest empty state;
   // showcase shows counts only, task text stays off camera.
@@ -3993,7 +4142,7 @@ setInterval(() => refreshRail(false), 30 * 60 * 1000);
         { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Dublin' })
         .format(now);
   };
-  tick(); setInterval(tick, 30000);
+  tick(); setInterval(() => { tick(); refreshLocalPriority(); }, 30000);
 })();
 
 // ---------- v0.24 clickable rail cards + full Weather panel ----------

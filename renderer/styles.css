@@ -710,3 +710,73 @@ body.mini .orbitRing,body.mini .dataTicks{display:none!important}
 .weatherCond{font-size:17px;color:#bae6fd;margin:4px 0 6px}
 .weatherChart{width:100%;height:auto;display:block}
 .newsPanelItem{width:100%;text-align:left;margin:0 0 8px}
+
+/* Low-power mode keeps the black-hole canvas but stops decorative CSS loops. */
+body[data-effective-performance="eco"] *, body[data-performance="auto"] #starfield {
+  animation-duration: 0s !important;
+  animation-iteration-count: 1 !important;
+}
+body[data-effective-performance="eco"] * { transition-duration: 0s !important; }
+
+/* v0.27 Event Horizon command centre — original reference artwork, local
+   compressed asset, real DOM navigation. The canvas is not rendered in
+   the full view: no perpetual particle loop on the Intel Mac. */
+#blackHoleArt{display:none}
+body:not(.mini):not(.showcase){background:#03070b}
+body:not(.mini):not(.showcase)::before{display:none}
+body:not(.mini):not(.showcase)::after{height:13px;bottom:12px;opacity:.8;z-index:3;clip-path:polygon(0 0,2% 0,4% 85%,45% 85%,46% 100%,55% 100%,56% 85%,96% 85%,98% 0,100% 0,100% 7%,98% 7%,96% 95%,56% 95%,55% 100%,46% 100%,45% 95%,4% 95%,2% 7%,0 7%);background:linear-gradient(90deg,#173b49,#91d9e8 12%,#244653 43%,#244653 60%,#91d9e8 88%,#173b49)}
+body:not(.mini):not(.showcase) #starfield,
+body:not(.mini):not(.showcase) #starfield::before,
+body:not(.mini):not(.showcase) #starfield::after{animation:none}
+body:not(.mini):not(.showcase) header{height:68px;padding:12px 22px 14px 82px;border-bottom:1px solid #345866;background:#03080c}
+body:not(.mini):not(.showcase) header::after{content:"";position:absolute;bottom:-1px;left:0;width:28%;height:2px;background:linear-gradient(90deg,transparent,#9bd9e8,transparent)}
+body:not(.mini):not(.showcase) .brand{font-size:21px;letter-spacing:.42em;gap:12px;text-shadow:0 0 15px #326d86}
+body:not(.mini):not(.showcase) .brand .dot{width:24px;height:24px;border:1px solid #b1e6f4;border-left-color:#3a7180;border-bottom-color:#3a7180;background:transparent;box-shadow:0 0 10px #21576e}
+body:not(.mini):not(.showcase) .badge{font-size:10px;max-width:145px;overflow:hidden;text-overflow:ellipsis}
+body:not(.mini):not(.showcase) main{height:calc(100vh - 68px);padding:8px 18px 34px;gap:16px}
+body:not(.mini):not(.showcase) #centre{max-width:none;position:relative}
+body:not(.mini):not(.showcase) #sideNav{flex-basis:158px;align-items:stretch;margin:0;padding:40px 8px 12px 0;border:0;border-right:1px solid #294853;border-radius:0;background:transparent;box-shadow:none;overflow-y:auto}
+body:not(.mini):not(.showcase) .navItem{width:100%;justify-content:flex-start;padding:12px 10px;gap:12px;border-radius:6px;color:#d4e5ec;font-size:14px}
+body:not(.mini):not(.showcase) .navItem span{display:inline}
+body:not(.mini):not(.showcase) .navItem svg{color:#abdeed}
+body:not(.mini):not(.showcase) .navItem.active{border-color:#5ab7d0;background:linear-gradient(100deg,#123442,#0a1a22);box-shadow:inset 0 0 13px #153d4e;color:#a6e8f7}
+body:not(.mini):not(.showcase) .navItem.active::before{display:none}
+body:not(.mini):not(.showcase) .navFoot{padding:10px 0;font-size:10px}
+body:not(.mini):not(.showcase) #rail{flex:0 0 235px;gap:10px;padding:34px 0 0}
+body:not(.mini):not(.showcase) .railCard{flex-shrink:0;border:1px solid #355968;border-radius:8px;background:linear-gradient(145deg,#0b171d,#050b10);box-shadow:none;padding:13px 12px}
+body:not(.mini):not(.showcase) .railHead{letter-spacing:.23em;font-size:12px;padding:0 8px 4px}
+.statusLinks{display:flex;flex-direction:column;gap:0}
+.statusLink{display:flex;align-items:center;justify-content:space-between;text-align:left;width:100%;padding:12px 5px;color:#e3f0f5;border-bottom:1px solid #203944;font-size:14px}
+.statusLink:hover{color:#a7e7fa;background:#122a36}
+.statusLink.briefingLink{margin-top:8px;border:1px solid #376479;border-radius:5px;text-transform:uppercase;letter-spacing:.08em;font-size:12px;padding:12px 8px;background:#0d222c}
+body:not(.mini):not(.showcase) #orbWrap:not(.art-failed) #blackHoleArt{display:block;width:100%;height:100%;min-height:0;position:relative;overflow:hidden;flex:1}
+#blackHoleArt img{display:block;width:100%;height:100%;object-fit:contain;mask-image:radial-gradient(ellipse 75% 72% at 50% 50%,#000 55%,transparent 100%)}
+body:not(.mini):not(.showcase) #orbWrap:not(.art-failed) :is(#particleCanvas,#orb,.heroGlow,.orbitRing,.dataTicks){display:none}
+body:not(.mini):not(.showcase):not(.panel-open)[data-view="home"] #left{flex:1 1 0;min-height:0;justify-content:center}
+body:not(.mini):not(.showcase)[data-view="home"] #orbWrap{width:100%;height:100%;min-height:0;max-width:1100px;transition:none}
+body:not(.mini):not(.showcase)[data-view="home"] #messages{display:none}
+body:not(.mini):not(.showcase)[data-view="home"] #chatPanel{flex:0 0 auto;max-height:48%;overflow:auto}
+body:not(.mini):not(.showcase)[data-view="chat"] #orbWrap{width:min(270px,100%);height:clamp(100px,24vh,195px);--heroH:120px;transition:none}
+body:not(.mini):not(.showcase) #orbState{font-size:10px;letter-spacing:.25em;text-shadow:none;margin-top:0;min-height:16px}
+body:not(.mini):not(.showcase) #talkRow{margin-top:0}
+body:not(.mini):not(.showcase) #talkBtn{padding:4px 14px;font-size:12px;box-shadow:none;border-color:#264858;background:#08151d}
+body:not(.mini):not(.showcase) #composer{border-radius:16px;border:1px solid #6bacc0;box-shadow:0 0 16px #0f2c3b;background:linear-gradient(120deg,#0c1921,#060e14);padding:5px 7px;gap:12px}
+body:not(.mini):not(.showcase) #composerMic{border:0;border-right:1px solid #355463;border-radius:0;background:transparent}
+body:not(.mini):not(.showcase) #sendBtn{border-radius:10px;border:1px solid #53899c;background:#102936;box-shadow:none;color:#b8e9f4;padding:11px 20px}
+body:not(.mini):not(.showcase) #panelView{border-radius:8px;background:#071219;border-color:#345564;box-shadow:none}
+body:not(.mini):not(.showcase) #chatPanel{max-width:900px}
+body:not(.mini):not(.showcase)[data-effective-performance="eco"] #blackHoleArt img{animation:none}
+body:not(.mini):not(.showcase)[data-performance="cinematic"] #orbWrap[data-state="speaking"] #blackHoleArt img{animation:horizonBreath 3s ease-in-out infinite}
+@keyframes horizonBreath{50%{opacity:.83;transform:scale(1.015)}}
+@media(max-width:1120px){
+  body:not(.mini):not(.showcase) #rail{display:flex;flex-basis:190px}
+  body:not(.mini):not(.showcase) #sideNav{flex-basis:132px}
+  body:not(.mini):not(.showcase) .navItem{padding:11px 6px;font-size:13px;gap:8px}
+}
+@media(max-width:980px){
+  body:not(.mini):not(.showcase) #rail{display:none}
+  body:not(.mini):not(.showcase) #sideNav{display:flex}
+  body:not(.mini):not(.showcase) .brand{font-size:16px}
+}
+@media(max-width:760px){body:not(.mini):not(.showcase) #sideNav{display:none}}
+@media(prefers-reduced-motion:reduce){#blackHoleArt img{animation:none!important}}

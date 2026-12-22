@@ -1,6 +1,17 @@
-const { app, BrowserWindow, ipcMain, dialog, session, screen, systemPreferences, desktopCapturer, clipboard, shell: electronShell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, screen, systemPreferences, desktopCapturer, clipboard, safeStorage, shell: electronShell } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
+const { createCredentialStore } = require('./credentials');
+let credentialStore;
+function credentials() { return credentialStore || (credentialStore = createCredentialStore(safeStorage, app.getPath('userData'))); }
+ipcMain.handle('credentials:load', async e => {
+  if (!isOurSender(e)) return { ok: false };
+  try { return { ok: true, ...await credentials().load() }; } catch { return { ok: false }; }
+});
+ipcMain.handle('credentials:save', async (e, values) => {
+  if (!isOurSender(e)) return { ok: false };
+  try { await credentials().save(values); return { ok: true }; } catch { return { ok: false }; }
+});
 
 // Floating mini mode state (renderer/floating.js holds the pure
 // geometry): the full-size bounds are remembered so expanding
@@ -24,7 +35,7 @@ function createWindow() {
   // through the explicit, approval-gated hands IPC instead.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith('file://')) event.preventDefault();
+    event.preventDefault();
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   mainWin = win; miniMode = false; fullBounds = null;
@@ -226,6 +237,11 @@ ipcMain.handle('vault:read', async (_e, vaultPath) => {
     if (depth > 6 || notes.length >= 200) return;
     let entries;
     try { entries = await fs.readdir(dir, { withFileTypes: true }); } catch (err) { throw err; }
+    entries.sort((a, b) => {
+      const rank = ent => /^(memory|profile\.md|briefing\.md|decisions\.md|tasks\.md|agents\.md|journal|conversations)$/i.test(ent.name) ? 0 : 1;
+      return Number(a.isDirectory()) - Number(b.isDirectory()) || rank(a) - rank(b) || b.name.localeCompare(a.name);
+    });
+    if (/(?:journal|conversations)$/i.test(path.basename(dir))) entries = entries.slice(0, 40);
     for (const ent of entries) {
       if (notes.length >= 200) break;
       if (ent.name.startsWith('.')) continue;
@@ -233,14 +249,19 @@ ipcMain.handle('vault:read', async (_e, vaultPath) => {
       if (ent.isDirectory()) await walk(full, depth + 1);
       else if (ent.isFile() && ent.name.toLowerCase().endsWith('.md')) {
         try {
-          const text = await fs.readFile(full, 'utf8');
           const rel = path.relative(vaultPath, full);
           // Append-only queue/report notes: the NEWEST lines are
           // the point, so read the tail — head truncation would
           // hide bridge results once tasks.md passes 20k chars.
-          const tail = /(^|\/)Memory\/(tasks|agents)\.md$/i.test(rel);
-          notes.push({ path: rel,
-            text: tail ? text.slice(-20000) : text.slice(0, 20000) });
+          const tail = /(^|\/)Memory\/(?:tasks\.md|agents\.md|(?:journal|conversations)\/\d{4}-\d{2}-\d{2}\.md)$/i.test(rel);
+          const handle = await fs.open(full, 'r');
+          try {
+            const { size } = await handle.stat();
+            const bytes = Buffer.alloc(Math.min(size, 80000));
+            const { bytesRead } = await handle.read(bytes, 0, bytes.length, tail ? Math.max(0, size - bytes.length) : 0);
+            const text = bytes.subarray(0, bytesRead).toString('utf8');
+            notes.push({ path: rel, text: tail ? text.slice(-20000) : text.slice(0, 20000) });
+          } finally { await handle.close(); }
         } catch { /* skip unreadable */ }
       }
     }
@@ -369,9 +390,13 @@ ipcMain.handle('vault:info', async (_e, vaultPath) => {
     { cwd: vaultPath, timeout: 15000, env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' }) },
     (err, stdout) => res(err ? '' : String(stdout || '').trim())));
   const inside = await git(['rev-parse', '--is-inside-work-tree']);
-  let remoteRepo = null, remoteHasCredentials = false;
+  let remoteRepo = null, remoteHasCredentials = false, verifiedRemote = false;
   if (inside === 'true') {
-    const url = await git(['remote', 'get-url', 'origin']);
+    const url = await git(['remote', 'get-url', '--all', 'origin']);
+    const pushUrl = await git(['remote', 'get-url', '--push', '--all', 'origin']);
+    const { remoteProblem } = require('./sync');
+    const root = await git(['rev-parse', '--show-toplevel']);
+    verifiedRemote = !!root && path.resolve(root) === path.resolve(vaultPath) && !remoteProblem(url) && !remoteProblem(pushUrl);
     // Embedded credentials (https://user:TOKEN@host/...) must never reach
     // the renderer, chat history or the spoken summary.
     remoteHasCredentials = /^https?:\/\/[^/@\s]+@/i.test(url);
@@ -380,13 +405,13 @@ ipcMain.handle('vault:info', async (_e, vaultPath) => {
       if (/^[A-Za-z0-9._-]{1,100}$/.test(base)) remoteRepo = base;
     }
   }
-  return { ok: true, exists: true, isGit: inside === 'true', remoteRepo, remoteHasCredentials };
+  return { ok: true, exists: true, isGit: inside === 'true', remoteRepo, remoteHasCredentials, verifiedRemote };
 });
 
 // Shared-memory bridge: sync vault <-> private jarvis-memory repo (sync.js)
 const { syncVault } = require('./sync');
 ipcMain.handle('vault:sync', async (_e, vaultPath) => {
-  try { return await syncVault(vaultPath); }
+  try { if (!isOurSender(_e)) return { ok: false, error: 'Refused' }; return await syncVault(vaultPath); }
   catch (err) { return { ok: false, error: String(err.message || err) }; }
 });
 

@@ -57,13 +57,13 @@
   // cannot drown the rest.
   const _tokenCache = new Map();
   function noteTokens(note) {
-    const key = note.path + '|' + note.text.length + '|' + note.text.slice(0, 64);
+    const key = note.path;
     let v = _tokenCache.get(key);
-    if (!v) {
+    if (!v || v.source !== note.text) {
       if (_tokenCache.size > 400) _tokenCache.clear();
       const counts = new Map();
       for (const t of tokenize(note.text)) counts.set(t, (counts.get(t) || 0) + 1);
-      v = { counts,
+      v = { source: note.text, counts,
         pathParts: fold(note.path || '').split(/[^a-z0-9]+/),
         headParts: fold((note.text.match(/^#{1,4} .*$/gm) || []).join(' ')).split(/[^a-z0-9]+/) };
       _tokenCache.set(key, v);
@@ -87,7 +87,12 @@
     rota: ['shift', 'work', 'turno'], shift: ['rota', 'work'], turno: ['rota', 'shift'],
     snus: ['nicotine', 'pouches'], brother: ['vinicius', 'irmao'], irmao: ['vinicius', 'brother'],
     agent: ['agents', 'agentes'], agents: ['agentes'], agentes: ['agents'],
-    memory: ['memoria', 'vault'], memoria: ['memory', 'vault']
+    memory: ['memoria', 'vault', 'obsidian'], memoria: ['memory', 'vault', 'obsidian'],
+    savings: ['poupanca', 'guardar', 'finance'], poupanca: ['savings', 'finance', 'guardar'],
+    sono: ['sleep', 'recovery', 'hrv'], sleep: ['sono', 'recovery', 'hrv'],
+    corrida: ['run', 'running', 'pace', 'treino'], running: ['corrida', 'pace', 'training'],
+    github: ['branch', 'commit', 'repository', 'codigo'], codigo: ['code', 'github', 'software'],
+    budget: ['orcamento', 'finance', 'cost'], orcamento: ['budget', 'custos', 'finance']
   };
   function expandTokens(qTokens) {
     const out = new Set(qTokens);
@@ -138,7 +143,7 @@
         i = folded.indexOf(q.slice(0, Math.max(4, q.length - 2)), i + q.length);
       }
     }
-    if (!hits.length) return text.slice(0, maxChars) + '\n…[truncated]';
+    if (!hits.length) return /(?:journal|conversations)\//i.test(note.path) ? '…[recent tail]\n' + text.slice(-Math.max(1, maxChars - 20)) : text.slice(0, maxChars) + '\n…[truncated]';
     hits.sort((a, b) => a - b);
     const win = Math.max(240, Math.floor(maxChars / Math.min(3, hits.length)));
     const parts = [];

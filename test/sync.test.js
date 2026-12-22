@@ -14,6 +14,9 @@ const { syncVault, remoteProblem } = require('../sync');
   assert.match(remoteProblem('https://user:TOKEN@github.com/x/jarvis-memory.git'), /credentials/);
   assert.match(remoteProblem('https://github.com/x/some-other-repo.git'), /jarvis-memory/);
   assert.match(remoteProblem(''), /no git remote/);
+  assert.ok(remoteProblem('https://github.com/other/jarvis-memory.git'));
+  assert.ok(remoteProblem('https://evil.example/leomota2710-hub/jarvis-memory.git'));
+  assert.ok(remoteProblem('https://github.com/leomota2710-hub/jarvis-memory.git\nhttps://evil.example/jarvis-memory.git'));
   assert.strictEqual((await syncVault('relative/path')).ok, false);
   assert.strictEqual((await syncVault('')).ok, false);
 
@@ -27,18 +30,18 @@ const { syncVault, remoteProblem } = require('../sync');
   for (const d of [mac, Muse]) { git(d, 'config', 'user.name', 'T'); git(d, 'config', 'user.email', 't@localhost'); }
   fs.mkdirSync(path.join(mac, 'Memory', 'journal'), { recursive: true });
   fs.writeFileSync(path.join(mac, 'Memory', 'journal', '2026-12-21.md'), '# 2026-12-21\nMac note\n');
-  let r = await syncVault(mac);
+  let r = await syncVault(mac, undefined, bare);
   assert.strictEqual(r.ok, true, JSON.stringify(r));
   git(Muse, 'pull', '--rebase', 'origin', 'main');
   assert.match(fs.readFileSync(path.join(Muse, 'Memory', 'journal', '2026-12-21.md'), 'utf8'), /Mac note/);
   // Muse side writes, Mac sync pulls it.
   fs.appendFileSync(path.join(Muse, 'Memory', 'journal', '2026-12-21.md'), 'Muse note\n');
   git(Muse, 'add', '-A'); git(Muse, 'commit', '-m', 'Muse'); git(Muse, 'push', 'origin', 'main');
-  r = await syncVault(mac);
+  r = await syncVault(mac, undefined, bare);
   assert.strictEqual(r.ok, true, JSON.stringify(r));
   assert.match(fs.readFileSync(path.join(mac, 'Memory', 'journal', '2026-12-21.md'), 'utf8'), /Muse note/);
   // Idempotent second sync.
-  r = await syncVault(mac); assert.strictEqual(r.ok, true, JSON.stringify(r));
+  r = await syncVault(mac, undefined, bare); assert.strictEqual(r.ok, true, JSON.stringify(r));
   // Non-repo folder refused, nothing touched.
   const plain = path.join(tmp, 'plain'); fs.mkdirSync(plain);
   assert.strictEqual((await syncVault(plain)).ok, false);

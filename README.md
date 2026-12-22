@@ -1,10 +1,25 @@
 # Jarvis — Mac app prototype
 
-Leo's Jarvis interface installed on his MacBook: black HUD, a particle
-humanoid face (emerald particles over a dark-green mountain temple, `STATUS:` line + live captions
-that react to listening/thinking/speaking), chat,
-voice, Obsidian vault context, and a **brain router** that chooses between
-Muse (Meta), Claude (Anthropic) and ChatGPT (OpenAI) per task.
+Leo's Jarvis desktop command centre: Event Horizon artwork from Leo's
+approved reference, real home/chat/navigation panels, voice, Obsidian vault
+context and a **brain router** for Muse (Meta), Claude and ChatGPT.
+
+## v0.27.0 — Event Horizon / core stability
+
+- Home uses a local 56 KB WebP, not an always-running particle animation.
+  Chat has a compact avatar. Mini and Showcase retain the live canvas.
+- Settings → Graphics performance: Auto, Eco, Balanced, Cinematic. Eco
+  stops decorative motion; Auto adapts the live canvas when that view is used.
+- API keys migrate from legacy browser storage to Electron safeStorage when
+  supported by the OS. Failed migration does not erase the old keys. Existing
+  older versions may ask for keys again after successful migration.
+- Memory sync refuses other repositories; configure only the expected private
+  jarvis-memory remote. Reading notes and journaling remain configurable.
+- Agents → Independent review requires two connected providers and explicit
+  approval. It sends only the entered text, not vault notes, and incurs API
+  usage charges. Local daily priority makes no extra AI calls.
+- Run `npm test` before `npm start`. Actual Mac graphics, microphone,
+  Keychain and live provider integrations require a local test.
 
 ## Install on your Mac (5 minutes)
 

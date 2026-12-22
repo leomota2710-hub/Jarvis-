@@ -6,7 +6,7 @@
 <title>Jarvis</title>
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body data-view="home">
 <!-- v0.23 cinematic backdrop: CSS starfield + depth vignette,
      purely decorative, transform/opacity animation only. -->
 <div id="starfield" aria-hidden="true"></div>
@@ -85,16 +85,18 @@
        uses data-nav because #settingsBtn already exists in header.
        NOT .chip[data-chip]: tests pin that count at 14. -->
   <nav id="sideNav" aria-label="Jarvis sections">
-    <div class="navLabel">Navigation</div>
+
     <button type="button" class="navItem active" data-panel="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-6v-6H10v6H4z"/></svg><span>Home</span></button>
+    <button type="button" class="navItem" data-nav="conversation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8l-7 2 2-5a8 8 0 1 1 13-5z" fill="none" stroke="currentColor" stroke-width="1.7"/></svg><span>Chat</span></button>
     <button type="button" class="navItem" data-panel="briefing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Briefing</span></button>
     <button type="button" class="navItem" data-panel="vault"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a7 7 0 1 1-7 7M12 3v4M12 7l4 4M5 21h14" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Memory</span></button>
+    <button type="button" class="navItem" data-panel="watchtower"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span>Calendar</span></button>
     <button type="button" class="navItem" data-panel="training"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Health · Garmin</span></button>
     <button type="button" class="navItem" data-panel="channel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM10 9l5 3-5 3z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Projects</span></button>
     <button type="button" class="navItem" data-panel="agents"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2 20c1-3 3-4 5-4s4 1 5 4M12 20c1-3 3-4 5-4s4 1 5 4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Agents</span></button>
     <div class="navSpacer"></div>
     <button type="button" class="navItem" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="currentColor" stroke-width="1.8"/></svg><span>Settings</span></button>
-    <div class="navFoot"><i aria-hidden="true"></i><span>Systems online</span></div>
+    <div class="navFoot"><i aria-hidden="true"></i><span>Local system</span></div>
   </nav>
 
   <div id="centre">
@@ -106,6 +108,7 @@
       <div class="orbitRing o1" aria-hidden="true"></div>
       <div class="orbitRing o2" aria-hidden="true"></div>
       <div class="dataTicks" aria-hidden="true"></div>
+      <div id="blackHoleArt" aria-hidden="true"><img id="horizonImage" src="assets/event-horizon.webp" alt="" draggable="false"></div>
       <canvas id="particleCanvas" width="360" height="220" aria-hidden="true"></canvas>
       <div id="orb" class="idle"><div class="ring r1"></div><div class="ring r2"></div><div class="core"></div></div>
       <div id="orbState" aria-live="polite">Systems online</div>
@@ -145,7 +148,7 @@
       <!-- Composer mic (v0.23): parent wires click -> #talkBtn.
            Waveform bars are decorative, animate on focus-within. -->
       <button type="button" id="composerMic" data-nav="talk" title="Talk to Jarvis" aria-label="Talk to Jarvis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
-      <input id="input" type="text" placeholder="Message Jarvis…" aria-label="Message Jarvis" autocomplete="off">
+      <input id="input" type="text" placeholder="How can I help, sir?" aria-label="Message Jarvis" autocomplete="off">
       <span class="waveBars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
       <button type="submit" id="sendBtn">Send</button>
     </form>
@@ -158,6 +161,12 @@
        showcase/mini and on narrow windows. -->
   <aside id="rail" aria-label="Galway weather, today, news and agents">
     <div class="railHead"><span>System status</span><i aria-hidden="true"></i></div>
+    <section class="railCard statusLinks" aria-label="System shortcuts">
+      <button type="button" class="statusLink" data-route="vault"><span>Memory</span><span aria-hidden="true">›</span></button>
+      <button type="button" class="statusLink" data-route="training"><span>Garmin</span><span aria-hidden="true">›</span></button>
+      <button type="button" class="statusLink" data-route="watchtower"><span>Agenda</span><span aria-hidden="true">›</span></button>
+      <button type="button" class="statusLink briefingLink" data-route="briefing"><span>Daily briefing</span><span aria-hidden="true">›</span></button>
+    </section>
     <section class="railCard" id="weatherCard">
       <h3>Galway</h3>
       <div id="railWeather" aria-live="polite"><p class="railNote">Loading weather…</p></div>
@@ -166,6 +175,7 @@
       <h3>Today</h3>
       <p class="railToday"><strong id="galwayClock">--:--</strong> <span id="railDate"></span></p>
       <p class="railNote" id="railMemory">Memory: not connected</p>
+      <p class="railNote" id="railPriority" aria-live="polite"></p>
     </section>
     <section class="railCard" id="newsCard">
       <h3>News</h3>
@@ -183,7 +193,11 @@
     <h2>Settings</h2>
     <p class="hint">Add keys for any brains you have. In Auto mode Jarvis chooses per task:
     cheapest brain for quick/personal messages, Claude for reasoning/writing/code, ChatGPT for review.
-    Keys are stored only on this Mac, never in code or a repo.</p>
+    Keys are encrypted on this Mac using the system secure storage, never in code or a repo.</p>
+    <p id="credentialStatus" class="hint" role="status">Checking secure storage…</p>
+    <label>Graphics performance <select id="performanceMode"><option value="auto">Auto (adaptive)</option><option value="eco">Eco (Intel)</option><option value="balanced">Balanced</option><option value="cinematic">Cinematic</option></select></label>
+    <p id="performanceStatus" class="hint" role="status">Graphics: adaptive target</p>
+    <label class="check"><input id="proactiveEnabled" type="checkbox" checked> Show automatic local daily priority (no paid calls)</label>
     <label>Muse (Meta Model API) key <input id="key-meta" type="password" placeholder="dev.meta.ai key" autocomplete="off" spellcheck="false"></label>
     <label>Muse model <select id="model-meta"></select></label>
     <label>Claude (Anthropic) key <input id="key-anthropic" type="password" placeholder="console.anthropic.com key" autocomplete="off" spellcheck="false"></label>
@@ -314,6 +328,7 @@
 <script src="dispatch.js"></script>
 <script src="bridge.js"></script>
 <script src="panels.js"></script>
+<script src="operations.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
