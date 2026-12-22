@@ -16,3 +16,34 @@ assert.strictEqual(h.isTrashableCache(path.join(os.homedir(), 'Library/Caches/co
 assert.strictEqual(h.isTrashableCache(path.join(os.homedir(), 'Documents/important')), false);
 assert.strictEqual(h.isTrashableCache(path.join(os.homedir(), 'Library/Caches')), false);
 console.log('hands tests passed');
+
+// v0.22 main-process re-validation (renderer parser never trusted)
+assert.ok(h.appCandidates('Spotify').includes('/Applications/Spotify.app'));
+assert.strictEqual(h.appCandidates('Terminal'), null);
+assert.strictEqual(h.appCandidates('Spotify; rm -rf /'), null);
+assert.strictEqual(h.resolveContained('/Users/leo/vault', 'Memory/training.md'),
+  '/Users/leo/vault/Memory/training.md');
+assert.strictEqual(h.resolveContained('/Users/leo/vault', ''), '/Users/leo/vault');
+assert.strictEqual(h.resolveContained('/Users/leo/vault', '../.ssh/id_rsa'), null);
+assert.strictEqual(h.resolveContained('/Users/leo/vault', 'Memory/../../.ssh'), null);
+assert.strictEqual(h.resolveContained('/Users/leo/vault', '/etc/passwd'), null);
+assert.strictEqual(h.resolveContained('/Users/leo/vault', '~/secret'), null);
+assert.strictEqual(h.isOpenableFile('/v/Memory/training.md'), true);
+assert.strictEqual(h.isOpenableFile('/v/run.sh'), false);
+assert.strictEqual(h.isOpenableFile('/v/app.app'), false);
+assert.strictEqual(h.volumeScript(40), 'set volume output volume 40');
+assert.strictEqual(h.volumeScript('40; do shell script "id"'), null);
+assert.strictEqual(h.volumeScript(101), null);
+assert.strictEqual(h.volumeScript(40.5), null);
+assert.strictEqual(h.parseCurrentVolume('output volume:55, input volume:50'), 55);
+assert.strictEqual(h.parseCurrentVolume('missing value'), null);
+// Senior Dev blocker: .app bundles are directories — never openable
+assert.strictEqual(h.isOpenableDirectory('/Users/leo/Applications/Terminal.app', false), false);
+assert.strictEqual(h.isOpenableDirectory('/System/Applications/Utilities/Terminal.app', false), false);
+assert.strictEqual(h.isOpenableDirectory('/Users/leo/Downloads/Anything.app', true), false);
+assert.strictEqual(h.isOpenableDirectory('/v/Foo.workflow', false), false);
+assert.strictEqual(h.isOpenableDirectory('/v/my.folder', false), false);
+assert.strictEqual(h.isOpenableDirectory('/Users/leo/Downloads', false), true);
+assert.strictEqual(h.isOpenableDirectory('/Users/leo/Documents/jarvis-memory', true), true);
+assert.strictEqual(h.isOpenableDirectory('/Users/leo/my.vault', true), true);
+console.log('hands bundle-refusal tests passed');

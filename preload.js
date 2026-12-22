@@ -23,6 +23,9 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
     openUrl: (u) => ipcRenderer.invoke('hands:openUrl', u),
     searchWeb: (q) => ipcRenderer.invoke('hands:searchWeb', q),
     openApp: (p) => ipcRenderer.invoke('hands:openApp', p),
+    openNamedApp: (name) => ipcRenderer.invoke('hands:openNamedApp', name),
+    openContainedPath: (payload) => ipcRenderer.invoke('hands:openContainedPath', payload),
+    setVolume: (payload) => ipcRenderer.invoke('hands:setVolume', payload),
     trashApp: (p) => ipcRenderer.invoke('hands:trashApp', p),
     trashCache: (p) => ipcRenderer.invoke('hands:trashCache', p)
   },

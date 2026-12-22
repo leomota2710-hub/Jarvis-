@@ -78,8 +78,8 @@
       role: 'Triages email; deleting needs your OK',
       rolePt: 'Triagem de email; apagar precisa do teu OK' },
     { id: 'training', name: 'Training', room: 'operations', status: 'ready',
-      role: 'Garmin, coach plan, Mont Blanc prep',
-      rolePt: 'Garmin, plano do coach, preparação Mont Blanc' }
+      role: 'In-app agent: Garmin + coach plan verdict',
+      rolePt: 'Agente na app: veredito Garmin + plano do treinador' }
   ];
 
   // Brain routing: which job each brain is best at. Availability is

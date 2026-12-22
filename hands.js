@@ -50,3 +50,87 @@ function isInstalledApp(p) {
   return APP_DIRS().some(d => path.dirname(resolved) === d) && !resolved.startsWith('/System');
 }
 module.exports = { parseDu, parseDf, parseSwVers, parseLoginItems, fmtGB, isTrashableApp, isTrashableCache, isInstalledApp, APP_DIRS };
+
+// ---------- v0.22 safe hands: main-process re-validation ----------
+// The renderer intent parser (renderer/intents.js) is never
+// trusted: every argument is checked again here before main acts.
+const intents = require('./renderer/intents');
+
+// Canonical allowlisted app name -> candidate .app paths, in
+// order. Anything not exactly on the list resolves to null.
+function appCandidates(name) {
+  if (typeof name !== 'string' || !intents.APP_NAMES.includes(name)) return null;
+  const bundle = name + '.app';
+  return [
+    path.join('/Applications', bundle),
+    path.join(os.homedir(), 'Applications', bundle),
+    path.join('/System/Applications', bundle),
+    path.join('/System/Applications/Utilities', bundle)
+  ];
+}
+
+// Resolve a renderer-supplied relative path inside a fixed root
+// (vault or home). Rejects absolute paths, "..", NUL and empty
+// segments; the result must be the root itself or strictly
+// inside it. Symlink escape is checked by the caller with
+// fs.realpath on both root and target.
+function resolveContained(root, rel) {
+  if (typeof root !== 'string' || !root || typeof rel !== 'string') return null;
+  if (rel.includes('\0') || path.isAbsolute(rel) || rel.startsWith('~')) return null;
+  const cleanRel = rel.replace(/\\/g, '/');
+  if (cleanRel.split('/').some(seg => seg === '..')) return null;
+  const resolvedRoot = path.resolve(root);
+  const resolved = path.resolve(resolvedRoot, cleanRel);
+  if (resolved !== resolvedRoot && !resolved.startsWith(resolvedRoot + path.sep))
+    return null;
+  return resolved;
+}
+
+// Files Jarvis may open from a vault/home path: notes and common
+// documents/images only — never executables, scripts or bundles.
+const OPENABLE_EXT = new Set(['.md', '.txt', '.pdf', '.png', '.jpg', '.jpeg', '.gif', '.webp']);
+function isOpenableFile(p) {
+  return typeof p === 'string' && OPENABLE_EXT.has(path.extname(p).toLowerCase());
+}
+
+// Directories Jarvis may open: plain folders only. On macOS an
+// .app (or .workflow/.bundle/...) IS a directory and
+// shell.openPath launches it, so any dotted basename below the
+// root is refused — the parser only ever sends known plain
+// folders (Downloads, Documents, vault Memory/Inbox/...).
+// The root itself is exempt from the dot rule (a vault folder
+// may legitimately be named e.g. "my.vault") but never from
+// the bundle rule.
+const BUNDLE_EXT = new Set(['.app', '.workflow', '.bundle', '.plugin',
+  '.appex', '.xpc', '.service', '.action', '.kext', '.framework', '.pkg', '.mpkg']);
+function isOpenableDirectory(p, isRoot) {
+  if (typeof p !== 'string' || !p) return false;
+  if (BUNDLE_EXT.has(path.extname(p).toLowerCase())) return false;
+  if (!isRoot && path.basename(p).includes('.')) return false;
+  return true;
+}
+
+// Volume: integer 0..100 only. The osascript command is a fixed
+// template built from this validated integer in main — no part
+// of Leo's text ever reaches the script.
+function validVolumeLevel(v) {
+  return Number.isInteger(v) && v >= 0 && v <= 100 ? v : null;
+}
+function volumeScript(level) {
+  const n = validVolumeLevel(level);
+  return n === null ? null : 'set volume output volume ' + n;
+}
+function parseCurrentVolume(output) {
+  const m = String(output || '').match(/output volume:(\d{1,3})/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return n >= 0 && n <= 100 ? n : null;
+}
+
+module.exports.appCandidates = appCandidates;
+module.exports.resolveContained = resolveContained;
+module.exports.isOpenableFile = isOpenableFile;
+module.exports.isOpenableDirectory = isOpenableDirectory;
+module.exports.validVolumeLevel = validVolumeLevel;
+module.exports.volumeScript = volumeScript;
+module.exports.parseCurrentVolume = parseCurrentVolume;

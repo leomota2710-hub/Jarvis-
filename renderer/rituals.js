@@ -289,7 +289,7 @@
     { id: 'editor', name: 'Editor', role: 'Cuts videos: hook, captions, B-roll', status: 'ready' },
     { id: 'publisher', name: 'Publisher', role: 'Posts only with your explicit OK', status: 'needs-ok' },
     { id: 'inbox', name: 'Inbox', role: 'Triages email; deleting needs your OK', status: 'needs-ok' },
-    { id: 'training', name: 'Training', role: 'Garmin, coach plan, Mont Blanc prep', status: 'ready' }
+    { id: 'training', name: 'Training', role: 'In-app agent: Garmin + coach plan verdict (Saúde / Training agent)', status: 'ready' }
   ];
   // Parse Memory/agents.md lines like "- Scout: [working] checking repos (2026-12-21)"
   function parseAgentReports(text) {

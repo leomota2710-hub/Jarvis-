@@ -3,18 +3,22 @@
 // screen computer-use agents. No DOM, no network, no personal data.
 //
 // Honesty rules (same as watchtower.js/showcase.js):
-// - This module adds NO computer control. It does not see, stream
-//   or screenshot the screen, and it never clicks, types or drives
-//   another app. Freefall itself is not installed or bundled: it
-//   needs macOS 14+ on Apple silicon, and this Mac is Intel.
+// - This HUD itself runs nothing; it lists what is real. Since
+//   v0.22 the safe hands (intents.js) DO act on Leo's own anchored
+//   commands: allowlisted apps/sites/folders open at once, writes
+//   and system changes wait for a confirm card. Still true: no
+//   seeing/streaming/screenshot of the screen, never clicks or
+//   types in another app, no shell. Freefall itself is not
+//   installed or bundled: it needs macOS 14+ on Apple silicon,
+//   and this Mac is Intel.
 // - Four modes, truthful for Jarvis today: Guide and Dry-run are
 //   conversational and available now (explain / plan, act on
 //   nothing); Background and Drive are NOT AVAILABLE — not built,
 //   with the reason stated, never dressed up as working.
-// - The only real Mac actions Jarvis has stay the pre-existing
-//   approval-gated hands (read-only scans; a listed app/cache to
-//   the Trash only after exact-target confirmation; open a web
-//   search). This HUD lists them as "today", it does not run them.
+// - The real Mac actions are the approval-gated hands: v0.22
+//   safe-hands intents plus the older read-only scans and the
+//   listed app/cache-to-Trash flow. This HUD lists them as
+//   "today", it does not run them.
 // - Showcase mode is counts/labels only across the WHOLE returned
 //   view: mode + gate labels and availability, no details, no
 //   personal data (there is none in here to leak).
@@ -98,15 +102,23 @@
   // The real, pre-existing gated hands — listed, never run from here.
   function todayLines(pt) {
     return pt ? [
-      'Scans só de leitura do Mac (apps, armazenamento, caches) — botões no cartão Mac health.',
-      'Uma app/cache da lista para o Lixo, só depois de confirmares o caminho exato ("delete app 3").',
-      'Abrir uma pesquisa web ("search the web for …").',
-      'Tudo o resto é conversa: guia e simulação, sem mãos no teu rato ou teclado.'
+      'Abrir apps da lista segura ("abre o Spotify", "abre as Notas") — só apps comuns, nunca o Terminal.',
+      'Abrir sites https ("abre youtube.com") e pesquisar na web ("pesquisa por …").',
+      'Abrir pastas conhecidas e notas do cofre ("abre downloads", "abre a nota de treino").',
+      'Música: abre a pesquisa do Spotify ("toca música de …") — prime play lá; não controlo a reprodução.',
+      'Timers no ecrã ("põe um timer de 10 minutos para a massa") com pausa/cancelar; som e voz no fim.',
+      'Com confirmação primeiro: guardar nota no Inbox do cofre ("anota …"), volume ("volume para 40"), cancelar timers.',
+      'Scans só de leitura do Mac e uma app/cache da lista para o Lixo, só com o caminho exato confirmado.',
+      'Não faço: shell/Terminal, apagar ficheiros, enviar mensagens, capturas de ecrã, brilho, clicar/escrever noutras apps.'
     ] : [
-      'Read-only Mac scans (apps, storage, caches) — buttons on the Mac health card.',
-      'One listed app/cache to the Trash, only after you confirm the exact path ("delete app 3").',
-      'Open a web search ("search the web for …").',
-      'Everything else is conversation: guide and dry-run, no hands on your mouse or keyboard.'
+      'Open allowlisted apps ("open Spotify", "open Notes") — common apps only, never Terminal.',
+      'Open https sites ("open youtube.com") and search the web ("search for …").',
+      'Open known folders and vault notes ("open downloads", "open the training note").',
+      'Music: opens Spotify search ("play … on Spotify") — press play there; I do not control playback.',
+      'On-screen timers ("set a timer for 10 minutes for the pasta") with pause/cancel; sound + voice at the end.',
+      'Confirm-first: save a note to the vault Inbox ("note: …"), volume ("set volume to 40"), cancel timers.',
+      'Read-only Mac scans and one listed app/cache to the Trash, exact path confirmed first.',
+      'I do not: shell/Terminal, delete files, send messages, screenshots, brightness, click/type in other apps.'
     ];
   }
 
@@ -159,10 +171,10 @@
           ' modes available, ' + counts.notAvailable + ' not available on this Mac, ' +
           counts.gates + ' safety gates. Details hidden in showcase mode.')
       : (pt
-        ? 'Modo mãos, ' + who + ': guia e simulação estão disponíveis agora — explico e planeio, sem tocar em nada. ' +
+        ? 'Modo mãos, ' + who + ': guia e simulação estão disponíveis, e as mãos seguras também — abro apps/sites/pastas da lista e ponho timers no ecrã quando pedes; escrever e mudar o sistema pede confirmação primeiro. ' +
           'Segundo plano e conduzir NÃO estão disponíveis: não estão construídos, e o agente de ecrã estilo Freefall precisa de Apple silicon — este Mac é Intel. ' +
           'Não vejo nem transmito o teu ecrã, e qualquer envio, eliminação, pagamento ou credencial pede a tua confirmação primeiro.'
-        : 'Hands mode, ' + who + ': guide and dry-run are available now — I explain and I plan, touching nothing. ' +
+        : 'Hands mode, ' + who + ': guide and dry-run are available, and so are the safe hands — I open allowlisted apps/sites/folders and put timers on screen when you ask; writes and system changes confirm first. ' +
           'Background and drive are NOT available: they are not built, and the Freefall-style screen agent needs Apple silicon — this Mac is Intel. ' +
           'I do not see or stream your screen, and anything sent, deleted, paid for or credentialed asks for your confirmation first.');
 

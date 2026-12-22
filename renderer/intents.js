@@ -1,0 +1,428 @@
+// Jarvis safe hands (v0.22.0, Leo 2026-12-22: "computer control —
+// Jarvis actually able to do things"). LOCAL deterministic intent
+// parser: chat/voice text -> one allowlisted action, or null for
+// ordinary conversation. The brain/LLM is NEVER in this path and
+// can never inject a command: only Leo's own anchored phrasing
+// matches, arguments are validated here AND re-validated in the
+// main process (main.js / hands.js) before anything runs. No
+// arbitrary shell, ever: main uses execFile with fixed argv.
+//
+// Approval tiers (Leo's rule): open/search/read = auto. Anything
+// that writes, sends, deletes or changes the system = a confirm
+// card in chat first (note capture, volume, cancel timers).
+// Two honest exceptions, both reversible and in-app only: setting
+// a timer (Leo: "once I say set a timer it will appear on my
+// screen") runs at once and shows the on-screen countdown.
+// Capabilities Jarvis does NOT have return {type:'denied'} with
+// the reason, never a pretend success: sending messages/email,
+// deleting files, running shell commands, screenshots, screen
+// brightness (no safe standard macOS API on this Intel Mac),
+// clicking/typing in other apps.
+// Works in renderer (window.JarvisIntents) and Node (tests, main).
+(function (global) {
+  'use strict';
+
+  function fold(s) {
+    return String(s || '').toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ').trim();
+  }
+
+  // ---------- app allowlist ----------
+  // Folded alias -> canonical .app name. Main resolves the name
+  // against /Applications, ~/Applications, /System/Applications
+  // (in that order) and opens the first that exists. Terminal,
+  // shell and security tools are deliberately NOT here.
+  const APPS = {
+    'safari': 'Safari', 'chrome': 'Google Chrome',
+    'google chrome': 'Google Chrome', 'firefox': 'Firefox',
+    'spotify': 'Spotify', 'music': 'Music', 'musica': 'Music',
+    'apple music': 'Music', 'notes': 'Notes', 'notas': 'Notes',
+    'calendar': 'Calendar', 'calendario': 'Calendar',
+    'agenda': 'Calendar', 'mail': 'Mail', 'email': 'Mail',
+    'correio': 'Mail', 'messages': 'Messages',
+    'mensagens': 'Messages', 'whatsapp': 'WhatsApp',
+    'finder': 'Finder', 'arquivos': 'Finder', 'ficheiros': 'Finder',
+    'photos': 'Photos', 'fotos': 'Photos', 'maps': 'Maps',
+    'mapas': 'Maps', 'calculator': 'Calculator',
+    'calculadora': 'Calculator', 'clock': 'Clock',
+    'relogio': 'Clock', 'preview': 'Preview', 'obsidian': 'Obsidian',
+    'visual studio code': 'Visual Studio Code', 'vs code': 'Visual Studio Code',
+    'code': 'Visual Studio Code', 'discord': 'Discord',
+    'telegram': 'Telegram', 'slack': 'Slack', 'zoom': 'Zoom',
+    'notion': 'Notion', 'treinus': 'Treinus', 'garmin': 'Garmin Connect',
+    'pages': 'Pages', 'numbers': 'Numbers', 'keynote': 'Keynote',
+    'weather': 'Weather', 'reminders': 'Reminders',
+    'lembretes': 'Reminders'
+  };
+  const APP_NAMES = [...new Set(Object.values(APPS))];
+
+  // ---------- known folders / vault notes ----------
+  // scope 'home' resolves under Leo's home folder, 'vault' under
+  // the chosen jarvis-memory vault. Main re-checks containment.
+  const FOLDERS = {
+    'downloads': { scope: 'home', rel: 'Downloads', label: 'Downloads' },
+    'documents': { scope: 'home', rel: 'Documents', label: 'Documents' },
+    'documentos': { scope: 'home', rel: 'Documents', label: 'Documents' },
+    'desktop': { scope: 'home', rel: 'Desktop', label: 'Desktop' },
+    'ambiente de trabalho': { scope: 'home', rel: 'Desktop', label: 'Desktop' },
+    'pictures': { scope: 'home', rel: 'Pictures', label: 'Pictures' },
+    'imagens': { scope: 'home', rel: 'Pictures', label: 'Pictures' },
+    'vault': { scope: 'vault', rel: '', label: 'jarvis-memory vault' },
+    'cofre': { scope: 'vault', rel: '', label: 'jarvis-memory vault' },
+    'inbox': { scope: 'vault', rel: 'Inbox', label: 'vault Inbox' },
+    'memory folder': { scope: 'vault', rel: 'Memory', label: 'vault Memory' },
+    'journal': { scope: 'vault', rel: 'Memory/journal', label: 'vault journal' }
+  };
+  const NOTES = {
+    'briefing': 'Memory/briefing.md', 'training': 'Memory/training.md',
+    'treino': 'Memory/training.md', 'profile': 'Memory/profile.md',
+    'perfil': 'Memory/profile.md', 'agents': 'Memory/agents.md',
+    'agentes': 'Memory/agents.md', 'decisions': 'Memory/decisions.md',
+    'decisoes': 'Memory/decisions.md'
+  };
+
+  // ---------- URL validation (shared renderer + main) ----------
+  function isPrivateHost(host) {
+    const h = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
+    if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return true;
+    if (h === '::1' || h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd')) return true;
+    const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (!m) return false;
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    return a === 10 || a === 127 || a === 0 ||
+      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+      (a === 169 && b === 254);
+  }
+  // Returns normalised https href or null. https only, no embedded
+  // credentials, no loopback/private hosts (a spoken "open
+  // 192.168.1.1" must not reach a router admin page), bounded.
+  function validateUrl(raw) {
+    if (typeof raw !== 'string') return null;
+    const s = raw.trim();
+    if (!s || s.length > 2048 || /[\s<>"'`\\]/.test(s)) return null;
+    let u;
+    try { u = new URL(s); } catch { return null; }
+    if (u.protocol !== 'https:') return null;
+    if (u.username || u.password) return null;
+    if (!u.hostname.includes('.') && !/^\d+\.\d+\.\d+\.\d+$/.test(u.hostname)) return null;
+    if (isPrivateHost(u.hostname)) return null;
+    // Embedded-IP hostnames (127.0.0.1.nip.io style) resolve to
+    // private addresses despite looking public.
+    const embedded = u.hostname.match(/(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})/);
+    if (embedded && isPrivateHost(embedded[1])) return null;
+    return u.href;
+  }
+
+  // ---------- duration parsing (timer, EN + PT) ----------
+  const UNIT_SECONDS = {
+    second: 1, seconds: 1, sec: 1, secs: 1, segundo: 1, segundos: 1,
+    minute: 60, minutes: 60, min: 60, mins: 60, minuto: 60, minutos: 60,
+    hour: 3600, hours: 3600, hr: 3600, hrs: 3600, hora: 3600, horas: 3600
+  };
+  const WORD_NUMBERS = {
+    a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6,
+    seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20,
+    thirty: 30, forty: 40, fifty: 50, sixty: 60, ninety: 90,
+    um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5,
+    seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, quinze: 15,
+    vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60
+  };
+  // "10 minutes", "1 hour 30 minutes", "meia hora", "90 seconds",
+  // "1h30", "10 min". Returns seconds (5..43200) or null.
+  function parseDuration(text) {
+    const t = fold(text);
+    if (!t) return null;
+    if (/\bmeia hora\b|\bhalf an hour\b/.test(t)) return 1800;
+    let total = 0, found = false;
+    const hm = t.match(/\b(\d{1,2})\s*h\s*(\d{1,2})\s*(?:m|min)?\b/);
+    if (hm && !/\b(hora|horas|hour|hours)\b/.test(t)) {
+      total = Number(hm[1]) * 3600 + Number(hm[2]) * 60; found = true;
+    } else {
+      const re = /(\d+(?:[.,]\d+)?|[a-z]+)\s*(seconds?|secs?|segundos?|minutes?|mins?|minutos?|hours?|hrs?|horas?)\b/g;
+      let m;
+      while ((m = re.exec(t)) !== null) {
+        const n = /^\d/.test(m[1])
+          ? Number(m[1].replace(',', '.'))
+          : WORD_NUMBERS[m[1]];
+        if (!n || !UNIT_SECONDS[m[2]]) continue;
+        total += n * UNIT_SECONDS[m[2]]; found = true;
+      }
+    }
+    if (!found) return null;
+    total = Math.round(total);
+    if (total < 5 || total > 43200) return null;
+    return total;
+  }
+
+  // ---------- tiers ----------
+  const CONFIRM_TYPES = new Set(['note', 'volume', 'cancel-timers']);
+  function tierFor(intent) {
+    if (!intent) return null;
+    if (intent.type === 'denied') return 'denied';
+    return CONFIRM_TYPES.has(intent.type) ? 'confirm' : 'auto';
+  }
+  function requiresConfirmation(intent) { return tierFor(intent) === 'confirm'; }
+
+  function denied(reason, lang) { return { type: 'denied', reason, lang }; }
+
+  // Strip a leading address ("Jarvis,", "hey Jarvis") and trailing
+  // please / punctuation for anchored matching. Argument text is
+  // taken from the ORIGINAL string where case matters (queries,
+  // note text), so callers match on raw and fold only for verbs.
+  function stripAddress(raw) {
+    return String(raw || '').trim()
+      .replace(/^(hey|ola|oi)?\s*jarvis[,:]?\s+/i, '')
+      .replace(/[, ]+(please|por favor)[.!?]*$/i, '')
+      .trim();
+  }
+
+  function parseIntent(text) {
+    const raw0 = String(text || '').trim();
+    if (!raw0 || raw0.length > 600) return null;
+    const raw = stripAddress(raw0);
+    const t = fold(raw).replace(/[.!?]+$/, '');
+    const pt = /\b(abre|abrir|mostra|pesquisa|procura|toca|anota|aponta|poe|define|temporizador|lembra|volume para|brilho|silencia|nota de|segundos|minutos|horas|cofre|cancela|confirma)\b/.test(t);
+    const lang = pt ? 'pt' : 'en';
+    let m;
+
+    // ----- explicitly refused capabilities (honest, not silent) -----
+    if (/^(run|execute|executa|executar|corre)\b.*\b(command|comando|shell|terminal|script)\b/.test(t) ||
+        /^(open|abre|abrir)\s+(o\s+|the\s+)?(terminal|iterm|console|consola)\b/.test(t))
+      return denied('shell', lang);
+    if (/^(delete|remove|apaga|apagar|elimina|eliminar)\b/.test(t) &&
+        !/^delete (app|cache) \d+$/.test(t))
+      return denied('delete', lang);
+    if (/^(send|envia|enviar|manda|mandar)\b.*\b(email|e-mail|message|mensagem|whatsapp|sms)\b/.test(t))
+      return denied('send', lang);
+    if (/\b(screenshot|screen ?shot|captura de ecra|print screen|tira um print)\b/.test(t) &&
+        /^(take|tira|faz|make|capture|captura)\b/.test(t))
+      return denied('screenshot', lang);
+    if (/^(set|define|poe|ajusta|muda)\b.*\b(brightness|brilho)\b/.test(t) ||
+        /^(brightness|brilho)\b/.test(t))
+      return denied('brightness', lang);
+
+    // ----- volume (confirm tier; fixed osascript in main) -----
+    if (/^(mute|silencia|silenciar|cala o som)$/.test(t))
+      return { type: 'volume', level: 0, lang };
+    if (/^(unmute|tira o silencio|poe o som)$/.test(t))
+      return { type: 'volume', level: 30, lang };
+    if ((m = t.match(/^(?:set\s+)?(?:the\s+)?volume\s+(?:to\s+|para\s+|em\s+)?(\d{1,3})\s*%?$/)) ||
+        (m = t.match(/^(?:define|poe|ajusta|muda)\s+(?:o\s+)?volume\s+(?:para\s+|em\s+)?(\d{1,3})\s*%?$/))) {
+      const level = Number(m[1]);
+      if (level > 100) return denied('volume-range', lang);
+      return { type: 'volume', level, lang };
+    }
+    if (/^(volume up|turn (the )?volume up|aumenta o volume|volume mais alto)$/.test(t))
+      return { type: 'volume', delta: 10, lang };
+    if (/^(volume down|turn (the )?volume down|baixa o volume|diminui o volume)$/.test(t))
+      return { type: 'volume', delta: -10, lang };
+
+    // ----- timers (auto: on-screen overlay, Leo's addendum) -----
+    if (/^(list|show|mostra|quais sao|que)\b.*\b(timers?|temporizadores)\b/.test(t) ||
+        /^(my timers|os meus timers|timers ativos)$/.test(t))
+      return { type: 'list-timers', lang };
+    if (/^(cancel|stop|cancela|cancelar|para|parar)\b.*\b(timers?|temporizadores)\b/.test(t))
+      return { type: 'cancel-timers', lang };
+    const timerMatch =
+      raw.match(/^(?:set|start|create)\s+(?:a\s+)?timer\s+(?:for\s+)?(.+)$/i) ||
+      raw.match(/^timer\s+(?:for\s+)?(.+)$/i) ||
+      raw.match(/^(?:p[õo]e|define|cria|inicia|come[çc]a)\s+(?:um\s+)?(?:timer|temporizador)\s+(?:de\s+|para\s+)?(.+)$/i) ||
+      raw.match(/^(?:temporizador|timer)\s+(?:de\s+|para\s+)?(.+)$/i) ||
+      raw.match(/^remind me in\s+(.+?)(?:\s+to\s+(.+))?$/i) ||
+      raw.match(/^lembra-?me\s+(?:daqui\s+)?(?:a|em)\s+(.+?)(?:\s+de\s+(.+))?$/i);
+    if (/^(set|start|create) (a )?timer$/.test(t) ||
+        /^(poe|define|cria) (um )?(timer|temporizador)$/.test(t))
+      return denied('timer-duration', lang);
+    if (timerMatch) {
+      const rest = timerMatch[1].trim();
+      const seconds = parseDuration(rest);
+      if (seconds) {
+        // Label: explicit "to X" / "de X" tail, or words left after
+        // removing the duration ("timer for pasta 10 minutes",
+        // "timer de 10 minutos para a massa").
+        let label = (timerMatch[2] || '').trim();
+        if (!label) {
+          const tail = rest.match(/\b(?:for|para)\s+(?:the\s+|a\s+|o\s+)?([a-zA-ZÀ-ÿ][\wÀ-ÿ ]{0,40})$/i);
+          const head = rest.match(/^([a-zA-ZÀ-ÿ][\wÀ-ÿ ]{0,40}?)\s+\d/);
+          const cand = (tail && !parseDuration(tail[0])) ? tail[1]
+            : (head && !/^(timer|temporizador)$/i.test(head[1].trim())) ? head[1] : '';
+          label = cand.replace(/\b(minutes?|mins?|minutos?|seconds?|segundos?|hours?|horas?)\b/gi, '').trim();
+          if (/^(me|mim)$/i.test(label)) label = '';
+        }
+        return { type: 'timer', seconds, label: label.slice(0, 60), lang };
+      }
+      // "set a timer" with no usable duration: ask, don't guess.
+      if (/timer|temporizador|remind|lembra/.test(t))
+        return denied('timer-duration', lang);
+    }
+
+    // ----- note capture (confirm tier: a write) -----
+    if ((m = raw.match(/^(?:take a note|note down|make a note|note)\s*[:,-]?\s+(.+)$/i)) ||
+        (m = raw.match(/^(?:anota|aponta|regista|guarda esta nota)\s*[:,-]?\s+(.+)$/i))) {
+      const noteText = m[1].trim();
+      if (noteText.length >= 2 && noteText.length <= 1000)
+        return { type: 'note', text: noteText, lang };
+      return denied('note-length', lang);
+    }
+
+    // ----- music (auto: opens Spotify search; honest in result) --
+    if ((m = raw.match(/^play\s+(.+?)\s+on\s+spotify$/i)) ||
+        (m = raw.match(/^play\s+(?:the\s+song\s+|some\s+music\s+by\s+|music\s+by\s+)(.+)$/i)) ||
+        (m = raw.match(/^(?:toca|p[õo]e)\s+(?:a\s+m[úu]sica\s+|m[úu]sica\s+de\s+|m[úu]sica\s+)?(.+)$/i))) {
+      const q = m[1].trim().replace(/[.!?]+$/, '');
+      if (q && q.length <= 120 && !/^(music|musica)$/i.test(fold(q)))
+        return { type: 'music', query: q, lang };
+      return { type: 'music', query: '', lang };
+    }
+    if (/^(play music|play some music|put on some music|toca musica|poe musica|poe uma musica)$/.test(t))
+      return { type: 'music', query: '', lang };
+
+    // ----- web search (auto) -----
+    if ((m = raw.match(/^search\s+(?:the\s+web\s+)?for\s+(.+)$/i)) ||
+        (m = raw.match(/^(?:google|search)\s+(.+)$/i)) ||
+        (m = raw.match(/^(?:pesquisa|procura|busca)\s+(?:por\s+|na\s+web\s+por\s+)?(.+)$/i))) {
+      const q = m[1].trim().replace(/[.!?]+$/, '');
+      if (q && q.length <= 200) return { type: 'search', query: q, lang };
+      return null;
+    }
+
+    // ----- open: website / app / folder / note / vault file -----
+    const openMatch = raw.match(/^(?:open|launch|start|abre|abrir|inicia|lan[çc]a)\s+(?:the\s+|o\s+|a\s+|os\s+|as\s+)?(.+)$/i);
+    if (openMatch) {
+      const argRaw = openMatch[1].trim().replace(/[.!?]+$/, '');
+      const arg = fold(argRaw).replace(/\s+(app|application|aplicacao|programa)$/, '')
+        .replace(/^(app|application|aplicacao|programa)\s+/, '');
+      // Dangerous scheme spelled out: refuse by name.
+      if (/^[a-z][a-z0-9+.-]*:/i.test(argRaw) && !/^https:/i.test(argRaw))
+        return denied('scheme', lang);
+      if (/^https:/i.test(argRaw)) {
+        const url = validateUrl(argRaw);
+        return url ? { type: 'open-url', url, lang } : denied('url', lang);
+      }
+      if (/^\d{1,3}(\.\d{1,3}){3}([:/]\S*)?$/.test(argRaw))
+        return denied('url', lang);
+      // Bare domain: youtube.com, openai.com/chat ...
+      if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(argRaw) &&
+          /\.(com|org|net|io|ai|dev|app|co|pt|ie|uk|gov|edu|info|me|tv|gg|xyz)(\/|$)/i.test(argRaw)) {
+        const url = validateUrl('https://' + argRaw);
+        return url ? { type: 'open-url', url, lang } : denied('url', lang);
+      }
+      const siteMatch = arg.match(/^(?:website|site|pagina|webpage)\s+(.+)$/);
+      if (siteMatch) {
+        const dom = siteMatch[1].replace(/\s+/g, '');
+        const url = validateUrl('https://' + dom);
+        return url ? { type: 'open-url', url, lang } : denied('url', lang);
+      }
+      // Folder: "downloads", "downloads folder", "pasta downloads"
+      const folderArg = arg.replace(/\s+(folder|pasta)$/, '')
+        .replace(/^(folder|pasta)\s+/, '').replace(/^my\s+/, '').replace(/^a\s+minha\s+/, '');
+      if (FOLDERS[folderArg]) {
+        const f = FOLDERS[folderArg];
+        return { type: 'open-path', scope: f.scope, rel: f.rel, label: f.label, lang };
+      }
+      // Vault note: requires the word note/nota so panel names
+      // ("open briefing", "open training") stay with the panels.
+      const noteArg = arg.replace(/\s+(note|nota)$/, '')
+        .replace(/^(note|nota)\s+(de\s+|do\s+|da\s+)?/, '');
+      if (noteArg !== arg && NOTES[noteArg])
+        return { type: 'open-path', scope: 'vault', rel: NOTES[noteArg],
+          label: NOTES[noteArg], lang };
+      // Explicit relative vault/home file: Memory/training.md
+      if (/^[\wÀ-ÿ][\wÀ-ÿ .-]*(\/[\wÀ-ÿ][\wÀ-ÿ .-]*)+\.(md|txt|pdf|png|jpg|jpeg)$/i.test(argRaw) &&
+          !argRaw.includes('..'))
+        return { type: 'open-path', scope: 'vault', rel: argRaw,
+          label: argRaw, lang };
+      if (argRaw.includes('..') || argRaw.startsWith('/') || argRaw.startsWith('~'))
+        return denied('path', lang);
+      // App allowlist (exact alias only).
+      if (APPS[arg]) return { type: 'open-app', app: APPS[arg], lang };
+      // "open <something>" we cannot do safely: say so instead of
+      // letting the brain pretend. Panel names are excluded by
+      // app.js ordering only if we return null for them here.
+      if (/^(projects?|projetos|briefing|memory|memoria|agents?|agentes|flights?|voos|training|treino|saude|health|snus|channel|canal|panel|painel|settings|definicoes|menu|chat|second brain|segundo cerebro|office|escritorio|watchtower|hands|maos)$/.test(arg))
+        return null;
+      return denied('open-unknown', lang);
+    }
+    return null;
+  }
+
+  // Spoken/typed answer to a pending confirm card. Only consulted
+  // while a card is pending, and only exact short replies count.
+  function parseConfirmReply(text) {
+    const t = fold(stripAddress(text)).replace(/[.!?]+$/, '');
+    if (/^(confirm|confirmed|yes|yeah|do it|go ahead|confirma|confirmo|sim|faz isso|pode|podes)$/.test(t))
+      return 'confirm';
+    if (/^(cancel|cancelled|no|nope|stop|never mind|cancela|cancelar|nao|para|deixa|esquece)$/.test(t))
+      return 'cancel';
+    return null;
+  }
+
+  function fmtDuration(seconds) {
+    const s = Math.max(0, Math.round(seconds));
+    const h = Math.floor(s / 3600), min = Math.floor((s % 3600) / 60), sec = s % 60;
+    if (h) return h + 'h' + (min ? ' ' + min + 'm' : '');
+    if (min) return min + 'm' + (sec ? ' ' + sec + 's' : '');
+    return sec + 's';
+  }
+
+  // Exact action description for the confirm card / result line.
+  function describeIntent(intent, lang) {
+    const pt = (lang || intent.lang) === 'pt';
+    switch (intent.type) {
+      case 'open-app': return pt ? 'Abrir a app ' + intent.app : 'Open the ' + intent.app + ' app';
+      case 'open-url': return (pt ? 'Abrir ' : 'Open ') + intent.url;
+      case 'open-path': return (pt ? 'Abrir ' : 'Open ') + intent.label;
+      case 'search': return (pt ? 'Pesquisar na web: ' : 'Search the web for: ') + intent.query;
+      case 'music': return intent.query
+        ? (pt ? 'Abrir o Spotify e pesquisar: ' : 'Open Spotify and search: ') + intent.query
+        : (pt ? 'Abrir o Spotify' : 'Open Spotify');
+      case 'note': return (pt ? 'Guardar esta nota no Inbox do cofre: "' : 'Save this note to the vault Inbox: "') + intent.text + '"';
+      case 'timer': return (pt ? 'Timer de ' : 'Timer for ') + fmtDuration(intent.seconds) +
+        (intent.label ? ' — ' + intent.label : '');
+      case 'list-timers': return pt ? 'Mostrar os timers ativos' : 'Show active timers';
+      case 'cancel-timers': return pt ? 'Cancelar todos os timers ativos' : 'Cancel all active timers';
+      case 'volume': return intent.level != null
+        ? (pt ? 'Pôr o volume em ' : 'Set the volume to ') + intent.level + '%'
+        : (pt ? 'Ajustar o volume ' : 'Adjust the volume ') +
+          (intent.delta > 0 ? '+' : '') + intent.delta + '%';
+      default: return intent.type;
+    }
+  }
+
+  function deniedLine(intent, lang) {
+    const pt = (lang || intent.lang) === 'pt';
+    const lines = {
+      'shell': pt ? 'Não corro comandos de terminal nem abro o Terminal, senhor — as minhas mãos são uma lista fixa de ações seguras. Diz "o que consegues controlar?" para veres a lista.'
+        : 'I do not run shell commands or open Terminal, Sir — my hands are a fixed allowlist of safe actions. Say "what can you control?" for the list.',
+      'delete': pt ? 'Não apago ficheiros por comando de voz/chat, senhor. Só a lista do Mac health move uma app/cache exata para o Lixo, depois de confirmares o caminho.'
+        : 'I do not delete files on a chat/voice command, Sir. Only the Mac health list moves one exact app/cache to the Trash, after you confirm the path.',
+      'send': pt ? 'Ainda não envio emails nem mensagens de dentro da app, senhor — isso é via Muse no chat, sempre com o teu OK.'
+        : 'I cannot send email or messages from inside the app yet, Sir — that is via Muse in chat, always with your OK.',
+      'screenshot': pt ? 'Não tiro capturas de ecrã, senhor — precisaria de permissão de gravação de ecrã e não vejo o teu ecrã. Cmd+Shift+5 faz isso no Mac.'
+        : 'I do not take screenshots, Sir — that would need Screen Recording permission and I do not see your screen. Cmd+Shift+5 does it on the Mac.',
+      'brightness': pt ? 'O brilho do ecrã não tem uma forma segura e padrão de controlar neste Mac Intel, senhor — usa as teclas F1/F2. O volume consigo: "volume para 40".'
+        : 'Screen brightness has no safe standard control on this Intel Mac, Sir — F1/F2 keys it is. Volume I can do: "set volume to 40".',
+      'scheme': pt ? 'Só abro sites https, senhor — esse tipo de link está bloqueado por segurança.'
+        : 'I only open https websites, Sir — that kind of link is blocked for safety.',
+      'url': pt ? 'Esse endereço não passou na verificação de segurança (só https público, sem credenciais embutidas), senhor.'
+        : 'That address did not pass the safety check (public https only, no embedded credentials), Sir.',
+      'path': pt ? 'Só abro pastas conhecidas e notas dentro do cofre, senhor — caminhos absolutos ou com ".." estão bloqueados.'
+        : 'I only open known folders and notes inside the vault, Sir — absolute paths and ".." are blocked.',
+      'open-unknown': pt ? 'Isso não está na minha lista de apps/pastas que posso abrir, senhor. Posso abrir apps comuns (Safari, Spotify, Obsidian, Notas…), sites https, pastas conhecidas e notas do cofre — diz "o que consegues controlar?".'
+        : 'That is not on my list of apps/folders I can open, Sir. I can open common apps (Safari, Spotify, Obsidian, Notes…), https sites, known folders and vault notes — say "what can you control?".',
+      'timer-duration': pt ? 'Quanto tempo, senhor? Por exemplo: "põe um timer de 10 minutos para a massa".'
+        : 'How long, Sir? For example: "set a timer for 10 minutes for the pasta".',
+      'note-length': pt ? 'Essa nota é demasiado longa ou curta para guardar assim, senhor — tenta uma frase mais curta.'
+        : 'That note is too long or too short to file like that, Sir — try a shorter line.',
+      'volume-range': pt ? 'O volume vai de 0 a 100, senhor.' : 'Volume runs 0 to 100, Sir.'
+    };
+    return lines[intent.reason] || (pt ? 'Não consigo fazer isso com segurança, senhor.' : 'I cannot do that safely, Sir.');
+  }
+
+  const api = { APPS, APP_NAMES, FOLDERS, NOTES, fold, validateUrl,
+    isPrivateHost, parseDuration, parseIntent, parseConfirmReply,
+    tierFor, requiresConfirmation, describeIntent, deniedLine, fmtDuration };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.JarvisIntents = api;
+})(typeof window !== 'undefined' ? window : globalThis);

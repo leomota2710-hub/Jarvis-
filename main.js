@@ -377,9 +377,73 @@ ipcMain.handle('hands:caches', async () => {
     if (parsed[0]?.sizeKB > 10240) items.push({ name: n, path: p, sizeKB: parsed[0].sizeKB }); }
   return { ok: true, items: items.sort((a, b) => b.sizeKB - a.sizeKB).slice(0, 20) };
 });
-ipcMain.handle('hands:openUrl', async (_e, url) => {
-  if (typeof url !== 'string' || !/^https:\/\//.test(url)) return { ok: false, error: 'Only https URLs' };
-  await shell.openExternal(url); return { ok: true };
+// v0.22 safe hands: the renderer intent parser is never trusted.
+// URLs are re-validated here (https only, no embedded credentials,
+// no loopback/private hosts), apps must be exactly on the
+// allowlist, paths must resolve inside the vault/home with no
+// symlink escape, and volume is a fixed osascript template built
+// from a validated integer. execFile argv only, never a shell.
+const intentsMain = require('./renderer/intents');
+ipcMain.handle('hands:openUrl', async (e, url) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  const safe = intentsMain.validateUrl(url);
+  if (!safe) return { ok: false, error: 'Only public https URLs' };
+  await shell.openExternal(safe); return { ok: true };
+});
+ipcMain.handle('hands:openNamedApp', async (e, name) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  const candidates = hands.appCandidates(name);
+  if (!candidates) return { ok: false, error: 'App not on the allowlist' };
+  for (const p of candidates) {
+    try { if (!(await fs.stat(p)).isDirectory()) continue; } catch { continue; }
+    const err = await shell.openPath(p);
+    return err ? { ok: false, error: err } : { ok: true, app: name };
+  }
+  return { ok: false, error: name + ' is not installed in /Applications' };
+});
+ipcMain.handle('hands:openContainedPath', async (e, payload) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  const { scope, rel, vaultPath } = payload || {};
+  const root = scope === 'vault' ? vaultPath
+    : scope === 'home' ? os.homedir() : null;
+  if (!root || typeof root !== 'string')
+    return { ok: false, error: scope === 'vault' ? 'No vault connected' : 'Refused' };
+  const target = hands.resolveContained(root, typeof rel === 'string' ? rel : '');
+  if (!target) return { ok: false, error: 'Path refused' };
+  let realRoot, realTarget, stat;
+  try {
+    realRoot = await fs.realpath(root);
+    realTarget = await fs.realpath(target);
+    stat = await fs.stat(realTarget);
+  } catch { return { ok: false, error: 'Not found: ' + (rel || root) }; }
+  // Symlink escape: the real target must stay inside the real root.
+  if (realTarget !== realRoot && !realTarget.startsWith(realRoot + path.sep))
+    return { ok: false, error: 'Path refused (symlink leaves the vault/home)' };
+  if (stat.isDirectory()) {
+    // A .app bundle is a directory on macOS and openPath would
+    // launch it — plain folders only, never bundles.
+    if (!hands.isOpenableDirectory(realTarget, realTarget === realRoot))
+      return { ok: false, error: 'Only plain folders can be opened, never app bundles' };
+  } else if (!hands.isOpenableFile(realTarget)) {
+    return { ok: false, error: 'Only folders and note/document files can be opened' };
+  }
+  const err = await shell.openPath(realTarget);
+  return err ? { ok: false, error: err } : { ok: true };
+});
+ipcMain.handle('hands:setVolume', async (e, payload) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  if (process.platform !== 'darwin') return { ok: false, error: 'Volume control is macOS only' };
+  let level = hands.validVolumeLevel(payload && payload.level);
+  if (level === null && payload && (payload.delta === 10 || payload.delta === -10)) {
+    const cur = await run('/usr/bin/osascript', ['-e', 'get volume settings']);
+    const now = hands.parseCurrentVolume(cur.out);
+    if (now === null) return { ok: false, error: 'Could not read the current volume' };
+    level = Math.min(100, Math.max(0, now + payload.delta));
+  }
+  const script = hands.volumeScript(level);
+  if (!script) return { ok: false, error: 'Volume must be 0-100' };
+  const r = await run('/usr/bin/osascript', ['-e', script]);
+  return r.ok ? { ok: true, level } : { ok: false, error: 'osascript refused the volume change' };
 });
 ipcMain.handle('hands:searchWeb', async (_e, q) => {
   if (typeof q !== 'string' || !q.trim() || q.length > 200) return { ok: false };

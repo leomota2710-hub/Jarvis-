@@ -1,0 +1,131 @@
+// v0.22 safe hands: local intent parser, allowlists, tiers.
+// The brain is never in this path; these tests pin exactly what
+// Leo's own phrasing can and cannot make Jarvis do.
+const assert = require('assert');
+const I = require('../renderer/intents');
+const P = (s) => I.parseIntent(s);
+
+// --- open app (allowlist only, EN + PT) ---
+assert.deepStrictEqual(P('open Spotify'), { type: 'open-app', app: 'Spotify', lang: 'en' });
+assert.strictEqual(P('abre o Spotify').app, 'Spotify');
+assert.strictEqual(P('Jarvis, open Notes please').app, 'Notes');
+assert.strictEqual(P('abre as notas').app, 'Notes');
+assert.strictEqual(P('open chrome').app, 'Google Chrome');
+assert.strictEqual(P('open Terminal').type, 'denied');
+assert.strictEqual(P('open Terminal').reason, 'shell');
+assert.strictEqual(P('open Photoshop').reason, 'open-unknown');
+assert.strictEqual(P('open System Settings').reason, 'open-unknown');
+
+// --- open website (https only) ---
+assert.strictEqual(P('open youtube.com').url, 'https://youtube.com/');
+assert.strictEqual(P('abre o site youtube.com').url, 'https://youtube.com/');
+assert.strictEqual(P('open https://example.com/x?y=1').type, 'open-url');
+assert.strictEqual(P('open javascript:alert(1)').reason, 'scheme');
+assert.strictEqual(P('open file:///etc/passwd').reason, 'scheme');
+assert.strictEqual(P('open spotify:track:123').reason, 'scheme');
+assert.strictEqual(P('open https://user:pass@example.com').reason, 'url');
+assert.strictEqual(P('open 192.168.1.1').reason, 'url');
+assert.strictEqual(I.validateUrl('http://example.com'), null);
+assert.strictEqual(I.validateUrl('https://localhost/admin'), null);
+assert.strictEqual(I.validateUrl('https://10.0.0.5/'), null);
+assert.strictEqual(I.validateUrl('https://example.com/a b'), null);
+assert.ok(I.validateUrl('https://connect.garmin.com/app'));
+
+// --- open folder / vault note (panel names stay panels) ---
+assert.deepStrictEqual(P('open downloads'),
+  { type: 'open-path', scope: 'home', rel: 'Downloads', label: 'Downloads', lang: 'en' });
+assert.strictEqual(P('abre a pasta documentos').rel, 'Documents');
+assert.strictEqual(P('open the briefing note').rel, 'Memory/briefing.md');
+assert.strictEqual(P('abre a nota de treino').rel, 'Memory/training.md');
+assert.strictEqual(P('open Memory/training.md').rel, 'Memory/training.md');
+assert.strictEqual(P('open briefing'), null, 'panel name, not a file');
+assert.strictEqual(P('open training'), null, 'panel name, not a file');
+assert.strictEqual(P('open projects'), null);
+assert.strictEqual(P('open ../../etc/passwd').reason, 'path');
+assert.strictEqual(P('open /etc/passwd').reason, 'path');
+assert.strictEqual(P('open ~/Documents/secret.md').reason, 'path');
+
+// --- search + music ---
+assert.deepStrictEqual(P('search for Mont Blanc weather'),
+  { type: 'search', query: 'Mont Blanc weather', lang: 'en' });
+assert.strictEqual(P('pesquisa por treino z2').query, 'treino z2');
+assert.strictEqual(P('play Ludovico Einaudi on spotify').query, 'Ludovico Einaudi');
+assert.strictEqual(P('toca música de Ludovico').query, 'Ludovico');
+assert.strictEqual(P('play music').query, '');
+assert.strictEqual(P('play chess with me'), null, 'ordinary chat, not music');
+
+// --- note (confirm tier) ---
+assert.strictEqual(P('note: buy oats').text, 'buy oats');
+assert.strictEqual(P('anota comprar aveia').text, 'comprar aveia');
+assert.strictEqual(I.tierFor(P('note: x y')), 'confirm');
+assert.ok(I.requiresConfirmation(P('anota isto')));
+
+// --- timers (auto tier: on-screen overlay) ---
+assert.deepStrictEqual(P('set a timer for 10 minutes'),
+  { type: 'timer', seconds: 600, label: '', lang: 'en' });
+assert.strictEqual(P('set a timer for pasta 10 minutes').label, 'pasta');
+assert.strictEqual(P('põe um timer de 10 minutos para a massa').seconds, 600);
+assert.strictEqual(P('põe um timer de 10 minutos para a massa').label, 'massa');
+assert.strictEqual(P('temporizador de meia hora').seconds, 1800);
+assert.strictEqual(P('timer 90 seconds').seconds, 90);
+assert.strictEqual(P('remind me in 20 minutes to stretch').label, 'stretch');
+assert.strictEqual(P('lembra-me em 5 minutos de beber água').seconds, 300);
+assert.strictEqual(P('set a timer').reason, 'timer-duration');
+assert.strictEqual(I.tierFor(P('set a timer for 5 minutes')), 'auto');
+assert.strictEqual(P('list timers').type, 'list-timers');
+assert.strictEqual(P('cancel my timers').type, 'cancel-timers');
+assert.strictEqual(I.tierFor(P('cancel my timers')), 'confirm');
+
+// --- duration parsing EN/PT ---
+assert.strictEqual(I.parseDuration('10 minutes'), 600);
+assert.strictEqual(I.parseDuration('1 hour 30 minutes'), 5400);
+assert.strictEqual(I.parseDuration('1h30'), 5400);
+assert.strictEqual(I.parseDuration('dez minutos'), 600);
+assert.strictEqual(I.parseDuration('uma hora'), 3600);
+assert.strictEqual(I.parseDuration('meia hora'), 1800);
+assert.strictEqual(I.parseDuration('45 segundos'), 45);
+assert.strictEqual(I.parseDuration('2 horas'), 7200);
+assert.strictEqual(I.parseDuration('tomorrow'), null);
+assert.strictEqual(I.parseDuration('3 seconds'), null, 'below 5s floor');
+assert.strictEqual(I.parseDuration('20 hours'), null, 'above 12h cap');
+
+// --- volume (confirm) / brightness (honestly refused) ---
+assert.deepStrictEqual(P('set volume to 40'), { type: 'volume', level: 40, lang: 'en' });
+assert.strictEqual(P('volume para 30').level, 30);
+assert.strictEqual(P('mute').level, 0);
+assert.strictEqual(P('volume up').delta, 10);
+assert.strictEqual(P('set volume to 140').reason, 'volume-range');
+assert.strictEqual(I.tierFor(P('set volume to 40')), 'confirm');
+assert.strictEqual(P('set brightness to 50').reason, 'brightness');
+assert.strictEqual(P('brilho para 50').reason, 'brightness');
+
+// --- refused capabilities are explicit, never silent ---
+assert.strictEqual(P('delete my documents').reason, 'delete');
+assert.strictEqual(P('send an email to William').reason, 'send');
+assert.strictEqual(P('take a screenshot').reason, 'screenshot');
+assert.strictEqual(P('run a shell command').reason, 'shell');
+assert.ok(/Trash/.test(I.deniedLine(P('delete my documents'))));
+assert.ok(/Cmd\+Shift\+5/.test(I.deniedLine(P('take a screenshot'))));
+
+// --- ordinary chat is not hijacked ---
+for (const s of ['what is the weather today', 'how do I open a bank account',
+  'should I buy a new Mac', 'tell me about the Mont Blanc route',
+  'I opened Spotify earlier and it was slow', ''])
+  assert.strictEqual(P(s), null, JSON.stringify(s));
+
+// --- confirm replies (only consulted while a card is pending) ---
+assert.strictEqual(I.parseConfirmReply('confirm'), 'confirm');
+assert.strictEqual(I.parseConfirmReply('sim'), 'confirm');
+assert.strictEqual(I.parseConfirmReply('cancel'), 'cancel');
+assert.strictEqual(I.parseConfirmReply('não'), 'cancel');
+assert.strictEqual(I.parseConfirmReply('maybe later'), null);
+assert.strictEqual(I.parseConfirmReply('yes but first tell me'), null);
+
+// --- descriptions name the exact action for the card ---
+assert.ok(/vault Inbox/.test(I.describeIntent(P('note: buy oats'))));
+assert.ok(/40%/.test(I.describeIntent(P('set volume to 40'))));
+assert.ok(!I.APP_NAMES.includes('Terminal'));
+
+assert.strictEqual(P('open the app Spotify').app, 'Spotify');
+assert.strictEqual(I.validateUrl('https://127.0.0.1.nip.io/'), null);
+console.log('intents tests passed');

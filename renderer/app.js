@@ -521,6 +521,7 @@ document.querySelectorAll('.chip[data-chip]').forEach(c => c.addEventListener('c
   if (chip === 'chat') { closePanel(); $('#input').focus(); }
   else if (chip === 'briefing') renderBriefingPanel(lastLang);
   else if (chip === 'training') renderTopicPanel('training', lastLang);
+  else if (chip === 'training-agent') renderTopicPanel('training', lastLang);
   else if (chip === 'channel') renderProjectsPanel(lastLang);
   else if (chip === 'flights') renderTopicPanel('flights', lastLang);
   else if (chip === 'snus') renderTopicPanel('snus', lastLang);
@@ -785,8 +786,11 @@ async function startRealtime() {
           // A capture thought is filed redacted; persisted history
           // (sent to brains on later turns) gets the redacted form
           // too, never the raw secret Leo may have dictated.
+          const ni = (typeof JarvisIntents !== 'undefined')
+            ? JarvisIntents.parseIntent(clean) : null;
           history.push({ role: 'user', content:
-            (sb && sb.type === 'capture' && JarvisBrain.redactSecrets)
+            (((sb && sb.type === 'capture') || (ni && ni.type === 'note')) &&
+              JarvisBrain.redactSecrets)
               ? JarvisBrain.redactSecrets(clean) : clean });
           history = history.slice(-40); store.set('history', history);
           pendingRealtimeUser = clean; // journalled once, with the reply
@@ -822,6 +826,23 @@ async function startRealtime() {
           // Mini/connections likewise: UI moves quietly, realtime
           // speaks the acknowledgement itself.
           if (fc) { lastLang = fc.lang; runFloatingCommand(fc, { quiet: true }); }
+          // Safe hands + Training agent by voice: parsed locally
+          // from Leo's transcript; auto tier runs, confirm tier
+          // shows its card, results land in chat. Realtime only
+          // acks in one short line (personality.js) — it must not
+          // claim the action is done; the chat result is the truth.
+          const tc = (!sc && !wt && !hm && !cc && !oc && !sb && !fc &&
+            typeof JarvisTraining !== 'undefined')
+            ? JarvisTraining.detectCommand(clean) : null;
+          const intent = (!sc && !wt && !hm && !cc && !oc && !sb && !fc && !tc &&
+            typeof JarvisIntents !== 'undefined')
+            ? JarvisIntents.parseIntent(clean) : null;
+          const confirmReply = (!tc && !intent && pendingConfirm &&
+            typeof JarvisIntents !== 'undefined')
+            ? JarvisIntents.parseConfirmReply(clean) : null;
+          if (tc) { lastLang = tc.lang; renderTopicPanel('training', tc.lang); }
+          if (intent) { lastLang = intent.lang; runIntent(intent, { quiet: true }); }
+          if (confirmReply) settleConfirm(confirmReply === 'confirm');
         } else if (text) {
           // Partial transcript: suppress as soon as it reads as a
           // council command, before the idea finishes streaming in.
@@ -1299,12 +1320,360 @@ async function handsScan(kind) {
 $('#checkMac')?.addEventListener('click', () => handsScan('mac'));
 document.querySelectorAll('[data-hands]').forEach(b =>
   b.addEventListener('click', () => handsScan(b.dataset.hands)));
+
+// ---------- v0.22 safe hands: local intents + on-screen timers ----------
+// Leo's own anchored phrasing is parsed locally (intents.js); the
+// brain never produces commands. Auto tier (open/search/music/
+// timer) runs at once; confirm tier (note write, volume, cancel
+// timers) shows an exact-action card first — click Confirm, or
+// say/type "confirm" / "cancel". Every result is reported in
+// chat honestly, done or failed. Main re-validates everything.
+let pendingConfirm = null; // {intent, card, buttons}
+let activeTimers = [];
+let timerInterval = null;
+let lastTrainingVerdict = null;
+
+function intentResultLine(intent, ok, detail) {
+  const pt = intent.lang === 'pt';
+  // This line is persisted in history and sent to brains on
+  // later turns: redact secrets (note text, search query, URL
+  // tokens) here, or the confirmation would undo the redaction
+  // applied to the vault copy and the user turn.
+  const redact = JarvisBrain.redactSecrets
+    ? (s) => JarvisBrain.redactSecrets(String(s || '')) : (s) => String(s || '');
+  const what = redact(JarvisIntents.describeIntent(intent));
+  detail = detail ? redact(detail) : detail;
+  if (ok) return (pt ? 'Feito, senhor: ' : 'Done, Sir: ') + what +
+    (detail ? ' — ' + detail : '') + '.';
+  return (pt ? 'Não consegui, senhor: ' : 'I could not do that, Sir: ') + what +
+    (detail ? ' — ' + detail : '') + '.';
+}
+
+async function executeIntent(intent) {
+  const pt = intent.lang === 'pt';
+  const hands = window.jarvisAPI && window.jarvisAPI.hands;
+  try {
+    switch (intent.type) {
+      case 'open-app': {
+        if (!hands || !hands.openNamedApp) return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        const r = await hands.openNamedApp(intent.app);
+        return { ok: !!(r && r.ok), detail: r && r.error };
+      }
+      case 'open-url': {
+        if (!hands) return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        const r = await hands.openUrl(intent.url);
+        return { ok: !!(r && r.ok), detail: r && r.error };
+      }
+      case 'open-path': {
+        if (!hands || !hands.openContainedPath) return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        if (intent.scope === 'vault' && !settings.vaultPath)
+          return { ok: false, detail: pt ? 'cofre ainda não ligado' : 'vault not connected yet' };
+        const r = await hands.openContainedPath(
+          { scope: intent.scope, rel: intent.rel, vaultPath: settings.vaultPath });
+        return { ok: !!(r && r.ok), detail: r && r.error };
+      }
+      case 'search': {
+        if (!hands) return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        const r = await hands.searchWeb(intent.query);
+        return { ok: !!(r && r.ok), detail: r && r.error };
+      }
+      case 'music': {
+        if (!hands) return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        if (intent.query) {
+          const r = await hands.openUrl(
+            'https://open.spotify.com/search/' + encodeURIComponent(intent.query));
+          return { ok: !!(r && r.ok),
+            detail: pt ? 'pesquisa aberta no Spotify, prime play lá — não controlo a reprodução'
+                       : 'Spotify search open, press play there — I do not control playback' };
+        }
+        const r = hands.openNamedApp ? await hands.openNamedApp('Spotify') : null;
+        if (r && r.ok) return { ok: true };
+        const w = await hands.openUrl('https://open.spotify.com/');
+        return { ok: !!(w && w.ok), detail: pt ? 'Spotify web' : 'Spotify web' };
+      }
+      case 'note': {
+        if (!window.jarvisAPI || !window.jarvisAPI.appendInbox)
+          return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        if (!settings.vaultPath)
+          return { ok: false, detail: pt ? 'cofre ainda não ligado' : 'vault not connected yet' };
+        if (settings.writeMemory === false)
+          return { ok: false, detail: pt ? 'escrita no cofre desligada em Settings' : 'vault writing is off in Settings' };
+        const now = new Date();
+        const thought = JarvisBrain.redactSecrets
+          ? JarvisBrain.redactSecrets(intent.text) : intent.text;
+        const r = await window.jarvisAPI.appendInbox({
+          vaultPath: settings.vaultPath, dateISO: localDateISO(now),
+          entry: (typeof JarvisSecondBrain !== 'undefined' && JarvisSecondBrain.captureEntry)
+            ? JarvisSecondBrain.captureEntry({
+            time: now.toTimeString().slice(0, 5), thought })
+            : '\n- ' + now.toTimeString().slice(0, 5) + ' ' + thought + '\n' });
+        if (r && r.ok) await loadVault();
+        return { ok: !!(r && r.ok), detail: (r && r.error) ||
+          (pt ? 'guardada em Inbox/' + localDateISO(now) + '.md' : 'filed in Inbox/' + localDateISO(now) + '.md') };
+      }
+      case 'volume': {
+        if (!hands || !hands.setVolume) return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        const r = await hands.setVolume(intent.level != null
+          ? { level: intent.level } : { delta: intent.delta });
+        return { ok: !!(r && r.ok),
+          detail: r && r.ok ? (pt ? 'volume em ' : 'volume at ') + r.level + '%' : (r && r.error) };
+      }
+      case 'timer': {
+        const timer = JarvisTimers.createTimer(
+          { seconds: intent.seconds, label: intent.label, now: Date.now() });
+        if (!timer) return { ok: false, detail: pt ? 'duração inválida' : 'invalid duration' };
+        activeTimers.push(timer);
+        renderTimerOverlay();
+        startTimerLoop();
+        if (window.Notification && Notification.permission === 'default')
+          Notification.requestPermission().catch(() => {});
+        return { ok: true, detail: pt ? 'a contar no ecrã' : 'counting on screen' };
+      }
+      case 'list-timers': {
+        const now = Date.now();
+        const live = activeTimers.filter(t => t.state !== 'done');
+        return { ok: true, detail: live.length
+          ? live.map(t => (t.label || (pt ? 'timer' : 'timer')) + ' ' +
+              JarvisTimers.formatClock(JarvisTimers.remainingMs(t, now)) +
+              (t.state === 'paused' ? (pt ? ' (pausa)' : ' (paused)') : '')).join(' · ')
+          : (pt ? 'nenhum timer ativo' : 'no active timers') };
+      }
+      case 'cancel-timers': {
+        const n = activeTimers.length;
+        activeTimers = [];
+        renderTimerOverlay();
+        return { ok: true, detail: pt ? n + ' timer(s) cancelado(s)' : n + ' timer(s) cancelled' };
+      }
+      default:
+        return { ok: false, detail: 'unknown intent' };
+    }
+  } catch (err) {
+    return { ok: false, detail: String((err && err.message) || err) };
+  }
+}
+
+async function runIntent(intent, opts) {
+  const quiet = !!(opts && opts.quiet); // realtime speaks its own ack
+  if (intent.type === 'denied') {
+    const line = JarvisIntents.deniedLine(intent);
+    addMsg('assistant', line);
+    history.push({ role: 'assistant', content: line });
+    history = history.slice(-60); store.set('history', history);
+    if (!quiet && opts && opts.voice) await speak(line, true);
+    return;
+  }
+  if (JarvisIntents.requiresConfirmation(intent)) {
+    showConfirmCard(intent, opts);
+    return;
+  }
+  const r = await executeIntent(intent);
+  const line = intentResultLine(intent, r.ok, r.detail);
+  addMsg('assistant', line);
+  history.push({ role: 'assistant', content: line });
+  history = history.slice(-60); store.set('history', history);
+  await logAction('intent ' + intent.type + ' ' +
+    (JarvisBrain.redactSecrets
+      ? JarvisBrain.redactSecrets(JarvisIntents.describeIntent(intent))
+      : JarvisIntents.describeIntent(intent)) +
+    ' -> ' + (r.ok ? 'ok' : 'failed'));
+  if (!quiet && opts && opts.voice) await speak(line, true);
+}
+
+function showConfirmCard(intent, opts) {
+  const pt = intent.lang === 'pt';
+  // One pending card at a time: a new request replaces the old,
+  // which is reported as cancelled, never silently executed.
+  if (pendingConfirm) settleConfirm(false, true);
+  const card = document.createElement('div');
+  card.className = 'msg jarvis confirmCard';
+  const title = document.createElement('div');
+  title.className = 'confirmTitle';
+  title.textContent = pt ? 'Confirmar antes de fazer, senhor?' : 'Confirm before I do this, Sir?';
+  const body = document.createElement('div');
+  body.className = 'confirmBody';
+  // In showcase the exact text (e.g. a note) stays off camera.
+  body.textContent = showcaseState.active
+    ? (pt ? 'Ação à espera da tua confirmação (detalhes fora de câmara).'
+          : 'An action is waiting for your confirmation (details off camera).')
+    : JarvisIntents.describeIntent(intent);
+  const row = document.createElement('div');
+  row.className = 'confirmRow';
+  const yes = document.createElement('button');
+  yes.type = 'button'; yes.className = 'confirmYes';
+  yes.textContent = pt ? 'Confirmar' : 'Confirm';
+  const no = document.createElement('button');
+  no.type = 'button'; no.className = 'confirmNo';
+  no.textContent = pt ? 'Cancelar' : 'Cancel';
+  yes.addEventListener('click', () => settleConfirm(true));
+  no.addEventListener('click', () => settleConfirm(false));
+  row.append(yes, no);
+  card.append(title, body, row);
+  $('#messages').append(card);
+  $('#messages').scrollTop = $('#messages').scrollHeight;
+  pendingConfirm = { intent, card, yes, no, opts: opts || {} };
+}
+
+async function settleConfirm(confirmed, replaced) {
+  if (!pendingConfirm) return;
+  const { intent, card, yes, no, opts } = pendingConfirm;
+  pendingConfirm = null;
+  yes.disabled = true; no.disabled = true;
+  card.classList.add(confirmed ? 'confirmed' : 'cancelled');
+  const pt = intent.lang === 'pt';
+  let line;
+  if (!confirmed) {
+    line = replaced
+      ? (pt ? 'Pedido anterior cancelado — chegou um novo, senhor.' : 'Previous request cancelled — a new one arrived, Sir.')
+      : (pt ? 'Cancelado, senhor. Nada foi feito.' : 'Cancelled, Sir. Nothing was done.');
+  } else {
+    const r = await executeIntent(intent);
+    line = intentResultLine(intent, r.ok, r.detail);
+    await logAction('intent-confirmed ' + intent.type + ' -> ' + (r.ok ? 'ok' : 'failed'));
+  }
+  addMsg('assistant', line);
+  history.push({ role: 'assistant', content: line });
+  history = history.slice(-60); store.set('history', history);
+  if (opts && opts.voice && !opts.quiet) await speak(line, true);
+}
+
+// ----- on-screen timer overlay (only while a timer exists) -----
+function timerOverlayEl() {
+  let el = document.getElementById('timerOverlay');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'timerOverlay';
+    el.setAttribute('aria-live', 'polite');
+    document.body.append(el);
+  }
+  return el;
+}
+const TIMER_RING_C = 2 * Math.PI * 34;
+function renderTimerOverlay() {
+  const el = timerOverlayEl();
+  el.innerHTML = '';
+  el.hidden = activeTimers.length === 0;
+  for (const timer of activeTimers) {
+    const card = document.createElement('div');
+    card.className = 'timerCard' + (timer.state === 'done' ? ' done' : '');
+    card.dataset.timerId = String(timer.id);
+    const ring = document.createElement('div');
+    ring.className = 'timerRing';
+    ring.innerHTML = '<svg viewBox="0 0 80 80" width="80" height="80">' +
+      '<circle class="timerRingBg" cx="40" cy="40" r="34"></circle>' +
+      '<circle class="timerRingFg" cx="40" cy="40" r="34" ' +
+      'stroke-dasharray="' + TIMER_RING_C.toFixed(1) + '" ' +
+      'stroke-dashoffset="0"></circle></svg>' +
+      '<div class="timerClock"></div>';
+    const meta = document.createElement('div');
+    meta.className = 'timerMeta';
+    const label = document.createElement('div');
+    label.className = 'timerLabel';
+    label.textContent = timer.label || 'Timer';
+    const state = document.createElement('div');
+    state.className = 'timerState';
+    meta.append(label, state);
+    const controls = document.createElement('div');
+    controls.className = 'timerControls';
+    const mkBtn = (text, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = text;
+      b.addEventListener('click', fn);
+      return b;
+    };
+    if (timer.state === 'running')
+      controls.append(mkBtn('Pause', () => {
+        JarvisTimers.pause(timer, Date.now()); renderTimerOverlay(); }));
+    else if (timer.state === 'paused')
+      controls.append(mkBtn('Resume', () => {
+        JarvisTimers.resume(timer, Date.now()); renderTimerOverlay(); startTimerLoop(); }));
+    controls.append(mkBtn(timer.state === 'done' ? 'Dismiss' : 'Cancel', () => {
+      activeTimers = activeTimers.filter(t => t.id !== timer.id);
+      renderTimerOverlay();
+    }));
+    card.append(ring, meta, controls);
+    el.append(card);
+  }
+  updateTimerOverlay();
+}
+function updateTimerOverlay() {
+  const now = Date.now();
+  for (const timer of activeTimers) {
+    const card = document.querySelector(
+      '.timerCard[data-timer-id="' + timer.id + '"]');
+    if (!card) continue;
+    const clock = card.querySelector('.timerClock');
+    const fg = card.querySelector('.timerRingFg');
+    const state = card.querySelector('.timerState');
+    if (clock) clock.textContent = JarvisTimers.formatClock(
+      JarvisTimers.remainingMs(timer, now));
+    if (fg) fg.style.strokeDashoffset = String(
+      (TIMER_RING_C * JarvisTimers.progress(timer, now)).toFixed(1));
+    if (state) state.textContent = timer.state === 'done' ? 'Done'
+      : timer.state === 'paused' ? 'Paused' : 'Counting';
+  }
+}
+function timerAlarm(timer) {
+  // Short original beeps via WebAudio; no audio file needed.
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) {
+      const ctx = new Ctx();
+      [0, 0.35, 0.7].forEach((delay, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = i === 2 ? 1174 : 880;
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + delay + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + 0.3);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(ctx.currentTime + delay);
+        osc.stop(ctx.currentTime + delay + 0.32);
+      });
+      setTimeout(() => ctx.close().catch(() => {}), 1600);
+    }
+  } catch { /* sound is best-effort; the card + voice still land */ }
+  const line = JarvisTimers.doneLine(timer, lastLang);
+  addMsg('assistant', line);
+  history.push({ role: 'assistant', content: line });
+  history = history.slice(-60); store.set('history', history);
+  speak(line, true);
+  if (window.Notification && Notification.permission === 'granted') {
+    try { new Notification('Jarvis timer', { body: line }); } catch {}
+  }
+  // Done card leaves on its own after a minute if not dismissed.
+  setTimeout(() => {
+    activeTimers = activeTimers.filter(t => t.id !== timer.id);
+    renderTimerOverlay();
+  }, 60000);
+}
+function startTimerLoop() {
+  if (timerInterval) return;
+  timerInterval = setInterval(() => {
+    let changed = false;
+    for (const timer of activeTimers)
+      if (JarvisTimers.tick(timer, Date.now())) { changed = true; timerAlarm(timer); }
+    if (changed) renderTimerOverlay(); else updateTimerOverlay();
+    if (!activeTimers.some(t => t.state === 'running')) {
+      clearInterval(timerInterval); timerInterval = null;
+    }
+  }, 250);
+}
+
 // "delete app 3" / "delete cache 2" typed commands, confirmation always shown.
 // Ritual commands (briefing / system check / agents / research, EN+PT) are
 // detected here too, so they work identically typed and spoken via Talk.
 let lastLang = /^pt/i.test(navigator.language || '') ? 'pt' : 'en', lateNightSaid = false;
 const origAsk = ask;
 ask = async function (text, opts) {
+  // A pending confirm card owns exact yes/no replies (voice too).
+  if (pendingConfirm && typeof JarvisIntents !== 'undefined') {
+    const reply = JarvisIntents.parseConfirmReply(text);
+    if (reply) {
+      addMsg('user', text);
+      await settleConfirm(reply === 'confirm');
+      return;
+    }
+  }
   if (typeof JarvisRituals !== 'undefined' && JarvisRituals.looksPortuguese(text)) lastLang = 'pt';
   else if (String(text).trim()) lastLang = 'en';
   // Showcase commands first: "Boa noite, Jarvis" is the closing ritual,
@@ -1355,6 +1724,27 @@ ask = async function (text, opts) {
     addMsg('user', text, null, (showcaseState.active && sb.type === 'capture')
       ? { captionText: JarvisSecondBrain.showcaseUserCaption(sb.lang) } : null);
     await runSecondBrain(sb, opts);
+  } else if (typeof JarvisTraining !== 'undefined' && JarvisTraining.detectCommand(text)) {
+    const tc = JarvisTraining.detectCommand(text);
+    lastLang = tc.lang;
+    addMsg('user', text);
+    history.push({ role: 'user', content: text });
+    await renderTopicPanel('training', tc.lang);
+    const v = lastTrainingVerdict;
+    const line = v ? v.headline + '. ' + (v.lines[0] || '')
+      : (tc.lang === 'pt' ? 'Agente de treino aberto, senhor.' : 'Training agent open, Sir.');
+    addMsg('assistant', line);
+    history.push({ role: 'assistant', content: line });
+    history = history.slice(-60); store.set('history', history);
+    if (opts && opts.voice) await speak(line, true);
+  } else if (typeof JarvisIntents !== 'undefined' && JarvisIntents.parseIntent(text)) {
+    const intent = JarvisIntents.parseIntent(text);
+    lastLang = intent.lang;
+    addMsg('user', text);
+    history.push({ role: 'user', content:
+      JarvisBrain.redactSecrets
+        ? JarvisBrain.redactSecrets(text) : text });
+    await runIntent(intent, opts);
   } else if (typeof JarvisIntelligence !== 'undefined' &&
       JarvisIntelligence.detectLocalIntent(text)) {
     // v0.18 local tools: deterministic, no API call, no cost.
@@ -1707,12 +2097,14 @@ async function renderTopicPanel(topic, lang) {
   const body = openPanel(titles[topic] || topic);
   const text = await briefingNoteText();
   if (panelStale(body)) return;
+  let garminSummary = null, garminSeries = null;
   if (topic === 'training' && typeof JarvisGarmin !== 'undefined') {
     if (settings.garminKey) {
       let connectingNote = null;
       try {
         connectingNote = hudEl('p','hudNote', pt ? 'A ligar ao Garmin…' : 'Connecting to Garmin…'); body.append(connectingNote);
         const { summary, series, data, diagnostics } = await JarvisGarmin.fetchHealth(settings.garminKey);
+        garminSummary = summary; garminSeries = series;
         if (connectingNote) connectingNote.remove();
         if (panelStale(body)) return;
         const errs = Object.keys(data||{}).filter(k=>k.endsWith('Error')).map(k=>data[k]);
@@ -1737,6 +2129,36 @@ async function renderTopicPanel(topic, lang) {
         ? 'Liga o Garmin: cria a tua chave em connect.garmin.com/app/settings/personalApiToken e cola-a em Settings (nunca no chat). Body Battery, sono e HRV ao vivo aqui.'
         : 'Connect Garmin: create your key at connect.garmin.com/app/settings/personalApiToken and paste it in Settings (never in chat). Live Body Battery, sleep and HRV here.'));
     }
+  }
+  if (topic === 'training' && typeof JarvisTraining !== 'undefined') {
+    // Training agent (v0.22): deterministic verdict from live
+    // Garmin + the coach plan seeded in the vault. The app has
+    // no Gmail/Treinus access and says so; the Infinity coach
+    // stays the authority (training.js rules).
+    const trainingNote = JarvisTraining.findTrainingNote(vaultNotes);
+    const v = JarvisTraining.verdict({
+      summary: garminSummary, series: garminSeries,
+      coachText: trainingNote ? trainingNote.text : '',
+      briefingText: text || '', now: new Date(), lang });
+    lastTrainingVerdict = v;
+    const card = hudEl('div', 'verdictCard verdict-' + v.verdict);
+    card.append(hudEl('div', 'verdictHeadline',
+      (pt ? 'Agente de treino — ' : 'Training agent — ') + v.headline));
+    const ul = hudEl('ul', 'verdictLines');
+    for (const line of v.lines) ul.append(hudEl('li', null, line));
+    card.append(ul);
+    for (const src of v.sources) card.append(hudEl('p', 'hudNote', src));
+    const explain = hudEl('button', 'verdictExplain',
+      pt ? 'Explicar com o cérebro' : 'Explain with the brain');
+    explain.type = 'button';
+    explain.addEventListener('click', () => {
+      // Explicit click = consent to send this verdict to a brain.
+      ask((pt ? 'Explica este veredito de treino em linguagem simples e diz o que fazias hoje, sem contradizer o treinador: '
+              : 'Explain this training verdict in plain language and say what you would do today, without contradicting the coach: ') +
+        v.headline + '. ' + v.lines.join(' '));
+    });
+    card.append(explain);
+    body.prepend(card); // verdict first, charts below
   }
   const lines = (typeof JarvisPanels !== 'undefined')
     ? JarvisPanels.topicLines(text, topic) : [];
@@ -2505,8 +2927,10 @@ async function runSecondBrain(cmd, opts) {
     try {
       const r = await window.jarvisAPI.appendInbox({
         vaultPath: settings.vaultPath, dateISO,
-        entry: JarvisSecondBrain.captureEntry({
-          time: now.toTimeString().slice(0, 5), thought }) });
+        entry: (typeof JarvisSecondBrain !== 'undefined' && JarvisSecondBrain.captureEntry)
+            ? JarvisSecondBrain.captureEntry({
+          time: now.toTimeString().slice(0, 5), thought })
+            : '\n- ' + now.toTimeString().slice(0, 5) + ' ' + thought + '\n' });
       if (!r || !r.ok) throw new Error((r && r.error) || 'inbox append failed');
       await loadVault(); // counts stay real after the write
       if (!quiet) {

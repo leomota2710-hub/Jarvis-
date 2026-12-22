@@ -97,8 +97,8 @@ assert.ok(html.indexOf('id="drawer"') < html.indexOf('id="brainBar"') &&
   'brain selector lives in the drawer, not over the chat');
 assert.ok(html.indexOf('id="macCard"') < html.indexOf('<main>'),
   'Mac health lives in the drawer');
-// All 16 chips survive (13 data-chip + mini/connections/showcase).
-assert.strictEqual((html.match(/data-chip=/g) || []).length, 13);
+// All chips survive (14 data-chip incl. v0.22 Training agent + mini/connections/showcase).
+assert.strictEqual((html.match(/data-chip=/g) || []).length, 14);
 for (const id of ['miniBtn', 'connectionsBtn', 'showcaseBtn'])
   assert.ok(html.includes('id="' + id + '"'), id + ' kept');
 // Dead demo/design cards gone from the DOM.
@@ -153,17 +153,18 @@ assert.ok(preload.includes('railNews'));
 
 // version + changelog + README
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.21.0');
+assert.strictEqual(pkg.version, '0.22.0');
 assert.ok(pkg.scripts.test.includes('test/rail.test.js'));
 const changelog = require('../renderer/changelog.js').CHANGELOG;
-assert.ok(/v0\.21\.0 Garmin live graphics/.test(changelog[0].title));
-assert.ok(/Gargantua reference black hole \(v0\.20\.0/.test(changelog[1].title));
-assert.ok(/Event Horizon black hole \(v0\.19\.0/.test(changelog[2].title));
-assert.ok(/Actually smart \+ ancient black hole \(v0\.18\.0/.test(changelog[3].title));
-assert.ok(/Black hole \+ clean shot \+ real charts \(v0\.17\.0/.test(changelog[4].title));
-assert.ok(/Living orb \(v0\.16\.0/.test(changelog[5].title));
-assert.ok(/Clean front end \+ right rail \(v0\.15\.0/.test(changelog[6].title));
-assert.ok(/Morning identity \+ verdict ritual \(v0\.14\.0/.test(changelog[7].title));
+assert.ok(/Safe hands \+ Training agent/.test(changelog[0].title) && /v0\.22\.0/.test(changelog[0].title));
+assert.ok(/v0\.21\.0 Garmin live graphics/.test(changelog[1].title));
+assert.ok(/Gargantua reference black hole \(v0\.20\.0/.test(changelog[2].title));
+assert.ok(/Event Horizon black hole \(v0\.19\.0/.test(changelog[3].title));
+assert.ok(/Actually smart \+ ancient black hole \(v0\.18\.0/.test(changelog[4].title));
+assert.ok(/Black hole \+ clean shot \+ real charts \(v0\.17\.0/.test(changelog[5].title));
+assert.ok(/Living orb \(v0\.16\.0/.test(changelog[6].title));
+assert.ok(/Clean front end \+ right rail \(v0\.15\.0/.test(changelog[7].title));
+assert.ok(/Morning identity \+ verdict ritual \(v0\.14\.0/.test(changelog[8].title));
 assert.ok(/Clean front end \+ right rail \(v0\.15\.0\)/.test(read('README.md')));
 
 console.log('rail.test.js PASS');

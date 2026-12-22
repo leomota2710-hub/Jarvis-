@@ -373,3 +373,54 @@ body.dimmed main{opacity:.55}
 .healthLegend{color:var(--muted);font-size:11px;margin:6px 0 0}
 .healthLegend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 4px 0 10px}
 .healthLegend i:first-child{margin-left:0}
+
+/* v0.22 safe hands: confirm card in chat + on-screen timers.
+   Gargantua theme: dark glass, one blue accent, warm amber only
+   for the done state. Timer overlay exists only while a timer
+   is set (Leo: "it won't be there forever"). */
+.confirmCard{border:1px solid rgba(125,211,252,.45);border-radius:14px;
+  padding:12px 14px;background:rgba(8,47,73,.45);max-width:88%}
+.confirmCard.confirmed{border-color:rgba(52,211,153,.55)}
+.confirmCard.cancelled{opacity:.55}
+.confirmTitle{font-weight:650;color:#e0f2fe;margin-bottom:4px}
+.confirmBody{color:var(--muted);overflow-wrap:anywhere}
+.confirmRow{display:flex;gap:8px;margin-top:10px}
+.confirmRow button{border:1px solid var(--line);border-radius:999px;
+  padding:6px 16px;background:rgba(14,116,180,.18)}
+.confirmRow button:disabled{opacity:.45;cursor:default}
+.confirmYes{color:#bae6fd;font-weight:650}
+#timerOverlay{position:fixed;top:64px;left:50%;transform:translateX(-50%);
+  z-index:90;display:flex;flex-direction:column;gap:10px;align-items:center;
+  pointer-events:none}
+#timerOverlay[hidden]{display:none}
+.timerCard{pointer-events:auto;display:flex;align-items:center;gap:14px;
+  padding:12px 18px 12px 12px;border-radius:20px;
+  background:rgba(2,12,24,.88);border:1px solid rgba(125,211,252,.4);
+  box-shadow:0 0 32px rgba(56,189,248,.25),0 12px 40px rgba(0,0,0,.6)}
+.timerCard.done{border-color:rgba(251,191,36,.7);
+  box-shadow:0 0 36px rgba(251,191,36,.35),0 12px 40px rgba(0,0,0,.6)}
+.timerRing{position:relative;width:80px;height:80px;flex:0 0 80px}
+.timerRing svg{transform:rotate(-90deg)}
+.timerRingBg{fill:none;stroke:rgba(125,211,252,.16);stroke-width:6}
+.timerRingFg{fill:none;stroke:var(--jarvis-accent);stroke-width:6;
+  stroke-linecap:round;transition:stroke-dashoffset .25s linear}
+.timerCard.done .timerRingFg{stroke:var(--amber)}
+.timerClock{position:absolute;inset:0;display:flex;align-items:center;
+  justify-content:center;font-size:19px;font-weight:650;color:#f0f9ff;
+  font-variant-numeric:tabular-nums}
+.timerLabel{font-weight:650;color:#e0f2fe;max-width:220px;overflow-wrap:anywhere}
+.timerState{color:var(--muted);font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+.timerControls{display:flex;flex-direction:column;gap:6px}
+.timerControls button{border:1px solid var(--line);border-radius:999px;
+  padding:4px 14px;background:rgba(14,116,180,.18);color:#bae6fd;font-size:13px}
+.verdictCard{border:1px solid rgba(125,211,252,.4);border-radius:16px;
+  padding:14px 16px;margin:12px 0;background:rgba(8,47,73,.4)}
+.verdictHeadline{font-size:19px;font-weight:700;color:#f0f9ff}
+.verdict-modify{border-color:rgba(251,191,36,.6)}
+.verdict-rest{border-color:rgba(167,139,250,.55)}
+.verdict-unknown{opacity:.85}
+.verdictLines{margin:8px 0;padding-left:20px;line-height:1.6}
+.verdictExplain{border:1px solid var(--line);border-radius:999px;
+  padding:6px 16px;background:rgba(14,116,180,.18);color:#bae6fd;margin-top:6px}
+.timerCard{max-width:94vw}
+.timerLabel{word-break:break-word}

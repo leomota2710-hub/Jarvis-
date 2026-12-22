@@ -36,6 +36,63 @@ Notes that save tears:
 
 Jarvis opens. Without any API key it runs in **demo mode** so you can test the UI.
 
+## Safe hands, on-screen timers + Training agent (v0.22.0)
+
+Leo asked for real computer control, a Training agent inside Jarvis,
+and a timer that appears on screen when set. All three are local and
+deterministic — **the brain never produces commands**; only Leo's own
+anchored phrasing (typed or spoken, EN/PT) is parsed by
+`renderer/intents.js`, and the main process re-validates every
+argument before acting (`execFile` argv only, never a shell).
+
+**Runs at once (open/search/read tier):**
+
+- "open Spotify" / "abre as Notas" — allowlisted common apps only,
+  never Terminal or security tools.
+- "open youtube.com" — public https only; no credentials in the URL,
+  no localhost/private addresses, other schemes refused by name.
+- "open downloads" / "open the training note" / "abre a nota de
+  treino" — known home folders and vault notes, containment-checked
+  in main including symlink escape; executables/scripts never open.
+- "search for …" / "pesquisa por …" — web search.
+- "play … on Spotify" / "toca música de …" — opens Spotify search
+  (press play there; Jarvis does not control playback).
+- "set a timer for 10 minutes for the pasta" / "põe um timer de 10
+  minutos para a massa" — **on-screen countdown ring** appears only
+  while a timer is set: label, pause/resume/cancel, multiple timers,
+  alarm sound + spoken "Timer done" + notification, then it
+  disappears. In-memory only; quitting Jarvis clears timers.
+
+**Confirm card first (write/system tier)** — exact action shown,
+click Confirm or say/type "confirm"/"cancel" ("confirma"/"cancela"):
+
+- "note: …" / "anota …" — appends to vault `Inbox/YYYY-MM-DD.md`
+  (secrets redacted, vault-writing toggle respected).
+- "set volume to 40" / "volume para 40" / "mute" / "volume up" —
+  fixed osascript template from a validated 0–100 integer.
+- "cancel my timers".
+
+**Refused honestly, never faked:** shell/Terminal, deleting files
+(only the Mac-health Trash flow, exact path confirmed), sending
+email/messages (via Muse in chat), screenshots (Cmd+Shift+5),
+screen brightness (no safe standard API on this Intel Mac — F1/F2),
+clicking/typing in other apps, Background/Drive screen-agent modes.
+
+**Training agent** (Saúde panel, "Training agent" chip, or say
+"should I train today?" / "devo treinar hoje?"): deterministic
+train / rest / modify verdict at the top of the Health panel, from
+live Garmin recovery (Body Battery, sleep, HRV vs Leo's own week
+median, resting HR) plus the coach plan in vault
+`Memory/training.md` (fallback: briefing health lines). **The
+Infinity coach is the authority — the agent never cancels a coach
+session.** Red recovery against a hard coach session = conflict
+flagged, suggestion is modify + message the coach. Pain/illness in
+the notes routes to coach/professional, no diagnosis. The app has
+**no Gmail/Treinus access**: Muse seeds the coach plan into the
+vault from Treinus/Gmail and Leo syncs memory — the panel says so.
+"Explain with the brain" is an explicit button; nothing is sent to
+a brain without that click.
+
 ## Actually smart + ancient black hole (v0.18.0)
 
 - **Rich context every message:** profile + briefing + agents +
