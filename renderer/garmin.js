@@ -55,44 +55,116 @@
   async function getJson(path, token, fetchFn) {
     const f = fetchFn ? fetchFn.bind(global) : global.fetch.bind(global);
     const r = await f(BASE + path, { headers: { Authorization: 'Bearer ' + token } });
-    if (!r.ok) throw new Error('Garmin request failed (HTTP ' + r.status + ') for ' + path.split('?')[0]);
-    return r.json();
+    if (!r.ok) { const e = new Error('Garmin request failed (HTTP ' + r.status + ') for ' + path.split('?')[0]); e.status = r.status; throw e; }
+    if (r.status === 204) return null; // empty range: no body
+    const text = await r.text();
+    if (!text) return null;
+    try { return JSON.parse(text); }
+    catch (e) { throw new Error('Garmin returned an unreadable response for ' + path.split('?')[0]); }
   }
   // Defensive extraction: shapes vary; never invent numbers.
   function num(v) { return typeof v === 'number' && Number.isFinite(v) ? v : null; }
-  function pick(obj, paths) {
+  // Range-validated pick: Garmin sentinels (-1/-2 = no data) and
+  // zeros for HR/HRV must never display as real values (Senior
+  // Dev v0.21 H1). Out-of-range -> try next path/fallback.
+  function pick(obj, paths, range) {
     for (const p of paths) {
       let cur = obj;
       for (const k of p.split('.')) cur = cur && typeof cur === 'object' ? cur[k] : undefined;
       const n = num(cur);
-      if (n !== null) return n;
+      if (n === null) continue;
+      if (range && (n < range[0] || n > range[1])) continue;
+      return n;
     }
     return null;
   }
-  function latest(list) {
-    if (Array.isArray(list)) return list.length ? list[list.length - 1] : null;
-    if (list && typeof list === 'object') {
-      const vals = Object.values(list).filter(v => v && typeof v === 'object');
-      return vals.length ? vals[vals.length - 1] : list;
+  const R = { pct: [0, 100], pos: [1, 100000], steps: [0, 1000000], secs: [1, 172800] };
+  // Latest row that actually carries the metric (empty today row
+  // must not shadow yesterday, M1).
+  function latestWith(payload, paths, range) {
+    const rows = sortedRows(payload);
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const v = pick(rows[i], paths, range);
+      if (v !== null) return v;
+    }
+    return null;
+  }
+  // Real envelopes (live-verified shapes, Dec 2026): daily
+  // summaries {data:[...]}, HRV {hrvSummaries:[...]}, sleep/BB
+  // arrays or {data:[...]}. Unwrap any of them.
+  function unwrapList(payload) {
+    if (Array.isArray(payload)) return payload;
+    if (payload && typeof payload === 'object') {
+      for (const k of ['data','hrvSummaries','sleepSummaries','dailySummaries','items','results','summaries'])
+        if (Array.isArray(payload[k])) return payload[k];
+      if (payload.hrvSummary) return [payload.hrvSummary];
+      return [payload];
+    }
+    return [];
+  }
+  function latest(payload) {
+    const list = unwrapList(payload).filter(v => v && typeof v === 'object');
+    if (!list.length) return null;
+    const dated = list.filter(v => typeof (v.calendarDate || v.date) === 'string');
+    if (dated.length) return dated.slice().sort((a,b) =>
+      String(a.calendarDate || a.date).localeCompare(String(b.calendarDate || b.date))).pop();
+    return list[list.length - 1];
+  }
+  function bodyBatteryLatest(bb) {
+    // bodyBatteryValuesArray: [[timestamp, level], ...]
+    const arr = bb && bb.bodyBatteryValuesArray;
+    if (Array.isArray(arr)) for (let i = arr.length - 1; i >= 0; i--) {
+      const row = arr[i];
+      if (Array.isArray(row) && typeof row[1] === 'number' && row[1] >= 0 && row[1] <= 100) return row[1];
+      if (row && typeof row === 'object' && typeof row.value === 'number' && row.value >= 0 && row.value <= 100) return row.value;
     }
     return null;
   }
   function summarise(data) {
-    const daily = latest(data && data.daily);
-    const sleep = latest(data && data.sleep);
-    const hrv = latest(data && data.hrv);
-    const bb = latest(data && data.bodyBattery);
-    const out = {
-      steps: daily && pick(daily, ['movement.totalSteps', 'totalSteps', 'steps']),
-      restingHr: daily && pick(daily, ['heartRate.restingHeartRate', 'restingHeartRate']),
-      stress: daily && pick(daily, ['stress.averageStressLevel', 'averageStressLevel']),
-      bodyBattery: (bb && pick(bb, ['charged', 'bodyBatteryChargedValue', 'currentValue'])) ??
-        (daily && pick(daily, ['bodyBattery.currentValue', 'bodyBatteryChargedValue'])),
-      sleepScore: sleep && pick(sleep, ['sleepScores.overall.value', 'sleepScore', 'overallScore']),
-      sleepSeconds: sleep && pick(sleep, ['sleepTimeSeconds', 'totalSleepSeconds', 'durationSeconds']),
-      hrvMs: hrv && pick(hrv, ['lastNightAvg', 'weeklyAvg', 'hrvValue', 'averageHrv'])
+    const d = data || {};
+    const bbRows = sortedRows(d.bodyBattery);
+    const dailyRows = sortedRows(d.daily);
+    const bbPaths = ['bodyBattery.latestValue','bodyBattery.endOfDayValue','bodyBattery.currentValue'];
+    // Recency-aware: today's daily value, else BB endpoint's
+    // latest valid level, else historical daily (Senior Dev).
+    let bb = dailyRows.length ? pick(dailyRows[dailyRows.length - 1], bbPaths, R.pct) : null;
+    if (bb === null) for (let i = bbRows.length - 1; i >= 0 && bb === null; i--)
+      bb = bodyBatteryLatest(bbRows[i]);
+    if (bb === null) bb = latestWith(d.daily, bbPaths, R.pct);
+    return {
+      steps: latestWith(d.daily, ['movement.steps.value','movement.totalSteps','totalSteps','steps'], R.steps),
+      restingHr: latestWith(d.daily, ['heartRate.restingValue','heartRate.restingHeartRate','restingHeartRate'], [20, 220]),
+      stress: latestWith(d.daily, ['stress.avgLevel','stress.averageStressLevel','averageStressLevel'], R.pct),
+      bodyBattery: bb,
+      sleepScore: latestWith(d.sleep, ['sleepScores.overall.value','sleepScore','overallScore'], R.pct),
+      sleepSeconds: latestWith(d.sleep, ['sleepTimeSeconds','totalSleepSeconds','durationSeconds'], R.secs),
+      hrvMs: latestWith(d.hrv, ['lastNightAvg'], [1, 500])
     };
-    return out;
+  }
+  function sortedRows(payload) {
+    return unwrapList(payload).filter(v => v && typeof v === 'object')
+      .slice().sort((a,b) => String(a.calendarDate || a.date || '')
+        .localeCompare(String(b.calendarDate || b.date || '')));
+  }
+  function series(data) {
+    const d = data || {};
+    return {
+      daily: sortedRows(d.daily).map(r => ({
+        date: r.calendarDate || r.date || '',
+        steps: pick(r, ['movement.steps.value','movement.totalSteps','totalSteps','steps'], R.steps),
+        restingHr: pick(r, ['heartRate.restingValue','heartRate.restingHeartRate','restingHeartRate'], [20,220]),
+        stress: pick(r, ['stress.avgLevel','stress.averageStressLevel','averageStressLevel'], R.pct),
+        bodyBattery: pick(r, ['bodyBattery.latestValue','bodyBattery.endOfDayValue','bodyBattery.currentValue'], R.pct) })),
+      sleep: sortedRows(d.sleep).map(r => ({
+        date: r.calendarDate || r.date || '',
+        score: pick(r, ['sleepScores.overall.value','sleepScore','overallScore'], R.pct),
+        seconds: pick(r, ['sleepTimeSeconds','totalSleepSeconds','durationSeconds'], R.secs),
+        deep: pick(r, ['deepSleepSeconds'], [0,172800]), light: pick(r, ['lightSleepSeconds'], [0,172800]),
+        rem: pick(r, ['remSleepSeconds'], [0,172800]), awake: pick(r, ['awakeSleepSeconds'], [0,172800]) })),
+      hrv: sortedRows(d.hrv).map(r => ({
+        date: r.calendarDate || r.date || '',
+        hrv: pick(r, ['lastNightAvg'], [1,500]) }))
+    };
   }
   function healthLines(summary, lang) {
     const pt = lang === 'pt';
@@ -103,7 +175,7 @@
     };
     add('Body Battery', summary.bodyBattery);
     add(pt ? 'Pontuação do sono' : 'Sleep score', summary.sleepScore);
-    if (summary.sleepSeconds)
+    if (summary.sleepSeconds > 0)
       lines.push((pt ? 'Sono' : 'Sleep') + ': ' +
         Math.floor(summary.sleepSeconds / 3600) + 'h' +
         String(Math.floor((summary.sleepSeconds % 3600) / 60)).padStart(2, '0'));
@@ -120,15 +192,23 @@
     const o = opts || {};
     const token = await obtainToken(apiKey, o.fetchFn);
     const eps = endpoints(o.now);
-    const data = {};
+    const data = {}; const diagnostics = [];
     await Promise.all(Object.entries(eps).map(async ([name, path]) => {
-      try { data[name] = await getJson(path, token, o.fetchFn); }
-      catch (err) { data[name] = null; data[name + 'Error'] = err.message; }
+      try {
+        data[name] = await getJson(path, token, o.fetchFn);
+        const rows = unwrapList(data[name]).filter(v => v && typeof v === 'object');
+        diagnostics.push(name + ': HTTP 200, ' + rows.length + ' row' + (rows.length === 1 ? '' : 's') +
+          (rows.length ? ' [' + Object.keys(rows[rows.length-1]).slice(0,8).join(',') + ']' : ''));
+      } catch (err) {
+        data[name] = null; data[name + 'Error'] = err.message;
+        diagnostics.push(name + ': ' + err.message);
+      }
     }));
-    return { summary: summarise(data), data };
+    diagnostics.sort();
+    return { summary: summarise(data), series: series(data), data, diagnostics };
   }
   const api = { BASE, TOKEN_URL, KEY_PAGE, UNAVAILABLE, isoDate, endpoints,
-    obtainToken, getJson, summarise, healthLines, fetchHealth };
+    obtainToken, getJson, summarise, healthLines, fetchHealth, unwrapList, series };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisGarmin = api;
 })(typeof window !== 'undefined' ? window : globalThis);

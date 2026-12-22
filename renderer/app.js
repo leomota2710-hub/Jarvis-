@@ -1709,16 +1709,25 @@ async function renderTopicPanel(topic, lang) {
   if (panelStale(body)) return;
   if (topic === 'training' && typeof JarvisGarmin !== 'undefined') {
     if (settings.garminKey) {
+      let connectingNote = null;
       try {
-        body.append(hudEl('p','hudNote', pt ? 'A ligar ao Garmin…' : 'Connecting to Garmin…'));
-        const { summary, data } = await JarvisGarmin.fetchHealth(settings.garminKey);
+        connectingNote = hudEl('p','hudNote', pt ? 'A ligar ao Garmin…' : 'Connecting to Garmin…'); body.append(connectingNote);
+        const { summary, series, data, diagnostics } = await JarvisGarmin.fetchHealth(settings.garminKey);
+        if (connectingNote) connectingNote.remove();
         if (panelStale(body)) return;
         const errs = Object.keys(data||{}).filter(k=>k.endsWith('Error')).map(k=>data[k]);
         const glines = JarvisGarmin.healthLines(summary, lang);
         const hasData = glines.length > 1;
         hudSection(body, pt ? 'Garmin (ao vivo)' : 'Garmin (live)', hasData ? glines : [pt?'Garmin ligou mas não devolveu dados legíveis.':'Garmin connected but returned no readable data.', ...errs, ...glines]);
+        if (typeof JarvisHealthCharts !== 'undefined') {
+          const g = hudEl('div', 'healthGraphics');
+          g.innerHTML = JarvisHealthCharts.healthGraphics(series, summary);
+          body.append(g);
+        }
         if (hasData && errs.length) body.append(hudEl('p','hudNote',(pt?'Alguns dados Garmin falharam: ':'Some Garmin data failed: ')+errs.join(' · ')));
+        if (diagnostics && diagnostics.length) body.append(hudEl('p','hudNote','Garmin diag: ' + diagnostics.join(' · ')));
       } catch (err) {
+        if (connectingNote) connectingNote.remove();
         if (panelStale(body)) return;
         body.append(hudEl('p', 'hudNote', (pt ? 'Garmin: ' : 'Garmin: ') + err.message +
           (pt ? ' A mostrar o briefing do cofre.' : ' Showing the vault briefing instead.')));

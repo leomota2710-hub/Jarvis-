@@ -363,3 +363,13 @@ body.dimmed main{opacity:.55}
 
 .srOnly{position:absolute;width:1px;height:1px;overflow:hidden;
   clip:rect(0 0 0 0);white-space:nowrap}
+
+.healthGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:12px 0}
+.healthCard{background:rgba(10,25,47,.72);border:1px solid rgba(125,211,252,.18);border-radius:14px;padding:12px 14px}
+.healthCardHead{display:flex;justify-content:space-between;align-items:baseline;color:#7dd3fc;font-size:12px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px}
+.healthCardHead strong{color:#eaf6ff;font-size:16px;letter-spacing:0}
+.healthSvg{width:100%;height:auto;display:block}
+.healthSvg.gauge{max-width:190px;margin:0 auto}
+.healthLegend{color:var(--muted);font-size:11px;margin:6px 0 0}
+.healthLegend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 4px 0 10px}
+.healthLegend i:first-child{margin-left:0}
