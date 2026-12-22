@@ -145,7 +145,7 @@ let view = W.composeWatchtower({ now, lang: 'en', formal: true,
 assert.deepStrictEqual(view.sections.map(s => s.id),
   ['calendar', 'tasks', 'inbox', 'memory', 'conflicts', 'approvals']);
 assert.deepStrictEqual(view.counts,
-  { calendar: 2, tasks: 2, inbox: 1, memory: 7, conflicts: 1, approvals: 5, timedBlocks: 2 });
+  { calendar: 2, tasks: 2, inbox: 1, memory: 14, conflicts: 1, approvals: 5, timedBlocks: 2 });
 assert.ok(view.sections[0].lines[0].includes('Shift at work'));
 assert.ok(/Possible conflict/.test(view.sections[4].lines[0]));
 assert.ok(view.summary.includes('1 possible conflict'));

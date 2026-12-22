@@ -159,3 +159,49 @@ assert.ok(mainSrc.includes('https://www.google.com/search?q='),
   'default search is Google');
 assert.ok(!mainSrc.includes('duckduckgo'), 'no DuckDuckGo default');
 console.log('intents v0.22.1 phrases ok');
+
+// --- compound search + open first result (Leo 2026-12-22) ---
+assert.deepStrictEqual(P('search Mont Blanc weather and open first link'),
+  { type: 'search-open-first', query: 'Mont Blanc weather', lang: 'en' });
+assert.strictEqual(P('search for flights then open the first result').query, 'flights');
+assert.strictEqual(P('open google search flights and click first link').query, 'flights');
+assert.strictEqual(P('open Google and search for flights then open the first result').query, 'flights');
+assert.strictEqual(P('google flights and open first result').type, 'search-open-first');
+assert.strictEqual(P('search flights on Google and open first link').query, 'flights');
+assert.strictEqual(P('Jarvis, search X and click on the first link please').query, 'X');
+assert.strictEqual(P('search fish and chips and open first link').query, 'fish and chips');
+assert.deepStrictEqual(P('pesquisa voos e abre o primeiro resultado'),
+  { type: 'search-open-first', query: 'voos', lang: 'pt' });
+assert.strictEqual(P('pesquisa por voos baratos e clica no primeiro link').query, 'voos baratos');
+assert.strictEqual(P('procura treino z2 depois clica no primeiro resultado').query, 'treino z2');
+assert.strictEqual(P('abre o google e pesquisa voos e abre o primeiro resultado').query, 'voos');
+assert.strictEqual(I.tierFor(P('search x and open first link')), 'auto');
+// no query yet: ask, and the pending reply keeps the compound
+assert.strictEqual(P('search and open first link').pending, 'search-open-first');
+assert.deepStrictEqual(
+  I.parsePendingReply('flights', { kind: 'search-open-first', lang: 'en' }),
+  { type: 'search-open-first', query: 'flights', lang: 'en' });
+// not compound: no conjunction, or a different second action
+assert.deepStrictEqual(P('search how to open first link'),
+  { type: 'search', query: 'how to open first link', lang: 'en' });
+assert.strictEqual(P('search fish and chips').type, 'search');
+
+// --- bare open first result (parent resolves via last search) ---
+assert.deepStrictEqual(P('open first link'), { type: 'open-first-result', lang: 'en' });
+assert.deepStrictEqual(P('click the first result'), { type: 'open-first-result', lang: 'en' });
+assert.deepStrictEqual(P('open the first one'), { type: 'open-first-result', lang: 'en' });
+assert.deepStrictEqual(P('abre o primeiro resultado'), { type: 'open-first-result', lang: 'pt' });
+assert.deepStrictEqual(P('clica no primeiro link'), { type: 'open-first-result', lang: 'pt' });
+assert.strictEqual(I.tierFor(P('open first link')), 'auto');
+assert.ok(/first result/.test(I.describeIntent(P('search x and open first link'))));
+assert.ok(/última pesquisa/.test(I.describeIntent(P('abre o primeiro link'))));
+assert.ok(/no earlier search/.test(I.deniedLine(
+  { type: 'denied', reason: 'no-last-search', lang: 'en' })));
+
+// --- luckyUrl: btnI top-result redirect, bounded like query ---
+assert.strictEqual(I.luckyUrl('mont blanc'),
+  "https://www.google.com/search?q=mont%20blanc&btnI=I%27m%20Feeling%20Lucky");
+assert.strictEqual(I.luckyUrl(''), null);
+assert.strictEqual(I.luckyUrl('x'.repeat(201)), null);
+assert.strictEqual(I.luckyUrl(null), null);
+console.log('intents compound search-open-first ok');

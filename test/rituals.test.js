@@ -130,7 +130,7 @@ const Brain = require('../renderer/brain.js');
   // --- agents roster + reports ---
   const roster = R.agentRoster(R.parseAgentReports(
     '- Scout: [working] checking repos (2026-12-21)\n- Publisher: [needs-ok] draft waiting\n- Nobody: [ready] x'));
-  assert.strictEqual(roster.length, 7);
+  assert.strictEqual(roster.length, 14);
   assert.strictEqual(roster.find(a => a.id === 'scout').status, 'working');
   assert.ok(roster.find(a => a.id === 'scout').lastReport.includes('checking repos'));
   assert.strictEqual(roster.find(a => a.id === 'publisher').status, 'needs-ok');
@@ -197,5 +197,5 @@ assert.strictEqual(R.detectCommand('can you walk me through your agents').walkth
 assert.strictEqual(R.detectCommand('apresenta-me todos os agentes').walkthrough, true);
 assert.strictEqual(R.detectCommand('I walked through my agents list yesterday'), null);
 const wl = R.agentsWalkthroughLine(R.agentRoster({}), 'en', true);
-assert.ok(wl.includes('7 agents') && wl.includes('Scout') && wl.includes('Senior Dev') && wl.includes('wait for your OK'));
+assert.ok(wl.includes('14 agents') && wl.includes('Scout') && wl.includes('Senior Dev') && wl.includes('wait for your OK'));
 console.log('agents walkthrough PASS');

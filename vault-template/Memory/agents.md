@@ -6,10 +6,17 @@
 > exactly this — no live status is invented. Publisher and Inbox
 > always need Leo's OK before anything goes out.
 
-- Scout: [ready] no report yet
-- Builder: [ready] no report yet
-- Senior Dev: [ready] no report yet
-- Editor: [ready] no report yet
+- Chief of Staff: [ready] coordinating Jarvis build (2026-12-22)
+- Scout: [ready] standing by
+- Builder: [working] building Jarvis v0.23 cinematic design + intent understanding (2026-12-22)
+- Senior Dev: [working] reviewing v0.23 before GitHub (2026-12-22)
+- Editor: [ready] waiting for Leo's test video
+- Designer: [ready] standing by
+- Director: [ready] standing by
+- Cinematographer: [ready] standing by
+- Sound Designer: [ready] standing by
+- Scriptwriter: [ready] standing by
+- Roteirista: [ready] standing by
 - Publisher: [needs-ok] nothing published without Leo's approval
 - Inbox: [needs-ok] triage only; deleting needs Leo's approval
-- Training: [ready] no report yet
+- Training: [ready] Garmin + coach verdict in the app

@@ -7,8 +7,12 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<!-- v0.23 cinematic backdrop: CSS starfield + depth vignette,
+     purely decorative, transform/opacity animation only. -->
+<div id="starfield" aria-hidden="true"></div>
+<div id="vignette" aria-hidden="true"></div>
 <header>
-  <div class="brand"><span class="dot"></span> JARVIS <span id="modeBadge" class="badge">demo mode</span> <span id="contextBadge" class="badge" title="Vault context sent with your last message">context: —</span> <span id="costBadge" class="badge" title="Estimated chat API cost, all time / last reply">cost: —</span></div>
+  <div class="brand"><span class="dot"></span> JARVIS <span id="onlinePill" title="Jarvis status"><i aria-hidden="true"></i>ONLINE</span> <span id="modeBadge" class="badge">demo mode</span> <span id="contextBadge" class="badge" title="Vault context sent with your last message">context: —</span> <span id="costBadge" class="badge" title="Estimated chat API cost, all time / last reply">cost: —</span></div>
   <div class="headerSpacer"></div>
   <button class="chip" id="memoryBtn" title="Shared memory status" aria-expanded="false" aria-controls="memoryPanel">Memory: not connected</button>
   <button class="chip" id="menuBtn" aria-expanded="false" aria-controls="drawer" title="Menu: briefing, agents, brains, Mac health and more">Menu</button>
@@ -74,9 +78,34 @@
       <button type="button" id="demoClose">Close</button>
     </div>
   </section>
+  <!-- Left nav rail (v0.23, Leo's reference mockup). Visual shell:
+       data-panel values match the existing drawer chip routes
+       (chat/briefing/vault/training/channel/agents) so the
+       parent wires clicks to the same panel renderers; Settings
+       uses data-nav because #settingsBtn already exists in header.
+       NOT .chip[data-chip]: tests pin that count at 14. -->
+  <nav id="sideNav" aria-label="Jarvis sections">
+    <div class="navLabel">Navigation</div>
+    <button type="button" class="navItem active" data-panel="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-6v-6H10v6H4z"/></svg><span>Home</span></button>
+    <button type="button" class="navItem" data-panel="briefing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Briefing</span></button>
+    <button type="button" class="navItem" data-panel="vault"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a7 7 0 1 1-7 7M12 3v4M12 7l4 4M5 21h14" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Memory</span></button>
+    <button type="button" class="navItem" data-panel="training"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Health · Garmin</span></button>
+    <button type="button" class="navItem" data-panel="channel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM10 9l5 3-5 3z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Projects</span></button>
+    <button type="button" class="navItem" data-panel="agents"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2 20c1-3 3-4 5-4s4 1 5 4M12 20c1-3 3-4 5-4s4 1 5 4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Agents</span></button>
+    <div class="navSpacer"></div>
+    <button type="button" class="navItem" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="currentColor" stroke-width="1.8"/></svg><span>Settings</span></button>
+    <div class="navFoot"><i aria-hidden="true"></i><span>Systems online</span></div>
+  </nav>
+
   <div id="centre">
   <section id="left">
     <div id="orbWrap">
+      <!-- Hero stage dressing (v0.23): layered glow, orbit rings,
+           data-stream tick ring. Decorative; canvas stays the star. -->
+      <div class="heroGlow" aria-hidden="true"></div>
+      <div class="orbitRing o1" aria-hidden="true"></div>
+      <div class="orbitRing o2" aria-hidden="true"></div>
+      <div class="dataTicks" aria-hidden="true"></div>
       <canvas id="particleCanvas" width="360" height="220" aria-hidden="true"></canvas>
       <div id="orb" class="idle"><div class="ring r1"></div><div class="ring r2"></div><div class="core"></div></div>
       <div id="orbState" aria-live="polite">Systems online</div>
@@ -113,7 +142,11 @@
     </section>
     <div id="messages" role="log" aria-live="polite" aria-label="Conversation with Jarvis"></div>
     <form id="composer">
+      <!-- Composer mic (v0.23): parent wires click -> #talkBtn.
+           Waveform bars are decorative, animate on focus-within. -->
+      <button type="button" id="composerMic" data-nav="talk" title="Talk to Jarvis" aria-label="Talk to Jarvis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
       <input id="input" type="text" placeholder="Message Jarvis…" aria-label="Message Jarvis" autocomplete="off">
+      <span class="waveBars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
       <button type="submit" id="sendBtn">Send</button>
     </form>
   </section>
@@ -124,6 +157,7 @@
        agent status only from vault Memory/agents.md. Hidden in
        showcase/mini and on narrow windows. -->
   <aside id="rail" aria-label="Galway weather, today, news and agents">
+    <div class="railHead"><span>System status</span><i aria-hidden="true"></i></div>
     <section class="railCard" id="weatherCard">
       <h3>Galway</h3>
       <div id="railWeather" aria-live="polite"><p class="railNote">Loading weather…</p></div>
@@ -269,6 +303,7 @@
 <script src="particles.js"></script>
 <script src="garmin.js"></script>
 <script src="intents.js"></script>
+<script src="intentbrain.js"></script>
 <script src="timers.js"></script>
 <script src="training.js"></script>
 <script src="healthcharts.js"></script>

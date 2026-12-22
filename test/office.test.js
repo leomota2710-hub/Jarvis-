@@ -41,7 +41,7 @@ for (const text of [
 
 // --- compose: no vault reports = nobody working, honest counts ---
 const empty = O.composeOffice({ reportsText: '', brains: {}, lang: 'en' });
-assert.strictEqual(empty.counts.agents, 12);
+assert.strictEqual(empty.counts.agents, 14);
 assert.strictEqual(empty.counts.working, 0);
 assert.strictEqual(empty.counts.needsOk, 2); // Publisher + Inbox
 assert.strictEqual(empty.counts.brainsConnected, 0);

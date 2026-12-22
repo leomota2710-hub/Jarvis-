@@ -44,6 +44,9 @@
     { id: 'operations', name: 'Operations', namePt: 'Operações' }
   ];
   const AGENTS = [
+    { id: 'chief-of-staff', name: 'Chief of Staff', room: 'operations', status: 'ready',
+      role: 'Coordinates the team and the day',
+      rolePt: 'Coordena a equipe e o dia' },
     { id: 'scout', name: 'Scout', room: 'research', status: 'ready',
       role: 'Researches GitHub, Instagram and the web',
       rolePt: 'Pesquisa GitHub, Instagram e a web' },
@@ -71,6 +74,9 @@
     { id: 'scriptwriter', name: 'Scriptwriter', room: 'studio', status: 'ready',
       role: 'Demo scripts and closing lines',
       rolePt: 'Roteiros de demonstração e frases finais' },
+    { id: 'roteirista', name: 'Roteirista', room: 'studio', status: 'ready',
+      role: 'Portuguese scripts for the channel',
+      rolePt: 'Roteiros em português para o canal' },
     { id: 'publisher', name: 'Publisher', room: 'operations', status: 'needs-ok',
       role: 'Posts only with your explicit OK',
       rolePt: 'Publica só com o teu OK explícito' },

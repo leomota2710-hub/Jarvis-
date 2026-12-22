@@ -18,6 +18,31 @@
 // deleting files, running shell commands, screenshots, screen
 // brightness (no safe standard macOS API on this Intel Mac),
 // clicking/typing in other apps.
+//
+// Compound search intents (Leo 2026-12-22: "open a site and click
+// first link" just opened Google — intent was not understood):
+//   {type:'search-open-first', query, lang}
+//     "search X and open first link", "google X then click the
+//     first result", "open Google search X and click first link",
+//     PT "pesquisa X e abre o primeiro resultado", etc.
+//     Parent execution: remember query as lastSearch, then open
+//     luckyUrl(query) (Google btnI "I'm Feeling Lucky", which
+//     redirects to the top result) via hands.openUrl. Caveat:
+//     btnI can occasionally land on the results page instead
+//     (no clear top hit / consent wall) — keeping lastSearch set
+//     means a follow-up "open first result" retries the same
+//     query. Auto tier (open/search = auto, reversible).
+//   {type:'open-first-result', lang}
+//     Bare "open/click the first link/result" (PT "abre/clica no
+//     primeiro resultado"). Carries NO query: parent resolves it
+//     from its remembered last search query; with none remembered
+//     it should show deniedLine({type:'denied',
+//     reason:'no-last-search', lang}) instead of guessing.
+//   A compound ask with no query ("search and open first link")
+//     returns denied/search-query with pending:'search-open-first';
+//     parsePendingReply then completes it as search-open-first.
+// Shapes use `type` like every existing intent (not `kind`) so
+// tierFor/describeIntent/runIntent treat them uniformly.
 // Works in renderer (window.JarvisIntents) and Node (tests, main).
 (function (global) {
   'use strict';
@@ -185,7 +210,7 @@
     if (!raw0 || raw0.length > 600) return null;
     const raw = stripAddress(raw0);
     const t = fold(raw).replace(/[.!?]+$/, '');
-    const pt = /\b(abre|abrir|mostra|pesquisa|procura|toca|anota|aponta|poe|define|temporizador|lembra|volume para|brilho|silencia|nota de|segundos|minutos|horas|cofre|cancela|confirma)\b/.test(t);
+    const pt = /\b(abre|abrir|mostra|pesquisa|procura|toca|anota|aponta|poe|define|temporizador|lembra|volume para|brilho|silencia|nota de|segundos|minutos|horas|cofre|cancela|confirma|clica|primeiro|primeira|resultado)\b/.test(t);
     const lang = pt ? 'pt' : 'en';
     let m;
 
@@ -287,6 +312,40 @@
     if (/^(play music|play some music|put on some music|toca musica|poe musica|poe uma musica)$/.test(t))
       return { type: 'music', query: '', lang };
 
+    // ----- compound: search + open first result (auto) -----
+    // Tail = "and/then open|click the first link/result" (EN) or
+    // "e/depois abre|clica no primeiro link/resultado" (PT). The
+    // query capture is non-greedy but the tail is end-anchored, so
+    // "search fish and chips and open first link" keeps the full
+    // query, while a plain "search how to open first link" (no
+    // conjunction) stays an ordinary search below.
+    const FIRST_TAIL =
+      '(?:,?\\s+(?:and|then|e|depois|e\\s+depois)\\s+(?:please\\s+|por\\s+favor\\s+)?' +
+      '(?:(?:open|click(?:\\s+on)?|go\\s+to)\\s+(?:the\\s+)?(?:first|1st|top)\\s+(?:link|result|hit|site|page|one)?' +
+      '|(?:abre|abrir|clica(?:\\s+(?:em|no|na))?|vai\\s+para)\\s+(?:o\\s+|a\\s+)?primeir[oa]\\s*(?:link|resultado|site|p[áa]gina)?))';
+    const compound =
+      raw.match(new RegExp('^(?:open|abre|abrir)\\s+(?:the\\s+|o\\s+)?google(?:\\.com)?[\\s,]+(?:(?:and|e)\\s+)?(?:search|pesquisa|procura|busca)\\s+(?:for\\s+|por\\s+)?(.+?)' + FIRST_TAIL + '[.!?]*$', 'i')) ||
+      raw.match(new RegExp('^(?:search|google|pesquisa|procura|busca|look\\s+up)\\s+(?:(?:on|in|no|na)\\s+google\\s+)?(?:for\\s+|por\\s+)?(.+?)' + FIRST_TAIL + '[.!?]*$', 'i'));
+    if (compound) {
+      const q = compound[1].trim().replace(/[.!?]+$/, '')
+        .replace(/\s+(?:on|in|no|na)\s+google$/i, '')
+        .replace(/^["“”']|["“”']$/g, '').trim();
+      if (q && q.length <= 200 && fold(q) !== 'google')
+        return { type: 'search-open-first', query: q, lang };
+      return { type: 'denied', reason: 'search-query',
+        pending: 'search-open-first', lang };
+    }
+    if (/^(?:search|google|pesquisa|procura|busca)(?:\s+(?:on|in|no|na)\s+google)?(?:\s+(?:for|por))?\s*(?:,?\s+(?:and|then|e|depois)\s+(?:open|click|abre|abrir|clica)\b.*)$/i.test(raw) &&
+        /\b(?:first|1st|top|primeir[oa])\b/i.test(raw))
+      return { type: 'denied', reason: 'search-query',
+        pending: 'search-open-first', lang };
+    // Bare "open/click the first link/result" — parent resolves
+    // via its remembered last search (see header). Must precede
+    // the generic open-match, which would deny it as unknown.
+    if (/^(?:open|click(?:\s+on)?|go\s+to)\s+(?:the\s+)?(?:first|1st|top)\s*(?:link|result|hit|site|page|one)?$/i.test(t) ||
+        /^(?:abre|abrir|clica(?:\s+(?:em|no|na))?|vai\s+para)\s+(?:o\s+|a\s+)?primeir[oa]\s*(?:link|resultado|site|pagina)?$/i.test(t))
+      return { type: 'open-first-result', lang };
+
     // ----- web search (auto; Google per Leo 2026-12-22) -----
     if (/^(open|abre|abrir)\s+(o\s+|the\s+)?google(\.com)?$/.test(t))
       return { type: 'open-url', url: 'https://www.google.com/', lang };
@@ -335,7 +394,7 @@
       // Folder: "downloads", "downloads folder", "pasta downloads"
       const folderArg = arg.replace(/\s+(folder|pasta)$/, '')
         .replace(/^(folder|pasta)\s+/, '').replace(/^my\s+/, '').replace(/^a\s+minha\s+/, '');
-      if (FOLDERS[folderArg]) {
+      if (Object.hasOwn(FOLDERS, folderArg)) {
         const f = FOLDERS[folderArg];
         return { type: 'open-path', scope: f.scope, rel: f.rel, label: f.label, lang };
       }
@@ -343,7 +402,7 @@
       // ("open briefing", "open training") stay with the panels.
       const noteArg = arg.replace(/\s+(note|nota)$/, '')
         .replace(/^(note|nota)\s+(de\s+|do\s+|da\s+)?/, '');
-      if (noteArg !== arg && NOTES[noteArg])
+      if (noteArg !== arg && Object.hasOwn(NOTES, noteArg))
         return { type: 'open-path', scope: 'vault', rel: NOTES[noteArg],
           label: NOTES[noteArg], lang };
       // Explicit relative vault/home file: Memory/training.md
@@ -354,7 +413,7 @@
       if (argRaw.includes('..') || argRaw.startsWith('/') || argRaw.startsWith('~'))
         return denied('path', lang);
       // App allowlist (exact alias only).
-      if (APPS[arg]) return { type: 'open-app', app: APPS[arg], lang };
+      if (Object.hasOwn(APPS, arg)) return { type: 'open-app', app: APPS[arg], lang };
       // "open <something>" we cannot do safely: say so instead of
       // letting the brain pretend. Panel names are excluded by
       // app.js ordering only if we return null for them here.
@@ -383,10 +442,10 @@
       return { type: 'timer', seconds, label: pending.label || '',
         lang: pending.lang || 'en' };
     }
-    if (pending.kind === 'search') {
+    if (pending.kind === 'search' || pending.kind === 'search-open-first') {
       const q = raw.trim().replace(/[.!?]+$/, '');
       if (!q || q.length > 200) return null;
-      return { type: 'search', query: q, lang: pending.lang || 'en' };
+      return { type: pending.kind, query: q, lang: pending.lang || 'en' };
     }
     return null;
   }
@@ -418,6 +477,12 @@
       case 'open-url': return (pt ? 'Abrir ' : 'Open ') + intent.url;
       case 'open-path': return (pt ? 'Abrir ' : 'Open ') + intent.label;
       case 'search': return (pt ? 'Pesquisar no Google: ' : 'Search Google for: ') + intent.query;
+      case 'search-open-first': return pt
+        ? 'Pesquisar no Google e abrir o primeiro resultado: ' + intent.query
+        : 'Search Google and open the first result: ' + intent.query;
+      case 'open-first-result': return pt
+        ? 'Abrir o primeiro resultado da última pesquisa'
+        : 'Open the first result of the last search';
       case 'music': return intent.query
         ? (pt ? 'Abrir o Spotify e pesquisar: ' : 'Open Spotify and search: ') + intent.query
         : (pt ? 'Abrir o Spotify' : 'Open Spotify');
@@ -459,6 +524,8 @@
         : 'How long, Sir? Just say the duration — for example "10 minutes".',
       'search-query': pt ? 'Pesquisar o quê no Google, senhor?'
         : 'Search Google for what, Sir?',
+      'no-last-search': pt ? 'Ainda não tenho uma pesquisa anterior nesta sessão, senhor — diz-me o que pesquisar e abro logo o primeiro resultado.'
+        : 'I have no earlier search this session yet, Sir — tell me what to search and I will open the first result straight away.',
       'note-length': pt ? 'Essa nota é demasiado longa ou curta para guardar assim, senhor — tenta uma frase mais curta.'
         : 'That note is too long or too short to file like that, Sir — try a shorter line.',
       'volume-range': pt ? 'O volume vai de 0 a 100, senhor.' : 'Volume runs 0 to 100, Sir.'
@@ -466,9 +533,24 @@
     return lines[intent.reason] || (pt ? 'Não consigo fazer isso com segurança, senhor.' : 'I cannot do that safely, Sir.');
   }
 
+  // Google "I'm Feeling Lucky" URL for search-open-first /
+  // open-first-result execution: btnI makes Google redirect to
+  // the top result instead of showing the results page. Pure and
+  // bounded like the query slot; null for an unusable query.
+  // Parent: hands.openUrl(luckyUrl(query)) after remembering the
+  // query as lastSearch (btnI can still land on results — see
+  // header caveat — so the retry path must stay available).
+  function luckyUrl(query) {
+    if (typeof query !== 'string') return null;
+    const q = query.trim();
+    if (!q || q.length > 200) return null;
+    return 'https://www.google.com/search?q=' + encodeURIComponent(q) +
+      '&btnI=' + encodeURIComponent("I'm Feeling Lucky").replace(/'/g, '%27');
+  }
+
   const api = { APPS, APP_NAMES, FOLDERS, NOTES, fold, validateUrl,
     isPrivateHost, parseDuration, parseIntent, parseConfirmReply, parsePendingReply,
-    tierFor, requiresConfirmation, describeIntent, deniedLine, fmtDuration };
+    tierFor, requiresConfirmation, describeIntent, deniedLine, fmtDuration, luckyUrl };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisIntents = api;
 })(typeof window !== 'undefined' ? window : globalThis);

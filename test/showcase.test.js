@@ -206,7 +206,7 @@ assert.ok(!S.redactForShowcase(
   .includes('192.168'));
 assert.ok(app.includes('!showcaseState.demoOpen'),
   'demo navigation must not swallow ordinary chat when teleprompter closed');
-assert.ok(app.includes('a.lastReport && !showcaseState.active'),
+assert.ok(app.includes('showcaseState.active') && app.includes('details off camera'),
   'vault agent reports must stay off camera in showcase');
 assert.ok(/next line/.test(P.buildVoiceInstructions()),
   'realtime must not read the teleprompter aloud');

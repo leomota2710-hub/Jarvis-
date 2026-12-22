@@ -536,6 +536,18 @@ document.querySelectorAll('.chip[data-chip]').forEach(c => c.addEventListener('c
   else if (chip === 'system') runSystemCheck(lastLang, panel);
 }));
 
+// v0.23 left nav rail: same panel routes as drawer chips.
+document.querySelectorAll('.navItem[data-panel]').forEach(n => n.addEventListener('click', () => {
+  document.querySelectorAll('.navItem').forEach(x => x.classList.remove('active'));
+  n.classList.add('active');
+  const chip = document.querySelector('.chip[data-chip="' + n.dataset.panel + '"]');
+  if (chip) chip.click();
+}));
+document.querySelectorAll('.navItem[data-nav="settings"]').forEach(n =>
+  n.addEventListener('click', () => $('#settingsBtn').click()));
+const composerMic = document.getElementById('composerMic');
+if (composerMic) composerMic.addEventListener('click', () => $('#talkBtn').click());
+
 // Voice conversation: tap Talk once -> listen -> transcribe -> brain ->
 // spoken reply (STATUS: SPEAKING) -> auto-listen again, hands-free.
 // Tap Talk again to stop. Silence detection ends each utterance.
@@ -1339,6 +1351,7 @@ let pendingPrompt = null; // {kind:'timer'|'search', label, lang} — Jarvis jus
 let activeTimers = [];
 let timerInterval = null;
 let lastTrainingVerdict = null;
+let lastSearchQuery = null; // v0.23: 'open first result' resolves against this
 
 function intentResultLine(intent, ok, detail) {
   const pt = intent.lang === 'pt';
@@ -1350,7 +1363,7 @@ function intentResultLine(intent, ok, detail) {
     ? (s) => JarvisBrain.redactSecrets(String(s || '')) : (s) => String(s || '');
   const what = redact(JarvisIntents.describeIntent(intent));
   detail = detail ? redact(detail) : detail;
-  if (ok) return (pt ? 'Feito, senhor: ' : 'Done, Sir: ') + what +
+  if (ok) return (pt ? 'Entendido, senhor — feito: ' : 'Understood, Sir — done: ') + what +
     (detail ? ' — ' + detail : '') + '.';
   return (pt ? 'Não consegui, senhor: ' : 'I could not do that, Sir: ') + what +
     (detail ? ' — ' + detail : '') + '.';
@@ -1381,8 +1394,27 @@ async function executeIntent(intent) {
       }
       case 'search': {
         if (!hands) return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        lastSearchQuery = { q: intent.query, at: Date.now() };
         const r = await hands.searchWeb(intent.query);
         return { ok: !!(r && r.ok), detail: r && r.error };
+      }
+      case 'search-open-first': {
+        if (!hands) return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        lastSearchQuery = { q: intent.query, at: Date.now() };
+        const url = JarvisIntents.luckyUrl(intent.query);
+        if (!url) return { ok: false, detail: pt ? 'pesquisa inválida' : 'invalid search' };
+        const r = await hands.openUrl(url);
+        return { ok: !!(r && r.ok), detail: (r && r.error) ||
+          (pt ? 'primeiro resultado do Google a abrir' : 'opening the first Google result') };
+      }
+      case 'open-first-result': {
+        if (!hands) return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        if (!lastSearchQuery || Date.now() - lastSearchQuery.at > 30 * 60000)
+          return { ok: false, detail: JarvisIntents.deniedLine(
+            { type: 'denied', reason: 'no-last-search', lang: intent.lang }) };
+        const r = await hands.openUrl(JarvisIntents.luckyUrl(lastSearchQuery.q));
+        return { ok: !!(r && r.ok), detail: (r && r.error) ||
+          (pt ? 'primeiro resultado de: ' + lastSearchQuery.q : 'first result for: ' + lastSearchQuery.q) };
       }
       case 'music': {
         if (!hands) return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
@@ -1471,7 +1503,8 @@ async function runIntent(intent, opts) {
     if (!quiet && opts && opts.voice) await speak(line, true);
     return;
   }
-  if (JarvisIntents.requiresConfirmation(intent)) {
+  if (JarvisIntents.requiresConfirmation(intent) ||
+      (intent.via === 'brain' && (intent.type === 'open-url' || intent.type === 'search-open-first'))) {
     showConfirmCard(intent, opts);
     return;
   }
@@ -1828,6 +1861,29 @@ ask = async function (text, opts) {
   if (s && window.jarvisAPI?.hands) { addMsg('user', text);
     await window.jarvisAPI.hands.searchWeb(s[1]); await logAction('Web search: ' + s[1]);
     addMsg('assistant', 'Opened a web search for: ' + s[1]); return; }
+  // v0.23 brain-assisted intent fallback: natural phrasing the
+  // local parser missed. Brain returns strict JSON, validated
+  // against allowlist in intentbrain.js; never raw commands.
+  if (typeof JarvisIntentBrain !== 'undefined' && JarvisBrain.connectedBrains(settings).length &&
+      /\b(open|search|google|click|timer|play|volume|note|abre|abrir|pesquisa|procura|clica|temporizador|toca|anota)\b/i.test(text)) {
+    try {
+      const bi = await JarvisIntentBrain.classifyWithBrain(text, async (prompt) => {
+        const r = await JarvisBrain.callBrainRouted({ text, settings,
+          history: [{ role: 'user', content: prompt }], vaultNotes: [],
+          serious: true, task: 'quick', maxTokens: 256 });
+        if (r && !r.demo && r.brain) recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
+        return r && r.text;
+      });
+      if (bi && bi.type && bi.type !== 'none') {
+        lastLang = bi.lang || lastLang;
+        addMsg('user', text);
+        history.push({ role: 'user', content:
+          JarvisBrain.redactSecrets ? JarvisBrain.redactSecrets(text) : text });
+        await runIntent(bi, opts);
+        return;
+      }
+    } catch (e) { /* fall through to normal chat */ }
+  }
   await origAsk(text, opts);
   }
   }
@@ -2468,15 +2524,30 @@ async function runAgents(lang, opts) {
   const now = new Date();
   const next = JarvisRituals.nextJob(now);
   const body = showHud(pt ? 'Agentes' : 'Agents');
-  const grid = hudEl('div', 'agentGrid');
+  const working = roster.filter(a => a.status === 'working').length;
+  const head = hudEl('div', 'agentsHead');
+  head.append(hudEl('div', 'agentsTitle', pt ? 'A EQUIPE' : 'THE TEAM'),
+    hudEl('div', 'agentsCounts', roster.length + (pt ? ' agentes · ' : ' agents · ') +
+      working + (pt ? ' a trabalhar agora (segundo o cofre)' : ' working now (per vault report)')));
+  body.append(head);
+  const grid = hudEl('div', 'agentGrid cinematic');
   roster.forEach((a, i) => {
-    const node = hudEl('div', 'agentNode ' + a.status);
-    node.style.animationDelay = (i * 90) + 'ms'; // split-up stagger
-    node.append(hudEl('div', 'orbDot'), hudEl('div', 'name', a.name),
-      hudEl('div', 'role', a.role),
-      hudEl('div', 'status', a.status === 'needs-ok' ? (pt ? 'precisa do teu OK' : 'needs your OK') : a.status));
-    // Vault last-reports can carry personal specifics: never on camera.
-    if (a.lastReport && !showcaseState.active) node.append(hudEl('div', 'report', a.lastReport));
+    const node = hudEl('div', 'agentNode agentCard ' + a.status);
+    node.style.animationDelay = (i * 70) + 'ms';
+    const top = hudEl('div', 'agentTop');
+    top.append(hudEl('div', 'agentAvatar', a.icon || a.name.slice(0, 2).toUpperCase()),
+      hudEl('div', 'statusPill ' + a.status,
+        a.status === 'working' ? (pt ? 'A TRABALHAR' : 'WORKING')
+        : a.status === 'needs-ok' ? (pt ? 'PRECISA DO TEU OK' : 'NEEDS YOUR OK')
+        : (pt ? 'PRONTO' : 'READY')));
+    node.append(top, hudEl('div', 'name', a.name), hudEl('div', 'role', a.role));
+    // Current task: vault report only, honest idle otherwise.
+    // Showcase: task text off camera, status counts stay.
+    const task = showcaseState.active
+      ? (a.status === 'working' ? (pt ? 'Em missão — detalhes fora de câmara' : 'On a mission — details off camera')
+                                : (pt ? 'Em espera' : 'Standing by'))
+      : (a.lastReport || (pt ? 'Em espera — sem tarefa reportada' : 'Standing by — no task reported'));
+    node.append(hudEl('div', 'agentTask', task));
     grid.append(node);
   });
   body.append(grid);

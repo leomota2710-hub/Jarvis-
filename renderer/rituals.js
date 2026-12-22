@@ -283,13 +283,20 @@
   // Honest roster: these agents run via Muse chat / scheduled jobs;
   // the app shows who exists and their last vault report, nothing live.
   const AGENTS = [
-    { id: 'scout', name: 'Scout', role: 'Researches GitHub, Instagram and the web', status: 'ready' },
-    { id: 'builder', name: 'Builder', role: 'Builds what the scouts find', status: 'ready' },
-    { id: 'senior-dev', name: 'Senior Dev', role: 'Reviews every line before GitHub', status: 'ready' },
-    { id: 'editor', name: 'Editor', role: 'Cuts videos: hook, captions, B-roll', status: 'ready' },
-    { id: 'publisher', name: 'Publisher', role: 'Posts only with your explicit OK', status: 'needs-ok' },
-    { id: 'inbox', name: 'Inbox', role: 'Triages email; deleting needs your OK', status: 'needs-ok' },
-    { id: 'training', name: 'Training', role: 'In-app agent: Garmin + coach plan verdict (Saúde / Training agent)', status: 'ready' }
+    { id: 'chief-of-staff', name: 'Chief of Staff', icon: 'CS', role: 'Coordinates the team and the day', status: 'ready' },
+    { id: 'scout', name: 'Scout', icon: 'SC', role: 'Researches GitHub, Instagram and the web', status: 'ready' },
+    { id: 'builder', name: 'Builder', icon: 'BU', role: 'Builds what the scouts find', status: 'ready' },
+    { id: 'senior-dev', name: 'Senior Dev', icon: 'SD', role: 'Reviews every line before GitHub', status: 'ready' },
+    { id: 'editor', name: 'Editor', icon: 'ED', role: 'Cuts videos: hook, captions, B-roll', status: 'ready' },
+    { id: 'designer', name: 'Designer', icon: 'DE', role: 'HUD, thumbnails, channel identity', status: 'ready' },
+    { id: 'director', name: 'Director', icon: 'DI', role: 'Video direction, hook and pacing', status: 'ready' },
+    { id: 'cinematographer', name: 'Cinematographer', icon: 'CI', role: 'Screen recording and framing', status: 'ready' },
+    { id: 'sound-designer', name: 'Sound Designer', icon: 'SO', role: 'Voice, mic and music levels', status: 'ready' },
+    { id: 'scriptwriter', name: 'Scriptwriter', icon: 'SW', role: 'Demo scripts and closing lines', status: 'ready' },
+    { id: 'roteirista', name: 'Roteirista', icon: 'RO', role: 'Portuguese scripts for the channel', status: 'ready' },
+    { id: 'publisher', name: 'Publisher', icon: 'PU', role: 'Posts only with your explicit OK', status: 'needs-ok' },
+    { id: 'inbox', name: 'Inbox', icon: 'IN', role: 'Triages email; deleting needs your OK', status: 'needs-ok' },
+    { id: 'training', name: 'Training', icon: 'TR', role: 'Garmin + coach plan verdict', status: 'ready' }
   ];
   // Parse Memory/agents.md lines like "- Scout: [working] checking repos (2026-12-21)"
   function parseAgentReports(text) {
@@ -297,7 +304,7 @@
     if (!text) return reports;
     for (const rawLine of String(text).split(/\r?\n/)) {
       const m = rawLine.trim().replace(/^[-*+]\s+/, '')
-        .match(/^([A-Za-z][A-Za-z ]{1,20}?)\s*:\s*(?:\[(ready|working|needs[ -]?ok|done)\]\s*)?(.+)$/i);
+        .match(/^([A-Za-z][A-Za-z ]{1,24}?)\s*:\s*(?:\[(ready|working|needs[ -]?ok|done)\]\s*)?(.+)$/i);
       if (!m) continue;
       const agent = AGENTS.find(a => norm(a.name) === norm(m[1]) || a.id === norm(m[1]).replace(/\s+/g, '-'));
       if (!agent) continue;
@@ -310,7 +317,7 @@
   function agentRoster(reports) {
     return AGENTS.map(a => {
       const r = (reports || {})[a.id];
-      return { ...a, status: (r && r.status) || a.status, lastReport: r ? r.report : null };
+      return { ...a, status: a.status === 'needs-ok' ? 'needs-ok' : ((r && r.status) || a.status), lastReport: r ? r.report : null };
     });
   }
   // Spoken walkthrough: introduces each agent by name + role, honest
