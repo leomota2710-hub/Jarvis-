@@ -447,7 +447,7 @@ ipcMain.handle('hands:setVolume', async (e, payload) => {
 });
 ipcMain.handle('hands:searchWeb', async (_e, q) => {
   if (typeof q !== 'string' || !q.trim() || q.length > 200) return { ok: false };
-  await shell.openExternal('https://duckduckgo.com/?q=' + encodeURIComponent(q.trim()));
+  await shell.openExternal('https://www.google.com/search?q=' + encodeURIComponent(q.trim()));
   return { ok: true };
 });
 ipcMain.handle('hands:openApp', async (_e, p) => {

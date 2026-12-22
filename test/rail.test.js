@@ -153,7 +153,7 @@ assert.ok(preload.includes('railNews'));
 
 // version + changelog + README
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.22.0');
+assert.strictEqual(pkg.version, '0.22.1');
 assert.ok(pkg.scripts.test.includes('test/rail.test.js'));
 const changelog = require('../renderer/changelog.js').CHANGELOG;
 assert.ok(/Safe hands \+ Training agent/.test(changelog[0].title) && /v0\.22\.0/.test(changelog[0].title));

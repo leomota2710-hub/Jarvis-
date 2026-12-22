@@ -345,7 +345,7 @@ assert.ok(personality.includes('without repeating the captured thought'));
 
 // Version, test chain, README, changelog.
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.22.0');
+assert.strictEqual(pkg.version, '0.22.1');
 assert.ok(pkg.scripts.test.includes('test/secondbrain.test.js'));
 const readme = read('README.md');
 assert.ok(/Second brain — Obsidian vault upgrade \(v0\.10\.0\)/.test(readme));

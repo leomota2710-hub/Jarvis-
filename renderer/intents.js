@@ -1,4 +1,4 @@
-// Jarvis safe hands (v0.22.0, Leo 2026-12-22: "computer control —
+// Jarvis safe hands (v0.22.1, Leo 2026-12-22: "computer control —
 // Jarvis actually able to do things"). LOCAL deterministic intent
 // parser: chat/voice text -> one allowlisted action, or null for
 // ordinary conversation. The brain/LLM is NEVER in this path and
@@ -173,6 +173,9 @@
   function stripAddress(raw) {
     return String(raw || '').trim()
       .replace(/^(hey|ola|oi)?\s*jarvis[,:]?\s+/i, '')
+      .replace(/^(please|por favor)[, ]+/i, '')
+      .replace(/^(can|could|would) you\s+/i, '')
+      .replace(/^(podes|consegues)\s+/i, '')
       .replace(/[, ]+(please|por favor)[.!?]*$/i, '')
       .trim();
   }
@@ -225,36 +228,42 @@
     if (/^(cancel|stop|cancela|cancelar|para|parar)\b.*\b(timers?|temporizadores)\b/.test(t))
       return { type: 'cancel-timers', lang };
     const timerMatch =
-      raw.match(/^(?:set|start|create)\s+(?:a\s+)?timer\s+(?:for\s+)?(.+)$/i) ||
+      raw.match(/^(?:set|start|create|put)\s+(?:a\s+|the\s+|an\s+)?timer\s*(?:for\s+)?(.+)$/i) ||
       raw.match(/^timer\s+(?:for\s+)?(.+)$/i) ||
-      raw.match(/^(?:p[õo]e|define|cria|inicia|come[çc]a)\s+(?:um\s+)?(?:timer|temporizador)\s+(?:de\s+|para\s+)?(.+)$/i) ||
+      raw.match(/^(?:p[õo]e|define|cria|inicia|come[çc]a|mete)\s+(?:um\s+|o\s+)?(?:timer|temporizador)\s*(?:de\s+|para\s+)?(.+)$/i) ||
       raw.match(/^(?:temporizador|timer)\s+(?:de\s+|para\s+)?(.+)$/i) ||
       raw.match(/^remind me in\s+(.+?)(?:\s+to\s+(.+))?$/i) ||
       raw.match(/^lembra-?me\s+(?:daqui\s+)?(?:a|em)\s+(.+?)(?:\s+de\s+(.+))?$/i);
-    if (/^(set|start|create) (a )?timer$/.test(t) ||
-        /^(poe|define|cria) (um )?(timer|temporizador)$/.test(t))
-      return denied('timer-duration', lang);
+    if (/^(set|start|create|put) (a |the |an )?timer$/.test(t) ||
+        /^timer$/.test(t) ||
+        /^(poe|define|cria|mete) (um |o )?(timer|temporizador)$/.test(t) ||
+        /^temporizador$/.test(t))
+      return { type: 'denied', reason: 'timer-duration', pending: 'timer', label: '', lang };
     if (timerMatch) {
       const rest = timerMatch[1].trim();
-      const seconds = parseDuration(rest);
+      // Bare number = minutes ("set timer 10", Leo-natural).
+      const bare = rest.match(/^(\d{1,3})$/);
+      const seconds = parseDuration(rest) ||
+        (bare && Number(bare[1]) >= 1 && Number(bare[1]) <= 720 ? Number(bare[1]) * 60 : null);
       if (seconds) {
-        // Label: explicit "to X" / "de X" tail, or words left after
-        // removing the duration ("timer for pasta 10 minutes",
-        // "timer de 10 minutos para a massa").
         let label = (timerMatch[2] || '').trim();
         if (!label) {
           const tail = rest.match(/\b(?:for|para)\s+(?:the\s+|a\s+|o\s+)?([a-zA-ZÀ-ÿ][\wÀ-ÿ ]{0,40})$/i);
           const head = rest.match(/^([a-zA-ZÀ-ÿ][\wÀ-ÿ ]{0,40}?)\s+\d/);
           const cand = (tail && !parseDuration(tail[0])) ? tail[1]
             : (head && !/^(timer|temporizador)$/i.test(head[1].trim())) ? head[1] : '';
-          label = cand.replace(/\b(minutes?|mins?|minutos?|seconds?|segundos?|hours?|horas?)\b/gi, '').trim();
+          label = cand.replace(/\b(minutes?|mins?|minutos?|seconds?|segundos?|hours?|horas?|de|para|for)\b/gi, '').trim();
           if (/^(me|mim)$/i.test(label)) label = '';
         }
         return { type: 'timer', seconds, label: label.slice(0, 60), lang };
       }
-      // "set a timer" with no usable duration: ask, don't guess.
-      if (/timer|temporizador|remind|lembra/.test(t))
-        return denied('timer-duration', lang);
+      // No usable duration: ask AND remember (pending), keeping any
+      // label ("set a timer for pasta" -> "10 minutes" completes it).
+      if (/timer|temporizador|remind|lembra/.test(t)) {
+        const lbl = rest.replace(/^(for|para|de)\s+(the\s+|a\s+|o\s+)?/i, '').trim();
+        return { type: 'denied', reason: 'timer-duration', pending: 'timer',
+          label: /^[a-zA-ZÀ-ÿ][\wÀ-ÿ ]{0,40}$/.test(lbl) ? lbl : '', lang };
+      }
     }
 
     // ----- note capture (confirm tier: a write) -----
@@ -278,13 +287,22 @@
     if (/^(play music|play some music|put on some music|toca musica|poe musica|poe uma musica)$/.test(t))
       return { type: 'music', query: '', lang };
 
-    // ----- web search (auto) -----
-    if ((m = raw.match(/^search\s+(?:the\s+web\s+)?for\s+(.+)$/i)) ||
-        (m = raw.match(/^(?:google|search)\s+(.+)$/i)) ||
-        (m = raw.match(/^(?:pesquisa|procura|busca)\s+(?:por\s+|na\s+web\s+por\s+)?(.+)$/i))) {
+    // ----- web search (auto; Google per Leo 2026-12-22) -----
+    if (/^(open|abre|abrir)\s+(o\s+|the\s+)?google(\.com)?$/.test(t))
+      return { type: 'open-url', url: 'https://www.google.com/', lang };
+    if (/^(search|google|pesquisa|procura|busca)(\s+(on|in|no|na)\s+google)?$/.test(t) ||
+        /^(search|pesquisa|procura|busca)\s+(on|in|no|na)\s+google\s+(for|por)$/.test(t))
+      return { type: 'denied', reason: 'search-query', pending: 'search', lang };
+    if ((m = raw.match(/^search\s+(?:on\s+|in\s+)?google\s+(?:for\s+)?(.+)$/i)) ||
+        (m = raw.match(/^search\s+(?:the\s+web\s+)?for\s+(.+?)\s+on\s+google$/i)) ||
+        (m = raw.match(/^search\s+(.+?)\s+on\s+google$/i)) ||
+        (m = raw.match(/^search\s+(?:the\s+web\s+)?for\s+(.+)$/i)) ||
+        (m = raw.match(/^google\s+(?:for\s+)?(.+)$/i)) ||
+        (m = raw.match(/^search\s+(.+)$/i)) ||
+        (m = raw.match(/^(?:pesquisa|procura|busca)\s+(?:no\s+google\s+)?(?:por\s+)?(.+?)(?:\s+no\s+google)?$/i))) {
       const q = m[1].trim().replace(/[.!?]+$/, '');
       if (q && q.length <= 200) return { type: 'search', query: q, lang };
-      return null;
+      return { type: 'denied', reason: 'search-query', pending: 'search', lang };
     }
 
     // ----- open: website / app / folder / note / vault file -----
@@ -347,6 +365,32 @@
     return null;
   }
 
+  // Answer to a pending question Jarvis just asked ("How long?" /
+  // "Search for what?"). Only consulted while that prompt is live,
+  // so a bare "10 minutes" never hijacks ordinary conversation.
+  function parsePendingReply(text, pending) {
+    if (!pending || !pending.kind) return null;
+    const raw = stripAddress(text);
+    const t = fold(raw).replace(/[.!?]+$/, '');
+    if (!t || /^(cancel|cancela|never mind|esquece|deixa)$/.test(t)) return null;
+    if (pending.kind === 'timer') {
+      const full = parseIntent(raw);
+      if (full && full.type === 'timer') return full;
+      const bare = t.match(/^(\d{1,3})$/);
+      const seconds = parseDuration(raw) ||
+        (bare && Number(bare[1]) >= 1 && Number(bare[1]) <= 720 ? Number(bare[1]) * 60 : null);
+      if (!seconds) return null;
+      return { type: 'timer', seconds, label: pending.label || '',
+        lang: pending.lang || 'en' };
+    }
+    if (pending.kind === 'search') {
+      const q = raw.trim().replace(/[.!?]+$/, '');
+      if (!q || q.length > 200) return null;
+      return { type: 'search', query: q, lang: pending.lang || 'en' };
+    }
+    return null;
+  }
+
   // Spoken/typed answer to a pending confirm card. Only consulted
   // while a card is pending, and only exact short replies count.
   function parseConfirmReply(text) {
@@ -373,7 +417,7 @@
       case 'open-app': return pt ? 'Abrir a app ' + intent.app : 'Open the ' + intent.app + ' app';
       case 'open-url': return (pt ? 'Abrir ' : 'Open ') + intent.url;
       case 'open-path': return (pt ? 'Abrir ' : 'Open ') + intent.label;
-      case 'search': return (pt ? 'Pesquisar na web: ' : 'Search the web for: ') + intent.query;
+      case 'search': return (pt ? 'Pesquisar no Google: ' : 'Search Google for: ') + intent.query;
       case 'music': return intent.query
         ? (pt ? 'Abrir o Spotify e pesquisar: ' : 'Open Spotify and search: ') + intent.query
         : (pt ? 'Abrir o Spotify' : 'Open Spotify');
@@ -411,8 +455,10 @@
         : 'I only open known folders and notes inside the vault, Sir — absolute paths and ".." are blocked.',
       'open-unknown': pt ? 'Isso não está na minha lista de apps/pastas que posso abrir, senhor. Posso abrir apps comuns (Safari, Spotify, Obsidian, Notas…), sites https, pastas conhecidas e notas do cofre — diz "o que consegues controlar?".'
         : 'That is not on my list of apps/folders I can open, Sir. I can open common apps (Safari, Spotify, Obsidian, Notes…), https sites, known folders and vault notes — say "what can you control?".',
-      'timer-duration': pt ? 'Quanto tempo, senhor? Por exemplo: "põe um timer de 10 minutos para a massa".'
-        : 'How long, Sir? For example: "set a timer for 10 minutes for the pasta".',
+      'timer-duration': pt ? 'Quanto tempo, senhor? Diz só a duração — por exemplo "10 minutos".'
+        : 'How long, Sir? Just say the duration — for example "10 minutes".',
+      'search-query': pt ? 'Pesquisar o quê no Google, senhor?'
+        : 'Search Google for what, Sir?',
       'note-length': pt ? 'Essa nota é demasiado longa ou curta para guardar assim, senhor — tenta uma frase mais curta.'
         : 'That note is too long or too short to file like that, Sir — try a shorter line.',
       'volume-range': pt ? 'O volume vai de 0 a 100, senhor.' : 'Volume runs 0 to 100, Sir.'
@@ -421,7 +467,7 @@
   }
 
   const api = { APPS, APP_NAMES, FOLDERS, NOTES, fold, validateUrl,
-    isPrivateHost, parseDuration, parseIntent, parseConfirmReply,
+    isPrivateHost, parseDuration, parseIntent, parseConfirmReply, parsePendingReply,
     tierFor, requiresConfirmation, describeIntent, deniedLine, fmtDuration };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisIntents = api;

@@ -837,11 +837,17 @@ async function startRealtime() {
           const intent = (!sc && !wt && !hm && !cc && !oc && !sb && !fc && !tc &&
             typeof JarvisIntents !== 'undefined')
             ? JarvisIntents.parseIntent(clean) : null;
-          const confirmReply = (!tc && !intent && pendingConfirm &&
+          if (pendingPrompt && Date.now() - (pendingPrompt.at || 0) > 120000) pendingPrompt = null;
+          const pendingAnswered = (!sc && !wt && !hm && !cc && !oc && !sb && !fc && !tc && pendingPrompt &&
+            typeof JarvisIntents !== 'undefined' && JarvisIntents.parsePendingReply)
+            ? JarvisIntents.parsePendingReply(clean, pendingPrompt) : null;
+          if (pendingPrompt) pendingPrompt = null;
+          const confirmReply = (!tc && !intent && !pendingAnswered && pendingConfirm &&
             typeof JarvisIntents !== 'undefined')
             ? JarvisIntents.parseConfirmReply(clean) : null;
           if (tc) { lastLang = tc.lang; renderTopicPanel('training', tc.lang); }
-          if (intent) { lastLang = intent.lang; runIntent(intent, { quiet: true }); }
+          if (pendingAnswered) { lastLang = pendingAnswered.lang; runIntent(pendingAnswered, { quiet: true }); }
+          else if (intent) { lastLang = intent.lang; runIntent(intent, { quiet: true }); }
           if (confirmReply) settleConfirm(confirmReply === 'confirm');
         } else if (text) {
           // Partial transcript: suppress as soon as it reads as a
@@ -1329,6 +1335,7 @@ document.querySelectorAll('[data-hands]').forEach(b =>
 // say/type "confirm" / "cancel". Every result is reported in
 // chat honestly, done or failed. Main re-validates everything.
 let pendingConfirm = null; // {intent, card, buttons}
+let pendingPrompt = null; // {kind:'timer'|'search', label, lang} — Jarvis just asked
 let activeTimers = [];
 let timerInterval = null;
 let lastTrainingVerdict = null;
@@ -1455,6 +1462,8 @@ async function executeIntent(intent) {
 async function runIntent(intent, opts) {
   const quiet = !!(opts && opts.quiet); // realtime speaks its own ack
   if (intent.type === 'denied') {
+    pendingPrompt = intent.pending
+      ? { kind: intent.pending, label: intent.label || '', lang: intent.lang, at: Date.now() } : null;
     const line = JarvisIntents.deniedLine(intent);
     addMsg('assistant', line);
     history.push({ role: 'assistant', content: line });
@@ -1665,6 +1674,22 @@ function startTimerLoop() {
 let lastLang = /^pt/i.test(navigator.language || '') ? 'pt' : 'en', lateNightSaid = false;
 const origAsk = ask;
 ask = async function (text, opts) {
+  // A pending question ("How long?" / "Search for what?") owns the
+  // next reply if it answers it; otherwise it lapses, never traps.
+  if (pendingPrompt && Date.now() - (pendingPrompt.at || 0) > 120000) pendingPrompt = null;
+  if (pendingPrompt && typeof JarvisIntents !== 'undefined' &&
+      JarvisIntents.parsePendingReply) {
+    const answered = JarvisIntents.parsePendingReply(text, pendingPrompt);
+    pendingPrompt = null;
+    if (answered) {
+      lastLang = answered.lang;
+      addMsg('user', text);
+      history.push({ role: 'user', content:
+        JarvisBrain.redactSecrets ? JarvisBrain.redactSecrets(text) : text });
+      await runIntent(answered, opts);
+      return;
+    }
+  }
   // A pending confirm card owns exact yes/no replies (voice too).
   if (pendingConfirm && typeof JarvisIntents !== 'undefined') {
     const reply = JarvisIntents.parseConfirmReply(text);

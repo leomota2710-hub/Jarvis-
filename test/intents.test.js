@@ -129,3 +129,33 @@ assert.ok(!I.APP_NAMES.includes('Terminal'));
 assert.strictEqual(P('open the app Spotify').app, 'Spotify');
 assert.strictEqual(I.validateUrl('https://127.0.0.1.nip.io/'), null);
 console.log('intents tests passed');
+
+// --- v0.22.1 Leo live-test phrases (2026-12-22 01:44 GMT) ---
+assert.strictEqual(P('set timer').pending, 'timer');
+assert.strictEqual(P('set the timer for 10 minutes').seconds, 600);
+assert.strictEqual(P('can you set a timer for 5 minutes please').seconds, 300);
+assert.strictEqual(P('set timer 10').seconds, 600);
+assert.strictEqual(P('set a timer for pasta').label, 'pasta');
+assert.strictEqual(P('search on Google').pending, 'search');
+assert.strictEqual(P('search on Google for flights').query, 'flights');
+assert.strictEqual(P('search Google for flights').query, 'flights');
+assert.strictEqual(P('search flights on Google').query, 'flights');
+assert.strictEqual(P('Google flights').query, 'flights');
+assert.deepStrictEqual(P('open Google'),
+  { type: 'open-url', url: 'https://www.google.com/', lang: 'en' });
+assert.strictEqual(P('pesquisa no Google por voos').query, 'voos');
+assert.strictEqual(P('timer de 10 minutos').label, '');
+assert.strictEqual(I.parsePendingReply('10 minutes',
+  { kind: 'timer', label: 'pasta', lang: 'en' }).seconds, 600);
+assert.strictEqual(I.parsePendingReply('10',
+  { kind: 'timer', label: '', lang: 'en' }).seconds, 600);
+assert.strictEqual(I.parsePendingReply('flights',
+  { kind: 'search', lang: 'en' }).query, 'flights');
+assert.strictEqual(I.parsePendingReply('cancel',
+  { kind: 'timer', label: '', lang: 'en' }), null);
+const mainSrc = require('fs').readFileSync(
+  require('path').join(__dirname, '..', 'main.js'), 'utf8');
+assert.ok(mainSrc.includes('https://www.google.com/search?q='),
+  'default search is Google');
+assert.ok(!mainSrc.includes('duckduckgo'), 'no DuckDuckGo default');
+console.log('intents v0.22.1 phrases ok');
