@@ -4,6 +4,16 @@
 // is refused as a sync target so personal notes can never land there.
 const { execFile } = require('child_process');
 const path = require('path');
+const { realpath } = require('fs/promises');
+
+// macOS exposes /var via /private/var; Git may report the physical
+// path while the folder picker supplies its alias. Resolve both,
+// failing closed if either path no longer exists.
+async function sameDirectory(a, b) {
+  if (!a || !b || !path.isAbsolute(a) || !path.isAbsolute(b)) return false;
+  try { return (await realpath(a)) === (await realpath(b)); }
+  catch { return false; }
+}
 
 const PUBLIC_APP_REPO = /(^|[/:])jarvis-(\.git)?$/i;
 
@@ -44,7 +54,7 @@ async function syncVault(vaultPath, run, testLocalRemote) {
     return fail('That folder is not a git repo yet. Clone your private jarvis-memory repo, then choose that folder as the vault.');
 
   const root = await run(['rev-parse', '--show-toplevel']);
-  if (!root.ok || path.resolve(root.out) !== path.resolve(vaultPath))
+  if (!root.ok || !(await sameDirectory(root.out, vaultPath)))
     return fail('Select the root of your private memory repository, not a subfolder.');
   const remote = await run(['remote', 'get-url', '--all', 'origin']);
   const pushRemote = await run(['remote', 'get-url', '--push', '--all', 'origin']);
@@ -109,4 +119,4 @@ async function syncVault(vaultPath, run, testLocalRemote) {
   return { ok: true, steps, branch: branch.out };
 }
 
-module.exports = { syncVault, remoteProblem };
+module.exports = { syncVault, remoteProblem, sameDirectory };

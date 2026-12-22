@@ -394,9 +394,9 @@ ipcMain.handle('vault:info', async (_e, vaultPath) => {
   if (inside === 'true') {
     const url = await git(['remote', 'get-url', '--all', 'origin']);
     const pushUrl = await git(['remote', 'get-url', '--push', '--all', 'origin']);
-    const { remoteProblem } = require('./sync');
+    const { remoteProblem, sameDirectory } = require('./sync');
     const root = await git(['rev-parse', '--show-toplevel']);
-    verifiedRemote = !!root && path.resolve(root) === path.resolve(vaultPath) && !remoteProblem(url) && !remoteProblem(pushUrl);
+    verifiedRemote = !!root && await sameDirectory(root, vaultPath) && !remoteProblem(url) && !remoteProblem(pushUrl);
     // Embedded credentials (https://user:TOKEN@host/...) must never reach
     // the renderer, chat history or the spoken summary.
     remoteHasCredentials = /^https?:\/\/[^/@\s]+@/i.test(url);

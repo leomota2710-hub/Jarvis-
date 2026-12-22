@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { syncVault, remoteProblem } = require('../sync');
+const { syncVault, remoteProblem, sameDirectory } = require('../sync');
 
 (async () => {
   // Remote guardrails: private jarvis-memory only, no embedded tokens.
@@ -21,7 +21,7 @@ const { syncVault, remoteProblem } = require('../sync');
   assert.strictEqual((await syncVault('')).ok, false);
 
   // Integration: bare "private" remote + two clones (Mac app side, Muse side).
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-sync-'));
+  const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'jarvis-sync-'));
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
   const bare = path.join(tmp, 'jarvis-memory.git');
   git(tmp, 'init', '--bare', '-b', 'main', bare);
@@ -30,7 +30,17 @@ const { syncVault, remoteProblem } = require('../sync');
   for (const d of [mac, Muse]) { git(d, 'config', 'user.name', 'T'); git(d, 'config', 'user.email', 't@localhost'); }
   fs.mkdirSync(path.join(mac, 'Memory', 'journal'), { recursive: true });
   fs.writeFileSync(path.join(mac, 'Memory', 'journal', '2026-12-21.md'), '# 2026-12-21\nMac note\n');
-  let r = await syncVault(mac, undefined, bare);
+  // Reproduce macOS /var -> /private/var using an actual filesystem alias.
+  // Git returns the physical root even when the caller uses an alias.
+  const alias = path.join(tmp, 'mac-alias');
+  fs.symlinkSync(mac, alias, 'dir');
+  assert.strictEqual(await sameDirectory(mac, alias), true);
+  assert.strictEqual(await sameDirectory(mac, path.join(alias, 'Memory')), false);
+  assert.strictEqual(await sameDirectory(mac, path.join(tmp, 'does-not-exist')), false);
+  const rejectSubfolder = await syncVault(path.join(alias, 'Memory'), undefined, bare);
+  assert.strictEqual(rejectSubfolder.ok, false);
+  assert.match(rejectSubfolder.error, /not a subfolder/);
+  let r = await syncVault(alias, undefined, bare);
   assert.strictEqual(r.ok, true, JSON.stringify(r));
   git(Muse, 'pull', '--rebase', 'origin', 'main');
   assert.match(fs.readFileSync(path.join(Muse, 'Memory', 'journal', '2026-12-21.md'), 'utf8'), /Mac note/);
