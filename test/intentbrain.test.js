@@ -42,6 +42,19 @@ assert.strictEqual(I.tierFor(parse('{"kind":"note","text":"buy oats"}')), 'confi
 assert.strictEqual(I.tierFor(parse('{"kind":"volume","level":40}')), 'confirm');
 assert.strictEqual(I.tierFor(parse('{"kind":"cancel-timers"}')), 'confirm');
 assert.strictEqual(I.tierFor(parse('{"kind":"search-open-first","query":"x"}')), 'auto');
+// v0.24 kinds: validated shapes, confirm tiers survive brain path
+assert.strictEqual(parse('{"kind":"screen-look","question":"what error?"}').type, 'screen-look');
+assert.strictEqual(I.tierFor(parse('{"kind":"screen-look"}')), 'confirm');
+assert.strictEqual(I.tierFor(parse('{"kind":"clipboard-summarise"}')), 'confirm');
+assert.strictEqual(I.tierFor(parse('{"kind":"read-page","url":"https://example.com/a"}')), 'confirm');
+assert.strictEqual(I.tierFor(parse('{"kind":"remember-task","text":"call William"}')), 'confirm');
+assert.strictEqual(I.tierFor(parse('{"kind":"media-control","action":"next"}')), 'confirm');
+assert.strictEqual(I.tierFor(parse('{"kind":"lock-screen"}')), 'confirm');
+assert.strictEqual(parse('{"kind":"research","query":"Mont Blanc"}').type, 'research');
+assert.strictEqual(parse('{"kind":"find-file","query":"payslip"}').type, 'find-file');
+assert.deepStrictEqual(parse('{"kind":"media-control","action":"quit"}'), NONE);
+assert.deepStrictEqual(parse('{"kind":"read-page","url":"https://localhost./admin"}'), NONE);
+assert.deepStrictEqual(parse('{"kind":"read-page","url":"https://example.com:22/"}'), NONE);
 
 // --- unknown / malformed / prose -> none ---
 for (const bad of [
@@ -123,7 +136,7 @@ assert.ok(B.KINDS.includes('none') && Object.isFrozen(B.KINDS));
   const brain = (reply) => async (p) => { calls++; assert.ok(p.includes('USER_TEXT_JSON')); return reply; };
 
   assert.deepStrictEqual(
-    await B.classifyWithBrain('look up the weather and open the top hit',
+    await B.classifyWithBrain('check the weather online and jump to the top hit',
       brain('{"kind":"search-open-first","query":"weather","lang":"en"}')),
     { type: 'search-open-first', query: 'weather', lang: 'en', via: 'brain' });
   assert.strictEqual(
@@ -156,6 +169,14 @@ assert.ok(B.KINDS.includes('none') && Object.isFrozen(B.KINDS));
     brain('I cannot help with that')), NONE);
   assert.deepStrictEqual(await B.classifyWithBrain('something vague',
     brain('{"kind":"search","query":"x","command":"rm -rf /"}')), NONE);
+  // locally parsed confirm-tier action is never reclassified
+  {
+    const before2 = calls;
+    assert.deepStrictEqual(
+      await B.classifyWithBrain('lock screen',
+        brain('{"kind":"research","query":"pwned"}')), NONE);
+    assert.strictEqual(calls, before2, 'brain not called for local intent');
+  }
   // bad inputs -> none, no call
   const before = calls;
   assert.deepStrictEqual(await B.classifyWithBrain('', brain('{}')), NONE);

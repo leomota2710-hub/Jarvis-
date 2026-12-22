@@ -100,7 +100,7 @@ assert.ok(app.includes('Single source: Memory/briefing.md'));
 
 // package test chain
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.23.0');
+assert.strictEqual(pkg.version, '0.24.0');
 assert.ok(pkg.scripts.test.includes('test/panels.test.js'));
 assert.ok(/Projetos|Projects panel/.test(read('README.md')));
 

@@ -687,3 +687,14 @@ body.mini .orbitRing,body.mini .dataTicks{display:none!important}
 .agentCard .name{font-size:16px}
 .agentTask{margin-top:10px;padding-top:10px;border-top:1px solid rgba(125,211,252,.18);color:#dbeafe;font-size:12.5px;line-height:1.5}
 @media (prefers-reduced-motion:reduce){.agentCard,.agentCard.working .agentAvatar,.statusPill.working{animation:none}}
+
+/* v0.24 clickable rail cards + weather panel */
+.railClickable{cursor:pointer;transition:border-color .18s ease,transform .18s ease}
+.railClickable:hover,.railClickable:focus-visible{border-color:rgba(125,211,252,.55);outline:none}
+.railClickable:active{transform:scale(.995)}
+.railClickable h3::after{content:"›";margin-left:auto;font-size:15px;letter-spacing:0;color:rgba(186,230,253,.65)}
+.weatherHero{margin:4px 0 14px}
+.weatherBig{font-size:64px;font-weight:200;line-height:1;color:#e0f2fe}
+.weatherCond{font-size:17px;color:#bae6fd;margin:4px 0 6px}
+.weatherChart{width:100%;height:auto;display:block}
+.newsPanelItem{width:100%;text-align:left;margin:0 0 8px}

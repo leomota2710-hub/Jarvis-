@@ -279,7 +279,7 @@ assert.ok(app.includes("content: (pt ? 'Captura: ' : 'Capture: ') + thought"),
 
 // vaultappend.js: real-filesystem safety (symlinks, dates, shapes).
 const os = require('os');
-const { appendDailyNote, isRealDateISO } = require('../vaultappend.js');
+const { appendDailyNote, appendBriefingTask, isRealDateISO } = require('../vaultappend.js');
 assert.strictEqual(isRealDateISO('2026-12-21'), true);
 assert.strictEqual(isRealDateISO('2026-02-30'), false);
 assert.strictEqual(isRealDateISO('2026-13-01'), false);
@@ -325,6 +325,29 @@ assert.strictEqual(isRealDateISO('../../etc'), false);
   assert.strictEqual(fs.readFileSync(target, 'utf8'), 'original\n');
   // Errors never carry absolute paths back to the renderer.
   assert.ok(!String(r.error).includes(tmp));
+  // v0.24 remember/remind: fixed Memory/briefing.md, one
+  // checkbox line only, symlink refusal, path-free errors.
+  const vault4 = path.join(tmp, 'vault4'); fs.mkdirSync(vault4);
+  r = await appendBriefingTask({ vaultPath: vault4,
+    entry: '\n- [ ] Call William (due: 2026-12-23)\n' });
+  assert.deepStrictEqual(r, { ok: true, file: 'Memory/briefing.md' });
+  assert.strictEqual(
+    fs.readFileSync(path.join(vault4, 'Memory', 'briefing.md'), 'utf8'),
+    '# Briefing\n\n- [ ] Call William (due: 2026-12-23)\n');
+  for (const bad of [
+    '\n- [ ] ok\n# injected heading\n',
+    '- [ ] no leading newline\n',
+    '\n- [ ] ' + 'x'.repeat(700) + '\n',
+    '\n- not a checkbox\n', '', null
+  ]) assert.strictEqual((await appendBriefingTask(
+    { vaultPath: vault4, entry: bad })).ok, false, 'refused task shape');
+  const vault5 = path.join(tmp, 'vault5'); fs.mkdirSync(vault5);
+  fs.symlinkSync(outside, path.join(vault5, 'Memory'));
+  r = await appendBriefingTask({ vaultPath: vault5,
+    entry: '\n- [ ] escape\n' });
+  assert.strictEqual(r.ok, false);
+  assert.ok(!fs.existsSync(path.join(outside, 'briefing.md')));
+  assert.ok(!String(r.error).includes(tmp));
   fs.rmSync(tmp, { recursive: true, force: true });
 })().then(() => {
   // Redaction: password/card phrases never filed verbatim.
@@ -345,7 +368,7 @@ assert.ok(personality.includes('without repeating the captured thought'));
 
 // Version, test chain, README, changelog.
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.23.0');
+assert.strictEqual(pkg.version, '0.24.0');
 assert.ok(pkg.scripts.test.includes('test/secondbrain.test.js'));
 const readme = read('README.md');
 assert.ok(/Second brain — Obsidian vault upgrade \(v0\.10\.0\)/.test(readme));
@@ -353,18 +376,18 @@ assert.ok(/no third-party code, skills or template text is\s+installed or copied
 assert.ok(/Previous working version is v0\.10\.0/.test(readme),
   'rollback must name v0.10.0 as the previous version');
 const changelog = require('../renderer/changelog.js').CHANGELOG;
-assert.ok(/Cinematic hero/.test(changelog[0].title) && /v0\.23\.0/.test(changelog[0].title));
-assert.ok(/v0\.21\.0 Garmin live graphics/.test(changelog[2].title));
-assert.ok(/Gargantua reference black hole \(v0\.20\.0/.test(changelog[3].title));
-assert.ok(/Event Horizon black hole \(v0\.19\.0/.test(changelog[4].title));
-assert.ok(/Actually smart \+ ancient black hole \(v0\.18\.0/.test(changelog[5].title));
-assert.ok(/Black hole \+ clean shot \+ real charts \(v0\.17\.0/.test(changelog[6].title));
-assert.ok(/Living orb \(v0\.16\.0/.test(changelog[7].title));
-assert.ok(/Clean front end \+ right rail \(v0\.15\.0/.test(changelog[8].title));
-assert.ok(/Morning identity \+ verdict ritual \(v0\.14\.0/.test(changelog[9].title));
-assert.ok(/Clean remake from zero \(v0\.13\.0/.test(changelog[10].title));
-assert.ok(/Light mountain-god design \(v0\.12\.0/.test(changelog[11].title));
-assert.ok(/Mountain-temple scene \(v0\.11\.0/.test(changelog[12].title));
-assert.ok(/Fetch binding hotfix \(v0\.10\.1\)/.test(changelog[13].title));
-assert.ok(/Second brain vault upgrade \+ HUD \(v0\.10\.0/.test(changelog[14].title));
+assert.ok(/Eyes \+ research \+ power/.test(changelog[0].title) && /v0\.24\.0/.test(changelog[0].title));
+assert.ok(/v0\.21\.0 Garmin live graphics/.test(changelog[3].title));
+assert.ok(/Gargantua reference black hole \(v0\.20\.0/.test(changelog[4].title));
+assert.ok(/Event Horizon black hole \(v0\.19\.0/.test(changelog[5].title));
+assert.ok(/Actually smart \+ ancient black hole \(v0\.18\.0/.test(changelog[6].title));
+assert.ok(/Black hole \+ clean shot \+ real charts \(v0\.17\.0/.test(changelog[7].title));
+assert.ok(/Living orb \(v0\.16\.0/.test(changelog[8].title));
+assert.ok(/Clean front end \+ right rail \(v0\.15\.0/.test(changelog[9].title));
+assert.ok(/Morning identity \+ verdict ritual \(v0\.14\.0/.test(changelog[10].title));
+assert.ok(/Clean remake from zero \(v0\.13\.0/.test(changelog[11].title));
+assert.ok(/Light mountain-god design \(v0\.12\.0/.test(changelog[12].title));
+assert.ok(/Mountain-temple scene \(v0\.11\.0/.test(changelog[13].title));
+assert.ok(/Fetch binding hotfix \(v0\.10\.1\)/.test(changelog[14].title));
+assert.ok(/Second brain vault upgrade \+ HUD \(v0\.10\.0/.test(changelog[15].title));
 

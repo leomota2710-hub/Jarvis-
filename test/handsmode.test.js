@@ -42,32 +42,32 @@ assert.deepStrictEqual(view.counts,
   { modes: 4, available: 2, notAvailable: 2, gates: 5 });
 const byId = Object.fromEntries(view.modes.map(m => [m.id, m]));
 assert.ok(/explains|explain/i.test(byId.guide.detail) &&
-  /cannot see your screen/.test(byId.guide.detail), 'guide explains only');
+  /ONE screenshot when you ask and confirm/.test(byId.guide.detail) && /never continuously/.test(byId.guide.detail), 'guide: gated one-shot eyes only');
 assert.ok(/act on nothing/.test(byId['dry-run'].detail), 'dry-run acts on nothing');
 assert.ok(/NOT AVAILABLE on this Intel Mac/.test(byId.background.detail) &&
   /Apple silicon/.test(byId.background.detail) &&
   /not built/.test(byId.background.detail), 'background: Intel/not-built reason');
 assert.ok(/NOT AVAILABLE/.test(byId.drive.detail) &&
   /does not click/.test(byId.drive.detail) &&
-  /does not stream your screen/.test(byId.drive.detail), 'drive: no click/type/stream');
+  /one confirmed screenshot is the limit/.test(byId.drive.detail), 'drive: no click/type, one-shot eyes limit');
 // never claim the unavailable modes work, anywhere in the view
 assert.ok(!/background is available|drive is available/i.test(JSON.stringify(view)));
 
 // --- safety gates: all five, EN ---
 assert.deepStrictEqual(view.gates.map(g => g.id),
-  ['confirm-first', 'esc-stop', 'trash-only', 'exact-target', 'no-screen-streaming']);
+  ['confirm-first', 'esc-stop', 'trash-only', 'exact-target', 'screen-one-shot']);
 const gateText = view.gates.map(g => g.label).join(' | ');
 assert.ok(/sent, deleted, paid for/.test(gateText) && /credential/.test(gateText));
 assert.ok(/Esc/.test(gateText) && /Trash only/.test(gateText));
 assert.ok(/Exact-target confirmation/.test(gateText));
-assert.ok(/No screen streaming/.test(gateText));
+assert.ok(/one screenshot only/.test(gateText) && /never saved/.test(gateText));
 // sections mirror modes/gates/today; summary is honest + addressed
 assert.deepStrictEqual(view.sections.map(s => s.id), ['modes', 'gates', 'today']);
 assert.ok(view.sections[0].lines.some(l => /Background — NOT AVAILABLE/.test(l)));
 assert.ok(view.sections[2].lines.some(l => /Read-only Mac scans/.test(l)));
 assert.ok(/Hands mode, sir:/.test(view.summary) &&
   /Background and drive are NOT available/.test(view.summary) &&
-  /Intel/.test(view.summary) && /do not see or stream your screen/.test(view.summary));
+  /Intel/.test(view.summary) && /only look at one screenshot when you ask and confirm/.test(view.summary));
 // formal off -> Leo, never sir
 view = H.composeHandsMode({ lang: 'en', formal: false });
 assert.ok(/Hands mode, Leo:/.test(view.summary) && !/sir/.test(view.summary));
@@ -83,7 +83,7 @@ assert.ok(/não transmito|não clica/.test(
 assert.ok(/Modo mãos, senhor:/.test(view.summary) &&
   /NÃO estão disponíveis/.test(view.summary));
 assert.ok(view.gates.some(g => /Lixo/.test(g.label)) &&
-  view.gates.some(g => /Sem transmissão de ecrã/.test(g.label)));
+  view.gates.some(g => /uma captura única/.test(g.label)));
 // unknown lang falls back to EN, never crashes
 assert.strictEqual(H.composeHandsMode({ lang: 'fr' }).lang, 'en');
 assert.strictEqual(H.composeHandsMode().lang, 'en');
@@ -111,7 +111,8 @@ assert.ok(/2 de 4 modos disponíveis/.test(view.summary) &&
 // --- personality prompts carry the honest limits (brain + realtime) ---
 assert.ok(/what can you control/.test(P.buildSystemPrompt()) &&
   /Background and Drive are NOT available/.test(P.buildSystemPrompt()) &&
-  /never claim you can see or stream the screen/i.test(P.buildSystemPrompt()));
+  /never claim you can stream\/watch the screen continuously/i.test(P.buildSystemPrompt()) &&
+  /ONE screenshot/.test(P.buildSystemPrompt()));
 assert.ok(/modo mãos/.test(P.buildVoiceInstructions()) &&
   /NOT available on this Intel Mac/.test(P.buildVoiceInstructions()));
 
@@ -139,7 +140,7 @@ for (const banned of ['getDisplayMedia', 'desktopCapturer', 'capturePage',
 const css = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'styles.css'), 'utf8');
 assert.ok(/\.modeCard\.not-available/.test(css));
 const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-assert.strictEqual(pkg.version, '0.23.0'); // fetch-binding hotfix on second brain 0.10.0
+assert.strictEqual(pkg.version, '0.24.0'); // fetch-binding hotfix on second brain 0.10.0
 assert.ok(pkg.scripts.test.includes('test/handsmode.test.js'));
 const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
 assert.ok(/Hands — computer control \(v0\.7\.0\)/.test(readme) &&

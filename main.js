@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, session, screen, systemPreferences, shell: electronShell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, screen, systemPreferences, desktopCapturer, clipboard, shell: electronShell } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 
@@ -253,7 +253,7 @@ ipcMain.handle('vault:read', async (_e, vaultPath) => {
 // write. Secrets are redacted again here in main (the renderer
 // redacts first) so a buggy/compromised renderer cannot file a
 // key into the private vault.
-const { appendDailyNote } = require('./vaultappend');
+const { appendDailyNote, appendBriefingTask } = require('./vaultappend');
 const { redactSecrets } = require('./renderer/brain');
 function isOurSender(e) {
   return !!(mainWin && !mainWin.isDestroyed() && e &&
@@ -294,6 +294,15 @@ ipcMain.handle('vault:appendConversation', async (e, payload) => {
   return appendDailyNote({
     vaultPath, dateISO, subdirParts: ['Memory', 'conversations'],
     header: '# Conversations ' + dateISO + '\n',
+    entry: typeof entry === 'string' ? redactSecrets(entry) : entry
+  });
+});
+
+ipcMain.handle('vault:appendBriefingTask', async (e, payload) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  const { vaultPath, entry } = payload || {};
+  return appendBriefingTask({
+    vaultPath,
     entry: typeof entry === 'string' ? redactSecrets(entry) : entry
   });
 });
@@ -419,6 +428,12 @@ ipcMain.handle('hands:openContainedPath', async (e, payload) => {
   // Symlink escape: the real target must stay inside the real root.
   if (realTarget !== realRoot && !realTarget.startsWith(realRoot + path.sep))
     return { ok: false, error: 'Path refused (symlink leaves the vault/home)' };
+  // Home scope is narrower still: only the safe document
+  // folders. A symlink in Documents pointing at ~/Library or
+  // ~/.ssh resolves inside home but must never open.
+  if (scope === 'home' &&
+      !hands.isInsideSafeHomeFolder(realRoot, realTarget))
+    return { ok: false, error: 'Only Documents/Downloads/Desktop/Pictures/Movies/Music can be opened from home' };
   if (stat.isDirectory()) {
     // A .app bundle is a directory on macOS and openPath would
     // launch it — plain folders only, never bundles.
@@ -465,4 +480,215 @@ ipcMain.handle('hands:trashCache', async (_e, p) => {
   if (!hands.isTrashableCache(p)) return { ok: false, error: 'Refused: not inside ~/Library/Caches' };
   try { await shell.trashItem(p); return { ok: true, trashed: p }; }
   catch (err) { return { ok: false, error: String(err.message || err) }; }
+});
+
+
+// ---------- v0.24 eyes + research + extra power ----------
+// Screenshot ONLY on Leo's confirmed command (renderer confirm
+// card first): one still image of the primary display, returned
+// to the renderer for the vision brain, never saved to disk,
+// never streamed. macOS Screen Recording permission is reported
+// honestly; a denied/empty capture is a refusal with the exact
+// Settings path, never a black image passed off as his screen.
+const power = require('./renderer/power');
+ipcMain.handle('eyes:capture', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  if (process.platform !== 'darwin')
+    return { ok: false, error: 'Screen capture is macOS only in this build' };
+  let status = 'unknown';
+  try { status = systemPreferences.getMediaAccessStatus('screen'); } catch {}
+  if (status === 'denied' || status === 'restricted')
+    return { ok: false, permission: status,
+      error: 'Screen Recording permission is ' + status + ' for ' +
+        (app.isPackaged ? app.getName() : 'Electron') +
+        '. System Settings > Privacy & Security > Screen & System Audio Recording: enable it, then quit and reopen Jarvis.' };
+  const primary = screen.getPrimaryDisplay();
+  const scale = Math.min(1, 1600 / Math.max(1, primary.bounds.width));
+  const thumbSize = {
+    width: Math.max(320, Math.round(primary.bounds.width * scale)),
+    height: Math.max(200, Math.round(primary.bounds.height * scale))
+  };
+  let sources;
+  try {
+    sources = await desktopCapturer.getSources(
+      { types: ['screen'], thumbnailSize: thumbSize, fetchWindowIcons: false });
+  } catch (err) {
+    return { ok: false, permission: status,
+      error: 'Screen capture failed (' + String((err && err.message) || err) +
+        '). Check Screen Recording permission for ' +
+        (app.isPackaged ? app.getName() : 'Electron') + ' in System Settings.' };
+  }
+  const src = (sources || []).find(x => String(x.display_id) === String(primary.id)) ||
+    (sources || [])[0];
+  if (!src || !src.thumbnail || src.thumbnail.isEmpty())
+    return { ok: false, permission: status,
+      error: 'No screen image returned — macOS Screen Recording permission is probably not granted yet for ' +
+        (app.isPackaged ? app.getName() : 'Electron') +
+        ' (System Settings > Privacy & Security > Screen & System Audio Recording), or the display is asleep.' };
+  let img = src.thumbnail;
+  const size = img.getSize();
+  if (size.width > 1600) img = img.resize({ width: 1600 });
+  let buf = img.toPNG(), mediaType = 'image/png';
+  if (buf.length > 5500000) { buf = img.toJPEG(80); mediaType = 'image/jpeg'; }
+  return { ok: true, permission: status, mediaType,
+    imageBase64: buf.toString('base64'),
+    width: img.getSize().width, height: img.getSize().height };
+});
+ipcMain.handle('eyes:openScreenSettings', async (e) => {
+  if (!isOurSender(e) || process.platform !== 'darwin') return { ok: false };
+  await electronShell.openExternal(
+    'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
+  return { ok: true };
+});
+// Clipboard read ONLY behind the renderer's confirm card.
+ipcMain.handle('eyes:clipboard', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  const text = String(clipboard.readText() || '');
+  return { ok: true, text: text.slice(0, 20000), truncated: text.length > 20000,
+    chars: text.length };
+});
+
+// Research fetch: main-only, no keys. Search hits fixed hosts
+// (DuckDuckGo HTML, Bing RSS fallback); source pages must pass
+// the same public-https validation as openUrl on EVERY redirect
+// hop. Size/time/content-type capped; text extracted by the
+// pure parser in renderer/power.js. The renderer cannot supply
+// a search URL, only a bounded query or one validated page URL.
+async function fetchCapped(url, maxBytes, deadline) {
+  let current = url;
+  for (let hop = 0; hop <= 3; hop++) {
+    const safe = intentsMain.validateUrl(current);
+    if (!safe) throw new Error('URL refused by safety check');
+    const remaining = deadline ? deadline - Date.now() : 10000;
+    if (remaining <= 0) throw new Error('Research timed out');
+    const res = await fetch(safe, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(Math.min(10000, remaining)),
+      headers: { 'User-Agent': 'Jarvis/0.24 (personal desktop app; research reader)',
+        'Accept': 'text/html,application/xhtml+xml,text/plain,application/rss+xml,application/xml' }
+    });
+    if ([301, 302, 303, 307, 308].includes(res.status)) {
+      const loc = res.headers.get('location');
+      if (!loc) throw new Error('Redirect without location');
+      current = new URL(loc, safe).href;
+      continue;
+    }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const type = String(res.headers.get('content-type') || '').toLowerCase();
+    if (type && !/^(text\/|application\/(xhtml\+xml|xml|rss\+xml|atom\+xml)\b)/.test(type))
+      throw new Error('Not a readable page (' + type.split(';')[0] + ')');
+    const declared = Number(res.headers.get('content-length'));
+    if (Number.isFinite(declared) && declared > maxBytes * 2)
+      throw new Error('Page too large');
+    const reader = res.body && res.body.getReader ? res.body.getReader() : null;
+    if (!reader) return { url: safe, text: (await res.text()).slice(0, maxBytes) };
+    const chunks = []; let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (total + value.length > maxBytes) {
+        // Keep the capped prefix (a single huge chunk must not
+        // yield an empty page), then stop reading.
+        chunks.push(Buffer.from(value.subarray(0, maxBytes - total)));
+        try { await reader.cancel(); } catch {}
+        break;
+      }
+      total += value.length;
+      chunks.push(Buffer.from(value));
+    }
+    return { url: safe, text: Buffer.concat(chunks).toString('utf8') };
+  }
+  throw new Error('Too many redirects');
+}
+ipcMain.handle('research:fetch', async (e, payload) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused', sources: [] };
+  const query = payload && typeof payload.query === 'string'
+    ? payload.query.trim().slice(0, 300) : '';
+  if (query.length < 2) return { ok: false, error: 'Query too short', sources: [] };
+  let results = [], engine = 'DuckDuckGo';
+  const deadline = Date.now() + 60000; // whole research, not per hop
+  try {
+    const ddg = await fetchCapped(
+      'https://html.duckduckgo.com/html/?q=' + encodeURIComponent(query), 800000, deadline);
+    results = power.parseDuckResults(ddg.text);
+  } catch { results = []; }
+  if (!results.length) {
+    engine = 'Bing';
+    try {
+      const bing = await fetchCapped(
+        'https://www.bing.com/search?format=rss&q=' + encodeURIComponent(query), 800000, deadline);
+      results = power.parseBingRss(bing.text);
+    } catch { results = []; }
+  }
+  if (!results.length)
+    return { ok: false, engine, sources: [],
+      error: 'No search results returned (search engines may be blocking this Mac right now)' };
+  const sources = [];
+  for (const r of results.slice(0, 4)) {
+    try {
+      const page = await fetchCapped(r.url, 900000, deadline);
+      const ex = power.extractPage(page.text, page.url);
+      if (ex && ex.text && ex.text.length >= 120)
+        sources.push({ title: ex.title || r.title, url: page.url,
+          snippet: r.snippet || '', text: ex.text.slice(0, 6000) });
+    } catch { /* one dead source never sinks the research */ }
+  }
+  if (!sources.length) {
+    // Snippets only is still real, cited evidence — labelled so.
+    return { ok: true, engine, snippetOnly: true,
+      sources: results.slice(0, 4).map(r => ({ title: r.title, url: r.url,
+        snippet: r.snippet || '', text: r.snippet || '' })) };
+  }
+  return { ok: true, engine, snippetOnly: false, sources };
+});
+ipcMain.handle('research:page', async (e, payload) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  const url = intentsMain.validateUrl(payload && payload.url);
+  if (!url) return { ok: false, error: 'Only public https URLs' };
+  try {
+    const page = await fetchCapped(url, 900000, Date.now() + 25000);
+    const ex = power.extractPage(page.text, page.url);
+    if (!ex || !ex.text || ex.text.length < 40)
+      return { ok: false, error: 'No readable text on that page (it may need JavaScript or a login)' };
+    return { ok: true, title: ex.title, url: page.url, text: ex.text.slice(0, 12000) };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
+// Files find (Spotlight): argv only, sanitised query, results
+// shaped/filtered by power.js (home docs folders, safe types).
+ipcMain.handle('hands:findFiles', async (e, payload) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused', files: [] };
+  if (process.platform !== 'darwin')
+    return { ok: false, error: 'Spotlight file search is macOS only', files: [] };
+  const q = power.sanitizeFileQuery(payload && payload.query);
+  if (!q || q.length < 2)
+    return { ok: false, error: 'Query refused', files: [] };
+  const r = await new Promise(res => execFile('/usr/bin/mdfind',
+    ['-onlyin', os.homedir(), q],
+    { timeout: 15000, maxBuffer: 1000000 },
+    (err, stdout) => res({ ok: !err, out: String(stdout || '') })));
+  if (!r.ok && !r.out.trim())
+    return { ok: false, error: 'Spotlight search failed', files: [] };
+  const files = power.shapeFileResults(r.out.split('\n'), os.homedir());
+  return { ok: true, files, query: q };
+});
+// Media + lock: fixed osascript templates from power.js, action
+// allowlisted there and re-checked here. No Leo text in scripts.
+ipcMain.handle('hands:media', async (e, payload) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  if (process.platform !== 'darwin') return { ok: false, error: 'macOS only' };
+  const script = power.mediaScript(payload && payload.action);
+  if (!script) return { ok: false, error: 'Media action not on the allowlist' };
+  const r = await run('/usr/bin/osascript', ['-e', script]);
+  return r.ok && String(r.out).trim() === 'true'
+    ? { ok: true, action: payload.action }
+    : { ok: false, error: 'No Spotify/Music playback to control, or macOS refused' };
+});
+ipcMain.handle('hands:lock', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  if (process.platform !== 'darwin') return { ok: false, error: 'macOS only' };
+  const r = await run('/usr/bin/osascript', ['-e', power.lockScript()]);
+  return r.ok ? { ok: true } : { ok: false, error: 'macOS refused the lock command' };
 });

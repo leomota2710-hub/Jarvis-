@@ -47,3 +47,29 @@ assert.strictEqual(h.isOpenableDirectory('/Users/leo/Downloads', false), true);
 assert.strictEqual(h.isOpenableDirectory('/Users/leo/Documents/jarvis-memory', true), true);
 assert.strictEqual(h.isOpenableDirectory('/Users/leo/my.vault', true), true);
 console.log('hands bundle-refusal tests passed');
+
+// Senior Dev v0.24: every file-search extension is openable,
+// and home opens stay inside the safe folders (symlink escape
+// to ~/Library or ~/.ssh resolves inside home but is refused).
+const power = require('../renderer/power');
+for (const ext of ['pdf','txt','md','rtf','doc','docx','xls','xlsx',
+  'ppt','pptx','csv','odt','ods','odp','epub','jpg','jpeg','png',
+  'gif','webp','heic','heif','bmp','tif','tiff','mp3','m4a','wav',
+  'flac','ogg','aac','mp4','mov','m4v','webm','avi','mkv']) {
+  assert.strictEqual(h.isOpenableFile('/Users/leo/Documents/f.' + ext),
+    true, 'openable: ' + ext);
+  assert.strictEqual(power.shapeFileResults(
+    ['/Users/leo/Documents/f.' + ext], '/Users/leo').length, 1,
+    'shapeable: ' + ext);
+}
+assert.strictEqual(h.isInsideSafeHomeFolder(
+  '/Users/leo', '/Users/leo/Documents/report.pdf'), true);
+assert.strictEqual(h.isInsideSafeHomeFolder(
+  '/Users/leo', '/Users/leo/Downloads'), true);
+assert.strictEqual(h.isInsideSafeHomeFolder(
+  '/Users/leo', '/Users/leo/Library/secret.pdf'), false);
+assert.strictEqual(h.isInsideSafeHomeFolder(
+  '/Users/leo', '/Users/leo/.ssh/id_rsa.pdf'), false);
+assert.strictEqual(h.isInsideSafeHomeFolder(
+  '/Users/leo', '/Users/leo/DocumentsEvil/x.pdf'), false);
+console.log('hands senior-dev regressions PASS');

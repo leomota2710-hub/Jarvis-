@@ -100,7 +100,11 @@ const html = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'renderer', 'app.js'), 'utf8');
 assert.ok(main.includes("ipcMain.handle('window:setMini'"), 'main mini IPC');
 assert.ok(main.includes('setAlwaysOnTop'), 'mini stays on top');
-assert.ok(!main.includes('desktopCapturer'), 'no screen capture surface added');
+// v0.24 gated eyes: desktopCapturer exists ONLY behind the
+// sender-checked eyes:capture handler (confirm card in renderer).
+assert.ok(main.includes("ipcMain.handle('eyes:capture'"), 'gated eyes IPC present');
+assert.strictEqual((main.match(/desktopCapturer\.getSources/g) || []).length, 1,
+  'exactly one capture call site');
 assert.ok(preload.includes('setMiniMode'), 'preload exposes setMiniMode');
 assert.ok(html.includes('floating.js'), 'index loads floating.js');
 assert.ok(html.includes('id="miniBtn"') && html.includes('id="connectionsBtn"'), 'chips present');

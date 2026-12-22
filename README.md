@@ -36,6 +36,40 @@ Notes that save tears:
 
 Jarvis opens. Without any API key it runs in **demo mode** so you can test the UI.
 
+## Eyes + research + power (v0.24.0)
+
+- **Gated eyes:** "what's on my screen?" / "o que está no meu ecrã?"
+  shows a confirm card naming the vision brain/model first. One
+  screenshot of the primary display is described by Claude/ChatGPT
+  vision (cost shown with the result), never saved to disk, and the
+  description is shown once — not persisted to history or the vault
+  journal. macOS Screen Recording permission is reported honestly
+  with the exact Settings path. No vision key = nothing is captured.
+- **Cited research:** "research …" / "investiga …" fetches real web
+  sources in the main process (DuckDuckGo, Bing fallback; public
+  https on port 443 only, re-validated on every redirect, size/time
+  capped) and answers with [n] citations + a source list. Scout
+  shows as working in the rail only while it really runs.
+- **Read/summarise (confirm first):** "summarise this page <link>"
+  and "summarise my clipboard" — secrets redacted before the brain
+  sees the text, result shown once, not persisted.
+- **Files:** "find my payslip file" searches Spotlight in the safe
+  home folders (Documents/Downloads/Desktop/Pictures/Movies/Music,
+  document/image/media types only); "open file 1" opens it with the
+  same containment + symlink checks in main.
+- **Remember/remind (confirm first):** "remember to call William
+  tomorrow" appends one checkbox task to vault `Memory/briefing.md`
+  (append-only, symlink-refused, secrets redacted).
+- **Media + lock (confirm first):** "pause music" / "next song" /
+  "previous song" / "stop music" control the one app actually
+  playing (Spotify or Music, fixed osascript allowlist); "lock
+  screen" locks the Mac. Brightness stays honest: F1/F2.
+- **Clickable rail:** Galway opens the full Open-Meteo weather panel
+  (current feels/humidity/wind/pressure, sunrise/sunset, 48h
+  temperature/rain/wind charts, next 12 hours, 7-day forecast);
+  Today opens Briefing, News the full headline list, Agents the
+  Agents screen.
+
 ## Safe hands, on-screen timers + Training agent (v0.22.0)
 
 Leo asked for real computer control, a Training agent inside Jarvis,
@@ -74,7 +108,8 @@ click Confirm or say/type "confirm"/"cancel" ("confirma"/"cancela"):
 
 **Refused honestly, never faked:** shell/Terminal, deleting files
 (only the Mac-health Trash flow, exact path confirmed), sending
-email/messages (via Muse in chat), screenshots (Cmd+Shift+5),
+email/messages (via Muse in chat), continuous screen watching
+(one confirmed screenshot only, v0.24 above),
 screen brightness (no safe standard API on this Intel Mac — F1/F2),
 clicking/typing in other apps, Background/Drive screen-agent modes.
 
@@ -265,7 +300,7 @@ and also from the **Briefing / Agents / Office / Watchtower / Hands / Second bra
 | `Bom dia, Jarvis` / `Good morning Jarvis` | Spoken morning briefing beside the humanoid: greeting, date, honest improvements count from `renderer/changelog.js` ("N since yesterday" only when entries are really that new), then agenda / health / inbox / pending commitments / weather / news **only from `Memory/briefing.md` in your vault**. No file yet = Jarvis says inbox/commitments are not connected to this app (real triage lives in Muse chat) and never invents numbers; the brain adds a short note from shared memory only. |
 | `system check` / `verificação do sistema` | Checklist panel: microphone permission, brain key present (never the value), TTS + transcription readiness, local-voice reachability (info only when the optional provider is off), memory vault path/notes, sync remote (repo name only), read-only Mac health (macOS/chip/RAM/disk free, no username), internet, app version. Spoken summary; "all clear" only if **every** real check passes. |
 | `split up` / `dividam-se` (or Agents chip) | Agent nodes — Scout, Builder, Senior Dev, Editor, Publisher, Inbox, Training — with status (ready / working / needs your OK), last report from `Memory/agents.md` if present, and a 24h timeline of scheduled Jarvis jobs (07:35 Space refresh, 08:00 briefing, Mon 11:04 PC watch, 21:02 snus check-in, 23:00 Garmin, 01:30 snus nudge, Sat 19:27 podcast) with the next one highlighted. Honest label: agents run via Muse chat/scheduled jobs; the app shows the roster, not invented live status. |
-| `Jarvis, research X` / `pesquisa X` | The brain writes a structured report rendered as HUD blocks (title, key points, sources) with block/source counts taken only from the actual reply, plus a spoken walkthrough summary. No live browsing in the app — labelled as brain knowledge, source links only if the brain really provides URLs. |
+| `Jarvis, research X` / `investiga X` | Cited research (v0.24): real sources fetched in the main process (DuckDuckGo/Bing, public-https validated on every redirect), answer with [n] citations + source list, Scout shown working in the rail while it runs. No sources returned = Jarvis says so, never invents them. |
 
 Personality: silence mid voice-session gets one dry line before Jarvis goes
 quiet; working after 01:00 gets one gentle comment per session. Settings has

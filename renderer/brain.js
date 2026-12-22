@@ -391,6 +391,128 @@
       contextMeta: opts.contextMeta || null };
   }
 
+  // ---- Vision ----
+  // Prefer Claude, then ChatGPT; Meta has no vision route here.
+  // Cost guardrails: Opus is downgraded to Sonnet for images
+  // (Haiku kept if Leo chose it); Sol is downgraded to Terra,
+  // which is also the OpenAI default for vision quality/cost
+  // (Luna kept only if Leo explicitly set it). Keys are normalised
+  // first, so a key pasted in the wrong field still counts.
+  function chooseVisionBrain(settings) {
+    const keys = normalizeKeys((settings && settings.keys) || {}).keys;
+    const models = (settings && settings.models) || {};
+    if (keys.anthropic) {
+      let model = normalizeModel('anthropic', models.anthropic);
+      if (model === 'claude-opus-4-5') model = 'claude-sonnet-4-5';
+      return { provider: 'anthropic', model, label: BRAIN_NAMES.anthropic, demo: false };
+    }
+    if (keys.openai) {
+      const model = models.openai === 'gpt-6-luna' ? 'gpt-6-luna' : 'gpt-6.1-terra';
+      return { provider: 'openai', model, label: BRAIN_NAMES.openai, demo: false };
+    }
+    return { provider: null, model: null, label: 'Demo', demo: true };
+  }
+
+  const VISION_SYSTEM_PROMPT = [
+    'You are Jarvis, Leo\'s personal AI assistant.',
+    'Describe only what is visibly present in the image and answer Leo\'s question about it concisely.',
+    'Be honest about uncertainty; never guess beyond what can be seen.',
+    'Do not identify people, guess anyone\'s identity, or use facial recognition;',
+    'refer to people only in generic visible terms.'
+  ].join(' ');
+  const VISION_MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+  const VISION_MAX_BASE64_CHARS = 8 * 1024 * 1024; // ~8MB of base64 text
+
+  function visionError(message, status, code) {
+    const e = new Error(message);
+    e.status = status;
+    if (code) e.code = code;
+    return e;
+  }
+
+  async function callVision(opts) {
+    // opts: {settings, imageBase64, mediaType, prompt, fetchImpl}
+    const o = opts || {};
+    const mediaType = String(o.mediaType || '').trim().toLowerCase();
+    if (!VISION_MEDIA_TYPES.includes(mediaType))
+      throw visionError('Unsupported image type "' + (mediaType || '(none)') +
+        '". Jarvis vision accepts PNG, JPEG or WebP.', 400, 'unsupported_media_type');
+    let imageBase64 = typeof o.imageBase64 === 'string' ? o.imageBase64.trim() : '';
+    // Tolerate a full data URI being passed instead of raw base64.
+    const dataUri = imageBase64.match(/^data:[^;,]+;base64,(.*)$/s);
+    if (dataUri) imageBase64 = dataUri[1].replace(/\s+/g, '');
+    if (!imageBase64)
+      throw visionError('No image data provided.', 400, 'missing_image');
+    if (imageBase64.length > VISION_MAX_BASE64_CHARS)
+      throw visionError('Image is too large for vision (over ~8MB base64). ' +
+        'Try a smaller or compressed image.', 400, 'image_too_large');
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64) || imageBase64.length % 4 === 1)
+      throw visionError('Image data is not valid base64.', 400, 'invalid_base64');
+    const prompt = (typeof o.prompt === 'string' && o.prompt.trim())
+      ? o.prompt.trim().slice(0, 4000)
+      : 'Describe what is visible in this image.';
+
+    const brain = chooseVisionBrain(o.settings);
+    if (brain.demo)
+      return { text: 'Demo mode, Leo. I cannot see the image yet — add an Anthropic or OpenAI API key in Settings and I can describe it properly.',
+        demo: true, brain, usage: null, costUsd: null };
+
+    const apiKey = normalizeKeys(o.settings.keys).keys[brain.provider];
+    const fetchImpl = bindFetch(o.fetchImpl || global.fetch);
+    // Provider/transport errors must never echo the key back.
+    const scrub = s => redactSecrets(String(s || '')).split(apiKey).join('[redacted key]');
+
+    let res;
+    try {
+      if (brain.provider === 'anthropic') {
+        res = await fetchImpl('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json', 'x-api-key': apiKey,
+            'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'
+          },
+          body: JSON.stringify({ model: brain.model, max_tokens: 1024,
+            system: VISION_SYSTEM_PROMPT,
+            messages: [{ role: 'user', content: [
+              { type: 'image', source: { type: 'base64', media_type: mediaType, data: imageBase64 } },
+              { type: 'text', text: prompt }
+            ] }] })
+        });
+      } else {
+        res = await fetchImpl('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + apiKey },
+          body: JSON.stringify({ model: brain.model, messages: [
+            { role: 'system', content: VISION_SYSTEM_PROMPT },
+            { role: 'user', content: [
+              { type: 'text', text: prompt },
+              { type: 'image_url', image_url: { url: 'data:' + mediaType + ';base64,' + imageBase64 } }
+            ] }
+          ] })
+        });
+      }
+    } catch (err) {
+      throw visionError(scrub(err && err.message) || 'Vision request failed.',
+        (err && err.status) || null, err && err.code);
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const detail = scrub((data.error && data.error.message) || 'check key/model');
+      throw visionError(res.status === 401
+        ? BRAIN_NAMES[brain.provider] + ' rejected that key (401). Check the key in Settings.'
+        : (brain.provider === 'anthropic' ? 'Anthropic' : 'OpenAI') +
+          ' vision error ' + res.status + ': ' + detail,
+        res.status, data.error && data.error.code);
+    }
+    const text = brain.provider === 'anthropic'
+      ? (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim()
+      : String((data.choices && data.choices[0] && data.choices[0].message &&
+          data.choices[0].message.content) || '').trim();
+    const usage = intelligence ? intelligence.parseUsage(brain.provider, data) : null;
+    return { text: text || '(empty reply)', demo: false, brain, usage,
+      costUsd: intelligence ? intelligence.costFor(brain.model, usage) : null };
+  }
+
   // Shared memory: ONE Obsidian vault every brain reads/writes.
   // Memory/profile.md + Memory/decisions.md always included (truncated);
   // plus journal/other notes relevant to the query.
@@ -438,16 +560,34 @@
   // but private is not a vault for API keys). Redact before writing.
   function redactSecrets(text) {
     return String(text || '')
+      // PEM private-key blocks first (multi-line): nothing of
+      // the key material may survive in any copy.
+      .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+        '[redacted private key]')
       .replace(/\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{8,}/g, '[redacted key]')
       .replace(/\bek_[A-Za-z0-9_-]{8,}/g, '[redacted key]')
       .replace(/\bgh[pousr]_[A-Za-z0-9]{8,}/g, '[redacted key]')
       .replace(/\bgithub_pat_[A-Za-z0-9_]{8,}/g, '[redacted key]')
+      .replace(/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, '[redacted key]')
+      .replace(/\bAIza[A-Za-z0-9_-]{10,}/g, '[redacted key]')
+      .replace(/\bxox[baprs]-[A-Za-z0-9-]{8,}/g, '[redacted key]')
+      .replace(/\bglpat-[A-Za-z0-9_-]{8,}/g, '[redacted key]')
+      // JWTs (three base64url segments, header starts eyJ).
+      .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g,
+        '[redacted token]')
       .replace(/\bBearer\s+[A-Za-z0-9._-]{4,}/gi, 'Bearer [redacted]')
-      // "password is X" / "senha: X" / "api key = X" (EN + PT):
-      // the value never lands in the journal or the capture inbox.
-      .replace(/\b(password|passphrase|senha|api[_ -]?key|access[_ -]?token|token|secret|segredo)\s*(?:[:=]|\bis\b|\bé\b)\s*\S+/gi,
+      // URL userinfo (https://user:pass@host) — validateUrl
+      // rejects these for opening, but clipboard/page text and
+      // summaries must not carry them either.
+      .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/gi, '$1[redacted]@')
+      // "password is X" / "senha: X" / "api key = X" / "token X"
+      // (EN + PT): the value never lands in the journal, the
+      // capture inbox, a summary prompt or history.
+      .replace(/\b(password|passphrase|senha|api[_ -]?key|access[_ -]?token|token|secret|segredo)\s*(?:[:=]|\bis\b|\bé\b)\s*["']?\S+/gi,
         '$1: [redacted]')
-      .replace(/([?&](?:key|token|access_token|api_key)=)[^&\s]+/gi, '$1[redacted]')
+      .replace(/\b(api[_ -]?key|access[_ -]?token|token|secret|segredo)\s+(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{8,}\b/gi,
+        '$1: [redacted]')
+      .replace(/([?&](?:key|token|access_token|api_key|auth|signature|sig)=)[^&\s]+/gi, '$1[redacted]')
       // Card / IBAN shapes (same patterns as showcase captions).
       .replace(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,6}(?:[ ]?[A-Z0-9]{1,3})?\b/g, '[redacted iban]')
       .replace(/\b(?:\d[ -]?){12,18}\d\b/g, '[redacted number]');
@@ -464,7 +604,7 @@
     return md;
   }
 
-  const api = { intelligence, SYSTEM_PROMPT, FALLBACK_SYSTEM_PROMPT, systemPromptFor, personality, PROVIDERS, BRAIN_NAMES, ROUTES, DEPRECATED_MODELS, normalizeModel, modelFallbacks, modelFallbacks, isModelGoneError, connectedBrains, detectKeyProvider, normalizeKeys, demoReply, relevantNotes, memoryContext, extractFacts, redactSecrets, journalEntry, callBrain, chooseBrain, callBrainRouted };
+  const api = { intelligence, SYSTEM_PROMPT, FALLBACK_SYSTEM_PROMPT, systemPromptFor, personality, PROVIDERS, BRAIN_NAMES, ROUTES, DEPRECATED_MODELS, normalizeModel, modelFallbacks, modelFallbacks, isModelGoneError, connectedBrains, detectKeyProvider, normalizeKeys, demoReply, relevantNotes, memoryContext, extractFacts, redactSecrets, journalEntry, callBrain, chooseBrain, callBrainRouted, chooseVisionBrain, callVision, VISION_SYSTEM_PROMPT, VISION_MEDIA_TYPES, VISION_MAX_BASE64_CHARS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisBrain = api;
 })(typeof window !== 'undefined' ? window : globalThis);

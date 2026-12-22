@@ -20,6 +20,20 @@
     '&current=temperature_2m,apparent_temperature,weather_code,' +
     'wind_speed_10m,wind_gusts_10m' +
     '&timezone=Europe%2FDublin';
+  // Full forecast for the weather view: current conditions plus
+  // hourly + 7-day daily, all Galway / Europe/Dublin.
+  const WEATHER_FULL_URL = 'https://api.open-meteo.com/v1/forecast' +
+    '?latitude=' + GALWAY.latitude + '&longitude=' + GALWAY.longitude +
+    '&current=temperature_2m,apparent_temperature,relative_humidity_2m,' +
+    'weather_code,wind_speed_10m,wind_gusts_10m,pressure_msl' +
+    '&hourly=temperature_2m,apparent_temperature,' +
+    'precipitation_probability,precipitation,weather_code,' +
+    'wind_speed_10m,wind_gusts_10m,relative_humidity_2m' +
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,' +
+    'apparent_temperature_max,apparent_temperature_min,sunrise,sunset,' +
+    'precipitation_sum,precipitation_probability_max,' +
+    'wind_speed_10m_max,wind_gusts_10m_max' +
+    '&timezone=Europe%2FDublin&forecast_days=7';
   const WEATHER_SOURCE = 'Open-Meteo';
 
   // WMO weather codes (Open-Meteo docs) -> short honest label.
@@ -65,6 +79,163 @@
       fetchedAt: fetchedAt || null,
       source: WEATHER_SOURCE
     };
+  }
+
+  // Strict numeric read: Open-Meteo uses null for missing values,
+  // and Number(null) is 0 — a missing reading must stay null,
+  // never become a plausible-looking zero.
+  function numOrNull(v) {
+    if (v === null || v === undefined || v === '' ||
+        typeof v === 'boolean') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+  function round1(v) {
+    const n = numOrNull(v);
+    return n === null ? null : Math.round(n * 10) / 10;
+  }
+  function round0(v) {
+    const n = numOrNull(v);
+    return n === null ? null : Math.round(n);
+  }
+  function strOrNull(v) {
+    return typeof v === 'string' && v ? v : null;
+  }
+  // Open-Meteo local ISO shapes only: a corrupt/hand-edited
+  // payload or cache must never reach Intl formatting or the
+  // panel as an arbitrary string ("Invalid Date" throws).
+  function dateOrNull(v) {
+    if (typeof v !== 'string') return null;
+    const m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return dt.getUTCFullYear() === +m[1] &&
+      dt.getUTCMonth() === +m[2] - 1 &&
+      dt.getUTCDate() === +m[3] ? v : null;
+  }
+  function dateTimeOrNull(v) {
+    if (typeof v !== 'string') return null;
+    const m = v.match(
+      /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::\d{2})?$/);
+    if (!m || !dateOrNull(m[1]) ||
+        +m[2] > 23 || +m[3] > 59) return null;
+    return v;
+  }
+  function at(arr, i) {
+    return Array.isArray(arr) ? arr[i] : undefined;
+  }
+
+  // Parse the full Open-Meteo forecast (WEATHER_FULL_URL) into
+  // current + next-48-hours + 7-day shapes, or null when the
+  // payload is not usable (no current temperature — caller shows
+  // unavailable). Individual missing readings stay honest nulls;
+  // hourly/daily are empty arrays when the payload lacks them.
+  function parseWeatherFull(json, fetchedAt) {
+    const c = json && json.current;
+    if (!c || typeof c !== 'object') return null;
+    const temp = round1(c.temperature_2m);
+    if (temp === null) return null;
+    const observedAt = dateTimeOrNull(c.time);
+    const current = {
+      tempC: temp,
+      feelsC: round1(c.apparent_temperature),
+      humidity: round0(c.relative_humidity_2m),
+      condition: conditionLabel(c.weather_code),
+      windKmh: round0(c.wind_speed_10m),
+      gustsKmh: round0(c.wind_gusts_10m),
+      pressureHpa: round0(c.pressure_msl),
+      observedAt
+    };
+
+    // Next 48 hours starting at the current hour. Times are
+    // Europe/Dublin local ISO strings, so lexicographic order is
+    // chronological order.
+    const hourly = [];
+    const h = json.hourly;
+    if (h && Array.isArray(h.time)) {
+      const hourFloor = observedAt && /^\d{4}-\d{2}-\d{2}T\d{2}/.test(observedAt)
+        ? observedAt.slice(0, 13) + ':00' : null;
+      let start = 0;
+      if (hourFloor) {
+        start = h.time.findIndex(t => typeof t === 'string' && t >= hourFloor);
+        if (start === -1) start = h.time.length; // all in the past
+      }
+      for (let i = start; i < h.time.length && hourly.length < 48; i++) {
+        const time = dateTimeOrNull(h.time[i]);
+        if (!time) continue;
+        hourly.push({
+          time,
+          tempC: round1(at(h.temperature_2m, i)),
+          feelsC: round1(at(h.apparent_temperature, i)),
+          rainProb: round0(at(h.precipitation_probability, i)),
+          rainMm: round1(at(h.precipitation, i)),
+          condition: conditionLabel(at(h.weather_code, i)),
+          windKmh: round0(at(h.wind_speed_10m, i)),
+          gustsKmh: round0(at(h.wind_gusts_10m, i)),
+          humidity: round0(at(h.relative_humidity_2m, i))
+        });
+      }
+    }
+
+    const daily = [];
+    const d = json.daily;
+    if (d && Array.isArray(d.time)) {
+      for (let i = 0; i < d.time.length && daily.length < 7; i++) {
+        const date = dateOrNull(d.time[i]);
+        if (!date) continue;
+        daily.push({
+          date,
+          condition: conditionLabel(at(d.weather_code, i)),
+          maxC: round1(at(d.temperature_2m_max, i)),
+          minC: round1(at(d.temperature_2m_min, i)),
+          feelsMaxC: round1(at(d.apparent_temperature_max, i)),
+          feelsMinC: round1(at(d.apparent_temperature_min, i)),
+          sunrise: dateTimeOrNull(at(d.sunrise, i)),
+          sunset: dateTimeOrNull(at(d.sunset, i)),
+          rainMm: round1(at(d.precipitation_sum, i)),
+          rainProb: round0(at(d.precipitation_probability_max, i)),
+          windKmh: round0(at(d.wind_speed_10m_max, i)),
+          gustsKmh: round0(at(d.wind_gusts_10m_max, i))
+        });
+      }
+    }
+
+    return {
+      place: GALWAY.name,
+      current, hourly, daily,
+      fetchedAt: fetchedAt || null,
+      source: WEATHER_SOURCE
+    };
+  }
+
+  // Map a value series to SVG-style points: x spread across the
+  // width by original index (nulls skipped, gaps preserved), y
+  // inverted so the max sits at the top pad. Flat series (or a
+  // single point) sit on the vertical middle — never NaN.
+  function weatherChartPoints(values, width, height, pad) {
+    if (!Array.isArray(values)) return [];
+    const w = numOrNull(width), hgt = numOrNull(height);
+    if (w === null || hgt === null || w <= 0 || hgt <= 0) return [];
+    const p = Math.max(0, numOrNull(pad) || 0);
+    const padX = Math.min(p, w / 2), padY = Math.min(p, hgt / 2);
+    const pts = [];
+    let min = Infinity, max = -Infinity;
+    values.forEach((v, i) => {
+      if (typeof v !== 'number' || !Number.isFinite(v)) return;
+      pts.push({ i, value: v });
+      if (v < min) min = v;
+      if (v > max) max = v;
+    });
+    if (!pts.length) return [];
+    const last = values.length - 1;
+    const round2 = n => Math.round(n * 100) / 100;
+    return pts.map(({ i, value }) => ({
+      x: round2(last === 0 ? w / 2
+        : padX + (i / last) * (w - 2 * padX)),
+      y: round2(max === min ? hgt / 2
+        : padY + (1 - (value - min) / (max - min)) * (hgt - 2 * padY)),
+      value
+    }));
   }
 
   // Fixed allowlist — main process fetches exactly these, nothing
@@ -195,8 +366,10 @@
   }
 
   const api = {
-    GALWAY, WEATHER_URL, WEATHER_SOURCE, NEWS_FEEDS, NEWS_MAX,
-    REFRESH_MS, conditionLabel, parseWeather, parseRss,
+    GALWAY, WEATHER_URL, WEATHER_FULL_URL, WEATHER_SOURCE,
+    NEWS_FEEDS, NEWS_MAX,
+    REFRESH_MS, conditionLabel, parseWeather, parseWeatherFull,
+    weatherChartPoints, parseRss,
     mergeHeadlines, agoLabel, isStale, linkAllowed
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

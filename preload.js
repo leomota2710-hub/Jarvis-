@@ -14,6 +14,12 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   localVoiceProbe: (payload) => ipcRenderer.invoke('localVoice:probe', payload),
   setMiniMode: (on) => ipcRenderer.invoke('window:setMini', on === true),
   railNews: () => ipcRenderer.invoke('rail:news'),
+  appendBriefingTask: (payload) => ipcRenderer.invoke('vault:appendBriefingTask', payload),
+  captureScreen: () => ipcRenderer.invoke('eyes:capture'),
+  openScreenSettings: () => ipcRenderer.invoke('eyes:openScreenSettings'),
+  readClipboard: () => ipcRenderer.invoke('eyes:clipboard'),
+  researchFetch: (payload) => ipcRenderer.invoke('research:fetch', payload),
+  researchPage: (payload) => ipcRenderer.invoke('research:page', payload),
   hands: {
     systemInfo: () => ipcRenderer.invoke('hands:systemInfo'),
     listApps: () => ipcRenderer.invoke('hands:listApps'),
@@ -27,7 +33,10 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
     openContainedPath: (payload) => ipcRenderer.invoke('hands:openContainedPath', payload),
     setVolume: (payload) => ipcRenderer.invoke('hands:setVolume', payload),
     trashApp: (p) => ipcRenderer.invoke('hands:trashApp', p),
-    trashCache: (p) => ipcRenderer.invoke('hands:trashCache', p)
+    trashCache: (p) => ipcRenderer.invoke('hands:trashCache', p),
+    findFiles: (payload) => ipcRenderer.invoke('hands:findFiles', payload),
+    media: (payload) => ipcRenderer.invoke('hands:media', payload),
+    lock: () => ipcRenderer.invoke('hands:lock')
   },
   isElectron: true
 });

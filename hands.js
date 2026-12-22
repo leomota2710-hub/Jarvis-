@@ -88,7 +88,14 @@ function resolveContained(root, rel) {
 
 // Files Jarvis may open from a vault/home path: notes and common
 // documents/images only — never executables, scripts or bundles.
-const OPENABLE_EXT = new Set(['.md', '.txt', '.pdf', '.png', '.jpg', '.jpeg', '.gif', '.webp']);
+// Must cover every extension power.js shapeFileResults can
+// return, or "open file N" fails on a file Jarvis just listed.
+const OPENABLE_EXT = new Set(['.md', '.txt', '.pdf', '.rtf', '.doc',
+  '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.csv', '.odt', '.ods',
+  '.odp', '.epub', '.png', '.jpg', '.jpeg', '.gif', '.webp',
+  '.heic', '.heif', '.bmp', '.tif', '.tiff', '.mp3', '.m4a',
+  '.wav', '.flac', '.ogg', '.aac', '.mp4', '.mov', '.m4v',
+  '.webm', '.avi', '.mkv', '.zip']);
 function isOpenableFile(p) {
   return typeof p === 'string' && OPENABLE_EXT.has(path.extname(p).toLowerCase());
 }
@@ -134,3 +141,23 @@ module.exports.isOpenableDirectory = isOpenableDirectory;
 module.exports.validVolumeLevel = validVolumeLevel;
 module.exports.volumeScript = volumeScript;
 module.exports.parseCurrentVolume = parseCurrentVolume;
+
+// Home-scope opens are limited to the safe document folders
+// (the known folders the parser sends + the file-search
+// folders in power.js). Containment in home alone is not
+// enough: a symlink inside Documents pointing at
+// ~/Library/... or ~/.ssh/... resolves inside home, so the
+// REAL target must stay inside the real safe folder.
+const SAFE_HOME_FOLDERS = ['Documents', 'Downloads', 'Desktop',
+  'Pictures', 'Movies', 'Music'];
+function isInsideSafeHomeFolder(realHome, realTarget) {
+  if (typeof realHome !== 'string' || typeof realTarget !== 'string')
+    return false;
+  return SAFE_HOME_FOLDERS.some(folder => {
+    const root = path.join(realHome, folder);
+    return realTarget === root ||
+      realTarget.startsWith(root + path.sep);
+  });
+}
+module.exports.SAFE_HOME_FOLDERS = SAFE_HOME_FOLDERS;
+module.exports.isInsideSafeHomeFolder = isInsideSafeHomeFolder;

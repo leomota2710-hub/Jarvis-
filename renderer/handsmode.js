@@ -6,8 +6,9 @@
 // - This HUD itself runs nothing; it lists what is real. Since
 //   v0.22 the safe hands (intents.js) DO act on Leo's own anchored
 //   commands: allowlisted apps/sites/folders open at once, writes
-//   and system changes wait for a confirm card. Still true: no
-//   seeing/streaming/screenshot of the screen, never clicks or
+//   and system changes wait for a confirm card. Since v0.24 one
+//   confirmed screenshot can be described (never streamed, never
+//   saved); still true: never clicks or
 //   types in another app, no shell. Freefall itself is not
 //   installed or bundled: it needs macOS 14+ on Apple silicon,
 //   and this Mac is Intel.
@@ -61,8 +62,8 @@
       { id: 'guide', status: 'available',
         label: pt ? 'Guia (Guide)' : 'Guide',
         detail: pt
-          ? 'Explico os passos e aponto-te para o botão ou comando certo — quem clica és tu. Não vejo o teu ecrã.'
-          : 'I explain the steps and point you to the right button or command — you do the clicking. I cannot see your screen.' },
+          ? 'Explico os passos e aponto-te para o botão ou comando certo — quem clica és tu. Posso ver UMA captura do ecrã quando pedes e confirmas; nunca em contínuo.'
+          : 'I explain the steps and point you to the right button or command — you do the clicking. I can look at ONE screenshot when you ask and confirm; never continuously.' },
       { id: 'dry-run', status: 'available',
         label: pt ? 'Simulação (Dry-run)' : 'Dry-run',
         detail: pt
@@ -76,8 +77,8 @@
       { id: 'drive', status: 'not-available',
         label: pt ? 'Conduzir (Drive)' : 'Drive',
         detail: pt
-          ? 'NÃO DISPONÍVEL: tomar o rato e o teclado e clicar/escrever por ti não está construído. O Jarvis não clica, não escreve noutras apps e não transmite o teu ecrã para nenhum modelo.'
-          : 'NOT AVAILABLE: taking the mouse and keyboard to click and type for you is not built. Jarvis does not click, does not type in other apps, and does not stream your screen to any model.' }
+          ? 'NÃO DISPONÍVEL: tomar o rato e o teclado e clicar/escrever por ti não está construído. O Jarvis não clica nem escreve noutras apps; uma captura única confirmada é o limite dos olhos.'
+          : 'NOT AVAILABLE: taking the mouse and keyboard to click and type for you is not built. Jarvis does not click or type in other apps; one confirmed screenshot is the limit of its eyes.' }
     ];
   }
   function gateDefs(pt) {
@@ -94,9 +95,9 @@
       { id: 'exact-target',
         label: pt ? 'Confirmação com o alvo exato mostrado antes de qualquer ação destrutiva'
                   : 'Exact-target confirmation shown before any destructive action' },
-      { id: 'no-screen-streaming',
-        label: pt ? 'Sem transmissão de ecrã: o Jarvis não vê, grava nem envia o teu ecrã'
-                  : 'No screen streaming: Jarvis does not see, record or send your screen' }
+      { id: 'screen-one-shot',
+        label: pt ? 'Olhos com portão: uma captura única, só com o teu pedido + confirmação, enviada ao modelo de visão escolhido e nunca guardada; sem transmissão contínua'
+                  : 'Gated eyes: one screenshot only, on your ask + confirm, sent to the chosen vision model and never saved; no continuous streaming' }
     ];
   }
   // The real, pre-existing gated hands — listed, never run from here.
@@ -105,20 +106,24 @@
       'Abrir apps da lista segura ("abre o Spotify", "abre as Notas") — só apps comuns, nunca o Terminal.',
       'Abrir sites https ("abre youtube.com") e pesquisar na web ("pesquisa por …").',
       'Abrir pastas conhecidas e notas do cofre ("abre downloads", "abre a nota de treino").',
-      'Música: abre a pesquisa do Spotify ("toca música de …") — prime play lá; não controlo a reprodução.',
+      'Música: pesquisa no Spotify ("toca música de …") e, com confirmação, pausa/seguinte/anterior/parar.',
+      'Olhos e pesquisa (v0.24): "o que está no meu ecrã?" (confirma), "pesquisa …" com fontes citadas, "resume esta página <link>", "resume a área de transferência" (confirma).',
+      'Ficheiros e memória: "encontra o meu recibo" + "abre o ficheiro 2"; "lembra-me amanhã de …" guarda tarefa no briefing do cofre (confirma). Bloquear o Mac também confirma.',
       'Timers no ecrã ("põe um timer de 10 minutos para a massa") com pausa/cancelar; som e voz no fim.',
-      'Com confirmação primeiro: guardar nota no Inbox do cofre ("anota …"), volume ("volume para 40"), cancelar timers.',
+      'Com confirmação primeiro: nota no Inbox ("anota …"), volume, cancelar timers, captura de ecrã, área de transferência, lembrar tarefa, música, bloquear.',
       'Scans só de leitura do Mac e uma app/cache da lista para o Lixo, só com o caminho exato confirmado.',
-      'Não faço: shell/Terminal, apagar ficheiros, enviar mensagens, capturas de ecrã, brilho, clicar/escrever noutras apps.'
+      'Não faço: shell/Terminal, apagar ficheiros, enviar mensagens, brilho, clicar/escrever noutras apps, ver o ecrã em contínuo.'
     ] : [
       'Open allowlisted apps ("open Spotify", "open Notes") — common apps only, never Terminal.',
       'Open https sites ("open youtube.com") and search the web ("search for …").',
       'Open known folders and vault notes ("open downloads", "open the training note").',
-      'Music: opens Spotify search ("play … on Spotify") — press play there; I do not control playback.',
+      'Music: Spotify search ("play … on Spotify") and, with confirm, pause/next/previous/stop.',
+      'Eyes + research (v0.24): "what is on my screen?" (confirm), "research …" with cited sources, "summarise this page <link>" (confirm), "summarise my clipboard" (confirm).',
+      'Files + memory: "find my payslip" + "open file 2"; "remind me tomorrow to …" saves a task to the vault briefing (confirm). Locking the Mac confirms too.',
       'On-screen timers ("set a timer for 10 minutes for the pasta") with pause/cancel; sound + voice at the end.',
-      'Confirm-first: save a note to the vault Inbox ("note: …"), volume ("set volume to 40"), cancel timers.',
+      'Confirm-first: vault Inbox note ("note: …"), volume, cancel timers, screenshot, clipboard, read-page, remember-task, media, lock.',
       'Read-only Mac scans and one listed app/cache to the Trash, exact path confirmed first.',
-      'I do not: shell/Terminal, delete files, send messages, screenshots, brightness, click/type in other apps.'
+      'I do not: shell/Terminal, delete files, send messages, brightness, click/type in other apps, or watch the screen continuously.'
     ];
   }
 
@@ -173,10 +178,10 @@
       : (pt
         ? 'Modo mãos, ' + who + ': guia e simulação estão disponíveis, e as mãos seguras também — abro apps/sites/pastas da lista e ponho timers no ecrã quando pedes; escrever e mudar o sistema pede confirmação primeiro. ' +
           'Segundo plano e conduzir NÃO estão disponíveis: não estão construídos, e o agente de ecrã estilo Freefall precisa de Apple silicon — este Mac é Intel. ' +
-          'Não vejo nem transmito o teu ecrã, e qualquer envio, eliminação, pagamento ou credencial pede a tua confirmação primeiro.'
+          'Só vejo uma captura única quando pedes e confirmas — nunca transmito o ecrã em contínuo — e qualquer envio, eliminação, pagamento ou credencial pede a tua confirmação primeiro.'
         : 'Hands mode, ' + who + ': guide and dry-run are available, and so are the safe hands — I open allowlisted apps/sites/folders and put timers on screen when you ask; writes and system changes confirm first. ' +
           'Background and drive are NOT available: they are not built, and the Freefall-style screen agent needs Apple silicon — this Mac is Intel. ' +
-          'I do not see or stream your screen, and anything sent, deleted, paid for or credentialed asks for your confirmation first.');
+          'I only look at one screenshot when you ask and confirm — never a continuous stream — and anything sent, deleted, paid for or credentialed asks for your confirmation first.');
 
     // Showcase sanitises the WHOLE returned view, not just the
     // rendered lines (same rule as watchtower.js): details and the

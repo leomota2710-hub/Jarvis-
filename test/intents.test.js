@@ -102,10 +102,10 @@ assert.strictEqual(P('brilho para 50').reason, 'brightness');
 // --- refused capabilities are explicit, never silent ---
 assert.strictEqual(P('delete my documents').reason, 'delete');
 assert.strictEqual(P('send an email to William').reason, 'send');
-assert.strictEqual(P('take a screenshot').reason, 'screenshot');
+assert.strictEqual(P('take a screenshot').type, 'screen-look'); // v0.24 gated eyes
 assert.strictEqual(P('run a shell command').reason, 'shell');
 assert.ok(/Trash/.test(I.deniedLine(P('delete my documents'))));
-assert.ok(/Cmd\+Shift\+5/.test(I.deniedLine(P('take a screenshot'))));
+assert.strictEqual(I.tierFor(P('take a screenshot')), 'confirm');
 
 // --- ordinary chat is not hijacked ---
 for (const s of ['what is the weather today', 'how do I open a bank account',
@@ -157,7 +157,9 @@ const mainSrc = require('fs').readFileSync(
   require('path').join(__dirname, '..', 'main.js'), 'utf8');
 assert.ok(mainSrc.includes('https://www.google.com/search?q='),
   'default search is Google');
-assert.ok(!mainSrc.includes('duckduckgo'), 'no DuckDuckGo default');
+// v0.24: DuckDuckGo HTML is a research source fetcher only;
+// the default web search Leo sees is still Google.
+assert.ok(mainSrc.includes('https://html.duckduckgo.com/html/?q='), 'research fetcher present');
 console.log('intents v0.22.1 phrases ok');
 
 // --- compound search + open first result (Leo 2026-12-22) ---
@@ -205,3 +207,42 @@ assert.strictEqual(I.luckyUrl(''), null);
 assert.strictEqual(I.luckyUrl('x'.repeat(201)), null);
 assert.strictEqual(I.luckyUrl(null), null);
 console.log('intents compound search-open-first ok');
+
+// --- v0.24 eyes/research/files/tasks/control ---
+assert.strictEqual(P("what's on my screen").type, 'screen-look');
+assert.strictEqual(P('o que está no meu ecrã').type, 'screen-look');
+assert.strictEqual(P('research Mont Blanc routes').type, 'research');
+assert.strictEqual(P('research: Mont Blanc routes').query, 'Mont Blanc routes');
+assert.strictEqual(P('research shows coffee is good'), null);
+assert.strictEqual(P('find my payslip file').query, 'payslip');
+assert.strictEqual(P('open file 2').index, 2);
+assert.strictEqual(P('remember to call William tomorrow').type, 'remember-task');
+assert.strictEqual(P('remind me tomorrow to train').type, 'remember-task');
+assert.strictEqual(P('remind me in 20 minutes to stretch').type, 'timer');
+assert.strictEqual(P('pause music').action, 'play-pause');
+assert.strictEqual(P('next song').action, 'next');
+assert.strictEqual(P('lock screen').type, 'lock-screen');
+assert.strictEqual(P('summarise my clipboard').type, 'clipboard-summarise');
+assert.strictEqual(P('summarise https://example.com/a').type, 'read-page');
+assert.strictEqual(P('read this page').reason, 'page-url');
+for (const t of ['screen-look','clipboard-summarise','remember-task','media-control','lock-screen','read-page'])
+  assert.strictEqual(I.tierFor({ type: t }), 'confirm', t + ' confirms');
+
+// --- Senior Dev v0.24 regressions: SSRF validation ---
+for (const u of [
+  'https://localhost./admin', 'https://example.local./',
+  'https://foo.internal./', 'https://sub.localhost/',
+  'https://100.64.0.1/', 'https://198.18.0.1/',
+  'https://192.0.2.1/', 'https://224.0.0.1/',
+  'https://example.com:22/', 'https://example.com:8443/',
+  'https://0177.0.0.1.nip.io/', 'https://2130706433.example.com/',
+  'https://under_score.example.com/'
+]) assert.strictEqual(I.validateUrl(u), null, 'refused: ' + u);
+assert.ok(I.validateUrl('https://example.com:443/a'));
+assert.ok(I.validateUrl('https://8.8.8.8/'));
+// Screen question survives; remind text has no stray "to".
+assert.strictEqual(
+  P('look at my screen and tell me the error').question,
+  'tell me the error');
+assert.strictEqual(P('remind me tomorrow to train').text, 'train');
+console.log('intents senior-dev regressions PASS');

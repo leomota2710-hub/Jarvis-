@@ -24,7 +24,8 @@
 //   - Output objects use the SAME shapes as intents.js
 //     ({type, ...slots, lang}) plus via:'brain', so the parent
 //     can hand them to the existing runIntent/tierFor unchanged:
-//     note/volume/cancel-timers therefore still hit the confirm
+//     note/volume/cancel-timers/screen/clipboard/read-page/
+//     remember/media/lock therefore still hit the confirm
 //     tier, everything else is auto. {type:'none', via:'brain'}
 //     means "no action — fall through to ordinary chat".
 //   - classifyWithBrain pre-screens the USER text locally:
@@ -51,7 +52,9 @@
   const KINDS = Object.freeze([
     'open-app', 'open-url', 'search', 'search-open-first',
     'open-first-result', 'timer', 'note', 'volume', 'music',
-    'list-timers', 'cancel-timers', 'none'
+    'list-timers', 'cancel-timers', 'screen-look',
+    'clipboard-summarise', 'research', 'read-page', 'find-file',
+    'remember-task', 'media-control', 'lock-screen', 'none'
   ]);
   // Exact slot allowlist per kind ('kind'/'lang' always allowed).
   const SLOTS = {
@@ -66,6 +69,14 @@
     'music': ['query'],
     'list-timers': [],
     'cancel-timers': [],
+    'screen-look': ['question'],
+    'clipboard-summarise': [],
+    'research': ['query'],
+    'read-page': ['url'],
+    'find-file': ['query'],
+    'remember-task': ['text', 'due'],
+    'media-control': ['action'],
+    'lock-screen': [],
     'none': []
   };
 
@@ -110,12 +121,20 @@
       '{"kind":"music","query":"<song/artist, may be empty>"}',
       '{"kind":"list-timers"}',
       '{"kind":"cancel-timers"}',
+      '{"kind":"screen-look","question":"<optional>"}  // what is on my screen / screenshot describe',
+      '{"kind":"clipboard-summarise"}',
+      '{"kind":"research","query":"<topic>"}  // research/investigate with sources',
+      '{"kind":"read-page","url":"https://public-host/..."}',
+      '{"kind":"find-file","query":"<file words>"}',
+      '{"kind":"remember-task","text":"<task>","due":"<optional>"}',
+      '{"kind":"media-control","action":"play-pause|next|previous|stop"}',
+      '{"kind":"lock-screen"}',
       '{"kind":"none"}',
       'Add "lang":"pt" if the user wrote Portuguese, else ' +
       '"lang":"en". Use "none" for ordinary conversation, ' +
       'questions, and anything not listed above — including ' +
       'sending email/messages, deleting files, shell/terminal ' +
-      'commands, screenshots, and screen brightness. When in ' +
+      'commands and screen brightness. When in ' +
       'doubt, answer {"kind":"none"}.',
       'USER_TEXT_JSON: ' + userJson
     ].join('\n');
@@ -209,6 +228,45 @@
             Math.abs(obj.delta) !== 10) return none();
         return out({ delta: obj.delta });
       }
+      case 'clipboard-summarise':
+      case 'lock-screen':
+        return out({});
+      case 'screen-look': {
+        let q = '';
+        if (obj.question != null) {
+          q = cleanText(obj.question, 300, true);
+          if (q === null) return none();
+        }
+        return out({ question: q });
+      }
+      case 'research':
+      case 'find-file': {
+        const query = cleanText(obj.query, kind === 'research' ? 300 : 120);
+        return query && query.length >= 2 ? out({ query }) : none();
+      }
+      case 'read-page': {
+        const rawUrl = cleanText(obj.url, 2048);
+        if (!rawUrl) return none();
+        let url = I.validateUrl(rawUrl);
+        if (!url && /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(rawUrl))
+          url = I.validateUrl('https://' + rawUrl);
+        return url ? out({ url }) : none();
+      }
+      case 'remember-task': {
+        const text = cleanText(obj.text, 500);
+        if (!text || text.length < 2) return none();
+        let due = '';
+        if (obj.due != null) {
+          due = cleanText(obj.due, 40, true);
+          if (due === null) return none();
+        }
+        return out({ text, due });
+      }
+      case 'media-control': {
+        if (!['play-pause', 'next', 'previous', 'stop'].includes(obj.action))
+          return none();
+        return out({ action: obj.action });
+      }
       default: return none();
     }
   }
@@ -237,8 +295,13 @@
     // query) are exactly what this fallback exists to resolve —
     // its output is still slot-validated above either way.
     const local = I.parseIntent(raw);
+    // A locally parsed action is authoritative: the brain must
+    // never reclassify e.g. a confirm-tier "lock screen" into
+    // an auto-tier action. Only phrasing the parser missed
+    // (null, or a benign denied such as open-unknown) reaches it.
+    if (local && local.type !== 'denied') return none();
     if (local && local.type === 'denied' &&
-        ['shell', 'delete', 'send', 'screenshot', 'brightness',
+        ['shell', 'delete', 'send', 'brightness',
          'scheme', 'url', 'path'].includes(local.reason)) return none();
     if (INJECTION_RE.test(raw)) return none();
     let reply;

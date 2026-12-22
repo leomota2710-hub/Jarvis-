@@ -113,3 +113,45 @@ async function appendDailyNote(opts) {
 }
 
 module.exports = { appendDailyNote, isRealDateISO, MAX_ENTRY_CHARS };
+
+// v0.24 remember/remind: append ONE checkbox task to the fixed
+// Memory/briefing.md (never a renderer path). Same symlink /
+// O_NOFOLLOW / bounded / path-free-error rules as daily notes.
+async function appendBriefingTask(opts) {
+  const o = opts || {};
+  const fail = (error) => ({ ok: false, error });
+  try {
+    if (typeof o.vaultPath !== 'string' || !o.vaultPath ||
+        o.vaultPath.length > 1000 || o.vaultPath.includes('\0') ||
+        !path.isAbsolute(o.vaultPath)) return fail('Invalid vault path');
+    if (typeof o.entry !== 'string' || o.entry.length > 700 ||
+        !/^\n- \[ \] [^\n\r\0]{2,600}\n$/.test(o.entry))
+      return fail('Invalid task shape');
+    let vaultReal;
+    try {
+      vaultReal = await fs.realpath(o.vaultPath);
+      if (!(await fs.stat(vaultReal)).isDirectory()) return fail('Vault folder not found');
+    } catch { return fail('Vault folder not found'); }
+    const dir = path.join(vaultReal, 'Memory');
+    let st = null;
+    try { st = await fs.lstat(dir); } catch { st = null; }
+    if (st) {
+      if (st.isSymbolicLink() || !st.isDirectory()) return fail('Vault folder refused');
+    } else await fs.mkdir(dir);
+    const dirReal = await fs.realpath(dir);
+    if (!inside(vaultReal, dirReal) || dirReal === vaultReal) return fail('Path outside vault');
+    const file = path.join(dirReal, 'briefing.md');
+    let fst = null;
+    try { fst = await fs.lstat(file); } catch { fst = null; }
+    if (fst && (fst.isSymbolicLink() || !fst.isFile())) return fail('Vault file refused');
+    const flags = constants.O_WRONLY | constants.O_CREAT |
+      constants.O_APPEND | (constants.O_NOFOLLOW || 0);
+    const handle = await fs.open(file, flags, 0o600);
+    try {
+      const size = (await handle.stat()).size;
+      await handle.write((size === 0 ? '# Briefing\n' : '') + o.entry, null, 'utf8');
+    } finally { await handle.close(); }
+    return { ok: true, file: 'Memory/briefing.md' };
+  } catch { return fail('Vault append failed'); }
+}
+module.exports.appendBriefingTask = appendBriefingTask;

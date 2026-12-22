@@ -29,6 +29,123 @@ assert.strictEqual(R.conditionLabel(0), 'Clear sky');
 assert.strictEqual(R.conditionLabel(95), 'Thunderstorm');
 assert.strictEqual(R.conditionLabel(12345), 'Conditions unknown');
 
+// --- full weather: URL shape + parse fixture ---
+for (const part of [
+  'https://api.open-meteo.com/v1/forecast?', 'latitude=53.2707',
+  'longitude=-9.0568',
+  'current=temperature_2m,apparent_temperature,relative_humidity_2m,' +
+    'weather_code,wind_speed_10m,wind_gusts_10m,pressure_msl',
+  'hourly=temperature_2m,apparent_temperature,' +
+    'precipitation_probability,precipitation,weather_code,' +
+    'wind_speed_10m,wind_gusts_10m,relative_humidity_2m',
+  'daily=weather_code,temperature_2m_max,temperature_2m_min,' +
+    'apparent_temperature_max,apparent_temperature_min,sunrise,sunset,' +
+    'precipitation_sum,precipitation_probability_max,' +
+    'wind_speed_10m_max,wind_gusts_10m_max',
+  'timezone=Europe%2FDublin', 'forecast_days=7'
+]) assert.ok(R.WEATHER_FULL_URL.includes(part), 'full URL: ' + part);
+assert.ok(!/api[_-]?key/i.test(R.WEATHER_FULL_URL), 'no API key (full)');
+
+// 72 hourly slots from 2026-12-22T00:00; current observed 02:15,
+// so the next-48 window starts at index 2 (02:00).
+const isoHour = i => new Date(Date.UTC(2026, 11, 22) + i * 3600000)
+  .toISOString().slice(0, 16);
+const seq = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+const fullFixture = {
+  current: {
+    time: '2026-12-22T02:15', temperature_2m: 6.44,
+    apparent_temperature: 3.16, relative_humidity_2m: 81.4,
+    weather_code: 61, wind_speed_10m: 24.6, wind_gusts_10m: 41.2,
+    pressure_msl: 1003.6
+  },
+  hourly: {
+    time: seq(72, isoHour),
+    temperature_2m: seq(72, i => i + 0.25),
+    apparent_temperature: seq(72, i => i - 2.25),
+    precipitation_probability: seq(72, i => (i === 3 ? null : i)),
+    precipitation: seq(72, i => (i === 2 ? 0.44 : 0)),
+    weather_code: seq(72, i => (i === 2 ? 63 : 3)),
+    wind_speed_10m: seq(72, () => 20.4),
+    wind_gusts_10m: seq(72, () => null),
+    relative_humidity_2m: seq(72, () => 80)
+  },
+  daily: {
+    time: seq(7, i => '2026-12-' + (22 + i)),
+    weather_code: [61, 3, 0, 80, 95, 71, null],
+    temperature_2m_max: [9.94, 8, 7, 6, 5, 4, 3],
+    temperature_2m_min: [4.06, 3, 2, 1, 0, -1, -2],
+    apparent_temperature_max: [6.5, 5, 4, 3, 2, 1, 0],
+    apparent_temperature_min: [1.5, 0, -1, -2, -3, -4, null],
+    sunrise: seq(7, () => '2026-12-22T08:47'),
+    sunset: seq(7, i => (i === 6 ? null : '2026-12-22T16:22')),
+    precipitation_sum: [3.26, 0, 0, 1.1, 5, 2, null],
+    precipitation_probability_max: [90, 20, 10, 60, 100, 70, null],
+    wind_speed_10m_max: [35.5, 30, 25, 28, 40, 22, null],
+    wind_gusts_10m_max: [58.4, 50, 45, 48, 70, 40, null]
+  }
+};
+const full = R.parseWeatherFull(fullFixture, 2000);
+assert.strictEqual(full.place, 'Galway');
+assert.strictEqual(full.source, 'Open-Meteo');
+assert.strictEqual(full.fetchedAt, 2000);
+assert.deepStrictEqual(full.current, {
+  tempC: 6.4, feelsC: 3.2, humidity: 81, condition: 'Light rain',
+  windKmh: 25, gustsKmh: 41, pressureHpa: 1004,
+  observedAt: '2026-12-22T02:15'
+});
+assert.strictEqual(full.hourly.length, 48, 'next 48 hours');
+assert.deepStrictEqual(full.hourly[0], {
+  time: '2026-12-22T02:00', tempC: 2.3, feelsC: -0.2, rainProb: 2,
+  rainMm: 0.4, condition: 'Rain', windKmh: 20, gustsKmh: null,
+  humidity: 80
+}, 'starts at current hour; missing gusts stay null, never 0');
+assert.strictEqual(full.hourly[1].rainProb, null,
+  'null rain probability stays null');
+assert.strictEqual(full.hourly[47].time, isoHour(49));
+assert.strictEqual(full.daily.length, 7);
+assert.deepStrictEqual(full.daily[0], {
+  date: '2026-12-22', condition: 'Light rain', maxC: 9.9, minC: 4.1,
+  feelsMaxC: 6.5, feelsMinC: 1.5, sunrise: '2026-12-22T08:47',
+  sunset: '2026-12-22T16:22', rainMm: 3.3, rainProb: 90,
+  windKmh: 36, gustsKmh: 58
+});
+assert.deepStrictEqual(
+  [full.daily[6].condition, full.daily[6].feelsMinC,
+   full.daily[6].sunset, full.daily[6].rainMm,
+   full.daily[6].rainProb, full.daily[6].windKmh,
+   full.daily[6].gustsKmh],
+  ['Conditions unknown', null, null, null, null, null, null],
+  'missing daily readings are honest nulls');
+// unusable payloads -> null; partial payload keeps honest empties
+assert.strictEqual(R.parseWeatherFull(null), null);
+assert.strictEqual(R.parseWeatherFull({}), null);
+assert.strictEqual(R.parseWeatherFull(
+  { current: { temperature_2m: null } }), null,
+  'null temp is unavailable, never 0');
+const partial = R.parseWeatherFull(
+  { current: { temperature_2m: 5 } }, 3000);
+assert.deepStrictEqual([partial.current.tempC, partial.current.feelsC,
+  partial.current.humidity, partial.current.windKmh,
+  partial.current.pressureHpa, partial.current.observedAt],
+  [5, null, null, null, null, null]);
+assert.deepStrictEqual([partial.hourly, partial.daily], [[], []]);
+
+// --- chart points: scaling, nulls, flat series ---
+assert.deepStrictEqual(R.weatherChartPoints([0, 10], 100, 50, 10),
+  [{ x: 10, y: 40, value: 0 }, { x: 90, y: 10, value: 10 }]);
+assert.deepStrictEqual(R.weatherChartPoints([5, null, 5], 100, 50, 10),
+  [{ x: 10, y: 25, value: 5 }, { x: 90, y: 25, value: 5 }],
+  'nulls ignored with index spacing kept; flat series centred');
+assert.deepStrictEqual(R.weatherChartPoints([7], 100, 50, 10),
+  [{ x: 50, y: 25, value: 7 }], 'single point centred');
+assert.deepStrictEqual(R.weatherChartPoints([null, NaN, 'x'], 100, 50, 10), []);
+assert.deepStrictEqual(R.weatherChartPoints([], 100, 50, 10), []);
+assert.deepStrictEqual(R.weatherChartPoints(null, 100, 50, 10), []);
+assert.deepStrictEqual(R.weatherChartPoints([1, 2], 0, 50, 10), []);
+assert.ok(R.weatherChartPoints([3, 3, 3], 80, 40, 4)
+  .every(p => Number.isFinite(p.x) && Number.isFinite(p.y)),
+  'flat series never NaN');
+
 // --- RSS parsing: real items only, https only, entities decoded ---
 const rss = `<rss><channel>
 <item><title>World &amp; markets &#8212; live</title>
@@ -153,18 +270,33 @@ assert.ok(preload.includes('railNews'));
 
 // version + changelog + README
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.23.0');
+assert.strictEqual(pkg.version, '0.24.0');
 assert.ok(pkg.scripts.test.includes('test/rail.test.js'));
 const changelog = require('../renderer/changelog.js').CHANGELOG;
-assert.ok(/Cinematic hero/.test(changelog[0].title) && /v0\.23\.0/.test(changelog[0].title));
-assert.ok(/v0\.21\.0 Garmin live graphics/.test(changelog[2].title));
-assert.ok(/Gargantua reference black hole \(v0\.20\.0/.test(changelog[3].title));
-assert.ok(/Event Horizon black hole \(v0\.19\.0/.test(changelog[4].title));
-assert.ok(/Actually smart \+ ancient black hole \(v0\.18\.0/.test(changelog[5].title));
-assert.ok(/Black hole \+ clean shot \+ real charts \(v0\.17\.0/.test(changelog[6].title));
-assert.ok(/Living orb \(v0\.16\.0/.test(changelog[7].title));
-assert.ok(/Clean front end \+ right rail \(v0\.15\.0/.test(changelog[8].title));
-assert.ok(/Morning identity \+ verdict ritual \(v0\.14\.0/.test(changelog[9].title));
+assert.ok(/Eyes \+ research \+ power/.test(changelog[0].title) && /v0\.24\.0/.test(changelog[0].title));
+assert.ok(/v0\.21\.0 Garmin live graphics/.test(changelog[3].title));
+assert.ok(/Gargantua reference black hole \(v0\.20\.0/.test(changelog[4].title));
+assert.ok(/Event Horizon black hole \(v0\.19\.0/.test(changelog[5].title));
+assert.ok(/Actually smart \+ ancient black hole \(v0\.18\.0/.test(changelog[6].title));
+assert.ok(/Black hole \+ clean shot \+ real charts \(v0\.17\.0/.test(changelog[7].title));
+assert.ok(/Living orb \(v0\.16\.0/.test(changelog[8].title));
+assert.ok(/Clean front end \+ right rail \(v0\.15\.0/.test(changelog[9].title));
+assert.ok(/Morning identity \+ verdict ritual \(v0\.14\.0/.test(changelog[10].title));
 assert.ok(/Clean front end \+ right rail \(v0\.15\.0\)/.test(read('README.md')));
 
+// Senior Dev v0.24: corrupt dates never reach the panel.
+{
+  const bad = R.parseWeatherFull({
+    current: { temperature_2m: 5, time: 'not-a-date' },
+    hourly: { time: ['garbage', '2026-12-22T03:00'],
+      temperature_2m: [1, 2] },
+    daily: { time: ['2026-02-30', '2026-12-22'],
+      sunrise: ['junk', '2026-12-22T08:47'],
+      sunset: ['2026-12-22T25:99', '2026-12-22T16:22'] }
+  }, 4000);
+  assert.strictEqual(bad.current.observedAt, null);
+  assert.strictEqual(bad.hourly.length, 1);
+  assert.strictEqual(bad.daily.length, 1);
+  assert.strictEqual(bad.daily[0].date, '2026-12-22');
+}
 console.log('rail.test.js PASS');

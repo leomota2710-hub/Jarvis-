@@ -108,20 +108,62 @@
   };
 
   // ---------- URL validation (shared renderer + main) ----------
-  function isPrivateHost(host) {
-    const h = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
-    if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return true;
-    if (h === '::1' || h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd')) return true;
-    const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-    if (!m) return false;
-    const [a, b] = [Number(m[1]), Number(m[2])];
-    return a === 10 || a === 127 || a === 0 ||
-      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
-      (a === 169 && b === 254);
+  // Special-use IPv4 ranges (RFC 6890): loopback, private,
+  // link-local, CGNAT, benchmarking, documentation, multicast
+  // and reserved space must never be fetched or opened.
+  function isSpecialIPv4(a, b, c) {
+    return a === 0 || a === 10 || a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+      (a === 192 && b === 88 && c === 99) ||
+      (a === 192 && b === 168) ||
+      (a === 198 && (b === 18 || b === 19)) ||
+      (a === 198 && b === 51 && c === 100) ||
+      (a === 203 && b === 0 && c === 113) ||
+      a >= 224;
   }
-  // Returns normalised https href or null. https only, no embedded
-  // credentials, no loopback/private hosts (a spoken "open
-  // 192.168.1.1" must not reach a router admin page), bounded.
+  const SPECIAL_TLDS = new Set(['local', 'internal', 'intranet',
+    'home', 'lan', 'corp', 'private', 'invalid', 'test',
+    'example', 'onion', 'alt', 'localhost']);
+  function isPrivateHost(host) {
+    // A trailing dot is the same host ("localhost." ==
+    // "localhost") — strip it before any suffix check, or every
+    // check below is bypassed by one character.
+    const h = String(host || '').toLowerCase()
+      .replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+    if (!h) return true;
+    if (h === 'localhost' || h.endsWith('.localhost')) return true;
+    if (SPECIAL_TLDS.has(h.split('.').pop())) return true;
+    if (h.includes(':')) return true; // IPv6 literals: fail closed
+    const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (m) {
+      const oct = m.slice(1).map(Number);
+      if (oct.some(n => n > 255)) return true;
+      return isSpecialIPv4(oct[0], oct[1], oct[2]);
+    }
+    // Embedded-IP hostnames (127.0.0.1.nip.io style) resolve to
+    // private addresses despite looking public; encoded single-
+    // label forms (2130706433 / 0x7f000001 as a subdomain) too.
+    const parseOctet = v => /^0x/i.test(v) ? parseInt(v, 16)
+      : /^0\d+$/.test(v) && /^[0-7]+$/.test(v) ? parseInt(v, 8)
+      : Number(v);
+    for (const quad of h.matchAll(
+        /(0x[0-9a-f]+|\d{1,4})\.(0x[0-9a-f]+|\d{1,4})\.(0x[0-9a-f]+|\d{1,4})\.(0x[0-9a-f]+|\d{1,4})/g)) {
+      const oct = quad.slice(1).map(parseOctet);
+      if (oct.every(n => n <= 255) &&
+          isSpecialIPv4(oct[0], oct[1], oct[2])) return true;
+    }
+    if (h.split('.').some(label =>
+        /^0x[0-9a-f]+$/.test(label) || /^\d{8,}$/.test(label)))
+      return true;
+    return false;
+  }
+  // Returns normalised https href or null. https on port 443
+  // only, no embedded credentials, no loopback/private/special
+  // hosts (a spoken "open 192.168.1.1" must not reach a router
+  // admin page, and a fetched page must not port-scan), bounded.
   function validateUrl(raw) {
     if (typeof raw !== 'string') return null;
     const s = raw.trim();
@@ -130,12 +172,10 @@
     try { u = new URL(s); } catch { return null; }
     if (u.protocol !== 'https:') return null;
     if (u.username || u.password) return null;
-    if (!u.hostname.includes('.') && !/^\d+\.\d+\.\d+\.\d+$/.test(u.hostname)) return null;
-    if (isPrivateHost(u.hostname)) return null;
-    // Embedded-IP hostnames (127.0.0.1.nip.io style) resolve to
-    // private addresses despite looking public.
-    const embedded = u.hostname.match(/(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})/);
-    if (embedded && isPrivateHost(embedded[1])) return null;
+    if (u.port && u.port !== '443') return null;
+    const host = u.hostname.toLowerCase().replace(/\.+$/, '');
+    if (!host.includes('.') || host.includes('_')) return null;
+    if (isPrivateHost(host)) return null;
     return u.href;
   }
 
@@ -181,7 +221,7 @@
   }
 
   // ---------- tiers ----------
-  const CONFIRM_TYPES = new Set(['note', 'volume', 'cancel-timers']);
+  const CONFIRM_TYPES = new Set(['note', 'volume', 'cancel-timers', 'screen-look', 'clipboard-summarise', 'remember-task', 'media-control', 'lock-screen', 'read-page']);
   function tierFor(intent) {
     if (!intent) return null;
     if (intent.type === 'denied') return 'denied';
@@ -210,7 +250,7 @@
     if (!raw0 || raw0.length > 600) return null;
     const raw = stripAddress(raw0);
     const t = fold(raw).replace(/[.!?]+$/, '');
-    const pt = /\b(abre|abrir|mostra|pesquisa|procura|toca|anota|aponta|poe|define|temporizador|lembra|volume para|brilho|silencia|nota de|segundos|minutos|horas|cofre|cancela|confirma|clica|primeiro|primeira|resultado)\b/.test(t);
+    const pt = /\b(abre|abrir|mostra|pesquisa|procura|toca|anota|aponta|poe|define|temporizador|lembra|volume para|brilho|silencia|nota de|segundos|minutos|horas|cofre|cancela|confirma|clica|primeiro|primeira|resultado|ecra|tela|bloqueia|pausa|proxima|seguinte|anterior|resume|encontra|onde)\b/.test(t);
     const lang = pt ? 'pt' : 'en';
     let m;
 
@@ -223,12 +263,83 @@
       return denied('delete', lang);
     if (/^(send|envia|enviar|manda|mandar)\b.*\b(email|e-mail|message|mensagem|whatsapp|sms)\b/.test(t))
       return denied('send', lang);
-    if (/\b(screenshot|screen ?shot|captura de ecra|print screen|tira um print)\b/.test(t) &&
-        /^(take|tira|faz|make|capture|captura)\b/.test(t))
-      return denied('screenshot', lang);
     if (/^(set|define|poe|ajusta|muda)\b.*\b(brightness|brilho)\b/.test(t) ||
         /^(brightness|brilho)\b/.test(t))
       return denied('brightness', lang);
+
+
+    // ----- v0.24 eyes / research / files / tasks / control -----
+    // Screenshot is now REAL (desktopCapturer in main) but confirm
+    // tier: Leo approves the exact capture+vision send first.
+    if ((m = raw.match(/^(?:look at (?:my |the )?screen and|olha para (?:o meu |o )?ecr[ãa] e)\s+(.+)$/i)))
+      return { type: 'screen-look', question: m[1].trim().slice(0, 300), lang };
+    if (/^(what'?s|what is|o que) (on |esta |está |ha |há )?(on |no |na )?(my |o meu |meu )?(screen|ecra|ecrã|tela)/.test(t) ||
+        /^(look at|see|check|describe|olha para|ve|vê|descreve) (my |the |o meu |meu |o )?(screen|ecra|ecrã|tela)\b/.test(t) ||
+        /^(take|tira|faz|make|capture|captura)\b.*\b(screenshot|screen ?shot|captura de ecra|captura de ecrã|print screen|print)\b/.test(t) ||
+        /^(screenshot|screen ?shot)$/.test(t))
+      return { type: 'screen-look', question: '', lang };
+    if (/^(summari[sz]e|resume|resumir|read|le|lê)\b.*\b(clipboard|area de transferencia|área de transferência)\b/.test(t) ||
+        /^(what'?s|o que) (in|esta|está) (my |na minha |minha )?(clipboard|area de transferencia|área de transferência)/.test(t))
+      return { type: 'clipboard-summarise', lang };
+    // Research mode: explicit research/investigate only; ordinary
+    // "research shows..." stays chat. Scout fetches real sources.
+    if ((m = raw.match(/^(?:deep research|research|investigate|pesquisa|pesquise|pesquisar|investiga|investigue|investigar)[:\s]+(?:sobre\s+|about\s+|on\s+)?(.+)$/i)) &&
+        !/^(shows|suggests|indicates|is|was|are|were|has|have|seems|means|can|could|will|would|should|mostra|indica|sugere|parece|significa)\b/i.test(m[1].trim())) {
+      const q = m[1].trim().replace(/[.!?]+$/, '');
+      // 'pesquisa por X' is the old web-search phrasing — keep it search.
+      if (q.length >= 2 && q.length <= 300 && !/^(por|no google|on google|no youtube)\b/i.test(q) &&
+        !/\b(and|then|e|depois)\s+(open|click|abre|abrir|clica)\b.*\b(first|primeiro)\b/i.test(q))
+        return { type: 'research', query: q, lang };
+    }
+    if ((m = raw.match(/^(?:find|locate|where is|where'?s|procura|encontra|onde esta|onde está)\s+(?:my\s+|the\s+|o\s+|a\s+|meu\s+|minha\s+)?(?:file\s+|ficheiro\s+|arquivo\s+)?(.+)$/i)) &&
+        /\b(file|ficheiro|arquivo|payslip|recibo|pdf|document|documento|photo|foto|contract|contrato)\b/i.test(raw)) {
+      const q = m[1].trim().replace(/[.!?]+$/, '').replace(/\s+(file|ficheiro|arquivo)$/i, '');
+      if (q && q.length <= 120) return { type: 'find-file', query: q, lang };
+    }
+    if ((m = t.match(/^(?:open|abre|abrir)\s+(?:file|ficheiro|arquivo|result|resultado)?\s*(\d{1,2})$/)) ||
+        (m = t.match(/^(?:open|abre|abrir)\s+(?:the\s+|o\s+)?(\d{1,2})(?:st|nd|rd|th|o|a)?\s+(?:file|ficheiro|arquivo|result|resultado)$/)))
+      return { type: 'open-file-result', index: Number(m[1]), lang };
+    // Remember/remind as a vault-briefing task (confirm: a write).
+    // "remind me in 10 minutes" is a timer above and wins.
+    if ((m = raw.match(/^(?:remember|lembra(?:-te)?(?:\s+de)?|nao esquece|não esquece)\s+(?:that\s+|que\s+)?(.+)$/i)) &&
+        !/^(what|o que)\b/i.test(raw)) {
+      let text2 = m[1].trim().replace(/[.!?]+$/, '').replace(/^to\s+/i, '');
+      let due = '';
+      const dueM = text2.match(/\b(tomorrow|today|tonight|next week|amanha|amanhã|hoje|esta noite|semana que vem)\b/i);
+      if (dueM) { due = dueM[1]; text2 = text2.replace(dueM[0], '').replace(/\s+/g, ' ').trim().replace(/^(?:to|de)\s+/i, ''); }
+      if (text2.length >= 2 && text2.length <= 500)
+        return { type: 'remember-task', text: text2, due, lang };
+    }
+    // 'remind me in 20 minutes to X' is a TIMER (parsed below),
+    // not a vault task — only non-duration reminders land here.
+    if ((m = raw.match(/^(?:remind me|lembra-me|lembra me)\s+(?:to\s+|de\s+)?(.+)$/i)) &&
+        !/^(in|em|daqui a)\s+\d/i.test(m[1].trim())) {
+      let text2 = m[1].trim().replace(/[.!?]+$/, '');
+      let due = '';
+      const dueM = text2.match(/\b(tomorrow|today|tonight|next week|amanha|amanhã|hoje|esta noite|semana que vem)\b/i);
+      if (dueM) { due = dueM[1]; text2 = text2.replace(dueM[0], '').replace(/\s+/g, ' ').trim().replace(/^(?:to|de)\s+/i, ''); }
+      if (text2.length >= 2 && text2.length <= 500)
+        return { type: 'remember-task', text: text2, due, lang };
+    }
+    if (/^(pause|resume|play\/pause|pausa|pausar|retoma|continuar a musica|continuar a música)( (the )?(music|musica|música|spotify))?$/.test(t))
+      return { type: 'media-control', action: 'play-pause', lang };
+    if (/^(next|skip|proxima|próxima|seguinte)( (song|track|musica|música|faixa))?$/.test(t))
+      return { type: 'media-control', action: 'next', lang };
+    if (/^(previous|back|anterior|volta)( (song|track|musica|música|faixa))?$/.test(t))
+      return { type: 'media-control', action: 'previous', lang };
+    if (/^(stop|para|parar)( (the )?(music|musica|música|spotify))$/.test(t))
+      return { type: 'media-control', action: 'stop', lang };
+    if (/^(lock|bloqueia|tranca)( (the|my|o|meu))? ?(screen|mac|ecra|ecrã|computador)?$/.test(t) &&
+        /\b(lock|bloqueia|tranca)\b/.test(t) && /\b(screen|mac|ecra|ecrã|computador)\b/.test(t))
+      return { type: 'lock-screen', lang };
+    // Read/summarise a page by URL; no URL -> ask (pending).
+    if (/^(read|summari[sz]e|resume|le|lê)\s+(this\s+|esta\s+)?(page|pagina|página|site|article|artigo)$/.test(t))
+      return { type: 'denied', reason: 'page-url', pending: 'read-page', lang };
+    if ((m = raw.match(/^(?:read|summari[sz]e|resume|le|lê)\s+(?:this\s+|esta\s+)?(?:page\s+|pagina\s+|página\s+|site\s+|article\s+|artigo\s+)?(\S+)$/i)) &&
+        (/^https:/i.test(m[1]) || /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(m[1]))) {
+      const url = validateUrl(/^https:/i.test(m[1]) ? m[1] : 'https://' + m[1]);
+      return url ? { type: 'read-page', url, lang } : denied('url', lang);
+    }
 
     // ----- volume (confirm tier; fixed osascript in main) -----
     if (/^(mute|silencia|silenciar|cala o som)$/.test(t))
@@ -442,6 +553,11 @@
       return { type: 'timer', seconds, label: pending.label || '',
         lang: pending.lang || 'en' };
     }
+    if (pending.kind === 'read-page') {
+      const q = raw.trim().replace(/[.!?]+$/, '');
+      const url = validateUrl(/^https:/i.test(q) ? q : 'https://' + q);
+      return url ? { type: 'read-page', url, lang: pending.lang || 'en' } : null;
+    }
     if (pending.kind === 'search' || pending.kind === 'search-open-first') {
       const q = raw.trim().replace(/[.!?]+$/, '');
       if (!q || q.length > 200) return null;
@@ -495,6 +611,15 @@
         ? (pt ? 'Pôr o volume em ' : 'Set the volume to ') + intent.level + '%'
         : (pt ? 'Ajustar o volume ' : 'Adjust the volume ') +
           (intent.delta > 0 ? '+' : '') + intent.delta + '%';
+      case 'screen-look': return pt ? 'Capturar o ecrã e enviar a imagem ao cérebro de visão para descrever (não fica guardada)' : 'Capture the screen and send the image to the vision brain to describe (not saved)';
+      case 'clipboard-summarise': return pt ? 'Ler a área de transferência e resumir com o cérebro' : 'Read the clipboard and summarise it with the brain';
+      case 'research': return (pt ? 'Pesquisar fontes reais e responder com citações: ' : 'Research real sources and answer with citations: ') + intent.query;
+      case 'read-page': return (pt ? 'Ler e resumir esta página: ' : 'Read and summarise this page: ') + intent.url;
+      case 'find-file': return (pt ? 'Procurar ficheiro: ' : 'Find file: ') + intent.query;
+      case 'open-file-result': return (pt ? 'Abrir o ficheiro ' : 'Open file ') + intent.index + (pt ? ' da lista' : ' from the list');
+      case 'remember-task': return (pt ? 'Guardar no briefing do cofre: "' : 'Save to the vault briefing: "') + intent.text + '"' + (intent.due ? ' (' + intent.due + ')' : '');
+      case 'media-control': return (pt ? 'Controlo de música: ' : 'Media control: ') + intent.action;
+      case 'lock-screen': return pt ? 'Bloquear o ecrã do Mac' : 'Lock the Mac screen';
       default: return intent.type;
     }
   }
@@ -508,8 +633,8 @@
         : 'I do not delete files on a chat/voice command, Sir. Only the Mac health list moves one exact app/cache to the Trash, after you confirm the path.',
       'send': pt ? 'Ainda não envio emails nem mensagens de dentro da app, senhor — isso é via Muse no chat, sempre com o teu OK.'
         : 'I cannot send email or messages from inside the app yet, Sir — that is via Muse in chat, always with your OK.',
-      'screenshot': pt ? 'Não tiro capturas de ecrã, senhor — precisaria de permissão de gravação de ecrã e não vejo o teu ecrã. Cmd+Shift+5 faz isso no Mac.'
-        : 'I do not take screenshots, Sir — that would need Screen Recording permission and I do not see your screen. Cmd+Shift+5 does it on the Mac.',
+      'page-url': pt ? 'Qual é o endereço da página, senhor? Cola o link, ou copia o texto e diz "resume a área de transferência".'
+        : 'What is the page address, Sir? Paste the link, or copy the text and say "summarise my clipboard".',
       'brightness': pt ? 'O brilho do ecrã não tem uma forma segura e padrão de controlar neste Mac Intel, senhor — usa as teclas F1/F2. O volume consigo: "volume para 40".'
         : 'Screen brightness has no safe standard control on this Intel Mac, Sir — F1/F2 keys it is. Volume I can do: "set volume to 40".',
       'scheme': pt ? 'Só abro sites https, senhor — esse tipo de link está bloqueado por segurança.'

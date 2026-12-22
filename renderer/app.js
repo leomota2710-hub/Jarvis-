@@ -801,7 +801,7 @@ async function startRealtime() {
           const ni = (typeof JarvisIntents !== 'undefined')
             ? JarvisIntents.parseIntent(clean) : null;
           history.push({ role: 'user', content:
-            (((sb && sb.type === 'capture') || (ni && ni.type === 'note')) &&
+            (((sb && sb.type === 'capture') || ni) &&
               JarvisBrain.redactSecrets)
               ? JarvisBrain.redactSecrets(clean) : clean });
           history = history.slice(-40); store.set('history', history);
@@ -1369,6 +1369,38 @@ function intentResultLine(intent, ok, detail) {
     (detail ? ' — ' + detail : '') + '.';
 }
 
+
+// ---------- v0.24 power: eyes, research, files, tasks ----------
+// Scout is genuinely working only while a research fetch/synthesis
+// runs in THIS app; the rail/agents paint reads this flag and the
+// task text, then it clears. Nobody else is ever faked working.
+let scoutTask = null; // {label, at} while research runs
+let lastFileResults = null; // {files:[{name,rel,ext}], at}
+function powerCostSuffix(r, pt) {
+  if (!r || r.demo || !r.brain) return '';
+  return '\n\n— ' + r.brain.label + ' ' + (r.brain.model || '') + ' · ' +
+    (typeof JarvisIntelligence !== 'undefined'
+      ? JarvisIntelligence.formatCost(r.costUsd) : 'cost unknown');
+}
+async function powerBrainText(prompt, maxTokens) {
+  const r = await JarvisBrain.callBrainRouted({ text: prompt, settings,
+    history: [{ role: 'user', content: prompt }], vaultNotes: [],
+    serious: true, task: 'reasoning', maxTokens: maxTokens || 1024 });
+  if (r && !r.demo && r.brain) recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
+  return r;
+}
+function dueToDateISO(due) {
+  if (!due) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(due).trim()))
+    return String(due).trim(); // brain-supplied ISO date, validated in taskEntry
+  const d = new Date();
+  const word = String(due).toLowerCase();
+  if (/tomorrow|amanh/.test(word)) d.setDate(d.getDate() + 1);
+  else if (/next week|semana/.test(word)) d.setDate(d.getDate() + 7);
+  else if (!/today|tonight|hoje|esta noite/.test(word)) return '';
+  return localDateISO(d);
+}
+
 async function executeIntent(intent) {
   const pt = intent.lang === 'pt';
   const hands = window.jarvisAPI && window.jarvisAPI.hands;
@@ -1422,8 +1454,8 @@ async function executeIntent(intent) {
           const r = await hands.openUrl(
             'https://open.spotify.com/search/' + encodeURIComponent(intent.query));
           return { ok: !!(r && r.ok),
-            detail: pt ? 'pesquisa aberta no Spotify, prime play lá — não controlo a reprodução'
-                       : 'Spotify search open, press play there — I do not control playback' };
+            detail: pt ? 'pesquisa aberta no Spotify — diz "pausa a música" / "próxima música" para controlar'
+                       : 'Spotify search open — say "pause music" / "next song" to control playback' };
         }
         const r = hands.openNamedApp ? await hands.openNamedApp('Spotify') : null;
         if (r && r.ok) return { ok: true };
@@ -1483,6 +1515,186 @@ async function executeIntent(intent) {
         renderTimerOverlay();
         return { ok: true, detail: pt ? n + ' timer(s) cancelado(s)' : n + ' timer(s) cancelled' };
       }
+
+      case 'screen-look': {
+        if (!window.jarvisAPI || !window.jarvisAPI.captureScreen)
+          return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        // No vision brain = no capture at all: never take a
+        // screenshot that cannot be described.
+        const visionBrain = JarvisBrain.chooseVisionBrain
+          ? JarvisBrain.chooseVisionBrain(settings) : null;
+        if (!visionBrain || visionBrain.demo)
+          return { ok: false, detail: pt
+            ? 'sem cérebro de visão ligado (Claude ou ChatGPT em Settings) — não capturei nada'
+            : 'no vision brain connected (Claude or ChatGPT in Settings) — nothing captured' };
+        const cap = await window.jarvisAPI.captureScreen();
+        if (!cap || !cap.ok) {
+          if (cap && cap.permission && window.jarvisAPI.openScreenSettings)
+            window.jarvisAPI.openScreenSettings().catch(() => {});
+          return { ok: false, detail: (cap && cap.error) ||
+            (pt ? 'captura recusada pelo macOS' : 'capture refused by macOS') };
+        }
+        // One still image to the vision brain; never saved, and
+        // the description stays out of history/journal (below).
+        const r = await JarvisBrain.callVision({ settings,
+          imageBase64: cap.imageBase64, mediaType: cap.mediaType,
+          prompt: JarvisPower.visionPrompt(intent.question, intent.lang) });
+        if (r && !r.demo && r.brain)
+          recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
+        if (!r || r.demo)
+          return { ok: false, detail: (r && r.text) ||
+            (pt ? 'sem cérebro de visão ligado (Claude ou ChatGPT em Settings)'
+                : 'no vision brain connected (Claude or ChatGPT in Settings)') };
+        const safeText = JarvisBrain.redactSecrets
+          ? JarvisBrain.redactSecrets(r.text) : r.text;
+        return { ok: true, long: true, privateResult: true,
+          detail: safeText + powerCostSuffix(r, pt),
+          speakText: safeText.slice(0, 900) };
+      }
+      case 'clipboard-summarise': {
+        if (!window.jarvisAPI || !window.jarvisAPI.readClipboard)
+          return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        const clip = await window.jarvisAPI.readClipboard();
+        if (!clip || !clip.ok || !String(clip.text || '').trim())
+          return { ok: false, detail: pt ? 'a área de transferência está vazia'
+                                          : 'the clipboard is empty' };
+        const clean = JarvisBrain.redactSecrets
+          ? JarvisBrain.redactSecrets(clip.text) : clip.text;
+        const r = await powerBrainText(
+          JarvisPower.summarisePrompt('clipboard', intent.lang) +
+          '\n\n---\n' + clean.slice(0, 12000), 1024);
+        if (!r || r.demo)
+          return { ok: false, detail: pt ? 'sem cérebro ligado para resumir'
+                                          : 'no brain connected to summarise with' };
+        const safeSummary = JarvisBrain.redactSecrets
+          ? JarvisBrain.redactSecrets(r.text) : r.text;
+        return { ok: true, long: true, privateResult: true,
+          detail: safeSummary + powerCostSuffix(r, pt),
+          speakText: safeSummary.slice(0, 900) };
+      }
+      case 'research': {
+        if (!window.jarvisAPI || !window.jarvisAPI.researchFetch)
+          return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        const safeQuery = JarvisBrain.redactSecrets
+          ? JarvisBrain.redactSecrets(intent.query) : intent.query;
+        scoutTask = { label: (pt ? 'A pesquisar: ' : 'Researching: ') +
+          safeQuery, at: Date.now() };
+        renderRailAgents();
+        setOrb('thinking', pt ? 'Scout a pesquisar' : 'Scout researching');
+        try {
+          const fetched = await window.jarvisAPI.researchFetch({ query: safeQuery });
+          if (!fetched || !fetched.ok || !fetched.sources || !fetched.sources.length)
+            return { ok: false, detail: ((fetched && fetched.error) ||
+              (pt ? 'sem fontes devolvidas' : 'no sources returned')) +
+              (pt ? ' — não vou inventar fontes' : ' — I will not invent sources') };
+          const safeSources = fetched.sources.map(src => ({
+            title: JarvisBrain.redactSecrets(src.title || ''),
+            url: JarvisBrain.redactSecrets(src.url || ''),
+            snippet: JarvisBrain.redactSecrets(src.snippet || ''),
+            text: JarvisBrain.redactSecrets(src.text || '') }));
+          const r = await powerBrainText(
+            JarvisPower.researchPrompt(safeQuery, safeSources, intent.lang), 2048);
+          if (!r || r.demo)
+            return { ok: false, detail: pt
+              ? 'fontes encontradas mas sem cérebro ligado para sintetizar'
+              : 'sources found but no brain connected to synthesise' };
+          const answer = JarvisPower.ensureCitations(
+            JarvisBrain.redactSecrets(r.text), safeSources, intent.lang);
+          return { ok: true, long: true, sources: safeSources,
+            detail: answer + (fetched.snippetOnly
+              ? (pt ? '\n\n(Apenas excertos de pesquisa — as páginas não abriram.)'
+                    : '\n\n(Search snippets only — the pages themselves would not open.)')
+              : '') + powerCostSuffix(r, pt),
+            speakText: answer.split('\n').filter(Boolean).slice(0, 3).join(' ').slice(0, 900) };
+        } finally {
+          scoutTask = null; renderRailAgents();
+          setOrb('idle', 'Systems online');
+        }
+      }
+      case 'read-page': {
+        if (!window.jarvisAPI || !window.jarvisAPI.researchPage)
+          return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        const page = await window.jarvisAPI.researchPage({ url: intent.url });
+        if (!page || !page.ok)
+          return { ok: false, detail: (page && page.error) ||
+            (pt ? 'página ilegível' : 'page unreadable') };
+        const r = await powerBrainText(
+          JarvisPower.summarisePrompt('page', intent.lang) +
+          '\n\nSource: ' + JarvisBrain.redactSecrets(page.url) +
+          '\nTitle: ' + JarvisBrain.redactSecrets(page.title || '') +
+          '\n\n---\n' + JarvisBrain.redactSecrets(page.text), 1024);
+        if (!r || r.demo)
+          return { ok: false, detail: pt ? 'sem cérebro ligado para resumir'
+                                          : 'no brain connected to summarise with' };
+        const safePage = JarvisBrain.redactSecrets(r.text);
+        return { ok: true, long: true, privateResult: true,
+          sources: [{ title: JarvisBrain.redactSecrets(page.title || page.url),
+            url: JarvisBrain.redactSecrets(page.url) }],
+          detail: safePage + powerCostSuffix(r, pt),
+          speakText: safePage.slice(0, 900) };
+      }
+      case 'find-file': {
+        if (!hands || !hands.findFiles)
+          return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        const r = await hands.findFiles({ query: intent.query });
+        if (!r || !r.ok)
+          return { ok: false, detail: (r && r.error) || 'Spotlight failed' };
+        lastFileResults = { files: r.files || [], at: Date.now() };
+        if (!r.files.length)
+          return { ok: false, detail: pt
+            ? 'nenhum ficheiro seguro encontrado para "' + intent.query + '"'
+            : 'no safe file found for "' + intent.query + '"' };
+        return { ok: true, long: true, privateResult: true,
+          detail: r.files.map((f, i) => (i + 1) + '. ' + f.name +
+            ' — ' + f.rel).join('\n') + '\n' +
+            (pt ? 'Diz "abre o ficheiro 1" para abrir.' : 'Say "open file 1" to open one.'),
+          speakText: pt ? 'Encontrei ' + r.files.length + ' ficheiros, senhor. O primeiro é ' + r.files[0].name + '.'
+                        : 'Found ' + r.files.length + ' files, Sir. First is ' + r.files[0].name + '.' };
+      }
+      case 'open-file-result': {
+        if (!hands || !hands.openContainedPath)
+          return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        if (!lastFileResults || Date.now() - lastFileResults.at > 30 * 60000 ||
+            !lastFileResults.files[intent.index - 1])
+          return { ok: false, detail: pt
+            ? 'sem lista recente — diz primeiro "encontra …"'
+            : 'no recent list — say "find …" first' };
+        const f = lastFileResults.files[intent.index - 1];
+        const r = await hands.openContainedPath({ scope: 'home', rel: f.rel });
+        return { ok: !!(r && r.ok), privateResult: true,
+          detail: (r && r.error) || f.rel };
+      }
+      case 'remember-task': {
+        if (!window.jarvisAPI || !window.jarvisAPI.appendBriefingTask)
+          return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        if (!settings.vaultPath)
+          return { ok: false, detail: pt ? 'cofre ainda não ligado' : 'vault not connected yet' };
+        if (settings.writeMemory === false)
+          return { ok: false, detail: pt ? 'escrita no cofre desligada em Settings' : 'vault writing is off in Settings' };
+        const text = JarvisBrain.redactSecrets
+          ? JarvisBrain.redactSecrets(intent.text) : intent.text;
+        const line = JarvisPower.taskEntry(
+          { text, dateISO: dueToDateISO(intent.due) || undefined });
+        if (!line) return { ok: false, detail: pt ? 'tarefa inválida' : 'invalid task' };
+        const r = await window.jarvisAPI.appendBriefingTask(
+          { vaultPath: settings.vaultPath, entry: '\n' + line + '\n' });
+        if (r && r.ok) await loadVault();
+        return { ok: !!(r && r.ok), detail: (r && r.error) ||
+          (pt ? 'guardada em Memory/briefing.md: ' + line
+              : 'saved to Memory/briefing.md: ' + line) };
+      }
+      case 'media-control': {
+        if (!hands || !hands.media)
+          return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        const r = await hands.media({ action: intent.action });
+        return { ok: !!(r && r.ok), detail: r && r.error };
+      }
+      case 'lock-screen': {
+        if (!hands || !hands.lock)
+          return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        const r = await hands.lock();
+        return { ok: !!(r && r.ok), detail: r && r.error };
+      }
       default:
         return { ok: false, detail: 'unknown intent' };
     }
@@ -1509,16 +1721,25 @@ async function runIntent(intent, opts) {
     return;
   }
   const r = await executeIntent(intent);
-  const line = intentResultLine(intent, r.ok, r.detail);
-  addMsg('assistant', line);
-  history.push({ role: 'assistant', content: line });
+  const line = r.long && r.ok
+    ? intentResultLine(intent, true, '') + '\n\n' + r.detail
+    : intentResultLine(intent, r.ok, r.detail);
+  addMsg('assistant', line, null, r.privateResult
+    ? { captionText: intent.lang === 'pt'
+        ? 'Resultado mostrado só no ecrã, senhor.'
+        : 'Result shown on screen only, Sir.' } : null);
+  // Screen/clipboard results are shown once, never persisted to
+  // history (which is sent to brains later) or the journal.
+  history.push({ role: 'assistant', content: r.privateResult
+    ? intentResultLine(intent, r.ok, r.ok ? 'result shown on screen only' : r.detail)
+    : line });
   history = history.slice(-60); store.set('history', history);
   await logAction('intent ' + intent.type + ' ' +
     (JarvisBrain.redactSecrets
       ? JarvisBrain.redactSecrets(JarvisIntents.describeIntent(intent))
       : JarvisIntents.describeIntent(intent)) +
     ' -> ' + (r.ok ? 'ok' : 'failed'));
-  if (!quiet && opts && opts.voice) await speak(line, true);
+  if (!quiet && opts && opts.voice) await speak(r.speakText || line, true);
 }
 
 function showConfirmCard(intent, opts) {
@@ -1537,7 +1758,16 @@ function showConfirmCard(intent, opts) {
   body.textContent = showcaseState.active
     ? (pt ? 'Ação à espera da tua confirmação (detalhes fora de câmara).'
           : 'An action is waiting for your confirmation (details off camera).')
-    : JarvisIntents.describeIntent(intent);
+    : JarvisIntents.describeIntent(intent) +
+      (intent.type === 'screen-look' && JarvisBrain.chooseVisionBrain
+        ? (() => { const vb = JarvisBrain.chooseVisionBrain(settings);
+            return vb.demo
+              ? (pt ? ' — sem cérebro de visão ligado, nada será capturado'
+                    : ' — no vision brain connected, nothing will be captured')
+              : (pt ? ' — imagem enviada para ' : ' — image sent to ') +
+                vb.label + ' ' + vb.model +
+                (pt ? ' (custo mostrado no resultado)' : ' (cost shown with the result)'); })()
+        : '');
   const row = document.createElement('div');
   row.className = 'confirmRow';
   const yes = document.createElement('button');
@@ -1562,20 +1792,28 @@ async function settleConfirm(confirmed, replaced) {
   yes.disabled = true; no.disabled = true;
   card.classList.add(confirmed ? 'confirmed' : 'cancelled');
   const pt = intent.lang === 'pt';
-  let line;
+  let line, speakLine = null, historyLine = null;
   if (!confirmed) {
     line = replaced
       ? (pt ? 'Pedido anterior cancelado — chegou um novo, senhor.' : 'Previous request cancelled — a new one arrived, Sir.')
       : (pt ? 'Cancelado, senhor. Nada foi feito.' : 'Cancelled, Sir. Nothing was done.');
   } else {
     const r = await executeIntent(intent);
-    line = intentResultLine(intent, r.ok, r.detail);
+    line = r.long && r.ok
+      ? intentResultLine(intent, true, '') + '\n\n' + r.detail
+      : intentResultLine(intent, r.ok, r.detail);
+    speakLine = r.speakText || line;
+    historyLine = r.privateResult
+      ? intentResultLine(intent, r.ok, r.ok ? 'result shown on screen only' : r.detail)
+      : line;
     await logAction('intent-confirmed ' + intent.type + ' -> ' + (r.ok ? 'ok' : 'failed'));
   }
-  addMsg('assistant', line);
-  history.push({ role: 'assistant', content: line });
+  addMsg('assistant', line, null, historyLine && historyLine !== line
+    ? { captionText: pt ? 'Resultado mostrado só no ecrã, senhor.'
+                        : 'Result shown on screen only, Sir.' } : null);
+  history.push({ role: 'assistant', content: historyLine || line });
   history = history.slice(-60); store.set('history', history);
-  if (opts && opts.voice && !opts.quiet) await speak(line, true);
+  if (opts && opts.voice && !opts.quiet) await speak(speakLine || line, true);
 }
 
 // ----- on-screen timer overlay (only while a timer exists) -----
@@ -1865,7 +2103,7 @@ ask = async function (text, opts) {
   // local parser missed. Brain returns strict JSON, validated
   // against allowlist in intentbrain.js; never raw commands.
   if (typeof JarvisIntentBrain !== 'undefined' && JarvisBrain.connectedBrains(settings).length &&
-      /\b(open|search|google|click|timer|play|volume|note|abre|abrir|pesquisa|procura|clica|temporizador|toca|anota)\b/i.test(text)) {
+      /\b(open|search|google|click|timer|play|pause|volume|note|screen|screenshot|research|investigate|clipboard|file|find|remember|remind|lock|next song|abre|abrir|pesquisa|procura|clica|temporizador|toca|pausa|anota|ecrã|tela|investiga|ficheiro|encontra|lembra|bloqueia)\b/i.test(text)) {
     try {
       const bi = await JarvisIntentBrain.classifyWithBrain(text, async (prompt) => {
         const r = await JarvisBrain.callBrainRouted({ text, settings,
@@ -3295,11 +3533,13 @@ function renderRailAgents() {
   box.replaceChildren();
   for (const room of view.rooms)
     for (const a of room.agents) {
-      const row = railEl('div', 'railAgent ' + a.status);
+      const live = scoutTask && a.name === 'Scout';
+      const row = railEl('div', 'railAgent ' + (live ? 'working' : a.status));
       row.append(railEl('span', 'agentDot'), railEl('span', '', a.name),
         railEl('span', 'agentStatus',
-          a.status === 'needs-ok' ? 'needs OK' : a.status));
+          live ? 'working' : a.status === 'needs-ok' ? 'needs OK' : a.status));
       box.append(row);
+      if (live) box.append(railEl('p', 'railNote', scoutTask.label));
     }
   box.append(railEl('p', 'railNote', note
     ? 'Status from the last vault report (Memory/agents.md) — not live telemetry.'
@@ -3311,6 +3551,9 @@ async function refreshRail(force) {
   // Corrupt/hand-edited cache must never break the rail: only
   // well-shaped weather/news entries are painted or kept.
   const cache = {};
+  if (rawCache && typeof rawCache === 'object' &&
+      rawCache.weatherFull && typeof rawCache.weatherFull === 'object')
+    cache.weatherFull = rawCache.weatherFull;
   if (rawCache && typeof rawCache === 'object') {
     const w = rawCache.weather;
     if (w && Number.isFinite(w.tempC) && Number.isFinite(w.windKmh) &&
@@ -3386,4 +3629,204 @@ setInterval(() => refreshRail(false), 30 * 60 * 1000);
         .format(now);
   };
   tick(); setInterval(tick, 30000);
+})();
+
+// ---------- v0.24 clickable rail cards + full Weather panel ----------
+// Leo: clicking the weather card did nothing. Every rail card now
+// opens its full panel: Galway -> real Open-Meteo hourly+daily
+// forecast with charts; Today -> Briefing; News -> full headline
+// list; Agents -> Agents screen. Headline buttons inside the
+// News card still open their article directly.
+let weatherFullCache = null;
+function weatherChart(title, values, unit, colour) {
+  const card = chartCard(title, '');
+  const pts = JarvisRail.weatherChartPoints(values, 640, 150, 20);
+  const svg = svgEl('svg', { viewBox: '0 0 640 150', class: 'weatherChart',
+    role: 'img', 'aria-label': title });
+  if (pts.length > 1) {
+    svg.append(svgEl('polyline', {
+      points: pts.map(p => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(' '),
+      fill: 'none', stroke: colour, 'stroke-width': 2.5,
+      'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    for (const p of pts)
+      svg.append(svgEl('circle', { cx: p.x, cy: p.y, r: 2.4, fill: colour }));
+  }
+  card.append(svg);
+  const nums = values.filter(v => typeof v === 'number' && Number.isFinite(v));
+  if (nums.length)
+    card.append(hudEl('p', 'chartNote',
+      'min ' + Math.min.apply(null, nums) + unit +
+      ' · max ' + Math.max.apply(null, nums) + unit +
+      ' · next ' + values.length + ' hours'));
+  return card;
+}
+function rainBars(hourly) {
+  const card = chartCard('Rain probability — next 24 hours', '');
+  const svg = svgEl('svg', { viewBox: '0 0 640 130', class: 'weatherChart',
+    role: 'img', 'aria-label': 'Rain probability bars' });
+  const rows = hourly.slice(0, 24);
+  const bw = 640 / Math.max(1, rows.length);
+  rows.forEach((h, i) => {
+    const prob = typeof h.rainProb === 'number' && Number.isFinite(h.rainProb)
+      ? Math.min(100, Math.max(0, h.rainProb)) : 0;
+    const bh = Math.max(2, prob / 100 * 104);
+    svg.append(svgEl('rect', { x: i * bw + 2, y: 112 - bh,
+      width: Math.max(2, bw - 4), height: bh, rx: 2,
+      fill: 'rgba(96,180,255,.75)' }));
+  });
+  card.append(svg);
+  card.append(hudEl('p', 'chartNote', 'Bars: chance of rain % per hour (Open-Meteo).'));
+  return card;
+}
+function validWeatherFull(w) {
+  return !!(w && typeof w === 'object' && w.current &&
+    typeof w.current === 'object' &&
+    typeof w.current.tempC === 'number' &&
+    Number.isFinite(w.current.tempC) &&
+    Array.isArray(w.hourly) && Array.isArray(w.daily) &&
+    w.hourly.every(h => h && typeof h === 'object') &&
+    w.daily.every(d => d && typeof d === 'object' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(String(d.date || ''))));
+}
+async function renderWeatherPanel() {
+  const body = openPanel('Galway weather');
+  if (typeof JarvisRail === 'undefined') {
+    body.append(hudEl('p', 'hudNote', 'Weather unavailable in this build.'));
+    return;
+  }
+  body.append(hudEl('p', 'hudNote', 'Loading the full Open-Meteo forecast…'));
+  let full = validWeatherFull(weatherFullCache) ? weatherFullCache : null;
+  let staleNote = '';
+  try {
+    const res = await fetch(JarvisRail.WEATHER_FULL_URL,
+      { signal: AbortSignal.timeout(10000) });
+    if (!res.ok) throw new Error('weather ' + res.status);
+    const parsed = JarvisRail.parseWeatherFull(await res.json(), Date.now());
+    if (!parsed) throw new Error('weather payload unusable');
+    full = parsed; weatherFullCache = parsed;
+    const cache = store.get('railCache', {}) || {};
+    cache.weatherFull = parsed; store.set('railCache', cache);
+  } catch {
+    if (!full) {
+      const cache = store.get('railCache', {}) || {};
+      if (validWeatherFull(cache.weatherFull)) full = cache.weatherFull;
+    }
+    staleNote = full ? 'Offline — showing the last fetched forecast.' : '';
+  }
+  if (panelStale(body)) return;
+  body.textContent = '';
+  if (!full) {
+    body.append(hudEl('p', 'hudNote',
+      'Weather unavailable — check your connection and tap the Galway card again.'));
+    return;
+  }
+  const c = full.current;
+  const hero = hudEl('div', 'weatherHero');
+  hero.append(hudEl('div', 'weatherBig', c.tempC + '°C'),
+    hudEl('div', 'weatherCond', c.condition + ' · Galway'));
+  const meta = [];
+  if (c.feelsC !== null) meta.push('Feels ' + c.feelsC + '°C');
+  if (c.humidity !== null) meta.push('Humidity ' + c.humidity + '%');
+  if (c.windKmh !== null) meta.push('Wind ' + c.windKmh + ' km/h' +
+    (c.gustsKmh !== null ? ', gusts ' + c.gustsKmh + ' km/h' : ''));
+  if (c.pressureHpa !== null) meta.push('Pressure ' + c.pressureHpa + ' hPa');
+  hero.append(hudEl('p', 'hudNote', meta.join(' · ')));
+  const today = full.daily && full.daily[0];
+  if (today && (today.sunrise || today.sunset))
+    hero.append(hudEl('p', 'hudNote',
+      'Sunrise ' + String(today.sunrise || '').slice(11, 16) +
+      ' · Sunset ' + String(today.sunset || '').slice(11, 16)));
+  body.append(hero);
+  const hourly = full.hourly || [];
+  if (hourly.length) {
+    body.append(weatherChart('Temperature — next 48 hours',
+      hourly.map(h => h.tempC), '°C', '#7fd4ff'));
+    body.append(rainBars(hourly));
+    body.append(weatherChart('Wind — next 48 hours',
+      hourly.map(h => h.windKmh), ' km/h', '#b8ffcf'));
+    const lines = hourly.slice(0, 12).map(h =>
+      String(h.time).slice(11, 16) + '  ' +
+      (h.tempC === null || h.tempC === undefined ? '—' : h.tempC + '°C') +
+      (h.feelsC !== null ? ' (feels ' + h.feelsC + '°)' : '') +
+      ' · ' + h.condition +
+      (h.rainProb !== null ? ' · rain ' + h.rainProb + '%' +
+        (h.rainMm ? ' ' + h.rainMm + 'mm' : '') : '') +
+      (h.windKmh !== null ? ' · wind ' + h.windKmh + ' km/h' : ''));
+    hudSection(body, 'Next 12 hours', lines);
+  }
+  if (full.daily && full.daily.length) {
+    const lines = full.daily.map(d => {
+      const day = new Intl.DateTimeFormat('en-GB',
+        { weekday: 'short', day: 'numeric', month: 'short' })
+        .format(new Date(d.date + 'T12:00:00'));
+      const lo = d.minC === null || d.minC === undefined ? '—' : d.minC + '°';
+      const hi = d.maxC === null || d.maxC === undefined ? '—' : d.maxC + '°C';
+      return day + '  ' + d.condition + ' · ' + lo + ' → ' + hi +
+        (d.rainProb !== null ? ' · rain ' + d.rainProb + '%' +
+          (d.rainMm ? ' ' + d.rainMm + 'mm' : '') : '') +
+        (d.windKmh !== null ? ' · wind ' + d.windKmh + ' km/h' : '') +
+        (d.sunrise ? ' · ↑' + String(d.sunrise).slice(11, 16) +
+          ' ↓' + String(d.sunset || '').slice(11, 16) : '');
+    });
+    hudSection(body, '7-day forecast', lines);
+  }
+  body.append(hudEl('p', 'hudNote', full.source + ' · updated ' +
+    (JarvisRail.agoLabel(full.fetchedAt) || 'time unknown') +
+    (staleNote ? ' · ' + staleNote : '')));
+}
+function renderNewsPanel() {
+  const body = openPanel('News');
+  const cache = store.get('railCache', {}) || {};
+  const items = cache.news && Array.isArray(cache.news.items)
+    ? cache.news.items.filter(i => i && typeof i.title === 'string' &&
+        typeof i.link === 'string' && typeof i.source === 'string' &&
+        (typeof JarvisRail === 'undefined' ||
+         JarvisRail.linkAllowed(i.link, i.source)))
+    : [];
+  if (!items.length) {
+    body.append(hudEl('p', 'hudNote',
+      'Headlines unavailable right now — they refresh from BBC · G1 · NYT every 30 minutes.'));
+    return;
+  }
+  for (const item of items) {
+    const b = railEl('button', 'railHeadline newsPanelItem');
+    b.type = 'button';
+    b.append(railEl('span', 'hlTitle', item.title),
+      railEl('span', 'hlMeta', item.source +
+        (item.publishedAt ? ' · ' + JarvisRail.agoLabel(item.publishedAt) : '')));
+    b.addEventListener('click', () => {
+      if (window.jarvisAPI && window.jarvisAPI.hands)
+        window.jarvisAPI.hands.openUrl(item.link);
+    });
+    body.append(b);
+  }
+  body.append(hudEl('p', 'hudNote', 'BBC · G1 · NYT · updated ' +
+    (JarvisRail.agoLabel(cache.news.fetchedAt) || 'time unknown') +
+    ' · tap a headline to open it in your browser'));
+}
+(function railCardClicks() {
+  const routes = [
+    ['weatherCard', 'Open the full Galway weather forecast', () => renderWeatherPanel()],
+    ['todayCard', 'Open today\u2019s briefing', () => renderBriefingPanel(lastLang)],
+    ['newsCard', 'Open the full news list', () => renderNewsPanel()],
+    ['agentsCard', 'Open the Agents screen', () => runAgents(lastLang, { quiet: true, panel: true })]
+  ];
+  for (const [id, label, open] of routes) {
+    const card = document.getElementById(id);
+    if (!card) continue;
+    card.classList.add('railClickable');
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+    card.setAttribute('aria-label', label);
+    card.title = label;
+    card.addEventListener('click', (e) => {
+      // Headline buttons keep their own action (open article).
+      if (e.target && e.target.closest && e.target.closest('button')) return;
+      open();
+    });
+    card.addEventListener('keydown', (e) => {
+      if (e.target && e.target.closest && e.target.closest('button')) return;
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+    });
+  }
 })();
