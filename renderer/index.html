@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https://api.anthropic.com https://api.openai.com https://api.meta.ai https://api.open-meteo.com; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https://api.anthropic.com https://api.openai.com https://api.meta.ai https://api.open-meteo.com https://personal.connectapi.garmin.com; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
 <title>Jarvis</title>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -225,6 +225,15 @@
     </fieldset>
     <p class="hint">Memory bridge: point the vault at your cloned <b>private</b> jarvis-memory repo.
     Sync pulls Muse's updates and pushes yours, using your normal git login. No tokens stored.</p>
+    <fieldset id="garminSettings">
+      <legend>Garmin health (Personal API)</legend>
+      <p class="hint">Create your own key at connect.garmin.com/app/settings/personalApiToken
+      (Create Key, pick an expiry, copy it once) and paste it here yourself — never send it in chat.
+      Stored only on this Mac. Jarvis reads Body Battery, sleep, HRV, resting HR, steps and stress.
+      Training readiness / VO2 max are not in Garmin's Personal API, so those still come from the briefing.</p>
+      <label>Garmin Personal API key <input id="key-garmin" type="password" placeholder="paste your Garmin key here" autocomplete="off" spellcheck="false"></label>
+      <p class="hint" id="garminStatus" aria-live="polite"></p>
+    </fieldset>
     <fieldset id="costSettings">
       <legend>Brain cost meter (estimates)</legend>
       <p class="hint" id="costMeter">No API replies yet this install. Costs are estimates from token counts and list prices — your provider balance is the truth. Auto routing uses the cheapest brain for quick/personal messages and Claude only for reasoning, writing and code, to protect small credits.</p>
@@ -257,6 +266,7 @@
 <script src="office.js"></script>
 <script src="secondbrain.js"></script>
 <script src="particles.js"></script>
+<script src="garmin.js"></script>
 <script src="markdown.js"></script>
 <script src="floating.js"></script>
 <script src="rail.js"></script>

@@ -1,3 +1,19 @@
+// Jarvis black hole (v0.20.0, Leo reference image 2026-12-22
+// 00:44): Gargantua-style hero as in his reference UI — huge
+// dark core, wide tilted blue-white accretion disc with warm
+// inner highlights, gravitational lensing arcs bent over and
+// under the core, starfield, information particles in the disc.
+// Default theme 'gargantua'. EHT amber ring (v0.19) selectable.
+// Jarvis black hole (v0.19.0, Leo 2026-12-22 00:39: "Just make
+// it look like an actual black hole... that famous picture...
+// But with the information... Just give me your best idea"):
+// ONE hero design, default — the Event Horizon Telescope look:
+// dark central shadow, bright asymmetric amber-orange plasma
+// ring (brighter crescent low), soft fuzzy glow layers, with
+// information particles orbiting and infalling through the ring.
+// Always moving slowly; thinking = faster, brighter, infall
+// surge. Clean shot, dark background, same perf caps. Earlier
+// A/B/C variant themes remain selectable, not default.
 // Jarvis ancient black hole (v0.18.0, Leo 2026-12-22: "make it
 // more ancient"): eclipse core inside a slow bronze astrolabe
 // ring with runic tick marks, sparse aged-bronze embers in a
@@ -174,6 +190,52 @@
     // Ancient layer (v0.18): bronze astrolabe ring + tick marks.
     bronze: '#b08d57', bronzeBright: '#d9b380', ticks: 48,
     ringR: 1.0, bronzeShare: 0.12 });
+  // Selectable ancient variants (v0.19). Pure data, tested:
+  // coreScale multiplies coreR, tilt flattens the disc,
+  // discShare = fraction of points drawn, discAlpha scales disc
+  // brightness, spin scales rotation, lens scales lensing arcs,
+  // ring = astrolabe tick ring strength, shards = orbiting
+  // oracle shards (0 = none), main/bright override disc colours
+  // (null = state colours). Error state always wins red.
+  const THEMES = Object.freeze({
+    eht: Object.freeze({ label: 'Event Horizon', coreScale: 1.35, tilt: 0.9,
+      discShare: 1, discAlpha: 1, spin: 1, lens: 0, ring: 0, shards: 0,
+      main: '#f59e0b', bright: '#fff7e0', ringCol: null }),
+    current: Object.freeze({ label: 'Current (v0.18)', coreScale: 1, tilt: 0.34,
+      discShare: 1, discAlpha: 1, spin: 1, lens: 1, ring: 1, shards: 0,
+      main: null, bright: null, ringCol: null }),
+    eclipse: Object.freeze({ label: 'A · Eclipse Temple', coreScale: 1.6, tilt: 0.16,
+      discShare: 0.42, discAlpha: 0.5, spin: 0.42, lens: 0.35, ring: 2.4, shards: 0,
+      main: '#a98a5b', bright: '#e8cf9f', ringCol: '#c9a86a' }),
+    gargantua: Object.freeze({ label: 'Gargantua (reference)', coreScale: 1.35, tilt: 0.26,
+      discShare: 1, discAlpha: 1.2, spin: 0.85, lens: 2.4, ring: 0, shards: 0,
+      main: '#93c5fd', bright: '#ffffff', ringCol: null }),
+    oracle: Object.freeze({ label: 'C · Obsidian Oracle', coreScale: 1.42, tilt: 0.22,
+      discShare: 0.22, discAlpha: 0.4, spin: 0.35, lens: 0.5, ring: 0.5, shards: 9,
+      main: '#7dd3fc', bright: '#f0f9ff', ringCol: '#475569' })
+  });
+  function normalizeTheme(name) {
+    const t = String(name || '').toLowerCase().trim();
+    return Object.prototype.hasOwnProperty.call(THEMES, t) ? t : 'gargantua';
+  }
+  function themeFor(name) { return THEMES[normalizeTheme(name)]; }
+  // Move-and-pause breathing (Leo 2026-12-22 00:44: "it should
+  // move. And pause."): speed envelope 0.06..1 — ease in, move,
+  // ease out, near-still hold, resume. Idle cycle ~6.5s with a
+  // long pause; thinking cycle ~3.5s with a shorter pause.
+  function breathEnvelope(tSeconds, energy) {
+    const e = Math.max(0, Math.min(1, energy || 0));
+    const period = 6.5 - e * 3;
+    const phase = ((tSeconds || 0) % period) / period;
+    const moveEnd = 0.58 + e * 0.14; // thinking: less pause share
+    const min = 0.06;
+    if (phase >= moveEnd) return min;
+    const x = phase / moveEnd;
+    const smooth = x < 0.25 ? (x / 0.25) ** 2 * (3 - 2 * (x / 0.25))
+      : x > 0.75 ? 1 - ((x - 0.75) / 0.25) ** 2 * (3 - 2 * ((x - 0.75) / 0.25))
+      : 1;
+    return min + (1 - min) * smooth;
+  }
   // Tick geometry (pure, tested): major ticks every 6th, like an
   // ancient calendar ring; lengths normalised to disc radius.
   function ancientTicks() {
@@ -195,7 +257,8 @@
       // Disc radius: denser/brighter toward the inner edge.
       const r = infall ? 0.5 + rand() * 0.58
         : BLACKHOLE.innerR + Math.pow(rand(), 1.35) * (1 - BLACKHOLE.innerR);
-      pts.push({ theta: rand() * Math.PI * 2, r, infall,
+      const theta0 = rand() * Math.PI * 2;
+      pts.push({ theta: theta0, ang: theta0, r, infall,
         yOff: (rand() - 0.5) * 0.035 * r, // thin disc, slight thickness
         phase: rand() * Math.PI * 2, size: 0.6 + rand() * 1.1,
         bright: rand() < 0.18, highlight: false, bronze: rand() < BLACKHOLE.bronzeShare,
@@ -215,15 +278,15 @@
   // inner points orbit faster. energy 0..1: disc contracts a
   // touch, highlights flare slightly outward. Writes pt.sx/sy/sz
   // (normalised to disc radius, y down, sz>0 = front) — no alloc.
-  function projectBlackHole(pt, rotation, energy) {
+  function projectBlackHole(pt, rotation, energy, tilt) {
     const e = Math.max(0, Math.min(1, energy || 0));
     const omega = Math.min(2.6, Math.pow(BLACKHOLE.innerR / pt.r, 1.5));
-    const th = pt.theta + rotation * omega;
+    const th = pt.ang != null ? pt.ang : pt.theta + rotation * omega;
     const rr = pt.r * (1 - e * 0.018) *
       (pt.highlight ? 1 + e * e * 0.07 : 1);
     pt.th = th;
     pt.sx = Math.cos(th) * rr;
-    pt.sy = Math.sin(th) * rr * BLACKHOLE.tilt + pt.yOff;
+    pt.sy = Math.sin(th) * rr * (tilt || BLACKHOLE.tilt) + pt.yOff;
     pt.sz = Math.sin(th);
     return pt;
   }
@@ -246,6 +309,8 @@
     const rand = mulberry32(4242);
     const stars = Array.from({ length: 14 }, () => ({ x: rand(), y: rand(), s: rand() * 1.3 + 0.4, p: rand() * 6.28 }));
     let state = 'idle', raf = 0, start = 0, destroyed = false, lastFrame = 0;
+    let themeName = normalizeTheme(options.theme);
+    let cachedHalo = null;
     let energy = STATE_PARAMS.idle.energy, rotation = 0, lastDraw = 0;
     // Avatar colour customisation (floating.js): validated hex only,
     // overrides the particle/contour accent; error state stays red.
@@ -264,6 +329,7 @@
       const w = canvas.width, h = canvas.height; if (!w || !h) return;
       if (!start) start = nowMs;
       const t = (nowMs - start) / 1000, p = STATE_PARAMS[state];
+      const th = THEMES[themeName];
       const dt = lastDraw ? Math.min(0.25, (nowMs - lastDraw) / 1000) : 0.016;
       lastDraw = nowMs;
       // Smooth energy: idle swirls slowly, active states surge —
@@ -277,14 +343,117 @@
       turn += (turnTarget - turn) * 0.045;
       // Disc rotation: a slow swirl at rest, visibly faster and
       // brighter while typing/listening/thinking/speaking.
-      if (!reduced) rotation += dt * (0.16 + e * e * 1.15); // ancient weight: slower, heavier swirl, still always moving
+      const breath = reduced ? 0 : breathEnvelope(t, e);
+      if (!reduced) rotation += dt * (0.16 + e * e * 1.15) * th.spin * breath; // move, pause, resume
       const cx = w / 2 + turn * w * 0.03, cy = h / 2;
       const discRx = discRadius(w, h);
-      const coreR = discRx * BLACKHOLE.coreR;
-      const mainCol = accent && state !== 'error' ? accent : p.main;
-      const brightCol = p.bright;
+      const coreR = discRx * BLACKHOLE.coreR * th.coreScale;
+      const mainCol = state === 'error' ? p.main
+        : (th.main || (accent ? accent : p.main));
+      const brightCol = state === 'error' ? p.bright : (th.bright || p.bright);
       ctx.clearRect(0, 0, w, h);
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      if (themeName === 'eht') {
+        // --- Event Horizon hero (Leo's famous-picture direction) ---
+        const ringR = Math.min(discRx * 0.44, h * 0.30); // height-aware: halo fits canvas
+        const shadowR = ringR * 0.72;
+        const breathe = reduced ? 1 : 1 + Math.sin(t * 0.5) * 0.008;
+        // Soft fuzzy plasma halo: layered radial gradients, no
+        // shadowBlur (Intel cost). Warm amber, brighter with energy.
+        const err = state === 'error';
+        const haloKey = w + 'x' + h + ':' + Math.round(cx) + ':' +
+          Math.round(e * 10) + ':' + Math.round(ease * 10) + ':' + err;
+        if (!cachedHalo || cachedHalo.key !== haloKey) {
+          const g = ctx.createRadialGradient(cx, cy, shadowR * 0.7, cx, cy, ringR * 1.55);
+          g.addColorStop(0, 'rgba(0,0,0,0)');
+          g.addColorStop(0.42, (err ? 'rgba(248,113,113,' : 'rgba(249,115,22,') + (0.20 + e * 0.22) * ease + ')');
+          g.addColorStop(0.62, (err ? 'rgba(220,38,38,' : 'rgba(234,88,12,') + (0.10 + e * 0.12) * ease + ')');
+          g.addColorStop(1, 'rgba(124,45,18,0)');
+          cachedHalo = { key: haloKey, grad: g };
+        }
+        ctx.globalAlpha = 1; ctx.fillStyle = cachedHalo.grad;
+        ctx.beginPath(); ctx.arc(cx, cy, ringR * 1.55 * breathe, 0, 6.283); ctx.fill();
+        // Asymmetric glowing ring: 96 arc segments x2 layers, brightness and
+        // thickness peak in a crescent low-left (EHT look); the
+        // hotspot precesses very slowly so it is always alive.
+        const hot = Math.PI * 0.62 + (reduced ? 0 : rotation * 0.05);
+        ctx.lineCap = 'round';
+        for (let layer = 0; layer < 2; layer++) {
+          const rr = ringR * (0.96 + layer * 0.08) * breathe;
+          for (let i = 0; i < 96; i++) {
+            const a0 = i / 96 * 6.283, a1 = a0 + 6.283 / 96 + 0.02;
+            let d = Math.abs(((a0 - hot) % 6.283 + 6.283) % 6.283);
+            if (d > Math.PI) d = 6.283 - d;
+            const glow = Math.pow(Math.max(0, 1 - d / Math.PI), 2.1);
+            const flick = reduced ? 1 : 0.92 + 0.08 * Math.sin(t * 1.7 + i * 1.3);
+            ctx.strokeStyle = err ? (glow > 0.42 ? '#fecaca' : '#dc2626')
+              : glow > 0.72 ? '#fff3d6' : glow > 0.42 ? '#fbbf24' : '#ea580c';
+            ctx.globalAlpha = Math.min(1, (0.10 + glow * 0.85) *
+              (layer === 1 ? 1 : 0.45) * (0.8 + e * 0.45) * flick) * ease;
+            ctx.lineWidth = ringR * (layer === 1 ? 0.15 : 0.24) * (0.55 + glow * 0.65);
+            ctx.beginPath(); ctx.arc(cx, cy, rr, a0, a1); ctx.stroke();
+          }
+        }
+        // Information particles: fine dashes orbiting inside the
+        // ring (inner faster), a few blue-white data points, sparse
+        // infall spiralling into the shadow. Reused particle array.
+        for (const pt of particles) {
+          if (pt.infall && !reduced) {
+            const cyc = (t * (0.010 + e * 0.045) + pt.phase / 6.283) % 1;
+            pt.r = 1.08 - cyc * 0.63;
+          }
+          const omega = Math.min(2.6, Math.pow(BLACKHOLE.innerR / pt.r, 1.5));
+          if (!reduced) pt.ang += dt * (0.16 + e * e * 1.15) * omega * 0.55 * breath;
+          const a = reduced ? pt.theta + 0.7 : pt.ang;
+          const rad = ringR * (pt.infall ? 0.62 + (pt.r - 0.45) * 0.9
+            : 0.80 + (pt.r - BLACKHOLE.innerR) / (1 - BLACKHOLE.innerR) * 0.48);
+          pt.px = cx + Math.cos(a) * rad;
+          pt.py = cy + Math.sin(a) * rad * 0.96;
+          pt.th = a; pt.sz = Math.sin(a);
+        }
+        const infoPass = (brightOnly, dataOnly) => {
+          ctx.strokeStyle = dataOnly ? (accent || '#bae6fd') : brightOnly ? '#fff7e0' : (err ? '#f87171' : '#f59e0b');
+          ctx.lineCap = 'round'; ctx.beginPath();
+          for (const pt of particles) {
+            if (pt.highlight) continue;
+            if (dataOnly ? !pt.bronze : (pt.bronze || pt.bright !== brightOnly)) continue;
+            const dx = -Math.sin(pt.th), dy = Math.cos(pt.th) * 0.96;
+            const len = Math.sqrt(dx * dx + dy * dy) || 1;
+            const dash = 3 + pt.size * 4.5;
+            ctx.moveTo(pt.px, pt.py);
+            ctx.lineTo(pt.px + dx / len * dash, pt.py + dy / len * dash);
+          }
+          ctx.globalAlpha = Math.min(1, (brightOnly ? 0.8 : 0.55) * (0.75 + e * 0.5)) * ease;
+          ctx.lineWidth = brightOnly ? 1.5 : 1.1; ctx.stroke();
+        };
+        infoPass(false); infoPass(true); infoPass(false, true);
+        // Central shadow: truly dark, clean edge, occludes ring centre.
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = ease;
+        ctx.fillStyle = '#000000';
+        ctx.beginPath(); ctx.arc(cx, cy, shadowR * breathe, 0, 6.283); ctx.fill();
+        // Thin bright photon edge where plasma meets shadow.
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = err ? '#fecaca' : (accent || '#ffedd5');
+        ctx.globalAlpha = (0.35 + e * 0.4) * ease; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(cx, cy, shadowR * 1.02 * breathe, 0, 6.283); ctx.stroke();
+        // Flare highlights ride the ring.
+        for (const pt of particles) {
+          if (!pt.highlight) continue;
+          const tw = reduced ? 0.85 : 0.75 + 0.25 * Math.sin(t * (1.1 + e * 2.4) + pt.phase);
+          ctx.globalAlpha = Math.min(1, (0.6 + e * 0.45) * tw) * ease;
+          ctx.fillStyle = '#fff7e0';
+          ctx.beginPath(); ctx.arc(pt.px, pt.py, 1.6 + e * 1.7, 0, 6.283); ctx.fill();
+        }
+        for (const st of stars) {
+          const sdx = st.x * w - cx, sdy = st.y * h - cy;
+          if (sdx * sdx + sdy * sdy < shadowR * shadowR * 1.1) continue;
+          ctx.globalAlpha = reduced ? 0.25 : 0.10 + 0.16 * Math.abs(Math.sin(t + st.p));
+          ctx.fillStyle = err ? '#fecaca' : '#bae6fd'; ctx.beginPath();
+          ctx.arc(st.x * w, st.y * h, st.s, 0, 6.283); ctx.fill();
+        }
+        ctx.restore(); ctx.globalAlpha = 1;
+        return;
+      }
       // Faint halo hugging the core only — a wide disc showed a
       // hard clipped edge against the canvas (preview, v0.17).
       ctx.globalAlpha = (0.022 + e * 0.04) * ease;
@@ -293,11 +462,13 @@
       // Project every point once (reused fields). Infall points
       // drift slowly inward and recycle via their phase.
       for (const pt of particles) {
+        if (!reduced) pt.ang += dt * (0.16 + e * e * 1.15) * th.spin * breath *
+          Math.min(2.6, Math.pow(BLACKHOLE.innerR / pt.r, 1.5));
         if (pt.infall && !reduced) {
           const cyc = (t * (0.008 + e * 0.03) + pt.phase / 6.283) % 1;
           pt.r = 1.08 - cyc * 0.63;
         }
-        projectBlackHole(pt, rotation, reduced ? 0.16 : e);
+        projectBlackHole(pt, rotation, reduced ? 0.16 : e, th.tilt);
         pt.px = cx + pt.sx * discRx;
         pt.py = cy + pt.sy * discRx;
       }
@@ -305,7 +476,7 @@
       ctx.strokeStyle = mainCol; ctx.lineWidth = 1;
       ctx.globalAlpha = 0.10 * ease;
       ctx.beginPath();
-      ctx.ellipse(cx, cy, discRx * 1.02, discRx * 1.02 * BLACKHOLE.tilt, 0, 0, 6.283);
+      ctx.ellipse(cx, cy, discRx * 1.02, discRx * 1.02 * th.tilt, 0, 0, 6.283);
       ctx.stroke();
       // Disc points as fine tangent dashes along their orbit,
       // batched: back half first (core will occlude its centre),
@@ -315,34 +486,61 @@
           : brightOnly ? brightCol : mainCol;
         ctx.lineCap = 'round';
         ctx.beginPath();
+        let seen = 0;
         for (const pt of particles) {
           if (pt.highlight) continue;
+          if ((seen++ % 100) / 100 >= th.discShare) continue;
           if (bronzeOnly ? !pt.bronze : (pt.bronze || pt.bright !== brightOnly)) continue;
           if ((pt.sz > 0) !== front) continue;
           if (front) { const ddx = pt.px - cx, ddy = pt.py - cy;
             if (ddx * ddx + ddy * ddy < coreR * coreR) continue; }
           // Inner disc burns brighter; outer fades into space.
           const heat = Math.max(0, 1.15 - pt.r);
-          const dx = -Math.sin(pt.th), dy = Math.cos(pt.th) * BLACKHOLE.tilt;
+          const dx = -Math.sin(pt.th), dy = Math.cos(pt.th) * th.tilt;
           const len = Math.sqrt(dx * dx + dy * dy) || 1;
           const dash = (3 + pt.size * 4.2) * (0.55 + heat * 0.8);
           ctx.moveTo(pt.px, pt.py);
           ctx.lineTo(pt.px + dx / len * dash, pt.py + dy / len * dash);
         }
         ctx.globalAlpha = Math.min(1,
-          (brightOnly ? 0.75 : 0.5) * (0.72 + e * 0.55)) * ease;
+          (brightOnly ? 0.75 : 0.5) * (0.72 + e * 0.55) * th.discAlpha) * ease;
         ctx.lineWidth = brightOnly ? 1.5 : 1.1;
         ctx.stroke();
       };
-      dashPass(false, false); dashPass(false, true); dashPass(false, false, true);
+      dashPass(false, false); dashPass(false, true); if (state !== 'error') dashPass(false, false, true);
+      // Reference disc band: continuous glowing accretion sheet
+      // (layered ellipse strokes), back half now, front after core.
+      const discBand = (front) => {
+        if (th.lens <= 1.5 || state === 'error') return;
+        for (let i = 0; i < 10; i++) {
+          const rr = discRx * (0.50 + i * 0.052);
+          ctx.strokeStyle = i < 4 ? '#fde9b8' : i < 9 ? '#e0f2fe' : '#60a5fa';
+          ctx.globalAlpha = (0.34 - i * 0.026) * (0.75 + e * 0.5) * ease;
+          ctx.lineWidth = 11;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rr, rr * th.tilt, 0,
+            front ? 0.05 : Math.PI + 0.05, front ? Math.PI - 0.05 : 6.283 - 0.05);
+          ctx.stroke();
+        }
+      };
+      discBand(false);
       // Gravitational lensing: the far side of the disc bent
       // over the top of the core (and a fainter echo below).
       ctx.strokeStyle = brightCol; ctx.lineCap = 'round';
-      ctx.globalAlpha = (0.5 + e * 0.45) * ease; ctx.lineWidth = 2;
+      ctx.globalAlpha = Math.min(1, (0.5 + e * 0.45) * th.lens) * ease; ctx.lineWidth = 1 + th.lens;
       ctx.beginPath();
       ctx.ellipse(cx, cy, coreR * 1.3, coreR * 1.3, 0, Math.PI * 1.08, Math.PI * 1.92);
       ctx.stroke();
-      ctx.globalAlpha = (0.13 + e * 0.18) * ease; ctx.lineWidth = 1.2;
+      if (th.lens > 1.5) { // reference look: stacked lensing arcs
+        ctx.globalAlpha = (0.22 + e * 0.25) * ease; ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, coreR * 1.42, coreR * 1.42, 0, Math.PI * 1.12, Math.PI * 1.88);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, coreR * 1.42, coreR * 1.42, 0, Math.PI * 0.12, Math.PI * 0.88);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = Math.min(1, (0.13 + e * 0.18) * th.lens) * ease; ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.ellipse(cx, cy, coreR * 1.3, coreR * 1.3, 0, Math.PI * 0.14, Math.PI * 0.86);
       ctx.stroke();
@@ -360,8 +558,9 @@
       ctx.strokeStyle = mainCol;
       ctx.globalAlpha = (0.20 + e * 0.25) * ease; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(cx, cy, coreR * 1.10, 0, 6.283); ctx.stroke();
+      discBand(true);
       // Front half of the disc passes in front of the core.
-      dashPass(true, false); dashPass(true, true); dashPass(true, false, true);
+      dashPass(true, false); dashPass(true, true); if (state !== 'error') dashPass(true, false, true);
       // Flare highlights: few, tasteful, brighter with energy.
       for (const pt of particles) {
         if (!pt.highlight) continue;
@@ -377,25 +576,42 @@
       // Ancient astrolabe ring: bronze, tilted with the disc,
       // counter-rotating very slowly, runic ticks like a calendar
       // stone. One batched stroke; eclipse-clean, lots of air.
-      if (state !== 'error') {
+      if (state !== 'error' && th.ring > 0) {
         const ringRot = reduced ? 0 : -rotation * 0.12;
-        ctx.strokeStyle = BLACKHOLE.bronze; ctx.lineCap = 'round';
-        ctx.globalAlpha = (0.16 + e * 0.14) * ease; ctx.lineWidth = 1;
+        ctx.strokeStyle = th.ringCol || BLACKHOLE.bronze; ctx.lineCap = 'round';
+        ctx.globalAlpha = Math.min(1, (0.16 + e * 0.14) * th.ring) * ease; ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.ellipse(cx, cy, discRx * BLACKHOLE.ringR,
-          discRx * BLACKHOLE.ringR * BLACKHOLE.tilt, 0, 0, 6.283);
+          discRx * BLACKHOLE.ringR * th.tilt, 0, 0, 6.283);
         ctx.stroke();
-        ctx.globalAlpha = (0.30 + e * 0.25) * ease; ctx.lineWidth = 1.4;
+        ctx.globalAlpha = Math.min(1, (0.30 + e * 0.25) * th.ring) * ease; ctx.lineWidth = 1.4;
         ctx.beginPath();
         for (const tick of ticks) {
           const a = tick.angle + ringRot;
           const r0 = BLACKHOLE.ringR, r1 = BLACKHOLE.ringR + tick.len;
           ctx.moveTo(cx + Math.cos(a) * r0 * discRx,
-            cy + Math.sin(a) * r0 * discRx * BLACKHOLE.tilt);
+            cy + Math.sin(a) * r0 * discRx * th.tilt);
           ctx.lineTo(cx + Math.cos(a) * r1 * discRx,
-            cy + Math.sin(a) * r1 * discRx * BLACKHOLE.tilt);
+            cy + Math.sin(a) * r1 * discRx * th.tilt);
         }
         ctx.stroke();
+      }
+      // Obsidian Oracle: sparse shards/runes orbiting the sphere,
+      // slow counter-orbit, front shards brighter. Batched fill.
+      if (state !== 'error' && th.shards > 0) {
+        ctx.fillStyle = brightCol;
+        for (let i = 0; i < th.shards; i++) {
+          const a = i / th.shards * 6.283 + (reduced ? 0 : rotation * 0.35);
+          const front = Math.sin(a) > 0;
+          const sx = cx + Math.cos(a) * discRx * 0.92;
+          const sy = cy + Math.sin(a) * discRx * 0.92 * th.tilt;
+          const sz = (front ? 5 : 3) * (0.8 + e * 0.5);
+          ctx.globalAlpha = (front ? 0.75 : 0.3) * ease;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - sz); ctx.lineTo(sx + sz * 0.45, sy);
+          ctx.lineTo(sx, sy + sz); ctx.lineTo(sx - sz * 0.45, sy);
+          ctx.closePath(); ctx.fill();
+        }
       }
       for (const st of stars) {
         const sdx = st.x * w - cx, sdy = st.y * h - cy;
@@ -451,6 +667,8 @@
         if (reduced) kick();
         return { accent, accent2 };
       },
+      setTheme(name) { themeName = normalizeTheme(name); kick(); return themeName; },
+      getTheme() { return themeName; },
       getState() { return state; },
       getEnergy() { return energy; },
       destroy() { destroyed = true; clearTimeout(resizeTimer); if (raf) global.cancelAnimationFrame(raf); if (ro) ro.disconnect();
@@ -459,7 +677,7 @@
     };
   }
   const PERF = Object.freeze({ maxParticles: 420, defaultParticles: 340, fps: 30, idleFps: 20, maxDpr: 1, stars: 14 });
-  const api = { STATES, STATE_PARAMS, SCENE, PERF, BLACKHOLE, ancientTicks, makeBlackHole, projectBlackHole, discRadius, SCULPTURE, makeSculpture, projectSculpture, normalizeState, statusText, energyFor, fpsFor, lerpEnergy, truncateCaption,
+  const api = { STATES, STATE_PARAMS, SCENE, PERF, BLACKHOLE, THEMES, normalizeTheme, themeFor, breathEnvelope, ancientTicks, makeBlackHole, projectBlackHole, discRadius, SCULPTURE, makeSculpture, projectSculpture, normalizeState, statusText, energyFor, fpsFor, lerpEnergy, truncateCaption,
     formatCaption, headTurnDirection, pointInSilhouette, makeParticles, makeBranches, contourPaths, create };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisParticles = api;

@@ -20,7 +20,7 @@ const savedSettings = (savedSettingsRaw && typeof savedSettingsRaw === 'object' 
 let settings = Object.assign(
   { mode: 'auto', keys: { meta: '', anthropic: '', openai: '' },
     models: { meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-6-luna' },
-    vaultPath: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto', greatMen: true, wakeMusic: { enabled: true, volume: 35 }, localVoice: { enabled: false, baseUrl: 'http://127.0.0.1:3900/v1', voice: '' }, avatar: { preset: 'arc', custom: '', migrated: true, migrated12: true, migrated13: true } },
+    vaultPath: '', garminKey: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto', greatMen: true, wakeMusic: { enabled: true, volume: 35 }, localVoice: { enabled: false, baseUrl: 'http://127.0.0.1:3900/v1', voice: '' }, avatar: { preset: 'arc', custom: '', migrated: true, migrated12: true, migrated13: true } },
   savedSettings
 );
 // migrate old single-key format
@@ -988,6 +988,7 @@ function fillModels() {
     sel.value = settings.models[p];
     $('#key-' + p).value = settings.keys[p];
   }
+  const gk = $('#key-garmin'); if (gk) gk.value = settings.garminKey || '';
 }
 // Personality sliders (Settings): values live in settings.personality,
 // normalised by personality.js on read and on save.
@@ -1106,7 +1107,8 @@ $('#pickVault').addEventListener('click', async () => {
 $('#syncVault').addEventListener('click', async () => {
   const st = $('#vaultStatus');
   if (!window.jarvisAPI || !window.jarvisAPI.syncVault) { st.textContent = 'Sync needs the Electron app (npm start).'; return; }
-  settings.vaultPath = $('#vaultPath').value.trim(); store.set('settings', settings);
+  settings.vaultPath = $('#vaultPath').value.trim();
+  settings.garminKey = ($('#key-garmin')?.value || '').trim(); store.set('settings', settings);
   st.textContent = 'Syncing memory…';
   const r = await window.jarvisAPI.syncVault(settings.vaultPath);
   if (r.ok) { st.textContent = 'Memory synced: ' + r.steps.join(' · ') + '.'; await loadVault(); }
@@ -1117,7 +1119,7 @@ $('#resetCosts')?.addEventListener('click', () => {
   const meter = $('#costMeter');
   if (meter) meter.textContent = 'Cost meter reset. Estimates from token counts and list prices; your provider balance is the truth.';
 });
-$('#clearKey').addEventListener('click', () => { for (const p of ['meta','anthropic','openai']) $('#key-' + p).value = ''; });
+$('#clearKey').addEventListener('click', () => { for (const p of ['meta','anthropic','openai']) $('#key-' + p).value = ''; const gk = $('#key-garmin'); if (gk) gk.value = ''; });
 
 $('#memoryBtn')?.addEventListener('click', () => {
   if (!$('#panelView').hidden) closePanel();
@@ -1181,6 +1183,8 @@ $('#saveSettings').addEventListener('click', async (e) => {
   const norm = JarvisBrain.normalizeKeys(settings.keys);
   settings.keys = norm.keys;
   for (const p of ['meta', 'anthropic', 'openai']) $('#key-' + p).value = settings.keys[p];
+  settings.garminKey = ($('#key-garmin')?.value || '').trim();
+  const gs = $('#garminStatus'); if (gs) gs.textContent = settings.garminKey ? 'Garmin key saved on this Mac. Open Health to test it live.' : 'No Garmin key saved.';
   settings.vaultPath = $('#vaultPath').value.trim();
   settings.useVault = $('#useVault').checked; settings.writeMemory = $('#writeMemory').checked; settings.speakReplies = $('#speakReplies').checked;
   settings.formalPersona = $('#formalPersona').checked; settings.realtimeVoice = $('#realtimeVoice').checked;
@@ -1703,6 +1707,28 @@ async function renderTopicPanel(topic, lang) {
   const body = openPanel(titles[topic] || topic);
   const text = await briefingNoteText();
   if (panelStale(body)) return;
+  if (topic === 'training' && typeof JarvisGarmin !== 'undefined') {
+    if (settings.garminKey) {
+      try {
+        body.append(hudEl('p','hudNote', pt ? 'A ligar ao Garmin…' : 'Connecting to Garmin…'));
+        const { summary, data } = await JarvisGarmin.fetchHealth(settings.garminKey);
+        if (panelStale(body)) return;
+        const errs = Object.keys(data||{}).filter(k=>k.endsWith('Error')).map(k=>data[k]);
+        const glines = JarvisGarmin.healthLines(summary, lang);
+        const hasData = glines.length > 1;
+        hudSection(body, pt ? 'Garmin (ao vivo)' : 'Garmin (live)', hasData ? glines : [pt?'Garmin ligou mas não devolveu dados legíveis.':'Garmin connected but returned no readable data.', ...errs, ...glines]);
+        if (hasData && errs.length) body.append(hudEl('p','hudNote',(pt?'Alguns dados Garmin falharam: ':'Some Garmin data failed: ')+errs.join(' · ')));
+      } catch (err) {
+        if (panelStale(body)) return;
+        body.append(hudEl('p', 'hudNote', (pt ? 'Garmin: ' : 'Garmin: ') + err.message +
+          (pt ? ' A mostrar o briefing do cofre.' : ' Showing the vault briefing instead.')));
+      }
+    } else {
+      body.append(hudEl('p', 'hudNote', pt
+        ? 'Liga o Garmin: cria a tua chave em connect.garmin.com/app/settings/personalApiToken e cola-a em Settings (nunca no chat). Body Battery, sono e HRV ao vivo aqui.'
+        : 'Connect Garmin: create your key at connect.garmin.com/app/settings/personalApiToken and paste it in Settings (never in chat). Live Body Battery, sleep and HRV here.'));
+    }
+  }
   const lines = (typeof JarvisPanels !== 'undefined')
     ? JarvisPanels.topicLines(text, topic) : [];
   if (lines.length) hudSection(body, titles[topic], lines);

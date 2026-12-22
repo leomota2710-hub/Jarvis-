@@ -8,9 +8,9 @@
   "private": true,
   "scripts": {
     "start": "node scripts/start.js",
-    "test": "node test/brain.test.js && node test/intelligence.test.js && node test/hands.test.js && node test/sync.test.js && node test/keys.test.js && node test/models.test.js && node test/voice.test.js && node test/particles.test.js && node test/rituals.test.js && node test/personality.test.js && node test/realtime.test.js && node test/showcase.test.js && node test/watchtower.test.js && node test/wakemusic.test.js && node test/handsmode.test.js && node test/localvoice.test.js && node test/council.test.js && node test/office.test.js && node test/motion.test.js && node test/floating.test.js && node test/secondbrain.test.js && node test/fetchbinding.test.js && node test/clean.test.js && node test/rail.test.js && node test/panels.test.js && node test/markdown.test.js"
+    "test": "node test/brain.test.js && node test/intelligence.test.js && node test/hands.test.js && node test/sync.test.js && node test/keys.test.js && node test/models.test.js && node test/voice.test.js && node test/particles.test.js && node test/rituals.test.js && node test/personality.test.js && node test/realtime.test.js && node test/showcase.test.js && node test/watchtower.test.js && node test/wakemusic.test.js && node test/handsmode.test.js && node test/localvoice.test.js && node test/council.test.js && node test/office.test.js && node test/motion.test.js && node test/floating.test.js && node test/secondbrain.test.js && node test/fetchbinding.test.js && node test/clean.test.js && node test/rail.test.js && node test/panels.test.js && node test/markdown.test.js && node test/garmin.test.js"
   },
-  "version": "0.18.0",
+  "version": "0.20.0",
   "engines": {
     "node": ">=20"
   },

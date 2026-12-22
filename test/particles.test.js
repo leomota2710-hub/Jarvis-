@@ -146,7 +146,7 @@ assert.ok(sc.every(p => Math.abs(p.sx) <= 1.35 && Math.abs(p.sy) <= 0.55),
   'disc is a tilted ellipse, not a sphere');
 assert.ok(Math.max(...sc.map(p=>p.sz)) > 0.9 && Math.min(...sc.map(p=>p.sz)) < -0.9,
   'front/back depth for core occlusion');
-const probe = { ...sc.find(p=>!p.infall) };
+const probe = { ...sc.find(p=>!p.infall) }; delete probe.ang; // rotation-driven path
 P.projectBlackHole(probe, 0, 0.16); const x0 = probe.sx;
 P.projectBlackHole(probe, 1.2, 0.16);
 assert.ok(Math.abs(probe.sx - x0) > 0.01, 'disc visibly rotates');
@@ -156,7 +156,7 @@ const outer = { theta: 0, r: 1, yOff: 0, highlight: false, infall: false };
 P.projectBlackHole(inner, 0.5, 0.16); P.projectBlackHole(outer, 0.5, 0.16);
 assert.ok(inner.th > outer.th * 1.8, 'inner disc swirls faster');
 // highlights flare slightly outward with energy
-const hi = sc.find(p => p.highlight);
+const hi = { ...sc.find(p => p.highlight) }; delete hi.ang;
 P.projectBlackHole(hi, 0.7, 0.16); const hiIdle = Math.hypot(hi.sx, hi.sy / P.BLACKHOLE.tilt);
 P.projectBlackHole(hi, 0.7, 1);
 assert.ok(Math.hypot(hi.sx, hi.sy / P.BLACKHOLE.tilt) > hiIdle, 'flare expands when thinking');
@@ -176,3 +176,70 @@ assert.ok(P.discRadius(380,218) > P.discRadius(320,184) &&
   P.discRadius(320,184) > P.discRadius(272,156),
   'black hole actually shrinks as chat grows');
 console.log('disc shrink PASS');
+
+// v0.19 themes (Leo rejected v0.18; EHT hero default, variants selectable)
+assert.deepStrictEqual(Object.keys(P.THEMES), ['eht', 'current', 'eclipse', 'gargantua', 'oracle']);
+assert.strictEqual(P.normalizeTheme('ECLIPSE'), 'eclipse');
+assert.strictEqual(P.normalizeTheme('gargantua'), 'gargantua');
+assert.strictEqual(P.normalizeTheme('nonsense'), 'gargantua');
+assert.strictEqual(P.normalizeTheme(), 'gargantua');
+for (const [name, th] of Object.entries(P.THEMES)) {
+  assert.ok(th.coreScale >= 1 && th.coreScale <= 2, name + ' core');
+  assert.ok(th.tilt > 0.1 && th.tilt <= 0.9, name + ' tilt');
+  assert.ok(th.discShare > 0 && th.discShare <= 1, name + ' share');
+  assert.ok(th.spin > 0, name + ' always moving');
+  assert.ok(Object.isFrozen(th), name + ' frozen');
+}
+assert.ok(P.THEMES.gargantua.coreScale > 1.3, 'reference huge core');
+assert.ok(P.THEMES.eclipse.ring > P.THEMES.current.ring, 'A astrolabe ring strongest');
+assert.ok(P.THEMES.gargantua.lens > P.THEMES.eclipse.lens, 'B lensing strongest');
+assert.strictEqual(P.THEMES.oracle.shards, 9);
+assert.ok(P.THEMES.oracle.discShare < P.THEMES.eclipse.discShare, 'C sparsest');
+// theme tilt actually flattens projection
+const tp = { theta: Math.PI / 2, r: 1, yOff: 0, highlight: false, infall: false };
+P.projectBlackHole(tp, 0, 0.16, P.THEMES.eclipse.tilt); const flatY = Math.abs(tp.sy);
+P.projectBlackHole(tp, 0, 0.16, P.THEMES.current.tilt);
+assert.ok(flatY < Math.abs(tp.sy), 'eclipse disc flatter than current');
+// every theme draws on fake canvas, idle + thinking, setTheme validates
+(function () {
+  const grad = { addColorStop() {} };
+  const ctx = new Proxy({}, { get: (o, k) => {
+    if (k === 'createRadialGradient' || k === 'createLinearGradient') return () => grad;
+    return typeof k === 'string' ? (...a) => {} : undefined;
+  }, set: () => true });
+  const canvas = { clientWidth: 760, clientHeight: 440, width: 0, height: 0, getContext: () => ctx };
+  let rafCb = null;
+  global.requestAnimationFrame = (cb) => { rafCb = cb; return 1; };
+  global.cancelAnimationFrame = () => {};
+  const face = P.create(canvas, {});
+  assert.strictEqual(face.getTheme(), 'gargantua', 'Gargantua reference is default (Leo 00:44)');
+  for (const name of ['eht', 'current', 'eclipse', 'gargantua', 'oracle']) {
+    assert.strictEqual(face.setTheme(name), name);
+    face.setState('idle'); rafCb(5000); rafCb(6000);
+    face.setState('thinking'); rafCb(7000);
+    face.setState('error'); rafCb(8000); // error geometry, no crash
+  }
+  assert.strictEqual(face.setTheme('bogus'), 'gargantua');
+  face.destroy();
+  console.log('ancient variants PASS');
+})();
+
+// EHT hero: warm ring colours, face-on, no astrolabe/shards clutter
+assert.strictEqual(P.THEMES.eht.main, '#f59e0b');
+assert.strictEqual(P.THEMES.eht.ring, 0);
+assert.strictEqual(P.THEMES.eht.shards, 0);
+const ehtSrc = require('fs').readFileSync(__dirname + '/../renderer/particles.js', 'utf8');
+assert.ok(ehtSrc.includes('Event Horizon hero'), 'EHT draw path present');
+assert.ok(!ehtSrc.includes('ctx.shadowBlur'), 'no shadowBlur perf trap');
+console.log('eht hero PASS');
+
+// move-and-pause breathing (Leo 00:44)
+assert.ok(P.breathEnvelope(0, 0.16) < 0.1, 'starts in pause');
+assert.ok(P.breathEnvelope(2, 0.16) > 0.9, 'full move mid-cycle idle');
+assert.ok(P.breathEnvelope(5.5, 0.16) < 0.1, 'pause hold late idle cycle');
+assert.ok(P.breathEnvelope(1.2, 0.92) > 0.9, 'thinking moves sooner');
+for (let t = 0; t < 20; t += 0.1) {
+  const v = P.breathEnvelope(t, 0.5);
+  assert.ok(v >= 0.06 && v <= 1, 'envelope bounded');
+}
+console.log('breathing pause PASS');
