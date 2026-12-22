@@ -58,9 +58,19 @@ async function syncVault(vaultPath, run) {
   }
 
   // 1. Commit local journal/notes first, so a pull can never overwrite them.
-  const status = await run(['status', '--porcelain']);
+  const status = await run(['status', '--porcelain', '-uall']);
   if (!status.ok) return fail('git status failed: ' + (status.err || 'unknown error'));
   if (status.out) {
+    // Auto-sync (bridge) commits the whole vault: refuse to stage
+    // secret-shaped files even if the clone lacks a .gitignore.
+    const secretFile = status.out.split('\n')
+      .filter(l => !/^.?D/.test(l.slice(0, 2))) // deletions stage nothing
+      .map(l => l.slice(3).trim().replace(/^"|"$/g, ''))
+      .map(f => f.includes(' -> ') ? f.split(' -> ').pop().replace(/^"|"$/g, '') : f)
+      .find(f => /(^|\/)(\.env[^/]*|[^/]*\.(key|pem|p12|pfx)|id_(rsa|ed25519|ecdsa|dsa)[^/]*|credentials[^/]*|[^/]*(secret|token)[^/]*)$/i.test(f));
+    if (secretFile)
+      return fail('Refused to sync: "' + secretFile + '" looks like a secret file. ' +
+        'Remove it from the vault (or gitignore it) — Jarvis never pushes secrets, even to your private repo.');
     const add = await run(['add', '-A']);
     if (!add.ok) return fail('Could not stage vault changes: ' + (add.err || 'unknown error'));
     const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');

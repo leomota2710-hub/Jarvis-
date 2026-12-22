@@ -234,7 +234,13 @@ ipcMain.handle('vault:read', async (_e, vaultPath) => {
       else if (ent.isFile() && ent.name.toLowerCase().endsWith('.md')) {
         try {
           const text = await fs.readFile(full, 'utf8');
-          notes.push({ path: path.relative(vaultPath, full), text: text.slice(0, 20000) });
+          const rel = path.relative(vaultPath, full);
+          // Append-only queue/report notes: the NEWEST lines are
+          // the point, so read the tail — head truncation would
+          // hide bridge results once tasks.md passes 20k chars.
+          const tail = /(^|\/)Memory\/(tasks|agents)\.md$/i.test(rel);
+          notes.push({ path: rel,
+            text: tail ? text.slice(-20000) : text.slice(0, 20000) });
         } catch { /* skip unreadable */ }
       }
     }

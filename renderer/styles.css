@@ -688,6 +688,18 @@ body.mini .orbitRing,body.mini .dataTicks{display:none!important}
 .agentTask{margin-top:10px;padding-top:10px;border-top:1px solid rgba(125,211,252,.18);color:#dbeafe;font-size:12.5px;line-height:1.5}
 @media (prefers-reduced-motion:reduce){.agentCard,.agentCard.working .agentAvatar,.statusPill.working{animation:none}}
 
+/* v0.26 Muse bridge section (Agents screen) */
+.bridgeSection{margin:18px 2px 6px;padding:16px;border-radius:18px;background:linear-gradient(160deg,rgba(14,60,110,.45),rgba(4,18,38,.7));border:1px solid rgba(125,211,252,.28)}
+.bridgeTitle{letter-spacing:.35em;font-size:13px;color:#bae6fd;text-shadow:0 0 18px rgba(56,189,248,.8);margin-bottom:8px}
+.bridgeEmpty{color:var(--muted);font-size:13px}
+.bridgeRow{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid rgba(125,211,252,.16)}
+.bridgeRow .statusPill{flex:0 0 auto;margin-top:2px}
+.statusPill.handoff{color:#bae6fd;border-color:rgba(125,211,252,.6)}
+.statusPill.done{color:#052e22;background:#34ffbe;border-color:#34ffbe}
+.bridgeMain{min-width:0}
+.bridgeTask{color:#e0f2fe;font-size:13.5px;line-height:1.45;overflow-wrap:anywhere}
+.bridgeNote{color:var(--muted);font-size:12px;line-height:1.45;margin-top:2px;overflow-wrap:anywhere}
+
 /* v0.24 clickable rail cards + weather panel */
 .railClickable{cursor:pointer;transition:border-color .18s ease,transform .18s ease}
 .railClickable:hover,.railClickable:focus-visible{border-color:rgba(125,211,252,.55);outline:none}

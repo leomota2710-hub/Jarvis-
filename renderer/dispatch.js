@@ -127,7 +127,10 @@
   // One queue line for Memory/tasks.md. Status words are the
   // contract Muse reads: [queued] [working] [done] [handoff].
   function taskEntry(agentName, task, status, dateISO, note) {
-    const a = AGENTS.find(x => x.name === agentName);
+    // 'Muse' is the bridge addressee (v0.26), not a roster agent:
+    // direct Muse requests queue as "- [handoff] Muse: task".
+    const a = AGENTS.find(x => x.name === agentName) ||
+      (agentName === 'Muse' ? { name: 'Muse' } : null);
     if (!a) return null;
     const t = clean(task, 400);
     if (t.length < 3) return null;

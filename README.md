@@ -36,6 +36,43 @@ Notes that save tears:
 
 Jarvis opens. Without any API key it runs in **demo mode** so you can test the UI.
 
+## Jarvis → Muse bridge (v0.26.0)
+
+Leo: "Constrói a ponte Jarvis → você" — Jarvis should be able to use
+Muse's functions. No API key does that: Muse's power is the accounts
+Leo approved inside Muse (Gmail, Calendar, browser, wallet), not a
+model key. The bridge is the shared vault queue instead.
+
+Say/type `ask Muse to check my email`, `pede ao Muse para reservar o
+voo do meu irmão`, `manda para o Muse: prepara o vídeo para publicar`
+or `Muse, book the flight`. Confirm card first, then the app queues
+`- [handoff] Muse: <task>` in vault `Memory/tasks.md` and
+**auto-syncs** the private `jarvis-memory` repo — Leo no longer has to
+click Sync memory for a handoff to leave the Mac. Heavy and needs-OK
+agent dispatch (Editor render, Publisher, Inbox) auto-syncs the same
+way. Syncs are chained, never concurrent, so a task queued mid-sync
+still gets its own commit and push.
+
+Honest latency and gates: Muse checks the queue **about every
+15 minutes** — not instant. He executes with his connected accounts;
+spending, sending and publishing still need Leo's explicit approval
+(exact total first) **in Muse chat**. Results are written back to
+`Memory/tasks.md` as `[done]`/`[needs-ok]` lines with notes (full
+output in `Memory/work/<agent>-<date>-result.md`), shown in the
+Agents screen **Muse bridge** section after the next sync, and
+announced once in Jarvis chat (persisted dedupe; first run seeds
+silently so old results do not spam).
+
+Offline/unconfigured honesty: if sync is not configured or fails
+(no network, git sign-in, conflict), Jarvis says the task is queued
+in the vault and has **not** reached Muse yet, and tells Leo to click
+Sync memory — "sent to Muse" is only ever said after a sync actually
+succeeded. The queued line stays in the local vault file (committed
+locally when git is set up) and goes out with the next successful
+sync. Auto-sync commits all vault changes, but refuses to stage
+secret-shaped files (`.env*`, `*.key`, `*.pem`, credentials/secret
+names) even if the clone has no `.gitignore`.
+
 ## More context in memory (v0.25.0)
 
 Leo emphasised richer memory context on every message: retrieval now injects ~22k chars (~5.5k tokens, badge shows the estimate — this costs a little more per message on his API credits) with profile, briefing, decisions, agents, tasks queue, training, projects and channel always in, latest journal + conversation summary, up to 8 keyword-matched notes, 32-turn live history, plus an extractive summary of older turns. Agent questions get the full roster/task excerpt.

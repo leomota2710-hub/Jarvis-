@@ -201,6 +201,13 @@ let vaultVerified = false;
 let scoutTask = null; // {label, at} while research runs
 let lastFileResults = null; // {files:[{name,rel,ext}], at}
 let liveAgentTasks = {}; // agent name -> {task, at} while dispatch runs in-app
+// v0.26 bridge: vault syncs are chained, never concurrent — a
+// handoff queued while a sync is running gets its own sync after
+// it, so the commit that carries the task is never skipped.
+let vaultSyncChain = Promise.resolve();
+let bridgeNoticeBusy = false;
+let bridgeSeenMemory = null; // in-memory dedupe if localStorage fails
+let lastLang = /^pt/i.test(navigator.language || '') ? 'pt' : 'en';
 
 const orb = $('#orb'), orbState = $('#orbState');
 // Particle humanoid (particles.js) mirrors every orb state; if it fails
@@ -303,12 +310,56 @@ function addMsg(role, text, brainLabel, opts) {
   $('#messages').scrollTop = $('#messages').scrollHeight;
 }
 
-async function loadVault() {
-  vaultNotes = []; vaultVerified = false;
-  if (!settings.vaultPath || !window.jarvisAPI) { refreshMemoryStatus(); return false; }
+// v0.26 bridge results: after a vault load/sync, announce newly
+// finished Muse results once in chat. Dedupe keys persist in
+// localStorage; first run seeds silently (no upgrade spam);
+// showcase suppresses the text without marking seen, so Leo still
+// gets the notice after filming. Never triggers a sync itself.
+function announceBridgeResults() {
+  if (bridgeNoticeBusy || typeof JarvisBridge === 'undefined') return;
+  if (showcaseState.active) return;
+  const note = JarvisBridge.findTasksNote(vaultNotes);
+  if (!note) return;
+  bridgeNoticeBusy = true;
   try {
-    const r = await window.jarvisAPI.readVault(settings.vaultPath);
-    if (r.ok) { vaultNotes = r.notes; try { const info = window.jarvisAPI.vaultInfo ? await window.jarvisAPI.vaultInfo(settings.vaultPath) : null; vaultVerified = !!(info && info.isGit && info.remoteRepo === 'jarvis-memory'); } catch { vaultVerified = false; } $('#vaultStatus').textContent = 'Vault loaded: ' + vaultNotes.length + ' notes.'; refreshMemoryStatus(); return true; }
+    const seenRaw = bridgeSeenMemory || store.get('bridgeSeenResults', null);
+    const plan = JarvisBridge.planResultNotice(note.text,
+      Array.isArray(seenRaw) ? seenRaw : null);
+    if (!plan.notice.length) {
+      bridgeSeenMemory = plan.seen; store.set('bridgeSeenResults', plan.seen);
+      return;
+    }
+    const pt = lastLang === 'pt';
+    const lines = plan.notice.map(t =>
+      '• [' + t.status + '] ' + t.agent + ': ' + t.task +
+      (t.note ? ' — ' + t.note : ''));
+    const msg = (pt
+      ? 'Senhor, o Muse respondeu pela ponte:\n'
+      : 'Sir, Muse has replied via the bridge:\n') + lines.join('\n') +
+      (plan.more ? (pt ? '\n…e mais ' + plan.more + ' na tela Agents.'
+                       : '\n…and ' + plan.more + ' more on the Agents screen.') : '') +
+      (pt ? '\nDetalhes na tela Agents.' : '\nDetails on the Agents screen.');
+    addMsg('assistant', msg);
+    // Persist dedupe only after the notice is on screen; keep an
+    // in-memory copy so a full localStorage cannot repeat it.
+    bridgeSeenMemory = plan.seen; store.set('bridgeSeenResults', plan.seen);
+    history.push({ role: 'assistant', content: msg });
+    history = history.slice(-60); store.set('history', history);
+  } catch { /* a notice must never break vault loading */ }
+  finally { bridgeNoticeBusy = false; }
+}
+
+async function loadVault(expectedPath) {
+  // A sync chained for vault A must not reload vault B if Leo
+  // changed folders meanwhile (false-delivery guard).
+  if (expectedPath && settings.vaultPath !== expectedPath) return false;
+  const pathToLoad = expectedPath || settings.vaultPath;
+  vaultNotes = []; vaultVerified = false;
+  if (!pathToLoad || !window.jarvisAPI) { refreshMemoryStatus(); return false; }
+  try {
+    const r = await window.jarvisAPI.readVault(pathToLoad);
+    if (settings.vaultPath !== pathToLoad) return false; // changed mid-read
+    if (r.ok) { vaultNotes = r.notes; try { const info = window.jarvisAPI.vaultInfo ? await window.jarvisAPI.vaultInfo(pathToLoad) : null; vaultVerified = !!(info && info.isGit && info.remoteRepo === 'jarvis-memory'); } catch { vaultVerified = false; } $('#vaultStatus').textContent = 'Vault loaded: ' + vaultNotes.length + ' notes.'; refreshMemoryStatus(); announceBridgeResults(); return true; }
     $('#vaultStatus').textContent = 'Vault error: ' + r.error; refreshMemoryStatus('Memory could not load: ' + r.error);
   } catch (err) { $('#vaultStatus').textContent = 'Vault error: ' + err.message; refreshMemoryStatus('Memory could not load: ' + err.message); }
   return false;
@@ -734,7 +785,7 @@ let realtimeGen = 0, pendingRealtimeUser = null;
 // caption is suppressed in showcase (it might repeat the idea).
 // Same for a team-mission turn (the ack might repeat the goal)
 // and a capture turn (the ack might repeat the thought).
-let councilAckLang = null, officeAckLang = null, captureAckLang = null;
+let councilAckLang = null, officeAckLang = null, captureAckLang = null, bridgeAckLang = null;
 function realtimeInstructions() {
   const base = (typeof JarvisPersonality !== 'undefined')
     ? JarvisPersonality.buildVoiceInstructions(null, {
@@ -777,7 +828,7 @@ async function startRealtime() {
       setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
       return true; // handled; do not fall through to legacy loop
     }
-    pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null; captureAckLang = null;
+    pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null; captureAckLang = null; bridgeAckLang = null;
     setOrb('thinking', 'Connecting real-time voice…'); setTalk('⏹ Stop conversation');
     const client = new JarvisRealtime.RealtimeVoiceClient({
       apiKey: key,
@@ -813,7 +864,12 @@ async function startRealtime() {
             ? JarvisFloating.detectCommand(clean) : null;
           // A mission line carries Leo's goal: same off-camera
           // caption treatment as a council idea.
+          const bridgeLine = (typeof JarvisBridge !== 'undefined')
+            ? JarvisBridge.parseBridgeRequest(clean) : null;
           addMsg('user', clean, null, !showcaseState.active ? null
+            : bridgeLine ? { captionText: bridgeLine.lang === 'pt'
+                ? 'Ponte para o Muse — detalhes fora de câmara.'
+                : 'Muse bridge — details off camera.' }
             : cc ? { captionText: JarvisCouncil.showcaseUserCaption(cc.lang) }
             : (oc && oc.type === 'mission')
               ? { captionText: JarvisOffice.showcaseUserCaption(oc.lang) }
@@ -884,7 +940,9 @@ async function startRealtime() {
             ? JarvisIntents.parseConfirmReply(clean) : null;
           if (tc) { lastLang = tc.lang; renderTopicPanel('training', tc.lang); }
           if (pendingAnswered) { lastLang = pendingAnswered.lang; runIntent(pendingAnswered, { quiet: true }); }
-          else if (intent) { lastLang = intent.lang; runIntent(intent, { quiet: true }); }
+          else if (intent) { lastLang = intent.lang;
+            if (intent.bridge) bridgeAckLang = intent.lang;
+            runIntent(intent, { quiet: true }); }
           if (confirmReply) settleConfirm(confirmReply === 'confirm');
         } else if (text) {
           // Partial transcript: suppress as soon as it reads as a
@@ -920,9 +978,13 @@ async function startRealtime() {
               ? { captionText: JarvisOffice.showcaseAckCaption(officeAckLang) }
             : (captureAckLang && typeof JarvisSecondBrain !== 'undefined')
               ? { captionText: JarvisSecondBrain.showcaseAckCaption(captureAckLang) }
+            : bridgeAckLang
+              ? { captionText: bridgeAckLang === 'pt'
+                  ? 'Ponte para o Muse — detalhes fora de câmara.'
+                  : 'Muse bridge — details off camera.' }
               : null);
           const wasCaptureAck = !!captureAckLang;
-          councilAckLang = null; officeAckLang = null; captureAckLang = null;
+          councilAckLang = null; officeAckLang = null; captureAckLang = null; bridgeAckLang = null;
           history.push({ role: 'assistant', content:
             (wasCaptureAck && JarvisBrain.redactSecrets)
               ? JarvisBrain.redactSecrets(clean) : clean });
@@ -948,6 +1010,10 @@ async function startRealtime() {
               ? JarvisOffice.showcaseAckCaption(officeAckLang)
             : (captureAckLang && typeof JarvisSecondBrain !== 'undefined')
               ? JarvisSecondBrain.showcaseAckCaption(captureAckLang)
+            : bridgeAckLang
+              ? (bridgeAckLang === 'pt'
+                  ? 'Ponte para o Muse — detalhes fora de câmara.'
+                  : 'Muse bridge — details off camera.')
               : text;
           if (particleFace) particleFace.setCaption('assistant', caption);
           setShowcaseCaption('assistant', caption);
@@ -964,7 +1030,7 @@ async function startRealtime() {
       onFallback: (err) => {
         if (realtimeClient !== client) return;
         const was = realtimeActive;
-        realtimeActive = false; realtimeClient = null; pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null; captureAckLang = null;
+        realtimeActive = false; realtimeClient = null; pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null; captureAckLang = null; bridgeAckLang = null;
         setRealtimeDuck(false);
         setTalk('🎙 Talk'); setOrb('idle', 'Systems online');
         if (!was) return;
@@ -994,7 +1060,7 @@ async function startRealtime() {
 }
 function stopRealtime(quiet) {
   realtimeGen++; // invalidate any in-flight start
-  realtimeActive = false; pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null; captureAckLang = null; setRealtimeDuck(false);
+  realtimeActive = false; pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null; captureAckLang = null; bridgeAckLang = null; setRealtimeDuck(false);
   if (realtimeClient) { try { realtimeClient.disconnect(); } catch {} realtimeClient = null; }
   setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
   if (!quiet) addMsg('assistant', 'Voice conversation stopped, ' + addressName() + '. Tap Talk when you want me again.');
@@ -1174,9 +1240,9 @@ $('#syncVault').addEventListener('click', async () => {
   settings.vaultPath = $('#vaultPath').value.trim();
   settings.garminKey = ($('#key-garmin')?.value || '').trim(); store.set('settings', settings);
   st.textContent = 'Syncing memory…';
-  const r = await window.jarvisAPI.syncVault(settings.vaultPath);
-  if (r.ok) { st.textContent = 'Memory synced: ' + r.steps.join(' · ') + '.'; await loadVault(); }
-  else st.textContent = 'Sync stopped: ' + r.error;
+  const r = await runVaultSync();
+  if (r.ok) st.textContent = 'Memory synced: ' + r.steps.join(' · ') + '.';
+  else { st.textContent = 'Sync stopped: ' + r.error; await loadVault(); }
 });
 $('#resetCosts')?.addEventListener('click', () => {
   usageTotals = {}; store.set('usageTotals', usageTotals); refreshCostMeter();
@@ -1206,12 +1272,48 @@ async function chooseMemoryVault() {
   const note = wasOff ? ' Memory reading was switched back on (it was off in Settings).' : '';
   refreshMemoryStatus((ok ? 'Folder chosen.' : 'Folder chosen. If it is empty, copy vault-template into it, then Sync memory.') + note);
 }
+// One chained vault sync for every caller (manual button,
+// Settings, bridge auto-send): syncs never run concurrently, and
+// a sync requested while another runs queues behind it so a task
+// written mid-sync still gets committed and pushed by its own
+// sync. Returns {configured, ok, steps?, error?}; loads the vault
+// (and announces bridge results) after a successful sync.
+function runVaultSync(capturedPath) {
+  // Capture the vault at CALL time: a chained job must sync the
+  // vault the task was queued in, even if Leo changes folders
+  // while it waits behind another sync.
+  const vaultPath = capturedPath || settings.vaultPath;
+  const job = async () => {
+    if (!vaultPath || !window.jarvisAPI || !window.jarvisAPI.syncVault)
+      return { configured: false, ok: false,
+        error: 'Sync needs the jarvis-memory folder chosen in the Electron app.' };
+    try {
+      const r = await window.jarvisAPI.syncVault(vaultPath);
+      if (r && r.ok) { await loadVault(vaultPath); return { configured: true, ok: true, steps: r.steps || [] }; }
+      return { configured: true, ok: false,
+        error: (r && r.error) || 'sync failed' };
+    } catch (err) {
+      return { configured: true, ok: false,
+        error: String((err && err.message) || err) };
+    }
+  };
+  const run = vaultSyncChain.then(job, job);
+  vaultSyncChain = run.catch(() => {});
+  return run;
+}
+// Bridge auto-send (v0.26): after a handoff/needs-ok line is
+// queued, push it to Muse without Leo clicking Sync memory.
+// Honest result only — callers word delivery from this, never
+// assume it. No loop: syncing never queues a task.
+async function autoSendToMuse() {
+  return runVaultSync(settings.vaultPath);
+}
 async function syncMemory() {
   if (!settings.vaultPath) { refreshMemoryStatus('Choose the jarvis-memory folder first.'); return; }
   if (!window.jarvisAPI || !window.jarvisAPI.syncVault) { refreshMemoryStatus('Sync needs the Electron app (npm start).'); return; }
   refreshMemoryStatus('Syncing memory…');
-  const r = await window.jarvisAPI.syncVault(settings.vaultPath);
-  if (r.ok) { await loadVault(); refreshMemoryStatus('Memory synced: ' + r.steps.join(' · ') + '. Now tell Muse in chat: memory repo ready.'); }
+  const r = await runVaultSync();
+  if (r.ok) refreshMemoryStatus('Memory synced: ' + r.steps.join(' · ') + '. Muse checks the bridge queue about every 15 minutes.');
   else refreshMemoryStatus('Sync stopped: ' + r.error);
 }
 $('#chooseMemoryVault')?.addEventListener('click', chooseMemoryVault);
@@ -1739,6 +1841,40 @@ async function executeIntent(intent) {
         const queue = async (status, note) => window.jarvisAPI.appendVaultNote({
           vaultPath: settings.vaultPath, kind: 'tasks',
           entry: D.taskEntry(intent.agent, task, status, today, note) });
+        const deliveryFor = (sync) => JarvisBridge.deliveryLine(
+          { configured: sync.configured, ok: sync.ok,
+            error: sync.error && JarvisBrain.redactSecrets
+              ? JarvisBrain.redactSecrets(sync.error) : sync.error },
+          intent.lang);
+        // A failed handoff append must never be worded as sent:
+        // only a stale [queued] line exists, which Muse ignores.
+        const queueFail = async (r, plainDone) => {
+          await loadVault();
+          const why = JarvisBrain.redactSecrets(
+            String((r && r.error) || 'queue write failed')).slice(0, 140);
+          const line = plainDone
+            ? (pt ? 'Entendido, senhor — o trabalho foi produzido, mas não consegui registar a conclusão na fila do cofre (' + why + ').'
+                  : 'Understood, Sir — the work was produced, but I could not record completion in the vault queue (' + why + ').')
+            : (pt ? 'Entendido, senhor — mas não consegui escrever a linha de handoff no cofre ('
+                  : 'Understood, Sir — but I could not write the handoff line to the vault (') +
+              why + (pt ? '). A tarefa NÃO foi enviada ao Muse; só ficou uma linha antiga na fila. Verifica o cofre e tenta outra vez.'
+                        : '). The task was NOT sent to Muse; only a stale queued line remains. Check the vault and try again.');
+          return { ok: true, long: true, detail: line, speakText: line };
+        };
+        // v0.26 direct Muse request: queue the handoff and
+        // auto-sync it to Muse. No in-app brain pretends to do
+        // Muse's function job; delivery is worded from the real
+        // sync result only.
+        if (intent.bridge) {
+          const bq = await queue('handoff', 'via Jarvis bridge; Muse executes');
+          if (!bq || !bq.ok)
+            return { ok: false, detail: (bq && bq.error) || 'queue failed' };
+          const sync = await autoSendToMuse();
+          if (!sync.ok) await loadVault();
+          const line = (pt ? 'Entendido, senhor — ' : 'Understood, Sir — ') +
+            deliveryFor(sync);
+          return { ok: true, long: true, detail: line, speakText: line };
+        }
         const q = await queue(intent.needsOk ? 'needs-ok' : 'queued',
           intent.heavy ? 'heavy: Muse handoff' : 'in-app');
         if (!q || !q.ok) return { ok: false, detail: (q && q.error) || 'queue failed' };
@@ -1765,15 +1901,19 @@ async function executeIntent(intent) {
           const r = await powerBrainText(prompt, 2048,
             { memoryQuery: intent.agent + ' ' + task, leoText: task, withHistory: true });
           if (!r || r.demo) {
-            await queue(intent.needsOk ? 'needs-ok' : 'handoff',
+            const hq = await queue(intent.needsOk ? 'needs-ok' : 'handoff',
               intent.needsOk ? 'no brain connected; action awaits Leo OK' : 'no brain connected; Muse to do it');
+            if (!hq || !hq.ok) return queueFail(hq);
+            const sync = await autoSendToMuse();
+            if (!sync.ok) await loadVault();
             return { ok: true, long: true,
               detail: (pt ? 'Entendido, senhor — ' : 'Understood, Sir — ') + intent.agent +
                 (intent.needsOk
-                  ? (pt ? ' ficou na fila (Memory/tasks.md) à espera do seu OK; sem cérebro ligado não produzi o trabalho. Nada foi feito.'
-                        : ' is queued (Memory/tasks.md) awaiting your OK; with no brain connected I produced no work. Nothing done.')
-                  : (pt ? ' ficou na fila (Memory/tasks.md), mas sem cérebro ligado não produzi o trabalho; passa para o Muse. Não está feito.'
-                        : ' is queued (Memory/tasks.md), but with no brain connected I produced no work; handed to Muse. Not done.')) };
+                  ? (pt ? ' ficou na fila (Memory/tasks.md) à espera do seu OK; sem cérebro ligado não produzi o trabalho. Nada foi feito. '
+                        : ' is queued (Memory/tasks.md) awaiting your OK; with no brain connected I produced no work. Nothing done. ')
+                  : (pt ? ' ficou na fila (Memory/tasks.md), mas sem cérebro ligado não produzi o trabalho; passa para o Muse. Não está feito. '
+                        : ' is queued (Memory/tasks.md), but with no brain connected I produced no work; handed to Muse. Not done. ')) +
+                deliveryFor(sync) };
           }
           const work = JarvisBrain.redactSecrets(r.text);
           const saved = await window.jarvisAPI.appendVaultNote({
@@ -1782,29 +1922,40 @@ async function executeIntent(intent) {
             entry: '\n## ' + intent.agent + ' — ' + task + ' (' + today + ')\n\n' +
               (videoNote ? videoNote + '\n\n' : '') + work + '\n' });
           const workFile = saved && saved.ok ? saved.file : null;
+          let finalQueue, agentEntry;
           if (intent.needsOk) {
             // Gate first: Publisher/Inbox never end as done/handoff
             // without Leo OK, even when the action is also heavy.
-            await queue('needs-ok', 'draft/checklist saved ' + (workFile || 'in chat') +
+            finalQueue = await queue('needs-ok', 'draft/checklist saved ' + (workFile || 'in chat') +
               '; action' + (intent.heavy ? ' (heavy, Muse executes)' : '') + ' awaits Leo OK');
-            await window.jarvisAPI.appendVaultNote({ vaultPath: settings.vaultPath,
-              kind: 'agents',
-              entry: '- ' + intent.agent + ': [needs-ok] draft saved, action awaits Leo OK: ' + task +
-                ' (' + today + ')\n' });
+            agentEntry = '- ' + intent.agent + ': [needs-ok] draft saved, action awaits Leo OK: ' + task +
+              ' (' + today + ')\n';
           } else if (intent.heavy) {
-            await queue('handoff', 'plan saved ' + (workFile || 'in chat') + '; Muse executes');
-            await window.jarvisAPI.appendVaultNote({ vaultPath: settings.vaultPath,
-              kind: 'agents',
-              entry: '- ' + intent.agent + ': [working] ' + task +
-                ' — plan done, execution with Muse (' + today + ')\n' });
+            finalQueue = await queue('handoff', 'plan saved ' + (workFile || 'in chat') + '; Muse executes');
+            agentEntry = '- ' + intent.agent + ': [working] ' + task +
+              ' — plan done, execution with Muse (' + today + ')\n';
           } else {
-            await queue('done', workFile || 'work in chat');
-            await window.jarvisAPI.appendVaultNote({ vaultPath: settings.vaultPath,
-              kind: 'agents',
-              entry: '- ' + intent.agent + ': [ready] last task done: ' + task +
-                ' (' + today + ')\n' });
+            finalQueue = await queue('done', workFile || 'work in chat');
+            agentEntry = '- ' + intent.agent + ': [ready] last task done: ' + task +
+              ' (' + today + ')\n';
           }
-          await loadVault();
+          if (!finalQueue || !finalQueue.ok)
+            return queueFail(finalQueue, !intent.needsOk && !intent.heavy);
+          await window.jarvisAPI.appendVaultNote({ vaultPath: settings.vaultPath,
+            kind: 'agents', entry: agentEntry });
+          // Handoff/needs-ok lines auto-sync to Muse (v0.26);
+          // plain in-app done work stays local until next sync.
+          let delivery = '';
+          if (intent.needsOk || intent.heavy) {
+            const sync = await autoSendToMuse();
+            if (!sync.ok) await loadVault();
+            delivery = ' ' + (intent.needsOk && !intent.heavy
+              ? (sync.ok
+                  ? (pt ? 'Sincronizado para o cofre partilhado; o Muse vê que espera o seu OK na próxima verificação (mais ou menos a cada 15 minutos).'
+                        : 'Synced to the shared vault; Muse will see it awaiting your OK on his next check (about every 15 minutes).')
+                  : deliveryFor(sync))
+              : deliveryFor(sync));
+          } else await loadVault();
           const head = (pt ? 'Entendido, senhor — ' : 'Understood, Sir — ') +
             intent.agent + (intent.needsOk
               ? (pt ? ' deixou o rascunho/checklist guardado em ' + (workFile || 'chat') + '; a ação espera o seu OK, senhor. Nada foi publicado/apagado.'
@@ -1813,10 +1964,32 @@ async function executeIntent(intent) {
               ? (pt ? ' fez o plano; a execução pesada está na fila do Muse (Memory/tasks.md). Não está renderizado/publicado ainda.'
                     : ' made the plan; heavy execution is queued for Muse (Memory/tasks.md). Not rendered/published yet.')
               : (pt ? ' terminou. Trabalho guardado em ' + (workFile || 'chat') + '.'
-                    : ' is done. Work saved to ' + (workFile || 'chat') + '.'));
+                    : ' is done. Work saved to ' + (workFile || 'chat') + '.')) + delivery;
           return { ok: true, long: true,
             detail: head + '\n\n' + work + powerCostSuffix(r, pt),
             speakText: head };
+        } catch (err) {
+          // Brain/work failure after queueing: hand the job to
+          // Muse honestly instead of leaving a stale queued line.
+          let fq = null;
+          try {
+            fq = await queue(intent.needsOk ? 'needs-ok' : 'handoff',
+              intent.needsOk ? 'in-app work failed; action awaits Leo OK'
+                             : 'in-app work failed; Muse to do it');
+          } catch (qerr) { fq = { ok: false, error: String((qerr && qerr.message) || qerr) }; }
+          if (!fq || !fq.ok) return queueFail(fq);
+          const sync = await autoSendToMuse();
+          if (!sync.ok) await loadVault();
+          const line = (pt ? 'Entendido, senhor — ' : 'Understood, Sir — ') +
+            intent.agent + (pt
+              ? ' não conseguiu produzir o trabalho aqui (' +
+                JarvisBrain.redactSecrets(String((err && err.message) || err)).slice(0, 140) +
+                '); a tarefa ficou na fila para o Muse. Não está feita. '
+              : ' could not produce the work here (' +
+                JarvisBrain.redactSecrets(String((err && err.message) || err)).slice(0, 140) +
+                '); the task is queued for Muse. Not done. ') +
+            deliveryFor(sync);
+          return { ok: true, long: true, detail: line, speakText: line };
         } finally {
           delete liveAgentTasks[intent.agent];
           renderRailAgents();
@@ -1907,6 +2080,13 @@ function showConfirmCard(intent, opts) {
               : (pt ? ' — imagem enviada para ' : ' — image sent to ') +
                 vb.label + ' ' + vb.model +
                 (pt ? ' (custo mostrado no resultado)' : ' (cost shown with the result)'); })()
+        : '') +
+      (intent.type === 'agent-task' && !settings.vaultPath
+        ? (pt ? ' — atenção: cofre ainda não ligado, isto vai falhar até ligares o jarvis-memory'
+              : ' — warning: vault not connected yet, this will fail until jarvis-memory is chosen')
+        : intent.type === 'agent-task' && settings.writeMemory === false
+        ? (pt ? ' — atenção: escrita no cofre desligada em Settings, isto vai falhar'
+              : ' — warning: vault writing is off in Settings, this will fail')
         : '');
   const row = document.createElement('div');
   row.className = 'confirmRow';
@@ -2081,7 +2261,7 @@ function startTimerLoop() {
 // "delete app 3" / "delete cache 2" typed commands, confirmation always shown.
 // Ritual commands (briefing / system check / agents / research, EN+PT) are
 // detected here too, so they work identically typed and spoken via Talk.
-let lastLang = /^pt/i.test(navigator.language || '') ? 'pt' : 'en', lateNightSaid = false;
+let lateNightSaid = false;
 const origAsk = ask;
 ask = async function (text, opts) {
   // A pending question ("How long?" / "Search for what?") owns the
@@ -2932,6 +3112,47 @@ async function runAgents(lang, opts) {
     grid.append(node);
   });
   body.append(grid);
+  // v0.26 Muse bridge: handoff/working/done/needs-ok lines from
+  // Memory/tasks.md with Muse's result notes. Honest empty state;
+  // showcase shows counts only, task text stays off camera.
+  if (typeof JarvisBridge !== 'undefined') {
+    const tasksNote = JarvisBridge.findTasksNote(vaultNotes);
+    const bridge = tasksNote ? JarvisBridge.bridgeTasks(tasksNote.text) : [];
+    const section = hudEl('div', 'bridgeSection');
+    section.append(hudEl('div', 'bridgeTitle',
+      pt ? 'PONTE PARA O MUSE' : 'MUSE BRIDGE'));
+    section.append(hudEl('p', 'hudNote', pt
+      ? 'O Muse verifica a fila mais ou menos a cada 15 minutos e executa com as contas ligadas dele. Aprovações (gastar, enviar, publicar) acontecem no chat do Muse. Diz "pede ao Muse para..." para enviar uma tarefa.'
+      : 'Muse checks the queue about every 15 minutes and executes with his connected accounts. Approvals (spending, sending, publishing) happen in Muse chat. Say "ask Muse to..." to send a task.'));
+    if (!bridge.length) {
+      section.append(hudEl('p', 'bridgeEmpty', !tasksNote
+        ? (pt ? 'Cofre não carregado — liga o jarvis-memory para ver a ponte.'
+              : 'Vault not loaded — connect jarvis-memory to see the bridge.')
+        : (pt ? 'Ainda nenhuma tarefa enviada ao Muse.'
+              : 'No tasks sent to Muse yet.')));
+    } else if (showcaseState.active) {
+      section.append(hudEl('p', 'bridgeEmpty', pt
+        ? bridge.length + ' linhas da ponte — detalhes fora de câmara.'
+        : bridge.length + ' bridge lines — details off camera.'));
+    } else {
+      for (const t of bridge.slice(-12).reverse()) {
+        const row = hudEl('div', 'bridgeRow ' + t.status);
+        row.append(hudEl('span', 'statusPill ' + t.status,
+          t.status === 'handoff' ? (pt ? 'NA FILA' : 'QUEUED')
+          : t.status === 'working' ? (pt ? 'A TRABALHAR' : 'WORKING')
+          : t.status === 'done' ? (pt ? 'FEITO' : 'DONE')
+          : (pt ? 'PRECISA DO TEU OK' : 'NEEDS YOUR OK')));
+        const main = hudEl('div', 'bridgeMain');
+        main.append(hudEl('div', 'bridgeTask', t.agent + ': ' + t.task));
+        if (t.note || t.date)
+          main.append(hudEl('div', 'bridgeNote',
+            [t.date, t.note].filter(Boolean).join(' — ')));
+        row.append(main);
+        section.append(row);
+      }
+    }
+    body.append(section);
+  }
   // 24h timeline of today's scheduled jobs, next one highlighted.
   const jobs = JarvisRituals.jobsOnDay(now);
   const tl = hudEl('div', 'timeline');

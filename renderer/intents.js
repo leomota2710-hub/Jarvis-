@@ -254,6 +254,20 @@
     const lang = pt ? 'pt' : 'en';
     let m;
 
+    // ----- v0.26 Jarvis -> Muse bridge -----
+    // Explicit Muse requests first: "ask Muse to send an email"
+    // is a bridge job (confirm card, vault queue, Muse approval
+    // gates), not the in-app send refusal below. Anchored phrasing
+    // only (bridge.js); Muse mentioned in chat stays chat.
+    {
+      const B = global.JarvisBridge ||
+        (typeof module !== 'undefined' && typeof require === 'function'
+          ? (() => { try { return require('./bridge.js'); } catch { return null; } })()
+          : null);
+      const b = B && B.parseBridgeRequest(raw);
+      if (b) return b;
+    }
+
     // ----- explicitly refused capabilities (honest, not silent) -----
     if (/^(run|execute|executa|executar|corre)\b.*\b(command|comando|shell|terminal|script)\b/.test(t) ||
         /^(open|abre|abrir)\s+(o\s+|the\s+)?(terminal|iterm|console|consola)\b/.test(t))
@@ -631,7 +645,13 @@
       case 'remember-task': return (pt ? 'Guardar no briefing do cofre: "' : 'Save to the vault briefing: "') + intent.text + '"' + (intent.due ? ' (' + intent.due + ')' : '');
       case 'media-control': return (pt ? 'Controlo de música: ' : 'Media control: ') + intent.action;
       case 'lock-screen': return pt ? 'Bloquear o ecrã do Mac' : 'Lock the Mac screen';
-      case 'agent-task': return pt
+      case 'agent-task':
+        if (intent.bridge) return pt
+          ? 'Enviar ao Muse pela ponte: ' + intent.task +
+            ' (fila no cofre Memory/tasks.md + sincronização automática; o Muse verifica mais ou menos a cada 15 minutos e aprovações acontecem no chat do Muse)'
+          : 'Send to Muse via the bridge: ' + intent.task +
+            ' (queued in vault Memory/tasks.md + auto-sync; Muse checks about every 15 minutes and approvals happen in Muse chat)';
+        return pt
         ? 'Atribuir ao ' + intent.agent + ': ' + intent.task +
           ' (fila no cofre Memory/tasks.md; trabalho guardado no cofre' +
           (intent.heavy ? '; execução pesada vai para o Muse' : '') + ')'
@@ -647,10 +667,10 @@
     const lines = {
       'shell': pt ? 'Não corro comandos de terminal nem abro o Terminal, senhor — as minhas mãos são uma lista fixa de ações seguras. Diz "o que consegues controlar?" para veres a lista.'
         : 'I do not run shell commands or open Terminal, Sir — my hands are a fixed allowlist of safe actions. Say "what can you control?" for the list.',
-      'delete': pt ? 'Não apago ficheiros por comando de voz/chat, senhor. Só a lista do Mac health move uma app/cache exata para o Lixo, depois de confirmares o caminho.'
-        : 'I do not delete files on a chat/voice command, Sir. Only the Mac health list moves one exact app/cache to the Trash, after you confirm the path.',
-      'send': pt ? 'Ainda não envio emails nem mensagens de dentro da app, senhor — isso é via Muse no chat, sempre com o teu OK.'
-        : 'I cannot send email or messages from inside the app yet, Sir — that is via Muse in chat, always with your OK.',
+      'delete': pt ? 'Não apago ficheiros de dentro da app, senhor — pela ponte, diz "pede ao Muse para apagar..." e ele trata disso com o teu OK. Só a lista do Mac health move uma app/cache exata para o Lixo, depois de confirmares o caminho.'
+        : 'I do not delete files from inside the app, Sir — via the bridge, say "ask Muse to delete..." and he handles it with your OK. Only the Mac health list moves one exact app/cache to the Trash, after you confirm the path.',
+      'send': pt ? 'Não envio emails nem mensagens de dentro da app, senhor — mas pela ponte consigo: diz "pede ao Muse para enviar..." e ele trata disso com o teu OK no chat do Muse.'
+        : 'I do not send email or messages from inside the app, Sir — but via the bridge I can: say "ask Muse to send..." and he handles it with your OK in Muse chat.',
       'page-url': pt ? 'Qual é o endereço da página, senhor? Cola o link, ou copia o texto e diz "resume a área de transferência".'
         : 'What is the page address, Sir? Paste the link, or copy the text and say "summarise my clipboard".',
       'brightness': pt ? 'O brilho do ecrã não tem uma forma segura e padrão de controlar neste Mac Intel, senhor — usa as teclas F1/F2. O volume consigo: "volume para 40".'
