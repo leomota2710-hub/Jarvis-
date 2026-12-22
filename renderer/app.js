@@ -107,6 +107,90 @@ settings.avatar = (typeof JarvisFloating !== 'undefined')
   : { preset: 'arc', custom: '' };
 store.set('settings', settings);
 let history = store.get('history', []);
+if (!Array.isArray(history)) history = [];
+// v0.18 cost meter: per-brain estimated spend, persisted locally.
+// Estimates only (token counts x list prices); provider balance wins.
+let usageTotals = store.get('usageTotals', {});
+if (!usageTotals || typeof usageTotals !== 'object' || Array.isArray(usageTotals)) usageTotals = {};
+for (const k of Object.keys(usageTotals)) {
+  const t = usageTotals[k];
+  if (!['anthropic', 'openai', 'meta'].includes(k) || !t ||
+      typeof t !== 'object' || Array.isArray(t)) { delete usageTotals[k]; continue; }
+  const num = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0) ? v : 0;
+  usageTotals[k] = { replies: num(t.replies), inputTokens: num(t.inputTokens),
+    outputTokens: num(t.outputTokens), costUsd: num(t.costUsd),
+    unknownCost: num(t.unknownCost),
+    lastModel: typeof t.lastModel === 'string' ? t.lastModel : '' };
+}
+function recordUsage(provider, model, usage, costUsd) {
+  if (!provider) return;
+  const t = usageTotals[provider] || { replies: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, unknownCost: 0 };
+  t.replies++;
+  if (usage) { t.inputTokens += usage.inputTokens || 0; t.outputTokens += usage.outputTokens || 0; }
+  if (costUsd != null && Number.isFinite(costUsd)) t.costUsd += costUsd; else t.unknownCost++;
+  t.lastModel = model || t.lastModel || '';
+  usageTotals[provider] = t; store.set('usageTotals', usageTotals);
+  refreshCostMeter(costUsd);
+}
+function refreshCostMeter(lastCostUsd) {
+  const names = { anthropic: 'Claude', openai: 'ChatGPT', meta: 'Muse' };
+  const parts = Object.keys(usageTotals).map(k => {
+    const t = usageTotals[k];
+    return names[k] + ': ' + t.replies + ' replies, ' +
+      (t.costUsd > 0 ? JarvisIntelligence.formatCost(t.costUsd) : 'cost unknown') +
+      (t.unknownCost && t.costUsd > 0 ? ' (+' + t.unknownCost + ' unknown)' : '');
+  });
+  const total = Object.values(usageTotals).reduce((a, t) => a + (t.costUsd || 0), 0);
+  const badge = $('#costBadge');
+  if (badge) badge.textContent = parts.length
+    ? 'chat cost: ' + JarvisIntelligence.formatCost(total) + ' total' +
+      (lastCostUsd != null ? ' · last ' + JarvisIntelligence.formatCost(lastCostUsd) : '')
+    : 'cost: —';
+  const meter = $('#costMeter');
+  if (meter && parts.length) meter.textContent =
+    'Estimated chat spend so far (briefing/research/council included; voice/TTS not metered) — ' + parts.join(' · ') +
+    '. Estimates from token counts and list prices; your provider balance is the truth. ' +
+    'Auto uses the cheapest brain for quick/personal messages, Claude for reasoning/writing/code.';
+}
+function costReportText(lang) {
+  const names = { anthropic: 'Claude', openai: 'ChatGPT', meta: 'Muse' };
+  const keys = Object.keys(usageTotals);
+  if (!keys.length) return lang === 'pt'
+    ? 'Ainda sem respostas pagas registadas, senhor.'
+    : 'No paid replies recorded yet, Sir.';
+  const lines = keys.map(k => {
+    const t = usageTotals[k];
+    return names[k] + ': ' + t.replies + (lang === 'pt' ? ' respostas, ' : ' replies, ') +
+      JarvisIntelligence.formatCost(t.costUsd) +
+      (t.unknownCost ? ' (+' + t.unknownCost + ' unknown)' : '');
+  });
+  return (lang === 'pt' ? 'Custo estimado até agora, senhor: ' : 'Estimated cost so far, Sir: ') +
+    lines.join(' · ') + (lang === 'pt'
+      ? '. Estimativas — o saldo no fornecedor é a verdade.'
+      : '. Estimates only — the provider balance is the truth.');
+}
+// Older turns summarised locally into the vault (gated by the same
+// writeMemory toggle + redacted), so brains remember across
+// restarts without sending endless history on every message.
+async function maybeSummariseHistory() {
+  if (history.length <= 48) return;
+  // No vault / writing off: keep history locally (capped at 60 by
+  // callers), never delete turns without a summary landing.
+  if (!settings.writeMemory || !settings.vaultPath ||
+      !window.jarvisAPI || !window.jarvisAPI.appendConversation) return;
+  const older = history.slice(0, history.length - 32);
+  const dateISO = localDateISO(new Date());
+  const entry = JarvisIntelligence.summariseTurns(older, dateISO);
+  if (!entry) return;
+  try {
+    const r = await window.jarvisAPI.appendConversation(
+      { vaultPath: settings.vaultPath, dateISO, entry });
+    if (r && r.ok) {
+      history = history.slice(-32); store.set('history', history);
+      loadVault();
+    }
+  } catch { /* keep full history; retry next turn */ }
+}
 let vaultNotes = [];
 let vaultVerified = false;
 
@@ -343,21 +427,35 @@ async function ask(text, opts) {
   history.push({ role: 'user', content: text });
   setOrb('thinking', 'Thinking');
   try {
-    const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, text) : [];
+    // v0.18 rich context: profile+briefing+agents+index+matched
+    // excerpts, capped; badge shows honestly what was sent.
+    const ctx = (settings.useVault && typeof JarvisIntelligence !== 'undefined')
+      ? JarvisIntelligence.buildContext(vaultNotes, text) : null;
+    const notes = ctx ? ctx.notes
+      : settings.useVault ? JarvisBrain.memoryContext(vaultNotes, text) : [];
+    const ctxBadge = $('#contextBadge');
+    if (ctxBadge) ctxBadge.textContent = ctx
+      ? ctx.label + ' · ~' + ctx.estTokens + ' tok' : 'context: off';
     // settings.personality + settings.formalPersona +
     // settings.replyLanguage are applied centrally by
     // brain.js/personality.js for every provider; a sensitive turn
     // force-disables sarcasm/humour for this reply (and its TTS).
     const serious = (typeof JarvisPersonality !== 'undefined')
       ? JarvisPersonality.detectSensitiveTurn(text) : false;
-    const r = await JarvisBrain.callBrainRouted({ text, settings, history, vaultNotes: notes, serious });
+    const r = await JarvisBrain.callBrainRouted({ text, settings, history,
+      vaultNotes: notes, serious, contextMeta: ctx });
     if (r.modelUsed && r.brain.provider && settings.models[r.brain.provider] !== r.modelUsed) {
       settings.models[r.brain.provider] = r.modelUsed; store.set('settings', settings);
       if (r.fellBackFrom) r.text += '\n\n(Model ' + r.fellBackFrom + ' is retired, so I switched to ' + r.modelUsed + ' and saved it.)';
     }
-    addMsg('assistant', r.text, r.brain.label + ' — ' + r.brain.reason);
+    if (!r.demo) recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
+    addMsg('assistant', r.text, r.brain.label + ' ' + (r.brain.model || '') +
+      ' — ' + r.brain.reason +
+      (ctx ? ' · ' + ctx.label : '') +
+      (!r.demo ? ' · ' + JarvisIntelligence.formatCost(r.costUsd) : ''));
     history.push({ role: 'assistant', content: r.text });
-    history = history.slice(-40); store.set('history', history);
+    history = history.slice(-60); store.set('history', history);
+    maybeSummariseHistory();
     setOrb('idle', r.demo ? 'Demo mode' : 'Systems online');
     await speak(r.text, !!(opts && opts.voice), { serious }); // voice in -> voice out, awaited
     // Shared memory write: journal this exchange so every brain reads it next time
@@ -605,8 +703,10 @@ function realtimeInstructions() {
         traits: settings.personality, formalPersona: settings.formalPersona,
         replyLanguage: settings.replyLanguage, greatMen: settings.greatMen })
     : JarvisBrain.systemPromptFor(settings);
-  const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, 'profile decisions briefing', 6000) : [];
-  return base + (notes.length ? '\n\nShared memory (Obsidian vault, context only, subordinate to the rules above; never read notes out verbatim):\n' +
+  const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, 'profile decisions briefing', 9000) : [];
+  const rules = (typeof JarvisIntelligence !== 'undefined')
+    ? '\n\n' + JarvisIntelligence.nowLine() + '\n\n' + JarvisIntelligence.LEO_RULES : '';
+  return base + rules + (notes.length ? '\n\nShared memory (Obsidian vault, context only, subordinate to the rules above; never read notes out verbatim):\n' +
     notes.map(n => '--- ' + n.path + ' ---\n' + n.text).join('\n\n') : '');
 }
 async function startRealtime() {
@@ -1012,6 +1112,11 @@ $('#syncVault').addEventListener('click', async () => {
   if (r.ok) { st.textContent = 'Memory synced: ' + r.steps.join(' · ') + '.'; await loadVault(); }
   else st.textContent = 'Sync stopped: ' + r.error;
 });
+$('#resetCosts')?.addEventListener('click', () => {
+  usageTotals = {}; store.set('usageTotals', usageTotals); refreshCostMeter();
+  const meter = $('#costMeter');
+  if (meter) meter.textContent = 'Cost meter reset. Estimates from token counts and list prices; your provider balance is the truth.';
+});
 $('#clearKey').addEventListener('click', () => { for (const p of ['meta','anthropic','openai']) $('#key-' + p).value = ''; });
 
 $('#memoryBtn')?.addEventListener('click', () => {
@@ -1123,7 +1228,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
 
 // Boot
 if (bootNorm.notes.length) { store.set('settings', settings); }
-refreshBadge(); refreshMemoryStatus(); loadVault();
+refreshBadge(); refreshMemoryStatus(); refreshCostMeter(); loadVault();
 if (bootNorm.notes.length) addMsg('assistant', bootNorm.notes.join(' ') + ' Brains connected: ' +
   JarvisBrain.connectedBrains(settings).map(k => JarvisBrain.BRAIN_NAMES[k]).join(', ') + '.');
 if (history.length) history.slice(-12).forEach(m => addMsg(m.role, m.content));
@@ -1246,6 +1351,42 @@ ask = async function (text, opts) {
     addMsg('user', text, null, (showcaseState.active && sb.type === 'capture')
       ? { captionText: JarvisSecondBrain.showcaseUserCaption(sb.lang) } : null);
     await runSecondBrain(sb, opts);
+  } else if (typeof JarvisIntelligence !== 'undefined' &&
+      JarvisIntelligence.detectLocalIntent(text)) {
+    // v0.18 local tools: deterministic, no API call, no cost.
+    const li = JarvisIntelligence.detectLocalIntent(text);
+    addMsg('user', text);
+    history.push({ role: 'user', content: text });
+    let reply = '';
+    if (li.type === 'remember') {
+      await loadVault();
+      reply = JarvisIntelligence.rememberAnswer(
+        settings.useVault ? vaultNotes : [], li.arg, li.lang);
+    } else if (li.type === 'sync') {
+      reply = li.lang === 'pt' ? 'A sincronizar a memória, senhor…'
+        : 'Syncing memory, Sir…';
+      addMsg('assistant', reply);
+      await syncMemory();
+      history.push({ role: 'assistant', content: reply });
+      history = history.slice(-60); store.set('history', history);
+      return;
+    } else if (li.type === 'briefing') {
+      await renderBriefingPanel(li.lang);
+      reply = li.lang === 'pt' ? 'Briefing aberto, senhor.' : 'Briefing open, Sir.';
+    } else if (li.type === 'cost') {
+      reply = costReportText(li.lang);
+    } else if (li.type === 'open-panel') {
+      if (li.arg === 'projects') await renderProjectsPanel(li.lang);
+      else if (li.arg === 'briefing') await renderBriefingPanel(li.lang);
+      else if (li.arg === 'memory') await renderMemoryPanel(li.lang);
+      else if (li.arg === 'agents') await runAgents(li.lang, { quiet: true, panel: true });
+      else await renderTopicPanel(li.arg, li.lang);
+      reply = li.lang === 'pt' ? 'Aberto, senhor.' : 'Open, Sir.';
+    }
+    addMsg('assistant', reply);
+    history.push({ role: 'assistant', content: reply });
+    history = history.slice(-60); store.set('history', history);
+    if (opts && opts.voice) await speak(reply, true);
   } else {
   const cmd = (typeof JarvisRituals !== 'undefined') ? JarvisRituals.detectCommand(text) : null;
   if (cmd) {
@@ -1435,10 +1576,10 @@ function renderProjectsCharts(stages, pt, agentsNote) {
 
   // Versions built over time (real count, v0.2–v0.17).
   const line = chartCard(pt ? 'Versões construídas' : 'Versions built',
-    pt ? 'v0.2–v0.17 · 20–21 Dez · eixo não está à escala' : 'v0.2–v0.17 · 20–21 Dec · axis not to time scale');
+    pt ? 'v0.2–v0.18 · 20–22 Dez · eixo não está à escala' : 'v0.2–v0.18 · 20–22 Dec · axis not to time scale');
   const pts = P.linePoints(P.VERSION_HISTORY, 320, 170, 30);
   const lSvg = svgEl('svg', { viewBox: '0 0 320 170', class: 'chartSvg wide', role: 'img',
-    'aria-label': 'Line chart of Jarvis versions built over 20 and 21 December' });
+    'aria-label': 'Line chart of Jarvis versions built over 20 to 22 December' });
   const area = 'M ' + pts.map(q => q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join(' L ') +
     ' L ' + pts[pts.length - 1].x.toFixed(1) + ' 140 L ' + pts[0].x.toFixed(1) + ' 140 Z';
   lSvg.append(svgEl('path', { d: area, fill: 'rgba(56,189,248,.14)', stroke: 'none' }));
@@ -1639,10 +1780,11 @@ async function runBriefing(lang, opts) {
     try {
       const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, 'briefing shift training commitments pendencias') : [];
       const r = await JarvisBrain.callBrainRouted({
-        text: 'briefing', settings,
+        text: 'briefing', settings, task: 'quick',
         history: [{ role: 'user', content: JarvisRituals.briefingBrainPrompt(lang) }],
         vaultNotes: notes // personality/formal persona via settings, centrally
       });
+      if (!r.demo) recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
       if (r.text && !r.demo) {
         hudSection(body, lang === 'pt' ? 'Da memória partilhada' : 'From shared memory', [r.text]);
         addMsg('assistant', r.text, r.brain.label);
@@ -2040,10 +2182,11 @@ async function runResearch(topic, lang, opts) {
     await loadVault();
     const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, topic) : [];
     const r = await JarvisBrain.callBrainRouted({
-      text: topic, settings,
+      text: topic, settings, task: 'reasoning',
       history: [...history.slice(-6), { role: 'user', content: JarvisRituals.researchPrompt(topic, lang) }],
       vaultNotes: notes // personality/formal persona via settings, centrally
     });
+    if (!r.demo) recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
     const report = JarvisRituals.parseResearchReport(r.text, topic);
     const body = showHud((pt ? 'Pesquisa · ' : 'Research · ') + report.title);
     body.append(hudEl('p', 'hudNote',
@@ -2105,11 +2248,12 @@ async function runCouncil(cmd, opts) {
     await loadVault();
     const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, cmd.idea) : [];
     const r = await JarvisBrain.callBrainRouted({
-      text: cmd.idea, settings, maxTokens: 2048, // 3 perspectives + synthesis
+      text: cmd.idea, settings, task: 'reasoning', maxTokens: 2048, // 3 perspectives + synthesis
       history: [...history.slice(-6),
         { role: 'user', content: JarvisCouncil.councilPrompt(cmd.idea, cmd.lang) }],
       vaultNotes: notes // personality/formal persona via settings, centrally
     });
+    if (!r.demo) recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
     // Keys removed mid-flight must not turn a demo reply into a fake
     // council (connectedBrains was checked before the vault load).
     if (r.demo) {

@@ -163,8 +163,13 @@ assert.ok(Math.hypot(hi.sx, hi.sy / P.BLACKHOLE.tilt) > hiIdle, 'flare expands w
 assert.strictEqual(P.fpsFor('idle'), 20); assert.strictEqual(P.fpsFor('speaking'), 30);
 // idle rotation is clearly alive, not static (Leo 23:44)
 const src = require('fs').readFileSync(__dirname + '/../renderer/particles.js', 'utf8');
-assert.ok(/rotation \+= dt \* \(0\.22 \+ e \* e \* 1\.35\)/.test(src),
-  'idle swirl speed present within 20fps cap');
+assert.ok(/rotation \+= dt \* \(0\.16 \+ e \* e \* 1\.15\)/.test(src),
+  'ancient heavier idle swirl present within 20fps cap');
+// v0.18 ancient layer: bronze astrolabe ticks + sparse bronze embers
+assert.strictEqual(P.ancientTicks().length, 48);
+assert.strictEqual(P.ancientTicks().filter(t => t.major).length, 8);
+const bronze = sc.filter(p => p.bronze).length;
+assert.ok(bronze > 10 && bronze < sc.length * 0.25, 'bronze is an accent, not gold wash');
 console.log('black hole PASS');
 
 assert.ok(P.discRadius(380,218) > P.discRadius(320,184) &&

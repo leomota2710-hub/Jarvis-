@@ -7,8 +7,10 @@ const B = require('../renderer/brain.js');
   assert.strictEqual(B.normalizeModel('openai', 'gpt-5-mini'), 'gpt-6-luna');
   assert.strictEqual(B.normalizeModel('openai', 'gpt-4o'), 'gpt-6-luna');
   assert.strictEqual(B.normalizeModel('openai', 'gpt-6.1-terra'), 'gpt-6.1-terra');
-  assert.deepStrictEqual(B.modelFallbacks('openai', 'gpt-5-mini'),
-    ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol']);
+  // v0.18: fallback never upgrades price (no silent Opus/Sol)
+  assert.deepStrictEqual(B.modelFallbacks('openai', 'gpt-5-mini'), ['gpt-6-luna']);
+  assert.deepStrictEqual(B.modelFallbacks('anthropic', 'claude-sonnet-4-5'),
+    ['claude-sonnet-4-5', 'claude-haiku-4-5']);
   // saved deprecated model never reaches API
   let c = B.chooseBrain('hey', { mode: 'openai', keys: { openai: 'sk-x'.padEnd(30, 'a') }, models: { openai: 'gpt-5-mini' } });
   assert.strictEqual(c.model, 'gpt-6-luna');
@@ -16,19 +18,27 @@ const B = require('../renderer/brain.js');
   assert.deepStrictEqual(B.connectedBrains({ keys: { openai: 'sk-x'.padEnd(30, 'a') } }), ['openai']);
   assert.deepStrictEqual(B.connectedBrains({ keys: {} }), []);
   assert.deepStrictEqual(B.connectedBrains({ keys: { meta: 'sk-x'.padEnd(30, 'a') } }), ['openai']);
-  // 404 deprecated -> retry next model, report modelUsed
+  // 404 on cheapest model -> error surfaces, NEVER retries pricier
   const seen = [];
   const mock = async (url, opts) => {
     const body = JSON.parse(opts.body); seen.push(body.model);
-    if (body.model === 'gpt-6-luna')
-      return { ok: false, status: 404, json: async () => ({ error: { code: 'model_not_found', message: "The model 'gpt-6-luna' has been deprecated" } }) };
-    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'hello Leo' } }] }) };
+    return { ok: false, status: 404, json: async () => ({ error: { code: 'model_not_found', message: "The model 'gpt-6-luna' has been deprecated" } }) };
   };
-  const r = await B.callBrain({ provider: 'openai', apiKey: 'k', model: 'gpt-6-luna', history: [{ role: 'user', content: 'hey' }], fetchImpl: mock });
-  assert.deepStrictEqual(seen, ['gpt-6-luna', 'gpt-6.1-terra']);
+  await assert.rejects(B.callBrain({ provider: 'openai', apiKey: 'k', model: 'gpt-6-luna', history: [{ role: 'user', content: 'hey' }], fetchImpl: mock }), /deprecated/);
+  assert.deepStrictEqual(seen, ['gpt-6-luna']);
+  // 404 on Sonnet -> falls DOWN to Haiku, reports modelUsed
+  const seen2 = [];
+  const mock2 = async (url, opts) => {
+    const body = JSON.parse(opts.body); seen2.push(body.model);
+    if (body.model === 'claude-sonnet-4-5')
+      return { ok: false, status: 404, json: async () => ({ error: { code: 'model_not_found', message: 'deprecated' } }) };
+    return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: 'hello Leo' }] }) };
+  };
+  const r = await B.callBrain({ provider: 'anthropic', apiKey: 'k', model: 'claude-sonnet-4-5', history: [{ role: 'user', content: 'hey' }], fetchImpl: mock2 });
+  assert.deepStrictEqual(seen2, ['claude-sonnet-4-5', 'claude-haiku-4-5']);
   assert.strictEqual(r.text, 'hello Leo');
-  assert.strictEqual(r.modelUsed, 'gpt-6.1-terra');
-  assert.strictEqual(r.fellBackFrom, 'gpt-6-luna');
+  assert.strictEqual(r.modelUsed, 'claude-haiku-4-5');
+  assert.strictEqual(r.fellBackFrom, 'claude-sonnet-4-5');
   // 401 does NOT retry other models
   let calls = 0;
   const mock401 = async () => { calls++; return { ok: false, status: 401, json: async () => ({ error: { message: 'bad key' } }) }; };

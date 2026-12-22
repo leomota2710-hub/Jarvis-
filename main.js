@@ -285,6 +285,19 @@ ipcMain.handle('vault:appendInbox', async (e, payload) => {
   });
 });
 
+// Conversation summaries (v0.18): older chat turns summarised
+// locally into Memory/conversations/YYYY-MM-DD.md, same hardened
+// append-only writer, fixed subfolder, redacted in main too.
+ipcMain.handle('vault:appendConversation', async (e, payload) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  const { vaultPath, dateISO, entry } = payload || {};
+  return appendDailyNote({
+    vaultPath, dateISO, subdirParts: ['Memory', 'conversations'],
+    header: '# Conversations ' + dateISO + '\n',
+    entry: typeof entry === 'string' ? redactSecrets(entry) : entry
+  });
+});
+
 // Vault info for "system check": path exists? git repo? sync remote?
 // Only the remote's repo name is returned — never the full URL, which
 // could carry a username or embedded credentials.

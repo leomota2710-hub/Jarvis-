@@ -1,5 +1,7 @@
-// Jarvis black hole (v0.17.0, Leo's design direction 2026-12-21
-// night: cleaner, "more like a black hole"): a near-black event
+// Jarvis ancient black hole (v0.18.0, Leo 2026-12-22: "make it
+// more ancient"): eclipse core inside a slow bronze astrolabe
+// ring with runic tick marks, sparse aged-bronze embers in a
+// blue-white disc — mythic, not golden-Olympus. v0.17 base:
 // horizon with a clean edge, a tilted blue-white accretion disc
 // of fine points swirling slowly at rest (light on RAM/CPU), a
 // photon-ring glow and a gravitational-lensing arc bent over the
@@ -168,7 +170,21 @@
   // core, photon ring and lensing arc are drawn as clean shapes
   // in draw(). No copied artwork/assets/text; blue-white only.
   const BLACKHOLE = Object.freeze({ highlights: 6, tilt: 0.34,
-    coreR: 0.24, innerR: 0.31, maxPoints: 420, defaultPoints: 340 });
+    coreR: 0.24, innerR: 0.31, maxPoints: 420, defaultPoints: 340,
+    // Ancient layer (v0.18): bronze astrolabe ring + tick marks.
+    bronze: '#b08d57', bronzeBright: '#d9b380', ticks: 48,
+    ringR: 1.0, bronzeShare: 0.12 });
+  // Tick geometry (pure, tested): major ticks every 6th, like an
+  // ancient calendar ring; lengths normalised to disc radius.
+  function ancientTicks() {
+    const out = [];
+    for (let i = 0; i < BLACKHOLE.ticks; i++) {
+      const major = i % 6 === 0;
+      out.push({ angle: i / BLACKHOLE.ticks * Math.PI * 2, major,
+        len: major ? 0.04 : 0.02 });
+    }
+    return out;
+  }
   function makeBlackHole(count, seed) {
     const n = Math.max(24, Math.min(BLACKHOLE.maxPoints,
       Math.floor(count) || BLACKHOLE.defaultPoints));
@@ -182,7 +198,7 @@
       pts.push({ theta: rand() * Math.PI * 2, r, infall,
         yOff: (rand() - 0.5) * 0.035 * r, // thin disc, slight thickness
         phase: rand() * Math.PI * 2, size: 0.6 + rand() * 1.1,
-        bright: rand() < 0.18, highlight: false,
+        bright: rand() < 0.18, highlight: false, bronze: rand() < BLACKHOLE.bronzeShare,
         sx: 0, sy: 0, sz: 0, th: 0, px: 0, py: 0 });
     }
     // Flare highlights spread around the disc, inner-biased.
@@ -226,6 +242,7 @@
     const reduced = typeof global.matchMedia === 'function' &&
       global.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const particles = makeBlackHole(options.count);
+    const ticks = ancientTicks(); // hoisted: no per-frame alloc
     const rand = mulberry32(4242);
     const stars = Array.from({ length: 14 }, () => ({ x: rand(), y: rand(), s: rand() * 1.3 + 0.4, p: rand() * 6.28 }));
     let state = 'idle', raf = 0, start = 0, destroyed = false, lastFrame = 0;
@@ -260,7 +277,7 @@
       turn += (turnTarget - turn) * 0.045;
       // Disc rotation: a slow swirl at rest, visibly faster and
       // brighter while typing/listening/thinking/speaking.
-      if (!reduced) rotation += dt * (0.22 + e * e * 1.35); // idle clearly swirling, active surges
+      if (!reduced) rotation += dt * (0.16 + e * e * 1.15); // ancient weight: slower, heavier swirl, still always moving
       const cx = w / 2 + turn * w * 0.03, cy = h / 2;
       const discRx = discRadius(w, h);
       const coreR = discRx * BLACKHOLE.coreR;
@@ -293,12 +310,14 @@
       // Disc points as fine tangent dashes along their orbit,
       // batched: back half first (core will occlude its centre),
       // then front half after the core. Two stroke calls each.
-      const dashPass = (front, brightOnly) => {
-        ctx.strokeStyle = brightOnly ? brightCol : mainCol;
+      const dashPass = (front, brightOnly, bronzeOnly) => {
+        ctx.strokeStyle = bronzeOnly ? BLACKHOLE.bronze
+          : brightOnly ? brightCol : mainCol;
         ctx.lineCap = 'round';
         ctx.beginPath();
         for (const pt of particles) {
-          if (pt.highlight || pt.bright !== brightOnly) continue;
+          if (pt.highlight) continue;
+          if (bronzeOnly ? !pt.bronze : (pt.bronze || pt.bright !== brightOnly)) continue;
           if ((pt.sz > 0) !== front) continue;
           if (front) { const ddx = pt.px - cx, ddy = pt.py - cy;
             if (ddx * ddx + ddy * ddy < coreR * coreR) continue; }
@@ -315,7 +334,7 @@
         ctx.lineWidth = brightOnly ? 1.5 : 1.1;
         ctx.stroke();
       };
-      dashPass(false, false); dashPass(false, true);
+      dashPass(false, false); dashPass(false, true); dashPass(false, false, true);
       // Gravitational lensing: the far side of the disc bent
       // over the top of the core (and a fainter echo below).
       ctx.strokeStyle = brightCol; ctx.lineCap = 'round';
@@ -342,7 +361,7 @@
       ctx.globalAlpha = (0.20 + e * 0.25) * ease; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(cx, cy, coreR * 1.10, 0, 6.283); ctx.stroke();
       // Front half of the disc passes in front of the core.
-      dashPass(true, false); dashPass(true, true);
+      dashPass(true, false); dashPass(true, true); dashPass(true, false, true);
       // Flare highlights: few, tasteful, brighter with energy.
       for (const pt of particles) {
         if (!pt.highlight) continue;
@@ -354,6 +373,29 @@
         ctx.beginPath();
         ctx.arc(pt.px, pt.py, 1.6 + e * 1.7, 0, 6.283);
         ctx.fill();
+      }
+      // Ancient astrolabe ring: bronze, tilted with the disc,
+      // counter-rotating very slowly, runic ticks like a calendar
+      // stone. One batched stroke; eclipse-clean, lots of air.
+      if (state !== 'error') {
+        const ringRot = reduced ? 0 : -rotation * 0.12;
+        ctx.strokeStyle = BLACKHOLE.bronze; ctx.lineCap = 'round';
+        ctx.globalAlpha = (0.16 + e * 0.14) * ease; ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, discRx * BLACKHOLE.ringR,
+          discRx * BLACKHOLE.ringR * BLACKHOLE.tilt, 0, 0, 6.283);
+        ctx.stroke();
+        ctx.globalAlpha = (0.30 + e * 0.25) * ease; ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (const tick of ticks) {
+          const a = tick.angle + ringRot;
+          const r0 = BLACKHOLE.ringR, r1 = BLACKHOLE.ringR + tick.len;
+          ctx.moveTo(cx + Math.cos(a) * r0 * discRx,
+            cy + Math.sin(a) * r0 * discRx * BLACKHOLE.tilt);
+          ctx.lineTo(cx + Math.cos(a) * r1 * discRx,
+            cy + Math.sin(a) * r1 * discRx * BLACKHOLE.tilt);
+        }
+        ctx.stroke();
       }
       for (const st of stars) {
         const sdx = st.x * w - cx, sdy = st.y * h - cy;
@@ -417,7 +459,7 @@
     };
   }
   const PERF = Object.freeze({ maxParticles: 420, defaultParticles: 340, fps: 30, idleFps: 20, maxDpr: 1, stars: 14 });
-  const api = { STATES, STATE_PARAMS, SCENE, PERF, BLACKHOLE, makeBlackHole, projectBlackHole, discRadius, SCULPTURE, makeSculpture, projectSculpture, normalizeState, statusText, energyFor, fpsFor, lerpEnergy, truncateCaption,
+  const api = { STATES, STATE_PARAMS, SCENE, PERF, BLACKHOLE, ancientTicks, makeBlackHole, projectBlackHole, discRadius, SCULPTURE, makeSculpture, projectSculpture, normalizeState, statusText, energyFor, fpsFor, lerpEnergy, truncateCaption,
     formatCaption, headTurnDirection, pointInSilhouette, makeParticles, makeBranches, contourPaths, create };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisParticles = api;

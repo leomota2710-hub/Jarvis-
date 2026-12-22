@@ -21,7 +21,7 @@ for (const s of stages) {
     'no invented percentage in stage ' + s.id);
 }
 const current = stages.find(s => s.status === 'current');
-assert.ok(/v0\.17/.test(current.detail), 'current stage is the v0.17 build');
+assert.ok(/v0\.18/.test(current.detail), 'current stage is the v0.18 build');
 const summary = P.stageSummary(stages);
 assert.strictEqual(summary.total, stages.length);
 assert.ok(/Stage \d+ of \d+/.test(summary.label));
@@ -100,7 +100,7 @@ assert.ok(app.includes('Single source: Memory/briefing.md'));
 
 // package test chain
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.17.0');
+assert.strictEqual(pkg.version, '0.18.0');
 assert.ok(pkg.scripts.test.includes('test/panels.test.js'));
 assert.ok(/Projetos|Projects panel/.test(read('README.md')));
 
@@ -131,8 +131,8 @@ const slices = P.donutSlices(stages);
 assert.strictEqual(slices.length, stages.length, 'one donut slice per stage');
 assert.ok(Math.abs((slices[slices.length-1].end - slices[0].start) - Math.PI*2) < 1e-9,
   'donut slices tile the full circle');
-assert.ok(P.VERSION_HISTORY[P.VERSION_HISTORY.length-1].versions === 16,
-  'v0.2-v0.17 = 16 versions built');
+assert.ok(P.VERSION_HISTORY[P.VERSION_HISTORY.length-1].versions === 17,
+  'v0.2-v0.18 = 17 versions built');
 const lp = P.linePoints(P.VERSION_HISTORY, 320, 170, 30);
 assert.ok(lp[0].y > lp[lp.length-1].y, 'line rises with versions built');
 assert.deepStrictEqual(

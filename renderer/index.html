@@ -8,7 +8,7 @@
 </head>
 <body>
 <header>
-  <div class="brand"><span class="dot"></span> JARVIS <span id="modeBadge" class="badge">demo mode</span></div>
+  <div class="brand"><span class="dot"></span> JARVIS <span id="modeBadge" class="badge">demo mode</span> <span id="contextBadge" class="badge" title="Vault context sent with your last message">context: —</span> <span id="costBadge" class="badge" title="Estimated chat API cost, all time / last reply">cost: —</span></div>
   <div class="headerSpacer"></div>
   <button class="chip" id="memoryBtn" title="Shared memory status" aria-expanded="false" aria-controls="memoryPanel">Memory: not connected</button>
   <button class="chip" id="menuBtn" aria-expanded="false" aria-controls="drawer" title="Menu: briefing, agents, brains, Mac health and more">Menu</button>
@@ -44,7 +44,7 @@
     <button class="brainBtn" data-mode="meta">Muse</button>
     <button class="brainBtn" data-mode="anthropic">Claude</button>
     <button class="brainBtn" data-mode="openai">ChatGPT</button>
-    <span id="brainHint">Auto: Claude for code/writing · ChatGPT for review · Muse for your life</span>
+    <span id="brainHint">Auto: cheapest brain for quick/personal · Claude for reasoning/writing/code · ChatGPT for review</span>
   </div>
   <article class="card" id="macCard"><h3>Mac health</h3><p id="macInfo">Not scanned yet.</p><div class="row"><button id="checkMac">Check my Mac</button></div><div class="row"><button data-hands="apps">What apps do I have?</button></div><div class="row"><button data-hands="storage">What's eating my storage?</button></div><div class="row"><button data-hands="caches">Show caches I can clear</button></div><small>Read-only scans. Deleting always asks first, exact target shown, goes to Trash.</small></article>
 </aside>
@@ -147,7 +147,7 @@
   <form method="dialog" id="settingsForm">
     <h2>Settings</h2>
     <p class="hint">Add keys for any brains you have. In Auto mode Jarvis chooses per task:
-    Claude for code/writing, ChatGPT for review, Muse for personal/life context.
+    cheapest brain for quick/personal messages, Claude for reasoning/writing/code, ChatGPT for review.
     Keys are stored only on this Mac, never in code or a repo.</p>
     <label>Muse (Meta Model API) key <input id="key-meta" type="password" placeholder="dev.meta.ai key" autocomplete="off" spellcheck="false"></label>
     <label>Muse model <select id="model-meta"></select></label>
@@ -159,7 +159,7 @@
       <span class="row"><input id="vaultPath" type="text" placeholder="/Users/you/Documents/JarvisVault">
       <button type="button" id="pickVault">Choose…</button></span>
     </label>
-    <label class="check"><input type="checkbox" id="useVault" checked> Shared memory: include Memory/profile + decisions + relevant notes in every brain call</label>
+    <label class="check"><input type="checkbox" id="useVault" checked> Shared memory: include profile + briefing + agents + relevant note excerpts in every brain call</label>
     <label class="check"><input type="checkbox" id="writeMemory" checked> Shared memory: journal each conversation to Memory/journal/ (all brains read it)</label>
     <label class="check"><input type="checkbox" id="realtimeVoice" checked> Real-time voice (interruptible, British butler) — falls back to classic Talk if unavailable</label>
     <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (British voice if available)</label>
@@ -225,6 +225,11 @@
     </fieldset>
     <p class="hint">Memory bridge: point the vault at your cloned <b>private</b> jarvis-memory repo.
     Sync pulls Muse's updates and pushes yours, using your normal git login. No tokens stored.</p>
+    <fieldset id="costSettings">
+      <legend>Brain cost meter (estimates)</legend>
+      <p class="hint" id="costMeter">No API replies yet this install. Costs are estimates from token counts and list prices — your provider balance is the truth. Auto routing uses the cheapest brain for quick/personal messages and Claude only for reasoning, writing and code, to protect small credits.</p>
+      <span class="row"><button type="button" id="resetCosts">Reset cost meter</button></span>
+    </fieldset>
     <span class="row"><button type="button" id="syncVault">Sync memory now</button></span>
     <p class="hint" id="vaultStatus"></p>
     <div class="row end">
@@ -236,6 +241,7 @@
 </dialog>
 
 <script src="personality.js"></script>
+<script src="intelligence.js"></script>
 <script src="brain.js"></script>
 <script src="localvoice.js"></script>
 <script src="voice.js"></script>

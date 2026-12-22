@@ -50,14 +50,18 @@ const brain = require('../renderer/brain.js');
   const allKeys = { mode: 'auto', keys: { meta: 'm', anthropic: 'a', openai: 'o' }, models: {} };
   assert.strictEqual(brain.chooseBrain('write code for my app', allKeys).provider, 'anthropic');
   assert.strictEqual(brain.chooseBrain('review this and find the bug', allKeys).provider, 'openai');
-  assert.strictEqual(brain.chooseBrain('how is my Mont Blanc training?', allKeys).provider, 'meta');
-  assert.strictEqual(brain.chooseBrain('hello', allKeys).provider, 'meta');
+  // v0.18 cheap-first: personal/trivial -> cheapest brain (Luna),
+  // protecting small credits; Claude only for reasoning/writing/code.
+  assert.strictEqual(brain.chooseBrain('how is my Mont Blanc training?', allKeys).provider, 'openai');
+  assert.strictEqual(brain.chooseBrain('how is my Mont Blanc training?', allKeys).model, 'gpt-6-luna');
+  assert.strictEqual(brain.chooseBrain('hello', allKeys).model, 'gpt-6-luna');
+  assert.strictEqual(brain.chooseBrain('why should I buy the PC?', allKeys).provider, 'anthropic');
   // Manual override beats Auto
   assert.strictEqual(brain.chooseBrain('write code', { ...allKeys, mode: 'openai' }).provider, 'openai');
   // Fallback when chosen brain has no key
   const noClaude = { mode: 'auto', keys: { meta: 'm', anthropic: '', openai: 'o' }, models: {} };
   const fb = brain.chooseBrain('write code for my app', noClaude);
-  assert.strictEqual(fb.provider, 'meta');
+  assert.strictEqual(fb.provider, 'openai');
   assert.match(fb.reason, /fallback/);
   // No keys at all -> demo
   assert.strictEqual(brain.chooseBrain('hi', { mode: 'auto', keys: {}, models: {} }).demo, true);

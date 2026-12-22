@@ -21,7 +21,7 @@
       detail: 'Brains (Muse, Claude, ChatGPT), voice, shared memory bridge, agent roster — shipped through v0.16.' },
     { id: 'clean-front-end', status: 'current',
       title: 'Clean front end + right rail',
-      detail: 'v0.15–v0.17: calm header and drawer, Galway weather/news/agents rail, real panels with charts, black-hole orb and a clean chat — v0.17 awaiting Leo\'s live test.' },
+      detail: 'v0.15–v0.18: calm header and drawer, Galway weather/news/agents rail, real panels with charts, ancient black-hole orb, clean chat, rich context + cost meter — v0.18 awaiting Leo\'s live test.' },
     { id: 'packaged-app', status: 'next',
       title: 'Packaged app + auto-open',
       detail: 'A proper Mac app that opens itself when the Mac starts — no Terminal, keys stored safely.' },
@@ -41,7 +41,7 @@
   // What needs doing now, in order. Leo's steps and Muse's steps
   // are labelled so it is obvious whose move it is.
   const JARVIS_NEXT_STEPS = [
-    { who: 'Leo', text: 'Test v0.17 on the MacBook: black-hole orb, clean chat, Projetos charts.' },
+    { who: 'Leo', text: 'Test v0.18 on the MacBook: ancient black hole, context/cost badges, local tools.' },
     { who: 'Leo', text: 'Approve the GitHub push when the test looks right.' },
     { who: 'Muse', text: 'Keep the vault briefing (Memory/briefing.md) fresh daily so panels show real data.' },
     { who: 'Muse', text: 'Package Jarvis as a Mac app with "open when my Mac starts".' }
@@ -85,14 +85,15 @@
       end: -Math.PI / 2 + (i + 1) * step
     }));
   }
-  // Versions actually built, 20–21 Dec 2026 (v0.2–v0.17),
+  // Versions actually built, 20–22 Dec 2026 (v0.2–v0.18),
   // from the build log: v0.2–v0.8 overnight 20–21 Dec (7),
-  // v0.9–v0.17 during 21 Dec (16 total). Cumulative count at
-  // each labelled point; x axis is not to time scale.
+  // v0.9–v0.17 during 21 Dec (16), v0.18 night 21–22 Dec (17).
+  // Cumulative count; x axis is not to time scale.
   const VERSION_HISTORY = [
     { label: '20 Dec', versions: 0 },
     { label: 'night', versions: 7 },
-    { label: '21 Dec', versions: 16 }
+    { label: '21 Dec', versions: 16 },
+    { label: '22 Dec', versions: 17 }
   ];
   // Map data points to SVG polyline points (pure, tested).
   function linePoints(data, width, height, pad) {

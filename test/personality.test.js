@@ -556,8 +556,12 @@ const { DEFAULTS, TRAIT_DEFS, TRAIT_KEYS, DEFAULT_TRAITS, CORE_PROMPT,
     fetchImpl: async (url, opts) => { autoBody = JSON.parse(opts.body);
       return { ok: true, status: 200,
         json: async () => ({ choices: [{ message: { content: 'ok' } }] }) }; } });
-  assert.strictEqual(autoBody.messages[0].content, prompt,
-    'normal chat: default prompt unchanged, no serious misfire');
+  assert.ok(autoBody.messages[0].content.startsWith(prompt),
+    'normal chat: default prompt first, no serious misfire');
+  assert.match(autoBody.messages[0].content, /standing rules/,
+    'v0.18 Leo rules appended after personality');
+  assert.match(autoBody.messages[0].content, /Now: /,
+    'v0.18 date injected');
 
   // --- TTS wiring through voice.js (mock fetch, no paid call) ---
   const voice = require('../renderer/voice.js');

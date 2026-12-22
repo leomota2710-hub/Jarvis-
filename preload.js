@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   readVault: (vaultPath) => ipcRenderer.invoke('vault:read', vaultPath),
   appendJournal: (payload) => ipcRenderer.invoke('vault:appendJournal', payload),
   appendInbox: (payload) => ipcRenderer.invoke('vault:appendInbox', payload),
+  appendConversation: (payload) => ipcRenderer.invoke('vault:appendConversation', payload),
   syncVault: (vaultPath) => ipcRenderer.invoke('vault:sync', vaultPath),
   requestMic: () => ipcRenderer.invoke('mic:request'),
   micStatus: () => ipcRenderer.invoke('mic:status'),

@@ -36,6 +36,27 @@ Notes that save tears:
 
 Jarvis opens. Without any API key it runs in **demo mode** so you can test the UI.
 
+## Actually smart + ancient black hole (v0.18.0)
+
+- **Rich context every message:** profile + briefing + agents +
+  ChatGPT-notes index + keyword-matched note excerpts (accent-insensitive
+  EN/PT retrieval, excerpts around matches, ~14k-char cap). Header badge
+  shows `context: N notes · ~tokens` honestly.
+- **Leo's standing rules + today's date** injected into every brain call.
+- **Cheap-first Auto routing:** trivial/quick/personal -> cheapest brain
+  (ChatGPT Luna, else Claude Haiku); reasoning/writing/code -> Claude
+  Sonnet; review -> ChatGPT. No silent Opus in Auto. Manual mode wins.
+- **Cost meter:** per-reply brain/model + estimated cost (token counts x
+  list prices, labelled estimate), persisted per-brain totals in header
+  and Settings with reset. Provider balance is the truth.
+- **Conversation memory:** history persists across restarts; older turns
+  are summarised locally (redacted) into `Memory/conversations/`.
+- **Local tools, no API cost:** "what do you remember about X",
+  "sync memory", "today's briefing", "open projects" (and PT forms),
+  "how much have we spent?".
+- **Ancient black hole:** bronze astrolabe tick ring counter-rotating,
+  sparse bronze embers, slower heavier swirl; clean shot, 20fps idle cap.
+
 ## Connect the brains
 
 Open **Settings** in the app and paste keys for any brains you have

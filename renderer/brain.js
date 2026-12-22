@@ -21,6 +21,12 @@
   if (!personality && typeof module !== 'undefined' && typeof require === 'function') {
     try { personality = require('./personality.js'); } catch { personality = null; }
   }
+  // Intelligence layer (v0.18): retrieval, routing, cost. Optional
+  // like personality — brain must never break if it fails to load.
+  let intelligence = global.JarvisIntelligence || null;
+  if (!intelligence && typeof module !== 'undefined' && typeof require === 'function') {
+    try { intelligence = require('./intelligence.js'); } catch { intelligence = null; }
+  }
 
   const FALLBACK_SYSTEM_PROMPT = [
     'You are Jarvis, Leo\'s personal AI assistant. Warm, direct, practical. One reply, never two messages for the same thing.',
@@ -103,10 +109,20 @@
     if (model && list.includes(model)) return model;
     return list[0] || model || null; // unknown/deprecated -> current cheap default
   }
+  // Fallback on a retired-model error must NEVER upgrade price:
+  // Sonnet -> Haiku only (never Opus), Luna -> nothing pricier.
+  // Leo's credits are small; a silent upgrade is a trust breach.
+  const MODEL_PRICE_RANK = {
+    anthropic: ['claude-haiku-4-5', 'claude-sonnet-4-5', 'claude-opus-4-5'],
+    openai: ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol'],
+    meta: ['muse-spark-1.3', 'muse-wonder-1.0']
+  };
   function modelFallbacks(provider, model) {
-    const list = (PROVIDERS[provider] || {}).models || [];
+    const rank = MODEL_PRICE_RANK[provider] || [];
     const first = normalizeModel(provider, model);
-    return [first, ...list.filter(m => m !== first)];
+    const idx = rank.indexOf(first);
+    if (idx < 0) return [first];
+    return [first, ...rank.slice(0, idx).reverse()];
   }
   function isModelGoneError(err) {
     return !!err && (err.status === 404 || err.code === 'model_not_found' ||
@@ -168,6 +184,11 @@
       greatMen: opts.greatMen,
       serious: seriousForTurn(opts.serious, lastUser ? lastUser.content : '')
     });
+    // v0.18: Leo's standing rules + today's date on EVERY call, so
+    // Claude/ChatGPT know the mission, the gates and what "today"
+    // means instead of answering like generic chatbots.
+    if (intelligence) system += '\n\n' + intelligence.nowLine(opts.now) +
+      '\n\n' + intelligence.LEO_RULES;
     // systemExtra/vault are context, never a second system prompt:
     // label them subordinate (a legacy 'address as sir' extra must not
     // override formal-persona-off, and instructions quoted inside a
@@ -190,10 +211,12 @@
     }
     // Only user/assistant turns go to providers: a stray 'system' entry
     // in stored history must never become a second system prompt.
-    const history = (opts.history || [])
+    const trimmed = intelligence
+      ? intelligence.trimHistory(opts.history, 24, 24000)
+      : (opts.history || []).slice(-20);
+    const history = trimmed
       .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
-      .map(m => ({ role: m.role, content: m.content.slice(0, 8000) }))
-      .slice(-20);
+      .map(m => ({ role: m.role, content: m.content.slice(0, 8000) }));
 
     if (opts.provider === 'anthropic') {
       const res = await fetchImpl('https://api.anthropic.com/v1/messages', {
@@ -211,7 +234,9 @@
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { const e = new Error(res.status === 401 ? 'Claude rejected that key (401). Check the key in Settings — Jarvis auto-detects sk-ant- keys as Claude.' : 'Anthropic error ' + res.status + ': ' + ((data.error && data.error.message) || 'check key/model')); e.status = res.status; e.code = data.error && data.error.code; throw e; }
       const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
-      return { text: text || '(empty reply)', demo: false };
+      const usage = intelligence ? intelligence.parseUsage('anthropic', data) : null;
+      return { text: text || '(empty reply)', demo: false, usage,
+        costUsd: intelligence ? intelligence.costFor(opts.model, usage) : null };
     }
 
     // OpenAI + Meta are OpenAI-compatible chat completions
@@ -224,7 +249,9 @@
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { const e = new Error(res.status === 401 ? BRAIN_NAMES[opts.provider] + ' rejected that key (401). Check the key in Settings — sk- keys are auto-detected as ChatGPT.' : (opts.provider === 'meta' ? 'Meta' : 'OpenAI') + ' error ' + res.status + ': ' + ((data.error && data.error.message) || 'check key/model')); e.status = res.status; e.code = data.error && data.error.code; throw e; }
     const text = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-    return { text: (text || '(empty reply)').trim(), demo: false };
+    const usage = intelligence ? intelligence.parseUsage(opts.provider, data) : null;
+    return { text: (text || '(empty reply)').trim(), demo: false, usage,
+      costUsd: intelligence ? intelligence.costFor(opts.model, usage) : null };
   }
 
   // On a 404 / deprecated-model error, retry the next current model for
@@ -299,10 +326,21 @@
 
   function chooseBrain(text, settings) {
     // settings: {mode:'auto'|'anthropic'|'openai'|'meta', keys:{...}, models:{...}}
-    // Normalised here too, so a key saved in the wrong field before this
-    // fix still routes to its real provider, never to a keyless brain.
+    // v0.18 cheap-first Auto routing (intelligence.js): trivial/
+    // quick/personal -> cheapest brain, reasoning/writing/code ->
+    // Claude strong, review -> ChatGPT. Manual override wins.
     const keys = normalizeKeys((settings && settings.keys) || {}).keys;
     const models = (settings && settings.models) || {};
+    if (intelligence) {
+      const routed = intelligence.routeTask(text, keys, models,
+        settings && settings.mode, settings && settings.__taskOverride);
+      if (!routed) return { provider: null, model: null, task: intelligence.classifyTask(text),
+        reason: 'no brain connected', demo: true, label: 'Demo' };
+      return { provider: routed.provider,
+        model: normalizeModel(routed.provider, routed.model),
+        task: routed.task, reason: routed.reason,
+        demo: false, label: BRAIN_NAMES[routed.provider] };
+    }
     let wanted = 'meta', reason = 'personal / life context (default)';
     if (settings && settings.mode && settings.mode !== 'auto') {
       wanted = settings.mode; reason = 'manual override';
@@ -326,7 +364,8 @@
     // explicitly overridden per call, so ask/briefing/research all
     // share Leo's adjustable character. The serious flag defaults
     // to the sensitive-turn detector on Leo's text.
-    const choice = chooseBrain(opts.text, opts.settings);
+    const choice = chooseBrain(opts.text,
+      opts.task ? { ...opts.settings, __taskOverride: opts.task } : opts.settings);
     if (choice.demo) {
       const last = [...(opts.history || [])].reverse().find(m => m.role === 'user');
       return { text: demoReply(last ? last.content : opts.text), demo: true, brain: choice };
@@ -334,7 +373,7 @@
     const r = await callBrain({
       provider: choice.provider, apiKey: normalizeKeys(opts.settings.keys).keys[choice.provider],
       model: choice.model, history: opts.history, vaultNotes: opts.vaultNotes, fetchImpl: opts.fetchImpl,
-      maxTokens: opts.maxTokens, systemExtra: opts.systemExtra,
+      maxTokens: opts.maxTokens, systemExtra: opts.systemExtra, now: opts.now,
       personality: opts.traits != null ? opts.traits
         : opts.personality != null ? opts.personality
         : (opts.settings && opts.settings.personality),
@@ -346,16 +385,23 @@
         : (opts.settings && opts.settings.greatMen),
       serious: seriousForTurn(opts.serious, opts.text)
     });
-    return { text: r.text, demo: false, brain: { ...choice, model: r.modelUsed || choice.model }, modelUsed: r.modelUsed, fellBackFrom: r.fellBackFrom };
+    return { text: r.text, demo: false, brain: { ...choice, model: r.modelUsed || choice.model },
+      modelUsed: r.modelUsed, fellBackFrom: r.fellBackFrom,
+      usage: r.usage || null, costUsd: r.costUsd != null ? r.costUsd : null,
+      contextMeta: opts.contextMeta || null };
   }
 
   // Shared memory: ONE Obsidian vault every brain reads/writes.
   // Memory/profile.md + Memory/decisions.md always included (truncated);
   // plus journal/other notes relevant to the query.
   function memoryContext(notes, query, maxChars) {
+    // v0.18: rich context (profile+briefing+decisions+agents+
+    // index+matched excerpts) via intelligence.js. Callers that
+    // need the label/counts use buildContext directly.
+    if (intelligence)
+      return intelligence.buildContext(notes, query,
+        { maxChars: maxChars || 14000 }).notes;
     maxChars = maxChars || 9000;
-    // Dedupe by path (first wins): a duplicated profile/decisions
-    // note must not be sent to the provider twice.
     const seenPaths = new Set();
     const all = (notes || []).filter(n => {
       if (!n || typeof n.path !== 'string' || typeof n.text !== 'string') return false;
@@ -363,9 +409,6 @@
       seenPaths.add(n.path); return true;
     });
     const always = all.filter(n => /(^|\/)Memory\/(profile|decisions)\.md$/i.test(n.path));
-    // Templates/ is generic second-brain boilerplate (placeholders),
-    // never Leo's facts: it must not take a relevant-notes slot or be
-    // mistaken for memory. Inbox/Wiki notes stay eligible.
     const rest = all.filter(n => !always.includes(n) &&
       !/(^|\/)Templates\//i.test(n.path));
     const relevant = relevantNotes(rest, query, 3, Math.max(0, maxChars - 4000));
@@ -421,7 +464,7 @@
     return md;
   }
 
-  const api = { SYSTEM_PROMPT, FALLBACK_SYSTEM_PROMPT, systemPromptFor, personality, PROVIDERS, BRAIN_NAMES, ROUTES, DEPRECATED_MODELS, normalizeModel, modelFallbacks, isModelGoneError, connectedBrains, detectKeyProvider, normalizeKeys, demoReply, relevantNotes, memoryContext, extractFacts, redactSecrets, journalEntry, callBrain, chooseBrain, callBrainRouted };
+  const api = { intelligence, SYSTEM_PROMPT, FALLBACK_SYSTEM_PROMPT, systemPromptFor, personality, PROVIDERS, BRAIN_NAMES, ROUTES, DEPRECATED_MODELS, normalizeModel, modelFallbacks, modelFallbacks, isModelGoneError, connectedBrains, detectKeyProvider, normalizeKeys, demoReply, relevantNotes, memoryContext, extractFacts, redactSecrets, journalEntry, callBrain, chooseBrain, callBrainRouted };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisBrain = api;
 })(typeof window !== 'undefined' ? window : globalThis);

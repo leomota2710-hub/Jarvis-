@@ -37,10 +37,11 @@ const Brain = require('../renderer/brain.js');
   assert.strictEqual(R.detectCommand('research is expensive'), null);
 
   // --- improvements: honest counts from the shipped changelog ---
-  const tonight = new Date(2026, 11, 21, 22, 0);
+  const tonight = new Date(2026, 11, 22, 22, 0);
   const imp = R.improvementsSummary(CHANGELOG, tonight);
   assert.strictEqual(imp.scope, 'since-yesterday');
-  assert.strictEqual(imp.count, CHANGELOG.length);
+  assert.strictEqual(imp.count,
+    CHANGELOG.filter(e => e.date >= '2026-12-21').length);
   const later = R.improvementsSummary(CHANGELOG, new Date(2027, 0, 10, 8, 0));
   assert.strictEqual(later.scope, 'total'); // none recent -> labelled total, never fake "since yesterday"
   assert.strictEqual(R.improvementsSummary([], tonight).count, 0);
