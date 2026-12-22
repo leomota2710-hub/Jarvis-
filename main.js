@@ -167,8 +167,8 @@ ipcMain.handle('localVoice:probe', async (_e, payload) => {
 
 // ---------- Right rail news (v0.15) ----------
 // Headlines for the rail, fetched here in main against the fixed
-// NEWS_FEEDS allowlist in renderer/rail.js (BBC World/Business/
-// Technology + G1 Brasil + NYT World). The renderer cannot
+// NEWS_FEEDS allowlist in renderer/rail.js (BBC/CNN/Fox primary;
+// G1/NYT secondary). The renderer cannot
 // supply a URL, so
 // this can never become a general fetch proxy; the renderer CSP
 // stays locked to the brain APIs + Open-Meteo. Each feed is
@@ -184,7 +184,7 @@ async function fetchFeed(feed) {
   // Redirects may not leave the feed's own hosts, and the body is
   // refused up front when it declares an absurd size.
   if (res.url && !rail.linkAllowed(res.url, feed.source) &&
-      !feed.hosts.some(h => { try {
+      !(feed.feedHosts || feed.hosts).some(h => { try {
         const host = new URL(res.url).hostname.toLowerCase();
         return host === h || host.endsWith('.' + h);
       } catch { return false; } }))
@@ -253,7 +253,7 @@ ipcMain.handle('vault:read', async (_e, vaultPath) => {
 // write. Secrets are redacted again here in main (the renderer
 // redacts first) so a buggy/compromised renderer cannot file a
 // key into the private vault.
-const { appendDailyNote, appendBriefingTask } = require('./vaultappend');
+const { appendDailyNote, appendBriefingTask, appendVaultNote } = require('./vaultappend');
 const { redactSecrets } = require('./renderer/brain');
 function isOurSender(e) {
   return !!(mainWin && !mainWin.isDestroyed() && e &&
@@ -296,6 +296,49 @@ ipcMain.handle('vault:appendConversation', async (e, payload) => {
     header: '# Conversations ' + dateISO + '\n',
     entry: typeof entry === 'string' ? redactSecrets(entry) : entry
   });
+});
+
+// Agent dispatch (v0.25): fixed vault files only (tasks queue,
+// agents reports, work products) via appendVaultNote; redacted here.
+ipcMain.handle('vault:appendNote', async (e, payload) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  const { vaultPath, kind, agent, dateISO, entry } = payload || {};
+  return appendVaultNote({ vaultPath, kind, agent, dateISO,
+    entry: typeof entry === 'string' ? redactSecrets(entry) : entry });
+});
+
+// Editor video job: Leo picks the file himself; the path stays in
+// main (renderer gets name/size only). ffmpeg/ffprobe probed with
+// fixed argv; absence is reported honestly, never faked.
+let pickedVideoPath = null;
+ipcMain.handle('editor:pickVideo', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  const r = await dialog.showOpenDialog({
+    properties: ['openFile'], title: 'Choose the video for Editor',
+    filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'm4v', 'webm', 'mkv'] }] });
+  if (r.canceled || !r.filePaths.length) return { ok: false, cancelled: true };
+  pickedVideoPath = r.filePaths[0];
+  let size = null;
+  try { size = (await fs.stat(pickedVideoPath)).size; } catch { size = null; }
+  return { ok: true, name: path.basename(pickedVideoPath), size };
+});
+ipcMain.handle('editor:probe', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  const { execFile: ef } = require('child_process');
+  const run = (cmd, args) => new Promise(res => ef(cmd, args,
+    { timeout: 15000, maxBuffer: 1e6 }, (err, stdout, stderr) =>
+      res({ ok: !err, out: String(stdout || '') + String(stderr || '') })));
+  const ff = await run('ffmpeg', ['-version']);
+  let duration = null;
+  if (pickedVideoPath) {
+    const pr = await run('ffprobe', ['-v', 'error', '-show_entries',
+      'format=duration', '-of', 'csv=p=0', pickedVideoPath]);
+    const d = parseFloat(pr.out);
+    if (pr.ok && Number.isFinite(d)) duration = Math.round(d);
+  }
+  return { ok: true, ffmpeg: ff.ok,
+    ffmpegVersion: ff.ok ? ff.out.split('\n')[0].slice(0, 80) : null,
+    video: pickedVideoPath ? path.basename(pickedVideoPath) : null, duration };
 });
 
 ipcMain.handle('vault:appendBriefingTask', async (e, payload) => {

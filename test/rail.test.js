@@ -161,7 +161,7 @@ const rss = `<rss><channel>
 const items = R.parseRss(rss, 'BBC World', 5);
 assert.strictEqual(items.length, 1,
   'G1 link inside a BBC-labelled parse is dropped (host allowlist)');
-assert.strictEqual(R.parseRss(rss, 'G1 Brasil', 5).length, 1);
+assert.strictEqual(R.parseRss(rss, 'G1 Brasil (secondary)', 5).length, 1);
 assert.ok(R.linkAllowed('https://www.bbc.co.uk/news/x', 'BBC World'));
 assert.ok(!R.linkAllowed('https://bbc.co.uk.evil.example/x', 'BBC World'));
 assert.ok(!R.linkAllowed('https://g1.globo.com/x', 'BBC World'));
@@ -180,17 +180,22 @@ const merged = R.mergeHeadlines([
 ]);
 assert.deepStrictEqual(merged.map(i => i.title), ['new', 'old', 'undated']);
 assert.strictEqual(R.mergeHeadlines([items], 1).length, 1);
-// merge guarantees a slot per source (G1 not crowded out)
+// Leo 2026-12-22: BBC/CNN/Fox primary, G1/NYT secondary fill only
 const fair = R.mergeHeadlines([
   [{ title: 'bbc1', link: 'https://www.bbc.co.uk/1', source: 'BBC World', publishedAt: 900 },
    { title: 'bbc2', link: 'https://www.bbc.co.uk/2', source: 'BBC World', publishedAt: 800 }],
-  [{ title: 'g1', link: 'https://g1.globo.com/1', source: 'G1 Brasil', publishedAt: 100 }]
+  [{ title: 'g1', link: 'https://g1.globo.com/1', source: 'G1 Brasil (secondary)', publishedAt: 100 }]
 ], 2);
-assert.deepStrictEqual(fair.map(i => i.title), ['bbc1', 'g1']);
+assert.deepStrictEqual(fair.map(i => i.title), ['bbc1', 'bbc2'], 'primary fills first');
+assert.ok(R.NEWS_FEEDS.filter(f => f.primary).every(f => /BBC|CNN|Fox/.test(f.source)));
+assert.ok(R.NEWS_FEEDS.filter(f => !f.primary).every(f => /secondary/.test(f.source)));
 
 // feed allowlist is fixed and https-only
 assert.ok(R.NEWS_FEEDS.length >= 3);
 for (const f of R.NEWS_FEEDS) assert.ok(f.url.startsWith('https://'), f.url);
+for (const f of R.NEWS_FEEDS) assert.ok((f.feedHosts || f.hosts)
+  .some(h => new URL(f.url).hostname === h || new URL(f.url).hostname.endsWith('.' + h)),
+  'feed host allowlisted: ' + f.source);
 assert.ok(R.NEWS_FEEDS.some(f => /bbc/.test(f.url)) &&
   R.NEWS_FEEDS.some(f => /g1\.globo\.com/.test(f.url)),
   'BBC + G1 Brasil feeds');
@@ -270,19 +275,21 @@ assert.ok(preload.includes('railNews'));
 
 // version + changelog + README
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.24.1');
+assert.strictEqual(pkg.version, '0.25.0');
 assert.ok(pkg.scripts.test.includes('test/rail.test.js'));
 const changelog = require('../renderer/changelog.js').CHANGELOG;
-assert.ok(/Boot hotfix \(v0\.24\.1/.test(changelog[0].title) && /scoutTask/.test(changelog[0].title));
-assert.ok(/Eyes \+ research \+ power/.test(changelog[1].title) && /v0\.24\.0/.test(changelog[1].title));
-assert.ok(/v0\.21\.0 Garmin live graphics/.test(changelog[4].title));
-assert.ok(/Gargantua reference black hole \(v0\.20\.0/.test(changelog[5].title));
-assert.ok(/Event Horizon black hole \(v0\.19\.0/.test(changelog[6].title));
-assert.ok(/Actually smart \+ ancient black hole \(v0\.18\.0/.test(changelog[7].title));
-assert.ok(/Black hole \+ clean shot \+ real charts \(v0\.17\.0/.test(changelog[8].title));
-assert.ok(/Living orb \(v0\.16\.0/.test(changelog[9].title));
-assert.ok(/Clean front end \+ right rail \(v0\.15\.0/.test(changelog[10].title));
-assert.ok(/Morning identity \+ verdict ritual \(v0\.14\.0/.test(changelog[11].title));
+assert.ok(/Agent dispatch/.test(changelog[0].title) && /BBC\/CNN\/Fox/.test(changelog[0].title));
+assert.ok(/Answer like Jarvis \(v0\.24\.2/.test(changelog[1].title));
+assert.ok(/Boot hotfix \(v0\.24\.1/.test(changelog[2].title) && /scoutTask/.test(changelog[2].title));
+assert.ok(/Eyes \+ research \+ power/.test(changelog[3].title) && /v0\.24\.0/.test(changelog[3].title));
+assert.ok(/v0\.21\.0 Garmin live graphics/.test(changelog[6].title));
+assert.ok(/Gargantua reference black hole \(v0\.20\.0/.test(changelog[7].title));
+assert.ok(/Event Horizon black hole \(v0\.19\.0/.test(changelog[8].title));
+assert.ok(/Actually smart \+ ancient black hole \(v0\.18\.0/.test(changelog[9].title));
+assert.ok(/Black hole \+ clean shot \+ real charts \(v0\.17\.0/.test(changelog[10].title));
+assert.ok(/Living orb \(v0\.16\.0/.test(changelog[11].title));
+assert.ok(/Clean front end \+ right rail \(v0\.15\.0/.test(changelog[12].title));
+assert.ok(/Morning identity \+ verdict ritual \(v0\.14\.0/.test(changelog[13].title));
 assert.ok(/Clean front end \+ right rail \(v0\.15\.0\)/.test(read('README.md')));
 
 // Senior Dev v0.24: corrupt dates never reach the panel.

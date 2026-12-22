@@ -200,6 +200,7 @@ let vaultVerified = false;
 // killing the rest of app.js (rail weather/news never loaded).
 let scoutTask = null; // {label, at} while research runs
 let lastFileResults = null; // {files:[{name,rel,ext}], at}
+let liveAgentTasks = {}; // agent name -> {task, at} while dispatch runs in-app
 
 const orb = $('#orb'), orbState = $('#orbState');
 // Particle humanoid (particles.js) mirrors every orb state; if it fails
@@ -438,11 +439,28 @@ async function ask(text, opts) {
     // excerpts, capped; badge shows honestly what was sent.
     const ctx = (settings.useVault && typeof JarvisIntelligence !== 'undefined')
       ? JarvisIntelligence.buildContext(vaultNotes, text) : null;
-    const notes = ctx ? ctx.notes
+    const notes = ctx ? ctx.notes.slice()
       : settings.useVault ? JarvisBrain.memoryContext(vaultNotes, text) : [];
+    // Conversation summary: older turns (beyond the live window)
+    // ride along as one compact note every message (Leo: more
+    // context in memory), extractive + local, no extra API call.
+    if (history.length > 16 && typeof JarvisIntelligence !== 'undefined' &&
+        JarvisIntelligence.summariseTurns) {
+      const summary = JarvisIntelligence.summariseTurns(
+        history.slice(0, -16), localDateISO(new Date()));
+      if (summary) notes.push({ path: 'Conversation summary (earlier turns)',
+        // Full-strength redaction (Senior Dev): older-turn secrets
+        // must never ride back to the external brain.
+        text: JarvisBrain.redactSecrets(String(summary)).slice(0, 2000),
+        kind: 'summary' });
+    }
     const ctxBadge = $('#contextBadge');
-    if (ctxBadge) ctxBadge.textContent = ctx
-      ? ctx.label + ' · ~' + ctx.estTokens + ' tok' : 'context: off';
+    if (ctxBadge) {
+      const totalChars = notes.reduce((s, n) => s + (n.text || '').length, 0);
+      ctxBadge.textContent = ctx
+        ? 'context: ' + notes.length + ' notes · ~' +
+          Math.round(totalChars / 4) + ' tok' : 'context: off';
+    }
     // settings.personality + settings.formalPersona +
     // settings.replyLanguage are applied centrally by
     // brain.js/personality.js for every provider; a sensitive turn
@@ -1388,10 +1406,23 @@ function powerCostSuffix(r, pt) {
     (typeof JarvisIntelligence !== 'undefined'
       ? JarvisIntelligence.formatCost(r.costUsd) : 'cost unknown');
 }
-async function powerBrainText(prompt, maxTokens) {
+async function powerBrainText(prompt, maxTokens, opts) {
+  // Leo (2026-12-22): research/summary answers were robotic.
+  // Full character + relevant memory, BUT (Senior Dev): retrieval
+  // query is Leo's own words only — never untrusted page/clipboard
+  // text — vault capped, history only for research/agent work,
+  // serious detected from Leo's words, never forced off.
+  const o = opts || {};
+  const notes = settings.useVault && o.memoryQuery
+    ? JarvisBrain.memoryContext(vaultNotes, o.memoryQuery, 6000) : [];
+  const serious = (typeof JarvisPersonality !== 'undefined' &&
+      JarvisPersonality.detectSensitiveTurn)
+    ? JarvisPersonality.detectSensitiveTurn(o.leoText || '') : undefined;
   const r = await JarvisBrain.callBrainRouted({ text: prompt, settings,
-    history: [{ role: 'user', content: prompt }], vaultNotes: [],
-    serious: true, task: 'reasoning', maxTokens: maxTokens || 1024 });
+    history: (o.withHistory ? history.slice(-6) : [])
+      .concat([{ role: 'user', content: prompt }]),
+    vaultNotes: notes,
+    serious, task: 'reasoning', maxTokens: maxTokens || 1024 });
   if (r && !r.demo && r.brain) recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
   return r;
 }
@@ -1568,7 +1599,7 @@ async function executeIntent(intent) {
           ? JarvisBrain.redactSecrets(clip.text) : clip.text;
         const r = await powerBrainText(
           JarvisPower.summarisePrompt('clipboard', intent.lang) +
-          '\n\n---\n' + clean.slice(0, 12000), 1024);
+          '\n\n---\n' + clean.slice(0, 6000), 1024, { leoText: '' });
         if (!r || r.demo)
           return { ok: false, detail: pt ? 'sem cérebro ligado para resumir'
                                           : 'no brain connected to summarise with' };
@@ -1599,13 +1630,15 @@ async function executeIntent(intent) {
             snippet: JarvisBrain.redactSecrets(src.snippet || ''),
             text: JarvisBrain.redactSecrets(src.text || '') }));
           const r = await powerBrainText(
-            JarvisPower.researchPrompt(safeQuery, safeSources, intent.lang), 2048);
+            JarvisPower.researchPrompt(safeQuery, safeSources, intent.lang), 2048,
+            { memoryQuery: safeQuery, leoText: safeQuery, withHistory: true });
           if (!r || r.demo)
             return { ok: false, detail: pt
               ? 'fontes encontradas mas sem cérebro ligado para sintetizar'
               : 'sources found but no brain connected to synthesise' };
           const answer = JarvisPower.ensureCitations(
-            JarvisBrain.redactSecrets(r.text), safeSources, intent.lang);
+            JarvisPower.cleanResearchAnswer(
+              JarvisBrain.redactSecrets(r.text)), safeSources, intent.lang);
           return { ok: true, long: true, sources: safeSources,
             detail: answer + (fetched.snippetOnly
               ? (pt ? '\n\n(Apenas excertos de pesquisa — as páginas não abriram.)'
@@ -1628,7 +1661,7 @@ async function executeIntent(intent) {
           JarvisPower.summarisePrompt('page', intent.lang) +
           '\n\nSource: ' + JarvisBrain.redactSecrets(page.url) +
           '\nTitle: ' + JarvisBrain.redactSecrets(page.title || '') +
-          '\n\n---\n' + JarvisBrain.redactSecrets(page.text), 1024);
+          '\n\n---\n' + JarvisBrain.redactSecrets(page.text).slice(0, 6000), 1024, { leoText: '' });
         if (!r || r.demo)
           return { ok: false, detail: pt ? 'sem cérebro ligado para resumir'
                                           : 'no brain connected to summarise with' };
@@ -1689,6 +1722,106 @@ async function executeIntent(intent) {
           (pt ? 'guardada em Memory/briefing.md: ' + line
               : 'saved to Memory/briefing.md: ' + line) };
       }
+      case 'agent-task': {
+        // Leo: Jarvis actually controls agents. Queue in vault,
+        // status working live, brain produces the work product,
+        // saved to vault; heavy execution handed to Muse.
+        if (!window.jarvisAPI || !window.jarvisAPI.appendVaultNote)
+          return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
+        if (!settings.vaultPath)
+          return { ok: false, detail: pt ? 'cofre ainda não ligado' : 'vault not connected yet' };
+        if (settings.writeMemory === false)
+          return { ok: false, detail: pt ? 'escrita no cofre desligada em Settings' : 'vault writing is off in Settings' };
+        const D = JarvisDispatch;
+        const task = JarvisBrain.redactSecrets(intent.task);
+        const today = localDateISO(new Date());
+        const slug = intent.agent.toLowerCase().replace(/\s+/g, '-');
+        const queue = async (status, note) => window.jarvisAPI.appendVaultNote({
+          vaultPath: settings.vaultPath, kind: 'tasks',
+          entry: D.taskEntry(intent.agent, task, status, today, note) });
+        const q = await queue(intent.needsOk ? 'needs-ok' : 'queued',
+          intent.heavy ? 'heavy: Muse handoff' : 'in-app');
+        if (!q || !q.ok) return { ok: false, detail: (q && q.error) || 'queue failed' };
+        liveAgentTasks[intent.agent] = { task, at: Date.now() };
+        renderRailAgents();
+        try {
+          // Editor + video: Leo picks the file; ffmpeg probed honestly.
+          let videoNote = '';
+          if (intent.agent === 'Editor' && /video|clip|reel|footage/.test(task.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()) &&
+              window.jarvisAPI.pickVideo) {
+            const pick = await window.jarvisAPI.pickVideo();
+            if (pick && pick.ok) {
+              const probe = window.jarvisAPI.editorProbe
+                ? await window.jarvisAPI.editorProbe() : null;
+              videoNote = 'Video: ' + pick.name +
+                (probe && probe.duration ? ' (' + probe.duration + 's)' : '') +
+                (probe && probe.ffmpeg
+                  ? '; ffmpeg available (' + probe.ffmpegVersion + ')'
+                  : '; ffmpeg NOT found on this Mac — render via Muse');
+            } else videoNote = 'No video file picked yet — Leo to choose the file.';
+          }
+          const prompt = D.agentPrompt(intent.agent,
+            task + (videoNote ? '\n' + videoNote : ''), intent.lang);
+          const r = await powerBrainText(prompt, 2048,
+            { memoryQuery: intent.agent + ' ' + task, leoText: task, withHistory: true });
+          if (!r || r.demo) {
+            await queue(intent.needsOk ? 'needs-ok' : 'handoff',
+              intent.needsOk ? 'no brain connected; action awaits Leo OK' : 'no brain connected; Muse to do it');
+            return { ok: true, long: true,
+              detail: (pt ? 'Entendido, senhor — ' : 'Understood, Sir — ') + intent.agent +
+                (intent.needsOk
+                  ? (pt ? ' ficou na fila (Memory/tasks.md) à espera do seu OK; sem cérebro ligado não produzi o trabalho. Nada foi feito.'
+                        : ' is queued (Memory/tasks.md) awaiting your OK; with no brain connected I produced no work. Nothing done.')
+                  : (pt ? ' ficou na fila (Memory/tasks.md), mas sem cérebro ligado não produzi o trabalho; passa para o Muse. Não está feito.'
+                        : ' is queued (Memory/tasks.md), but with no brain connected I produced no work; handed to Muse. Not done.')) };
+          }
+          const work = JarvisBrain.redactSecrets(r.text);
+          const saved = await window.jarvisAPI.appendVaultNote({
+            vaultPath: settings.vaultPath, kind: 'work', agent: slug,
+            dateISO: today,
+            entry: '\n## ' + intent.agent + ' — ' + task + ' (' + today + ')\n\n' +
+              (videoNote ? videoNote + '\n\n' : '') + work + '\n' });
+          const workFile = saved && saved.ok ? saved.file : null;
+          if (intent.needsOk) {
+            // Gate first: Publisher/Inbox never end as done/handoff
+            // without Leo OK, even when the action is also heavy.
+            await queue('needs-ok', 'draft/checklist saved ' + (workFile || 'in chat') +
+              '; action' + (intent.heavy ? ' (heavy, Muse executes)' : '') + ' awaits Leo OK');
+            await window.jarvisAPI.appendVaultNote({ vaultPath: settings.vaultPath,
+              kind: 'agents',
+              entry: '- ' + intent.agent + ': [needs-ok] draft saved, action awaits Leo OK: ' + task +
+                ' (' + today + ')\n' });
+          } else if (intent.heavy) {
+            await queue('handoff', 'plan saved ' + (workFile || 'in chat') + '; Muse executes');
+            await window.jarvisAPI.appendVaultNote({ vaultPath: settings.vaultPath,
+              kind: 'agents',
+              entry: '- ' + intent.agent + ': [working] ' + task +
+                ' — plan done, execution with Muse (' + today + ')\n' });
+          } else {
+            await queue('done', workFile || 'work in chat');
+            await window.jarvisAPI.appendVaultNote({ vaultPath: settings.vaultPath,
+              kind: 'agents',
+              entry: '- ' + intent.agent + ': [ready] last task done: ' + task +
+                ' (' + today + ')\n' });
+          }
+          await loadVault();
+          const head = (pt ? 'Entendido, senhor — ' : 'Understood, Sir — ') +
+            intent.agent + (intent.needsOk
+              ? (pt ? ' deixou o rascunho/checklist guardado em ' + (workFile || 'chat') + '; a ação espera o seu OK, senhor. Nada foi publicado/apagado.'
+                    : ' left the draft/checklist saved to ' + (workFile || 'chat') + '; the action awaits your OK, Sir. Nothing published/deleted.')
+              : intent.heavy
+              ? (pt ? ' fez o plano; a execução pesada está na fila do Muse (Memory/tasks.md). Não está renderizado/publicado ainda.'
+                    : ' made the plan; heavy execution is queued for Muse (Memory/tasks.md). Not rendered/published yet.')
+              : (pt ? ' terminou. Trabalho guardado em ' + (workFile || 'chat') + '.'
+                    : ' is done. Work saved to ' + (workFile || 'chat') + '.'));
+          return { ok: true, long: true,
+            detail: head + '\n\n' + work + powerCostSuffix(r, pt),
+            speakText: head };
+        } finally {
+          delete liveAgentTasks[intent.agent];
+          renderRailAgents();
+        }
+      }
       case 'media-control': {
         if (!hands || !hands.media)
           return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
@@ -1727,8 +1860,9 @@ async function runIntent(intent, opts) {
     return;
   }
   const r = await executeIntent(intent);
-  const line = r.long && r.ok
-    ? intentResultLine(intent, true, '') + '\n\n' + r.detail
+  // Long answers (research/summary/eyes) speak for themselves —
+  // no "Understood, Sir — done: Research..." header (Leo photo).
+  const line = r.long && r.ok ? r.detail
     : intentResultLine(intent, r.ok, r.detail);
   addMsg('assistant', line, null, r.privateResult
     ? { captionText: intent.lang === 'pt'
@@ -1805,8 +1939,7 @@ async function settleConfirm(confirmed, replaced) {
       : (pt ? 'Cancelado, senhor. Nada foi feito.' : 'Cancelled, Sir. Nothing was done.');
   } else {
     const r = await executeIntent(intent);
-    line = r.long && r.ok
-      ? intentResultLine(intent, true, '') + '\n\n' + r.detail
+    line = r.long && r.ok ? r.detail
       : intentResultLine(intent, r.ok, r.detail);
     speakLine = r.speakText || line;
     historyLine = r.privateResult
@@ -2765,6 +2898,10 @@ async function runAgents(lang, opts) {
   const note = JarvisRituals.findAgentsNote(vaultNotes);
   const roster = JarvisRituals.agentRoster(
     JarvisRituals.parseAgentReports(note ? note.text : ''));
+  for (const a of roster) {
+    const live = liveAgentTasks[a.name];
+    if (live) { a.status = 'working'; a.lastReport = live.task; }
+  }
   const now = new Date();
   const next = JarvisRituals.nextJob(now);
   const body = showHud(pt ? 'Agentes' : 'Agents');
@@ -3468,7 +3605,7 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- Right rail (v0.15): weather, news, agents, today ----------
 // Real data only (rail.js): Galway weather from Open-Meteo (no key),
-// headlines from BBC/G1 RSS fetched by the main process against a
+// headlines from BBC/CNN/Fox RSS fetched by the main process against a
 // fixed allowlist, agent status only from vault Memory/agents.md.
 // Cached in localStorage with fetch timestamps; stale cache is
 // labelled with its age, offline with no cache says unavailable.
@@ -3519,7 +3656,7 @@ function renderRailNews(items, fetchedAt, note) {
     });
     box.append(b);
   }
-  box.append(railEl('p', 'railNote', 'BBC · G1 · NYT · updated ' +
+  box.append(railEl('p', 'railNote', 'BBC · CNN · Fox News · updated ' +
     (JarvisRail.agoLabel(fetchedAt) || 'time unknown') +
     (note ? ' · ' + note : '')));
 }
@@ -3539,13 +3676,14 @@ function renderRailAgents() {
   box.replaceChildren();
   for (const room of view.rooms)
     for (const a of room.agents) {
-      const live = scoutTask && a.name === 'Scout';
+      const live = (scoutTask && a.name === 'Scout') || !!liveAgentTasks[a.name];
       const row = railEl('div', 'railAgent ' + (live ? 'working' : a.status));
       row.append(railEl('span', 'agentDot'), railEl('span', '', a.name),
         railEl('span', 'agentStatus',
           live ? 'working' : a.status === 'needs-ok' ? 'needs OK' : a.status));
       box.append(row);
-      if (live) box.append(railEl('p', 'railNote', scoutTask.label));
+      if (live) box.append(railEl('p', 'railNote',
+          liveAgentTasks[a.name] ? liveAgentTasks[a.name].task : scoutTask.label));
     }
   box.append(railEl('p', 'railNote', note
     ? 'Status from the last vault report (Memory/agents.md) — not live telemetry.'
@@ -3791,7 +3929,7 @@ function renderNewsPanel() {
     : [];
   if (!items.length) {
     body.append(hudEl('p', 'hudNote',
-      'Headlines unavailable right now — they refresh from BBC · G1 · NYT every 30 minutes.'));
+      'Headlines unavailable right now — they refresh from BBC · CNN · Fox News every 30 minutes.'));
     return;
   }
   for (const item of items) {
@@ -3806,7 +3944,7 @@ function renderNewsPanel() {
     });
     body.append(b);
   }
-  body.append(hudEl('p', 'hudNote', 'BBC · G1 · NYT · updated ' +
+  body.append(hudEl('p', 'hudNote', 'BBC · CNN · Fox News · updated ' +
     (JarvisRail.agoLabel(cache.news.fetchedAt) || 'time unknown') +
     ' · tap a headline to open it in your browser'));
 }

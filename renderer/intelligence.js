@@ -37,7 +37,7 @@
     'jarvis sir senhor leo').split(/\s+/));
   function tokenize(text) {
     return fold(text).split(/[^a-z0-9]+/)
-      .filter(w => w.length > 2 && !STOP.has(w));
+      .filter(w => (w.length > 2 || w === 'pc' || w === 'ai') && !STOP.has(w));
   }
   // Light suffix stemming so PT/EN variants meet: training/train,
   // treino/treinar, financas/financeiro. Prefix match of 5+ chars.
@@ -70,6 +70,31 @@
     }
     return v;
   }
+  // Domain synonyms EN/PT (Leo addendum 2026-12-22: better memory):
+  // asking about the PC should find the gaming/finance note, asking
+  // about videos should find channel, Mont Blanc finds training.
+  const SYNONYMS = {
+    pc: ['computer', 'gaming', 'computador'], computer: ['pc', 'gaming'],
+    computador: ['pc', 'computer'], gaming: ['pc', 'computer'],
+    video: ['channel', 'youtube', 'canal'], videos: ['channel', 'youtube', 'canal'],
+    channel: ['video', 'youtube', 'canal'], canal: ['video', 'channel'],
+    flight: ['sardinia', 'vinicius', 'voo', 'olbia'], voo: ['flight', 'sardinia'],
+    sardinia: ['flight', 'olbia', 'vinicius'],
+    mountain: ['mont', 'blanc', 'climb', 'training'], montanha: ['mont', 'blanc', 'treino'],
+    climb: ['mont', 'blanc', 'training'], training: ['treino', 'garmin', 'coach'],
+    treino: ['training', 'garmin', 'treinador'], garmin: ['training', 'sleep', 'recovery'],
+    money: ['finance', 'dinheiro', 'income', 'channel'], dinheiro: ['money', 'finance'],
+    rota: ['shift', 'work', 'turno'], shift: ['rota', 'work'], turno: ['rota', 'shift'],
+    snus: ['nicotine', 'pouches'], brother: ['vinicius', 'irmao'], irmao: ['vinicius', 'brother'],
+    agent: ['agents', 'agentes'], agents: ['agentes'], agentes: ['agents'],
+    memory: ['memoria', 'vault'], memoria: ['memory', 'vault']
+  };
+  function expandTokens(qTokens) {
+    const out = new Set(qTokens);
+    for (const q of qTokens)
+      for (const s of (SYNONYMS[q] || [])) out.add(s);
+    return [...out];
+  }
   function scoreNote(note, qTokens) {
     if (!qTokens.length) return 0;
     const path = fold(note.path || '');
@@ -82,12 +107,17 @@
       for (const [t, c] of counts) if (wordMatch(t, q)) body += Math.min(c, 4);
       score += Math.min(body, 6);
     }
-    // Recent journal/conversation notes are likelier to matter.
-    const dm = /(\d{4})-(\d{2})-(\d{2})/.exec(path);
+    // Recency: journal filename date OR an "Updated: YYYY-MM-DD"
+    // line seeded notes carry. Fresh beats stale on ties; very
+    // old matched notes lose a little so current state wins.
+    const dm = /(\d{4})-(\d{2})-(\d{2})/.exec(path) ||
+      /updated:\s*(\d{4})-(\d{2})-(\d{2})/i.exec(note.text.slice(0, 400));
     if (dm && score > 0) {
       const ageDays = (Date.now() - Date.UTC(+dm[1], +dm[2] - 1, +dm[3])) / 864e5;
-      if (ageDays >= 0 && ageDays < 14) score += 2;
+      if (ageDays >= 0 && ageDays < 3) score += 3;
+      else if (ageDays >= 0 && ageDays < 14) score += 2;
       else if (ageDays >= 0 && ageDays < 60) score += 1;
+      else if (ageDays >= 180) score -= 1;
     }
     return score;
   }
@@ -126,25 +156,33 @@
   }
 
   const ALWAYS = [
-    { re: /(^|\/)Memory\/profile\.md$/i, cap: 3600, kind: 'profile' },
-    { re: /(^|\/)Memory\/briefing\.md$/i, cap: 3200, kind: 'briefing' },
+    { re: /(^|\/)Memory\/profile\.md$/i, cap: 3400, kind: 'profile' },
+    { re: /(^|\/)Memory\/briefing\.md$/i, cap: 3400, kind: 'briefing' },
     { re: /(^|\/)Memory\/decisions\.md$/i, cap: 1600, kind: 'decisions' },
-    { re: /(^|\/)Memory\/agents\.md$/i, cap: 1400, kind: 'agents' }
+    { re: /(^|\/)Memory\/agents\.md$/i, cap: 1800, kind: 'agents' },
+    { re: /(^|\/)Memory\/tasks\.md$/i, cap: 1400, kind: 'tasks' },
+    { re: /(^|\/)Memory\/training\.md$/i, cap: 1300, kind: 'training' },
+    { re: /(^|\/)Memory\/projects\.md$/i, cap: 1300, kind: 'projects' },
+    { re: /(^|\/)Memory\/channel\.md$/i, cap: 1100, kind: 'channel' }
   ];
+  const AGENT_NAMES = ['chief of staff', 'scout', 'builder', 'senior dev',
+    'editor', 'designer', 'director', 'cinematographer', 'sound designer',
+    'scriptwriter', 'roteirista', 'publisher', 'inbox', 'training'];
   // Rich context per message: profile + briefing + decisions +
   // agents always (capped), a ChatGPT-notes index (titles only, so
   // the brain knows what exists), then keyword-matched excerpts.
-  // Total capped (~14k chars ≈ 3.5k tokens) to protect credits.
+  // Leo 2026-12-22: more context in memory — total ~22k chars
+  // (~5.5k tokens) every message; badge shows tokens honestly.
   function buildContext(notes, query, opts) {
     const o = opts || {};
-    const maxChars = o.maxChars || 14000;
+    const maxChars = o.maxChars || 22000;
     const seen = new Set();
     const all = (notes || []).filter(n => {
       if (!n || typeof n.path !== 'string' || typeof n.text !== 'string') return false;
       if (seen.has(n.path)) return false;
       seen.add(n.path); return true;
     });
-    const qTokens = [...new Set(tokenize(query))];
+    const qTokens = expandTokens([...new Set(tokenize(query))].slice(0, 24)).slice(0, 40);
     const out = [];
     let used = 0;
     const push = (path, text, kind) => {
@@ -153,12 +191,31 @@
       out.push({ path, text: chunk, kind }); used += chunk.length; return true;
     };
     const alwaysPaths = new Set();
+    const foldedQuery = fold(query);
+    const namedAgent = AGENT_NAMES.find(a =>
+      new RegExp('\\b' + a.replace(/ /g, '\\s+') + '\\b').test(foldedQuery) &&
+      (a.includes(' ') || /\b(doing|task|agent|status|assign|working|tarefa|agente)\b/.test(foldedQuery)));
     for (const spec of ALWAYS) {
       const note = all.find(n => spec.re.test(n.path));
       if (!note) continue;
       alwaysPaths.add(note.path);
-      // Briefing/profile: excerpt around matches if long, else whole.
-      push(note.path, excerpt(note, qTokens, spec.cap), spec.kind);
+      // Agent questions get the full roster/task context, excerpted
+      // around the named agent so its current task reaches the brain.
+      const cap = spec.kind === 'agents' && namedAgent ? 3000 : spec.cap;
+      const tokens = spec.kind === 'agents' && namedAgent
+        ? [...new Set([...tokenize(namedAgent), ...qTokens])] : qTokens;
+      push(note.path, excerpt(note, tokens, cap), spec.kind);
+    }
+    // Latest journal + conversation summary always ride along, so
+    // yesterday's thread is in context on every message.
+    for (const re of [/(^|\/)Memory\/journal\/\d{4}-\d{2}-\d{2}\.md$/i,
+                      /(^|\/)Memory\/conversations\/\d{4}-\d{2}-\d{2}\.md$/i]) {
+      const recent = all.filter(n => re.test(n.path))
+        .sort((a, b) => b.path.localeCompare(a.path))[0];
+      if (recent && !alwaysPaths.has(recent.path)) {
+        alwaysPaths.add(recent.path);
+        push(recent.path, excerpt(recent, qTokens, 1400), 'recent');
+      }
     }
     // Index of imported ChatGPT notes + other Memory notes: titles
     // only (cheap), so the brain can ask/say what exists honestly.
@@ -178,12 +235,12 @@
     const scored = rest.map(n => ({ n, score: scoreNote(n, qTokens) }))
       .filter(s => s.score > 0)
       .sort((a, b) => b.score - a.score)
-      .slice(0, o.maxMatched || 5);
+      .slice(0, o.maxMatched || 8);
     let matchedPushed = 0;
     for (const s of scored) {
       const remaining = maxChars - used;
       if (remaining < 300) break;
-      const cap = Math.min(2200, remaining);
+      const cap = Math.min(3000, remaining);
       if (push(s.n.path, excerpt(s.n, qTokens, cap), 'matched')) matchedPushed++;
     }
     return {
@@ -407,7 +464,7 @@
       '**' + n.path + '**\n' + n.text.slice(0, 900)).join('\n\n');
   }
 
-  const api = { LEO_RULES, fold, tokenize, scoreNote, excerpt, buildContext,
+  const api = { LEO_RULES, fold, tokenize, scoreNote, expandTokens, excerpt, buildContext,
     nowLine, classifyTask, routeTask, CHEAP, STRONG, PRICE_TABLE,
     parseUsage, costFor, formatCost, estimateMessageCost,
     trimHistory, summariseTurns, detectLocalIntent, rememberAnswer };

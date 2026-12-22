@@ -36,6 +36,20 @@ Notes that save tears:
 
 Jarvis opens. Without any API key it runs in **demo mode** so you can test the UI.
 
+## More context in memory (v0.25.0)
+
+Leo emphasised richer memory context on every message: retrieval now injects ~22k chars (~5.5k tokens, badge shows the estimate — this costs a little more per message on his API credits) with profile, briefing, decisions, agents, tasks queue, training, projects and channel always in, latest journal + conversation summary, up to 8 keyword-matched notes, 32-turn live history, plus an extractive summary of older turns. Agent questions get the full roster/task excerpt.
+
+## Agent dispatch + news (v0.25.0)
+
+Leo: "Jarvis must actually control agents — send video, Editor edits." Say/type `assign to Editor: edit my video`, `Scriptwriter, write a hook about raises`, `manda para o Editor: edita este vídeo`. Confirm card first, then: task queued in vault `Memory/tasks.md`, agent shows WORKING live in Agents screen + rail, the brain produces the work product (script, caption, research brief, design brief, edit plan) saved to `Memory/work/<agent>-<date>.md`, completion reported in chat. Editor video jobs open a file picker (path stays in main process) and probe ffmpeg/ffprobe honestly. Heavy execution — render, publish, send, book, buy, build code — is queued as a Muse handoff in `Memory/tasks.md`, never faked as done. Publisher/Inbox stay needs-OK.
+
+News rail is now mainly **BBC, CNN and Fox News** (BBC World/Business/Technology, CNN via Google News because CNN's own RSS froze in 2024, Fox News latest/world); G1 Brasil and NYT are secondary, labelled, and only fill leftover slots.
+
+## Answer like Jarvis (v0.24.2, in v0.25.0)
+
+Leo, live photo 2026-12-22: the research answer was a robotic citation dump. Now Jarvis answers the way Muse Jarvis answers him — natural, concise, personal, Sir, opinion first, connected to his goals from memory (Mont Blanc, September 2027), no "I can answer using these sources", no inline `[1]` markers, irrelevant results silently ignored, sources as one small line at the end. Same voice for page/clipboard summaries and screen descriptions; long answers carry no "Understood — done" header. Memory retrieval gained EN/PT domain synonyms (PC→gaming/projects, videos→channel, Mont Blanc→training), `Updated:`-date recency ranking, training/projects/channel notes always in context, and named-agent task excerpting; the private vault was re-seeded richer and current (2026-12-22).
+
 ## Eyes + research + power (v0.24.0)
 
 - **Gated eyes:** "what's on my screen?" / "o que está no meu ecrã?"
@@ -300,7 +314,7 @@ and also from the **Briefing / Agents / Office / Watchtower / Hands / Second bra
 | `Bom dia, Jarvis` / `Good morning Jarvis` | Spoken morning briefing beside the humanoid: greeting, date, honest improvements count from `renderer/changelog.js` ("N since yesterday" only when entries are really that new), then agenda / health / inbox / pending commitments / weather / news **only from `Memory/briefing.md` in your vault**. No file yet = Jarvis says inbox/commitments are not connected to this app (real triage lives in Muse chat) and never invents numbers; the brain adds a short note from shared memory only. |
 | `system check` / `verificação do sistema` | Checklist panel: microphone permission, brain key present (never the value), TTS + transcription readiness, local-voice reachability (info only when the optional provider is off), memory vault path/notes, sync remote (repo name only), read-only Mac health (macOS/chip/RAM/disk free, no username), internet, app version. Spoken summary; "all clear" only if **every** real check passes. |
 | `split up` / `dividam-se` (or Agents chip) | Agent nodes — Scout, Builder, Senior Dev, Editor, Publisher, Inbox, Training — with status (ready / working / needs your OK), last report from `Memory/agents.md` if present, and a 24h timeline of scheduled Jarvis jobs (07:35 Space refresh, 08:00 briefing, Mon 11:04 PC watch, 21:02 snus check-in, 23:00 Garmin, 01:30 snus nudge, Sat 19:27 podcast) with the next one highlighted. Honest label: agents run via Muse chat/scheduled jobs; the app shows the roster, not invented live status. |
-| `Jarvis, research X` / `investiga X` | Cited research (v0.24): real sources fetched in the main process (DuckDuckGo/Bing, public-https validated on every redirect), answer with [n] citations + source list, Scout shown working in the rail while it runs. No sources returned = Jarvis says so, never invents them. |
+| `Jarvis, research X` / `investiga X` | Cited research (v0.24): real sources fetched in the main process (DuckDuckGo/Bing, public-https validated on every redirect), natural personal answer, sources small at the end, Scout shown working in the rail while it runs. No sources returned = Jarvis says so, never invents them. |
 
 Personality: silence mid voice-session gets one dry line before Jarvis goes
 quiet; working after 01:00 gets one gentle comment per session. Settings has

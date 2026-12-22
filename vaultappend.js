@@ -155,3 +155,75 @@ async function appendBriefingTask(opts) {
   } catch { return fail('Vault append failed'); }
 }
 module.exports.appendBriefingTask = appendBriefingTask;
+
+// v0.25 agent dispatch: append to FIXED vault files only —
+// Memory/tasks.md (queue), Memory/agents.md (status reports),
+// Memory/work/<agent>-<date>.md (work products). Renderer picks a
+// kind + agent slug from a fixed set, never a path. Same symlink /
+// O_NOFOLLOW / bounded / path-free rules.
+const AGENT_SLUGS = new Set(['chief-of-staff', 'scout', 'builder',
+  'senior-dev', 'editor', 'designer', 'director', 'cinematographer',
+  'sound-designer', 'scriptwriter', 'roteirista', 'publisher',
+  'inbox', 'training']);
+async function appendVaultNote(opts) {
+  const o = opts || {};
+  const fail = (error) => ({ ok: false, error });
+  try {
+    if (typeof o.vaultPath !== 'string' || !o.vaultPath ||
+        o.vaultPath.length > 1000 || o.vaultPath.includes('\0') ||
+        !path.isAbsolute(o.vaultPath)) return fail('Invalid vault path');
+    const kind = o.kind;
+    if (!['tasks', 'agents', 'work'].includes(kind)) return fail('Invalid note kind');
+    const max = kind === 'work' ? 16000 : 1200;
+    if (typeof o.entry !== 'string' || !o.entry.trim() ||
+        o.entry.length > max || o.entry.includes('\0'))
+      return fail('Invalid entry');
+    if (kind === 'tasks' &&
+        !/^- \[(queued|working|done|handoff|needs-ok)\] [^\n\r]{3,700}\n$/.test(o.entry))
+      return fail('Invalid task shape');
+    if (kind === 'agents' && !/^- [^\n\r]{3,500}\n$/.test(o.entry))
+      return fail('Invalid report shape');
+    let rel;
+    if (kind === 'tasks') rel = ['Memory', 'tasks.md'];
+    else if (kind === 'agents') rel = ['Memory', 'agents.md'];
+    else {
+      if (!AGENT_SLUGS.has(o.agent) || !isRealDateISO(o.dateISO))
+        return fail('Invalid work note');
+      rel = ['Memory', 'work', o.agent + '-' + o.dateISO + '.md'];
+    }
+    let vaultReal;
+    try {
+      vaultReal = await fs.realpath(o.vaultPath);
+      if (!(await fs.stat(vaultReal)).isDirectory()) return fail('Vault folder not found');
+    } catch { return fail('Vault folder not found'); }
+    let dir = vaultReal;
+    for (const part of rel.slice(0, -1)) {
+      dir = path.join(dir, part);
+      let st = null;
+      try { st = await fs.lstat(dir); } catch { st = null; }
+      if (st) {
+        if (st.isSymbolicLink() || !st.isDirectory()) return fail('Vault folder refused');
+      } else await fs.mkdir(dir);
+    }
+    const dirReal = await fs.realpath(dir);
+    if (!inside(vaultReal, dirReal) || dirReal === vaultReal) return fail('Path outside vault');
+    const file = path.join(dirReal, rel[rel.length - 1]);
+    let fst = null;
+    try { fst = await fs.lstat(file); } catch { fst = null; }
+    if (fst && (fst.isSymbolicLink() || !fst.isFile())) return fail('Vault file refused');
+    const flags = constants.O_WRONLY | constants.O_CREAT |
+      constants.O_APPEND | (constants.O_NOFOLLOW || 0);
+    const handle = await fs.open(file, flags, 0o600);
+    try {
+      const size = (await handle.stat()).size;
+      const header = size === 0
+        ? (kind === 'tasks' ? '# Agent tasks\nUpdated: queue for Jarvis agents + Muse handoff\n\n'
+          : kind === 'agents' ? '# Agents\n\n' : '')
+        : '';
+      await handle.write(header + o.entry, null, 'utf8');
+    } finally { await handle.close(); }
+    return { ok: true, file: rel.join('/') };
+  } catch { return fail('Vault append failed'); }
+}
+module.exports.appendVaultNote = appendVaultNote;
+module.exports.AGENT_SLUGS = AGENT_SLUGS;

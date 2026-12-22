@@ -241,16 +241,27 @@
   // Fixed allowlist — main process fetches exactly these, nothing
   // the renderer asks for. `take` caps items per feed so no single
   // source floods the rail; merged list is newest-first, capped.
+  // Leo (2026-12-22): news mainly BBC, CNN, Fox News. Those are
+  // primary; G1/NYT secondary only, labelled as such. CNN's own
+  // RSS froze in 2024, so CNN comes via a Google News site search
+  // (labelled honestly); Fox via its moxie publisher feed.
   const NEWS_FEEDS = [
-    { source: 'BBC World', take: 3, hosts: ['bbc.co.uk', 'bbc.com'],
+    { source: 'BBC World', take: 3, primary: true, hosts: ['bbc.co.uk', 'bbc.com'], feedHosts: ['feeds.bbci.co.uk'],
       url: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
-    { source: 'BBC Business', take: 2, hosts: ['bbc.co.uk', 'bbc.com'],
+    { source: 'BBC Business', take: 2, primary: true, hosts: ['bbc.co.uk', 'bbc.com'], feedHosts: ['feeds.bbci.co.uk'],
       url: 'https://feeds.bbci.co.uk/news/business/rss.xml' },
-    { source: 'BBC Technology', take: 2, hosts: ['bbc.co.uk', 'bbc.com'],
+    { source: 'BBC Technology', take: 2, primary: true, hosts: ['bbc.co.uk', 'bbc.com'], feedHosts: ['feeds.bbci.co.uk'],
       url: 'https://feeds.bbci.co.uk/news/technology/rss.xml' },
-    { source: 'G1 Brasil', take: 2, hosts: ['g1.globo.com', 'globo.com'],
+    { source: 'CNN (via Google News)', take: 3, primary: true,
+      hosts: ['cnn.com', 'news.google.com'], feedHosts: ['news.google.com'],
+      url: 'https://news.google.com/rss/search?q=site:cnn.com+when:1d&hl=en-US&gl=US&ceid=US:en' },
+    { source: 'Fox News', take: 3, primary: true, hosts: ['foxnews.com'], feedHosts: ['moxie.foxnews.com'],
+      url: 'https://moxie.foxnews.com/google-publisher/latest.xml' },
+    { source: 'Fox News World', take: 2, primary: true, hosts: ['foxnews.com'], feedHosts: ['moxie.foxnews.com'],
+      url: 'https://moxie.foxnews.com/google-publisher/world.xml' },
+    { source: 'G1 Brasil (secondary)', take: 1, hosts: ['g1.globo.com', 'globo.com'], feedHosts: ['g1.globo.com'],
       url: 'https://g1.globo.com/rss/g1/' },
-    { source: 'NYT World', take: 2, hosts: ['nytimes.com'],
+    { source: 'NYT World (secondary)', take: 1, hosts: ['nytimes.com'], feedHosts: ['rss.nytimes.com'],
       url: 'https://rss.nytimes.com/services/xml/rss/nyt/World.xml' }
   ];
   // A headline link may only point at its own source's hosts — a
@@ -330,18 +341,30 @@
         return tb - ta || a.i - b.i;
       })
       .map(x => x.item);
-    // One slot per source first (G1 Brasil must not be crowded out
-    // by faster feeds), then newest fill the rest.
+    // Primary sources (BBC/CNN/Fox) get slots first; secondary
+    // (G1/NYT) only fill what primary leaves. One slot per source
+    // first, then newest fill the rest.
+    const primary = new Set(NEWS_FEEDS.filter(f => f.primary).map(f => f.source));
+    const ordered = [...sorted.filter(i => primary.has(i.source)),
+                     ...sorted.filter(i => !primary.has(i.source))];
     const picked = [], pickedLinks = new Set();
-    for (const item of sorted) {
+    const take = (item) => { picked.push(item); pickedLinks.add(item.link); };
+    // 1) one per primary source, 2) primary fill, 3) secondary.
+    for (const item of ordered) {
       if (picked.length >= cap) break;
+      if (!primary.has(item.source)) continue;
       if (picked.some(p => p.source === item.source)) continue;
-      picked.push(item); pickedLinks.add(item.link);
+      take(item);
     }
-    for (const item of sorted) {
+    for (const item of ordered) {
+      if (picked.length >= cap) break;
+      if (!primary.has(item.source) || pickedLinks.has(item.link)) continue;
+      take(item);
+    }
+    for (const item of ordered) {
       if (picked.length >= cap) break;
       if (pickedLinks.has(item.link)) continue;
-      picked.push(item); pickedLinks.add(item.link);
+      take(item);
     }
     return picked.sort((a, b) =>
       (b.publishedAt || 0) - (a.publishedAt || 0));

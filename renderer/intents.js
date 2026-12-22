@@ -221,7 +221,7 @@
   }
 
   // ---------- tiers ----------
-  const CONFIRM_TYPES = new Set(['note', 'volume', 'cancel-timers', 'screen-look', 'clipboard-summarise', 'remember-task', 'media-control', 'lock-screen', 'read-page']);
+  const CONFIRM_TYPES = new Set(['note', 'volume', 'cancel-timers', 'screen-look', 'clipboard-summarise', 'remember-task', 'media-control', 'lock-screen', 'read-page', 'agent-task']);
   function tierFor(intent) {
     if (!intent) return null;
     if (intent.type === 'denied') return 'denied';
@@ -267,6 +267,17 @@
         /^(brightness|brilho)\b/.test(t))
       return denied('brightness', lang);
 
+
+    // ----- v0.25 agent dispatch (Leo: control the agents) -----
+    // Explicit assign phrasing only, via dispatch.js roster.
+    {
+      const D = global.JarvisDispatch ||
+        (typeof module !== 'undefined' && typeof require === 'function'
+          ? (() => { try { return require('./dispatch.js'); } catch { return null; } })()
+          : null);
+      const d = D && D.parseDispatch(raw);
+      if (d) return d;
+    }
 
     // ----- v0.24 eyes / research / files / tasks / control -----
     // Screenshot is now REAL (desktopCapturer in main) but confirm
@@ -612,14 +623,21 @@
         : (pt ? 'Ajustar o volume ' : 'Adjust the volume ') +
           (intent.delta > 0 ? '+' : '') + intent.delta + '%';
       case 'screen-look': return pt ? 'Capturar o ecrã e enviar a imagem ao cérebro de visão para descrever (não fica guardada)' : 'Capture the screen and send the image to the vision brain to describe (not saved)';
-      case 'clipboard-summarise': return pt ? 'Ler a área de transferência e resumir com o cérebro' : 'Read the clipboard and summarise it with the brain';
-      case 'research': return (pt ? 'Pesquisar fontes reais e responder com citações: ' : 'Research real sources and answer with citations: ') + intent.query;
-      case 'read-page': return (pt ? 'Ler e resumir esta página: ' : 'Read and summarise this page: ') + intent.url;
+      case 'clipboard-summarise': return pt ? 'Ler a área de transferência e resumir com o cérebro (sem memória/histórico)' : 'Read the clipboard and summarise it with the brain (no memory/history sent)';
+      case 'research': return (pt ? 'Pesquisar: ' : 'Research: ') + intent.query;
+      case 'read-page': return (pt ? 'Ler e resumir esta página (sem memória/histórico): ' : 'Read and summarise this page (no memory/history sent): ') + intent.url;
       case 'find-file': return (pt ? 'Procurar ficheiro: ' : 'Find file: ') + intent.query;
       case 'open-file-result': return (pt ? 'Abrir o ficheiro ' : 'Open file ') + intent.index + (pt ? ' da lista' : ' from the list');
       case 'remember-task': return (pt ? 'Guardar no briefing do cofre: "' : 'Save to the vault briefing: "') + intent.text + '"' + (intent.due ? ' (' + intent.due + ')' : '');
       case 'media-control': return (pt ? 'Controlo de música: ' : 'Media control: ') + intent.action;
       case 'lock-screen': return pt ? 'Bloquear o ecrã do Mac' : 'Lock the Mac screen';
+      case 'agent-task': return pt
+        ? 'Atribuir ao ' + intent.agent + ': ' + intent.task +
+          ' (fila no cofre Memory/tasks.md; trabalho guardado no cofre' +
+          (intent.heavy ? '; execução pesada vai para o Muse' : '') + ')'
+        : 'Assign to ' + intent.agent + ': ' + intent.task +
+          ' (queued in vault Memory/tasks.md; work product saved to vault' +
+          (intent.heavy ? '; heavy execution handed to Muse' : '') + ')';
       default: return intent.type;
     }
   }

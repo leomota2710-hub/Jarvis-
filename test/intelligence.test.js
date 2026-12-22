@@ -20,7 +20,7 @@ assert.ok(ctx.notes.some(n => n.kind === 'index'));
 const matched = ctx.notes.find(n => n.path.includes('journal'));
 assert.ok(matched && matched.text.includes('Vinicius birthday'), 'deep excerpt');
 assert.ok(!ctx.notes.some(n => n.path.startsWith('Templates/')));
-assert.ok(ctx.chars <= 14000, 'context cap');
+assert.ok(ctx.chars <= 22000, 'context cap');
 assert.match(ctx.label, /context: \d+ notes/);
 // PT accent-insensitive retrieval
 const pt = I.buildContext([{ path: 'Saude.md', text: 'Treinamento para o Mont Blanc' }],
@@ -29,7 +29,7 @@ assert.ok(pt.notes.some(n => n.path === 'Saude.md'));
 // Cap respected with huge notes
 const huge = I.buildContext(Array.from({ length: 30 }, (_, i) =>
   ({ path: 'Memory/n' + i + '.md', text: 'mont blanc '.repeat(2000) })), 'mont blanc');
-assert.ok(huge.chars <= 14000);
+assert.ok(huge.chars <= 22000);
 
 // Classification + routing (cheap first)
 assert.strictEqual(I.classifyTask('hello'), 'trivial');
@@ -138,3 +138,29 @@ assert.match(I.rememberAnswer(
 assert.strictEqual(I.parseUsage('openai',
   { usage: { prompt_tokens: 'x', completion_tokens: -5 } }).inputTokens, 0);
 console.log('senior dev regressions PASS');
+
+// v0.24.2 memory: synonyms, recency, always-notes, agent context
+{
+  const notes = [
+    { path: 'Memory/profile.md', text: 'Leo chef Galway' },
+    { path: 'Memory/training.md', text: 'Updated: 2026-12-22\nInfinity coach plan, Garmin recovery' },
+    { path: 'Memory/projects.md', text: 'Updated: 2026-12-22\nJarvis v0.24 eyes research weather; gaming computer decision pending' },
+    { path: 'Memory/channel.md', text: 'Updated: 2026-12-22\nVideos start in one week, money channel' },
+    { path: 'Memory/agents.md', text: '- Scout: [ready] standing by\n- Builder: [working] v0.24.2 answer style + memory\n- Senior Dev: [ready] reviews every line' },
+    { path: 'Memory/old.md', text: 'Updated: 2025-01-01\ngaming computer old note' }
+  ];
+  const pc = I.buildContext(notes, 'should I buy the PC?');
+  assert.ok(pc.notes.some(n => n.kind === 'projects'), 'PC synonym finds projects');
+  assert.ok(pc.notes.some(n => n.kind === 'training'), 'training always in context');
+  assert.ok(pc.notes.some(n => n.kind === 'channel'), 'channel always in context');
+  const vid = I.buildContext(notes, 'when do videos start?');
+  assert.ok(vid.notes.find(n => n.kind === 'channel').text.includes('one week'));
+  const ag = I.buildContext(notes, 'what is Builder doing?');
+  assert.ok(ag.notes.find(n => n.kind === 'agents').text.includes('v0.24.2'),
+    'named agent task excerpted');
+  assert.ok(I.expandTokens(['pc']).includes('gaming'));
+  assert.ok(I.scoreNote(notes[2], I.expandTokens(['pc'])) >
+            I.scoreNote(notes[5], I.expandTokens(['pc'])), 'fresh beats stale');
+  assert.ok(pc.chars <= 22000, 'cap kept');
+}
+console.log('intelligence v0.24.2 memory PASS');
