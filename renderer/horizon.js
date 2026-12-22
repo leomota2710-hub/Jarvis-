@@ -18,8 +18,9 @@
   }
   function orbit(n,t) {
     const c=n.category,i=n.index, seed=c*113+i*7;
-    const r=175+c*19+rng(seed+3)*18, angle=(i*2.399963+c*1.04)+t*(.22+c*.032);
-    const tilt=[-.24,.54,-.74,.22,-.43,.88][c], x=Math.cos(angle)*r,y=Math.sin(angle)*r*(.39+rng(c+92)*.16);
+    const r=210+c*22+rng(seed+3)*18, angle=(i*2.399963+c*1.04)+t*(.22+c*.032);
+    // Shared gravity plane, slightly different inclinations rather than atom-like rings.
+    const tilt=-.20+(c-2.5)*.045, x=Math.cos(angle)*r,y=Math.sin(angle)*r*(.25+c*.025);
     return {x:x*Math.cos(tilt)-y*Math.sin(tilt),y:x*Math.sin(tilt)+y*Math.cos(tilt),z:Math.sin(angle),r,angle,tilt};
   }
   function circle(ctx,x,y,r,fill){ctx.fillStyle=fill;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();}
@@ -27,62 +28,78 @@
     ctx.strokeStyle=color;ctx.lineWidth=line;ctx.beginPath();ctx.ellipse(x,y,rx,ry,angle,start,end);ctx.stroke();
   }
   function radial(ctx,x,y,r,stops){const g=ctx.createRadialGradient(x,y,0,x,y,r);stops.forEach(([o,c])=>g.addColorStop(o,c));return g;}
+  function diskGlow(ctx,rx,ry,stops){
+    ctx.save();ctx.scale(1,ry/rx);
+    circle(ctx,0,0,rx,radial(ctx,0,0,rx,stops));ctx.restore();
+  }
   function drawCore(ctx,t,state,data){
     const active=/speaking|listening|thinking|typing|working/.test(state);
     ctx.clearRect(0,0,W,H);ctx.save();ctx.translate(W/2,H/2);
-    // Faint local star dust, fading into the genuinely black app.
-    for(let i=0;i<110;i++){
-      const a=i*2.39996,r=135+226*rng(i+9),x=Math.cos(a)*r,y=Math.sin(a)*r*.64;
-      circle(ctx,x,y,.35+rng(i+87)*.65,'rgba(151,187,209,'+(.06+rng(i+19)*.22)+')');
-    }
-    circle(ctx,0,0,200,radial(ctx,0,0,200,[[0,'#000'],[.46,'#05080b'],[.54,'#192a35'],[.66,'#0b141a'],[1,'#00000000']]));
-    for(let c=0;c<CATEGORIES.length;c++){
-      if(!data.nodes.some(n=>n.category===c))continue;
-      const r=183+c*19,tilt=[-.24,.54,-.74,.22,-.43,.88][c];
-      ellipse(ctx,0,0,r,r*(.39+rng(c+92)*.16),tilt,0,TAU,COLORS[c]+'26',.8);
-    }
-    function note(n,front){
-      const p=orbit(n,t);if((p.z>=0)!==front)return;
-      const q=orbit(n,t-.18),color=COLORS[n.category],opacity=front?1:.5;
-      ctx.globalAlpha=opacity;ctx.lineWidth=1.5;ctx.strokeStyle=color+'7a';ctx.beginPath();ctx.moveTo(q.x,q.y);ctx.lineTo(p.x,p.y);ctx.stroke();
-      circle(ctx,p.x,p.y,8,radial(ctx,p.x,p.y,8,[[0,color+'90'],[1,color+'00']]));
-      circle(ctx,p.x,p.y,front?2.7:1.75,color);ctx.globalAlpha=1;
-    }
-    data.nodes.forEach(n=>note(n,false));
-    // Tilted accretion disk: many individually moving filaments.
-    ctx.save();ctx.rotate(-.16);
-    for(let i=0;i<18;i++){
-      const r=108+i*8.6,th=.105+i*.003;
-      ellipse(ctx,0,0,r,r*th,0,0,TAU,'rgba(130,189,220,'+(.10*(1-i/19))+')',1.8);
-    }
-    for(let i=0;i<165;i++){
-      const r=106+rng(i+320)*160,a=i*2.39996+t*(.58+80/r);
-      const x=Math.cos(a)*r,y=Math.sin(a)*(r*.13)+Math.sin(a*2+i)*rng(i+55)*3;
-      circle(ctx,x,y,.45+rng(i+111)*1.25, i%6===0?'rgba(246,219,168,.62)':'rgba(175,223,245,'+(.1+rng(i+12)*.55)+')');
-    }
-    ctx.restore();
-    // Lensed photon ring, black interior: rear disk is occluded cleanly.
-    circle(ctx,0,0,99,'#000000');
-    for(let i=0;i<11;i++)ellipse(ctx,0,0,100+i*.9,99+i*.9,-.08,0,TAU,'rgba(125,190,228,'+(.23*(1-i/12))+')',2.2);
-    ellipse(ctx,0,0,100,99,-.08,0,TAU,'rgba(235,247,255,.82)',1.55);
-    for(let i=0;i<12;i++){
-      const a=i*.57+t*.21;
-      ellipse(ctx,0,0,102+rng(i+65)*6,100+rng(i+65)*6,-.08,a,a+.12+rng(i+5)*.49,i%4===0?'#ead9b5b0':'#bdeeff90',1.1+rng(i+2));
-    }
-    // Light from the foreground band crosses the dark centre.
-    ctx.save();ctx.rotate(-.16);
-    for(let i=0;i<13;i++){
-      const r=110+i*9.5,th=.105+i*.002;
-      ellipse(ctx,0,0,r,r*th,0,0,Math.PI,'rgba(165,216,240,'+(.32*(1-i/14))+')',i<3?2.2:1.3);
-    }
+    // Dispersed light, with no rectangular boundary.
     for(let i=0;i<95;i++){
-      const a=(i*.123+t*(.9+rng(i+231)*.25))%Math.PI,r=104+rng(i+93)*158;
-      const x=Math.cos(a)*r,y=Math.sin(a)*r*.13;
-      circle(ctx,x,y,.65+rng(i+41)*1.25,i%7===0?'#ffe6b7c8':'rgba(208,238,255,'+(.24+rng(i+59)*.66)+')');
+      const a=i*2.39996,r=165+225*rng(i+9),x=Math.cos(a)*r,y=Math.sin(a)*r*.60;
+      circle(ctx,x,y,.35+rng(i+87)*.65,'rgba(151,187,209,'+(.05+rng(i+19)*.18)+')');
+    }
+    ctx.save();ctx.rotate(-.20);
+    diskGlow(ctx,389,126,[[0,'#00000000'],[.27,'#0d151c00'],[.40,'#233c4d48'],[.58,'#5677882a'],[.82,'#1c344b16'],[1,'#00000000']]);
+    // The light of the far-side disc is bent up and around the horizon.
+    circle(ctx,0,-12,222,radial(ctx,0,-12,222,[[0,'#00000000'],[.52,'#00000000'],[.60,'#2e4658a0'],[.67,'#344e6170'],[.78,'#11243022'],[1,'#00000000']]));
+    for(let i=0;i<24;i++){
+      const r=144+i*2.45;
+      ellipse(ctx,0,0,r,r*.91,-.06,Math.PI,TAU,'rgba(136,181,212,'+(.15*(1-i/25))+')',2.4);
+    }
+    // Diffuse accretion disk, independently rotating dust and luminous gas.
+    for(let i=0;i<38;i++){
+      const r=148+i*5.7,th=.105+i*.0017;
+      ellipse(ctx,0,0,r,r*th,0,0,TAU,'rgba(169,201,221,'+(.14*(1-i/39))+')',2.6);
+    }
+    for(let i=0;i<245;i++){
+      const r=148+rng(i+320)*212,a=i*2.39996+t*(.40+100/r),y=Math.sin(a)*(r*.15);
+      const bright=(.25+.75*Math.max(0,Math.cos(a+.30)))*(1-(r-148)/240);
+      const col=i%8===0?'237,206,161':'174,214,238';
+      ellipse(ctx,0,0,r,r*.15,0,a,a+.045+rng(i+61)*.1,'rgba('+col+','+(.06+bright*.68)+')',.42+rng(i+111)*1.6);
     }
     ctx.restore();
-    if(active)ellipse(ctx,0,0,113,113,0,t,t+1.4,state==='listening'?'#86efacb0':'#b9e9ffad',2.1);
-    data.nodes.forEach(n=>note(n,true));
+    // Occlude the rear disk with the black shadow: asymmetric lensed ring.
+    circle(ctx,0,0,138,'#000');
+    for(let i=0;i<18;i++){
+      const r=139+i*1.25, a=.48+t*.055;
+      ellipse(ctx,0,0,r,r,0,a,a+TAU,'rgba(132,190,224,'+(.17*(1-i/19))+')',2.5);
+    }
+    // The bright approaching side and soft receding edge.
+    for(let j=0;j<90;j++){
+      const a=j*TAU/90, b=.26+.74*Math.max(0,Math.cos(a+.46));
+      const w=2+b*3.4, r=139.5+Math.sin(j*.7+t*.2)*.6;
+      ellipse(ctx,0,0,r,r,0,a,a+TAU/86,'rgba(222,239,250,'+(.30+.55*b)+')',w);
+    }
+    for(let j=0;j<16;j++){
+      const a=j*.43+t*.19;
+      ellipse(ctx,0,0,145+rng(j+40)*8,145+rng(j+40)*8,0,a,a+.07+rng(j+7)*.4,'rgba(243,220,181,.28)',1.3);
+    }
+    // Rich foreground band: occludes the shadow with a narrow illuminated flow.
+    ctx.save();ctx.rotate(-.20);
+    for(let i=0;i<37;i++){
+      const r=148+i*5.7,ry=r*(.105+i*.0017);
+      ellipse(ctx,0,0,r,ry,0,0,Math.PI,'rgba(163,202,225,'+(.20*(1-i/38))+')',2.8);
+    }
+    for(let i=0;i<190;i++){
+      const a=(i*.123+t*(.60+rng(i+231)*.45))%Math.PI,r=144+rng(i+93)*211;
+      const col=i%6===0?'247,221,179':'196,230,249';
+      const alpha=.10+(1-(r-144)/232)*(.25+rng(i+59)*.53);
+      ellipse(ctx,0,0,r,r*.15,0,a,Math.min(Math.PI,a+.045+rng(i+11)*.10),'rgba('+col+','+alpha+')',.55+rng(i+41)*1.9);
+    }
+    ctx.restore();
+    // The memory markers are embedded in the flow, with short luminous trails.
+    for(const n of data.nodes){
+      const p=orbit(n,t),q=orbit(n,t-.15),color=COLORS[n.category];
+      if(p.z<0&&Math.hypot(p.x,p.y)<143)continue;
+      ctx.globalAlpha=p.z>=0?.93:.48;
+      ctx.strokeStyle=color+'66';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(q.x,q.y);ctx.lineTo(p.x,p.y);ctx.stroke();
+      circle(ctx,p.x,p.y,7,radial(ctx,p.x,p.y,7,[[0,color+'90'],[1,color+'00']]));
+      circle(ctx,p.x,p.y,p.z>=0?2.45:1.55,color);
+      ctx.globalAlpha=1;
+    }
+    if(active)ellipse(ctx,0,0,162,162,0,t,t+.65,state==='listening'?'#86efac69':'#b9e9ff77',1.7);
     ctx.restore();
   }
   function brainPoint(n){
