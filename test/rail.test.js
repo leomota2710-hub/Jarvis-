@@ -270,18 +270,19 @@ assert.ok(preload.includes('railNews'));
 
 // version + changelog + README
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.24.0');
+assert.strictEqual(pkg.version, '0.24.1');
 assert.ok(pkg.scripts.test.includes('test/rail.test.js'));
 const changelog = require('../renderer/changelog.js').CHANGELOG;
-assert.ok(/Eyes \+ research \+ power/.test(changelog[0].title) && /v0\.24\.0/.test(changelog[0].title));
-assert.ok(/v0\.21\.0 Garmin live graphics/.test(changelog[3].title));
-assert.ok(/Gargantua reference black hole \(v0\.20\.0/.test(changelog[4].title));
-assert.ok(/Event Horizon black hole \(v0\.19\.0/.test(changelog[5].title));
-assert.ok(/Actually smart \+ ancient black hole \(v0\.18\.0/.test(changelog[6].title));
-assert.ok(/Black hole \+ clean shot \+ real charts \(v0\.17\.0/.test(changelog[7].title));
-assert.ok(/Living orb \(v0\.16\.0/.test(changelog[8].title));
-assert.ok(/Clean front end \+ right rail \(v0\.15\.0/.test(changelog[9].title));
-assert.ok(/Morning identity \+ verdict ritual \(v0\.14\.0/.test(changelog[10].title));
+assert.ok(/Boot hotfix \(v0\.24\.1/.test(changelog[0].title) && /scoutTask/.test(changelog[0].title));
+assert.ok(/Eyes \+ research \+ power/.test(changelog[1].title) && /v0\.24\.0/.test(changelog[1].title));
+assert.ok(/v0\.21\.0 Garmin live graphics/.test(changelog[4].title));
+assert.ok(/Gargantua reference black hole \(v0\.20\.0/.test(changelog[5].title));
+assert.ok(/Event Horizon black hole \(v0\.19\.0/.test(changelog[6].title));
+assert.ok(/Actually smart \+ ancient black hole \(v0\.18\.0/.test(changelog[7].title));
+assert.ok(/Black hole \+ clean shot \+ real charts \(v0\.17\.0/.test(changelog[8].title));
+assert.ok(/Living orb \(v0\.16\.0/.test(changelog[9].title));
+assert.ok(/Clean front end \+ right rail \(v0\.15\.0/.test(changelog[10].title));
+assert.ok(/Morning identity \+ verdict ritual \(v0\.14\.0/.test(changelog[11].title));
 assert.ok(/Clean front end \+ right rail \(v0\.15\.0\)/.test(read('README.md')));
 
 // Senior Dev v0.24: corrupt dates never reach the panel.

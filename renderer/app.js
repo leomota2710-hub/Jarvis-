@@ -193,6 +193,13 @@ async function maybeSummariseHistory() {
 }
 let vaultNotes = [];
 let vaultVerified = false;
+// v0.24.1 TDZ fix: boot (refreshMemoryStatus -> renderRailAgents)
+// reads scoutTask long before the v0.24 power section below, so
+// these must initialise here. Declaring them later threw
+// "Cannot access 'scoutTask' before initialization" at boot,
+// killing the rest of app.js (rail weather/news never loaded).
+let scoutTask = null; // {label, at} while research runs
+let lastFileResults = null; // {files:[{name,rel,ext}], at}
 
 const orb = $('#orb'), orbState = $('#orbState');
 // Particle humanoid (particles.js) mirrors every orb state; if it fails
@@ -1372,10 +1379,9 @@ function intentResultLine(intent, ok, detail) {
 
 // ---------- v0.24 power: eyes, research, files, tasks ----------
 // Scout is genuinely working only while a research fetch/synthesis
-// runs in THIS app; the rail/agents paint reads this flag and the
-// task text, then it clears. Nobody else is ever faked working.
-let scoutTask = null; // {label, at} while research runs
-let lastFileResults = null; // {files:[{name,rel,ext}], at}
+// runs in THIS app; the rail/agents paint reads scoutTask (declared
+// at boot, see vaultNotes above) and the task text, then it clears.
+// Nobody else is ever faked working.
 function powerCostSuffix(r, pt) {
   if (!r || r.demo || !r.brain) return '';
   return '\n\n— ' + r.brain.label + ' ' + (r.brain.model || '') + ' · ' +

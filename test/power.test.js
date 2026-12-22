@@ -325,3 +325,28 @@ assert.strictEqual(P.taskEntry({ text: 'a', due: '2026-12-24T25:00' }), null);
 assert.strictEqual(P.taskEntry({ text: 'a', due: '2026-12-24T09:30' }),
   '- [ ] a (due: 2026-12-24)');
 console.log('power senior-dev regressions PASS');
+
+// --- v0.24.1 boot TDZ regression (Leo live photo 2026-12-22) ---
+// Boot calls refreshMemoryStatus() -> renderRailAgents(), which
+// reads scoutTask. In v0.24 scoutTask was declared ~100 lines
+// AFTER that boot call, so app.js threw at boot, memory stayed
+// unverified and rail weather/news never loaded. Pin the order:
+// both power state vars initialise before the boot call, once.
+{
+  const fs = require('fs'), path = require('path');
+  const app = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8');
+  const boot = app.indexOf('refreshBadge(); refreshMemoryStatus();');
+  assert.ok(boot > 0, 'boot call present');
+  for (const name of ['scoutTask', 'lastFileResults']) {
+    const decls = [...app.matchAll(new RegExp('^let ' + name + ' =', 'gm'))];
+    assert.strictEqual(decls.length, 1, name + ' declared exactly once');
+    assert.ok(decls[0].index < boot,
+      name + ' initialised before boot (TDZ regression)');
+  }
+  // The boot-reachable reader still exists and uses the flag.
+  assert.ok(app.includes("const live = scoutTask && a.name === 'Scout';"),
+    'renderRailAgents reads scoutTask');
+  const pkg = require('../package.json');
+  assert.strictEqual(pkg.version, '0.24.1');
+}
+console.log('power v0.24.1 boot TDZ regression PASS');
