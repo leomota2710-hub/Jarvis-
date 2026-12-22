@@ -190,10 +190,24 @@
       isPlaying: () => playing, isFading: () => fading };
   }
 
+  // Opening is independent of the wake ritual. Do not retry on unrelated
+  // gestures; show a dedicated retry button when the environment blocks audio.
+  function createOpeningStarter(player,getSettings) {
+    let started=false;
+    return async function start(){
+      if(started)return 'already';
+      started=true;
+      const settings=normalizeWakeMusic(getSettings());
+      if(!settings.enabled||!settings.volume)return 'disabled';
+      try{return player && await player.play(settings)?'playing':'blocked';}
+      catch{return 'blocked';}
+    };
+  }
+
   const api = {
     DEFAULT_VOLUME, DURATION_SECONDS, DUCK_FACTOR,
     normalizeWakeMusic, gainForVolume, schedule, shouldPlay, shouldStop,
-    createPlayer
+    createPlayer, createOpeningStarter
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisWakeMusic = api;

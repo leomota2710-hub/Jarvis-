@@ -37,11 +37,12 @@
       .slice(0,500).map(e=>({id:e.id,date:e.date,time:e.time,title:e.title.slice(0,200),source:'local'}));
   }
   function noteGroup(path) {
-    const p=String(path||'').replace(/\\/g,'/').toLowerCase();
-    if (/journal|conversation|inbox/.test(p)) return 'Journal';
-    if (/training|health|garmin/.test(p)) return 'Health';
-    if (/money|finance|budget/.test(p)) return 'Finance';
-    if (/agent|task|project|channel|work\//.test(p)) return 'Projects';
+    const p=String(path||'').replace(/\\/g,'/').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+    if (/journal|conversation|inbox|diario|registro de atualizacoes/.test(p)) return 'Journal';
+    if (/training|health|garmin|saude|treinamento|corrida|mont blanc/.test(p)) return 'Health';
+    if (/money|financ|budget|poupanca/.test(p)) return 'Finance';
+    if (/agent|task|project|projeto|channel|negocio|work\//.test(p)) return 'Projects';
+    if (/conhecimento|leitura|knowledge|estudo/.test(p)) return 'Knowledge';
     if (/profile|briefing|decision|memory\//.test(p)) return 'Context';
     return 'Knowledge';
   }

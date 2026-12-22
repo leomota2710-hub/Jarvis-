@@ -113,7 +113,9 @@
       <div class="orbitRing o1" aria-hidden="true"></div>
       <div class="orbitRing o2" aria-hidden="true"></div>
       <div class="dataTicks" aria-hidden="true"></div>
-      <div id="blackHoleArt" aria-hidden="true"><div class="horizonScene"><img id="horizonImage" src="assets/event-horizon.webp" alt="" draggable="false"><canvas id="horizonOrbit" aria-hidden="true"></canvas></div></div>
+      <div id="blackHoleArt" aria-hidden="true"><canvas id="horizonOrbit" width="800" height="500" aria-hidden="true"></canvas></div>
+      <button type="button" id="memoryOrbitSummary" hidden title="Open memory">Memory</button>
+      <button type="button" id="openingMusicRetry" hidden>Play opening music</button>
       <canvas id="particleCanvas" width="360" height="220" aria-hidden="true"></canvas>
       <div id="orb" class="idle"><div class="ring r1"></div><div class="ring r2"></div><div class="core"></div></div>
       <div id="orbState" aria-live="polite">Systems online</div>
@@ -217,6 +219,7 @@
     <label class="check"><input type="checkbox" id="useVault" checked> Shared memory: include profile + briefing + agents + relevant note excerpts in every brain call</label>
     <label class="check"><input type="checkbox" id="writeMemory" checked> Shared memory: journal each conversation to Memory/journal/ (all brains read it)</label>
     <label class="check"><input type="checkbox" id="realtimeVoice" checked> Real-time voice (interruptible, deep baritone delivery) — falls back to classic Talk if unavailable</label>
+    <label>Realtime voice <select id="realtimeVoiceName"><option value="echo">Echo — mature, measured</option><option value="cedar">Cedar — alternative</option></select></label>
     <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (deep voice if available)</label>
     <fieldset id="localVoiceSettings">
       <legend>Local voice (optional)</legend>
@@ -251,7 +254,7 @@
       <label>Custom colour <input type="color" id="avatarCustom" value="#34d399"></label>
     </fieldset>
     <label class="check"><input type="checkbox" id="formalPersona"> Formal butler persona — address me as senhor / sir</label>
-    <label class="check"><input type="checkbox" id="wakeMusic" checked> Wake music — original ambient swell when Jarvis rises ("Rise, Jarvis"), generated live, no copyrighted track</label>
+    <label class="check"><input type="checkbox" id="wakeMusic" checked> Opening music — original ambient swell at launch and when Jarvis rises ("Rise, Jarvis"), generated live</label>
     <label class="traitRow" for="wakeMusicVolume"><span>Wake music volume <output id="wakeMusicVolumeValue" for="wakeMusicVolume">35%</output></span><input type="range" min="0" max="100" step="1" value="35" id="wakeMusicVolume" aria-label="Wake music volume" aria-valuetext="35 percent"></label>
     <span class="row"><button type="button" id="previewWakeMusic">Preview wake music</button></span>
     <p class="hint" id="wakeMusicStatus" aria-live="polite"></p>

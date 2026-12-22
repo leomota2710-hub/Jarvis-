@@ -33,35 +33,17 @@
     if(imp?.lines.length){const d=e('details','dashCard dashDetails');d.append(e('summary','',l('Melhorias do JARVIS','JARVIS improvements')+' · '+imp.lines.length));d.append(detailsList(imp.lines,2));body.append(d);}
     body.append(e('p','dashMeta',l('Fonte: Memory/briefing.md. O resumo reflete as informações salvas no cofre.','Source: Memory/briefing.md. This reflects the last saved vault information.')));
   }
-  function neural(Canvas, groups) {
-    const ctx=Canvas.getContext('2d');if(!ctx)return;
-    const w=Canvas.width=480,h=Canvas.height=285;
-    ctx.clearRect(0,0,w,h);
-    // Schematic silhouette: two hemispheres, lightly curved network. Nodes are
-    // visual category markers, not inferred semantic links between notes.
-    const rng=i=>{const x=Math.sin(i*17.13+4.1)*14353.97;return x-Math.floor(x);};
-    const nodes=[];
-    for(let i=0;i<96;i++){
-      const side=i<48?-1:1, a=rng(i*3)*Math.PI*2,r=Math.sqrt(rng(i*3+1));
-      const x=w/2+side*63+Math.cos(a)*60*r,y=h/2+Math.sin(a)*106*r;
-      if(side*(x-w/2)>5)nodes.push({x,y,c:i});
-    }
-    ctx.lineWidth=.8;
-    for(let i=0;i<nodes.length;i++)for(let j=i+1;j<nodes.length;j++){
-      const a=nodes[i],b=nodes[j],d=Math.hypot(a.x-b.x,a.y-b.y);
-      if(d<34){ctx.strokeStyle='rgba(76,201,246,'+(.35*(1-d/34)+.05)+')';ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();}
-    }
-    const colors=['#7dd3fc','#67e8f9','#a5b4fc','#86efac','#fcd34d','#93c5fd'];
-    nodes.forEach((p,i)=>{ctx.beginPath();ctx.fillStyle=colors[Math.floor(i/16)%6];ctx.globalAlpha=.4+rng(i)*.6;ctx.arc(p.x,p.y,i%7===0?2.8:1.55,0,Math.PI*2);ctx.fill();});
-    ctx.globalAlpha=1;
-    ctx.strokeStyle='#5c98b0';ctx.setLineDash([3,5]);ctx.beginPath();ctx.moveTo(w/2,36);ctx.lineTo(w/2,250);ctx.stroke();ctx.setLineDash([]);
-    Object.entries(groups).forEach(([name,notes],i)=>{const x=i<3?18:356,y=74+(i%3)*65;ctx.fillStyle=colors[i];ctx.font='600 11px sans-serif';ctx.fillText(name.toUpperCase(),x,y);ctx.font='22px sans-serif';ctx.fillText(notes.length,x,y+23);});
-  }
   function memory(body,opts) {
     const pt=opts.lang==='pt',l=(a,z)=>pt?a:z;
     const groups=D.groupNotes(opts.notes), hero=e('section','dashCard memoryHero');
     const title=e('div','memoryTitle');title.append(e('div','dashEyebrow',l('MEMÓRIA COMPARTILHADA','SHARED MEMORY')),e('h2','',l('Rede neural','Neural network')),e('p','',opts.connected?l('Cofre verificado · ','Vault verified · ')+opts.notes.length+l(' notas carregadas',' loaded notes'):l('Cofre não verificado','Vault not verified')));
-    const graph=e('canvas','neuralGraph');graph.setAttribute('role','img');graph.setAttribute('aria-label',l('Ilustração de cérebro e contagem por categoria','Brain illustration and category counts'));hero.append(title,graph);body.append(hero);neural(graph,groups);
+    const graph=e('canvas','neuralGraph');graph.setAttribute('role','img');graph.setAttribute('aria-label',l('Ilustração de cérebro e contagem por categoria','Brain illustration and category counts'));hero.append(title,graph);
+    const legend=e('div','neuralLegend');
+    Object.entries(groups).forEach(([name,notes],i)=>{
+      const item=e('div','neuralLegendItem');const dot=e('i');dot.style.background=global.JarvisHorizon.COLORS[i];
+      item.append(dot,e('span','',name),e('strong','',String(notes.length)));legend.append(item);
+    });
+    hero.append(legend);body.append(hero);global.JarvisHorizon.mountBrain(graph,groups);
     const tools=e('div','dashActions');tools.append(button(l('Sincronizar','Sync memory'),opts.sync),button(l('Escolher cofre','Choose vault'),opts.choose));body.append(tools);
     if(!opts.showcase && !opts.connected){
       const diagnostic=e('section','dashCard memoryDiagnostic');
@@ -79,7 +61,7 @@
         const b=button(textSafe(n.path),()=>{preview.replaceChildren(e('h3','',textSafe(n.path)),e('pre','',textSafe(n.text||'').slice(0,12000)));},'noteRow');list.append(b);}
       if(!list.children.length)list.append(e('p','dashEmpty',l('Nenhuma nota encontrada.','No matching notes.')));
     };search.addEventListener('input',paint);body.append(groupsEl,search,list,preview);paint();
-    body.append(e('p','dashMeta',l('O cérebro é uma representação visual das categorias, não um mapa de conexões semânticas.','The brain illustrates note categories, not inferred semantic connections.')));
+    body.append(e('p','dashMeta',l('Os pontos representam notas reais (até 80); os pulsos e conexões ilustram categorias, não relações semânticas.','Nodes represent real notes (up to 80); pulses and links illustrate categories, not inferred semantic connections.')));
   }
   function calendar(body,opts) {
     const pt=opts.lang==='pt',l=(a,z)=>pt?a:z,locale=pt?'pt-BR':'en-GB',today=D.dateKey(new Date());

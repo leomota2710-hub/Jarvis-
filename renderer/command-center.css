@@ -212,3 +212,64 @@ body:not(.mini):not(.showcase) #settings #saveSettings{background:#8dd9e9;color:
   body:not(.mini):not(.showcase) #centre{padding-top:14px;padding-bottom:12px}
   body:not(.mini):not(.showcase)[data-view="home"] #orbWrap{gap:7px}
 }
+
+/* Neural horizon: true black, live geometry, no image or rectangular edge. */
+body:not(.mini):not(.showcase){--bg:#000;--panel:#0b0c0e;--line:#262b30;--muted:#9a9fa7;--surface:#090a0b;--surface-raised:#101113;background:#000}
+body:not(.mini):not(.showcase) #starfield{opacity:.13}
+body:not(.mini):not(.showcase) #vignette{display:none}
+body:not(.mini):not(.showcase) header{background:#050506;border-color:#232528}
+body:not(.mini):not(.showcase) #sideNav,
+body:not(.mini):not(.showcase) #rail{background:#070809;border-color:#232528}
+body:not(.mini):not(.showcase) #centre,
+body:not(.mini):not(.showcase).panel-open #centre{background:#000}
+body:not(.mini):not(.showcase) #orbWrap:not(.art-failed) #blackHoleArt,
+body:not(.mini):not(.showcase) #orbWrap[data-state="thinking"] #blackHoleArt,
+body:not(.mini):not(.showcase) #orbWrap[data-state="speaking"] #blackHoleArt{
+  display:block;position:relative;min-height:0;min-width:0;flex:1 1 0;width:100%;height:auto;
+  background:transparent;overflow:hidden;container-type:normal;
+}
+#horizonOrbit{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:1}
+body:not(.mini):not(.showcase) #orbWrap:not(.art-failed) #horizonOrbit{opacity:1}
+#memoryOrbitSummary,#openingMusicRetry{flex:0 0 auto;color:#a8b7c0;font-size:11px;letter-spacing:.04em;border:1px solid #252b2e;border-radius:20px;padding:5px 12px;background:#08090a}
+#memoryOrbitSummary:hover,#openingMusicRetry:hover{border-color:#8399aa;color:#e5edf0}
+#memoryOrbitSummary[hidden],#openingMusicRetry[hidden],body.mini #memoryOrbitSummary,body.showcase #memoryOrbitSummary,body.mini #openingMusicRetry,body.showcase #openingMusicRetry,body[data-view="chat"] #memoryOrbitSummary{display:none!important}
+body:not(.mini):not(.showcase) .navItem.active{background:#141719;border-color:#353b41;color:#f1f3f5}
+body:not(.mini):not(.showcase) .navItem:hover{background:#111316}
+body:not(.mini):not(.showcase) .brand .dot::after{background:#000}
+body:not(.mini):not(.showcase) #memoryBtn,
+body:not(.mini):not(.showcase) #menuBtn,
+body:not(.mini):not(.showcase) #settingsBtn{background:#0e1012;border-color:#2b3034}
+body:not(.mini):not(.showcase) #memoryBtn.live{background:#0b1711;border-color:#254535}
+body:not(.mini):not(.showcase) #memoryBtn:not(.live){background:#211b12;border-color:#5a4b35}
+body:not(.mini):not(.showcase) #composer{background:#0d0e10;border-color:#30363d;box-shadow:none}
+body:not(.mini):not(.showcase) #composerMic,
+body:not(.mini):not(.showcase) #talkBtn{background:#151719;border-color:#31373d}
+body:not(.mini):not(.showcase) #sendBtn{background:#e5ecf0;color:#101419}
+body:not(.mini):not(.showcase) .msg.leo{background:#141719;border-color:#2d3338}
+body:not(.mini):not(.showcase) .railCard,
+body:not(.mini):not(.showcase) #todayCard{background:#0c0e10;border-color:#252a2e}
+body:not(.mini):not(.showcase) .railCard.railClickable:hover{background:#141719;border-color:#3c454d}
+body:not(.mini):not(.showcase) .statusLink,
+body:not(.mini):not(.showcase) .statusLink.briefingLink,
+body:not(.mini):not(.showcase) .railMore{background:#141719;border-color:#30363b}
+body:not(.mini):not(.showcase) .statusLink:hover{background:#1b2227}
+body:not(.mini):not(.showcase) .panelHead{background:#000;border-color:#282b2f}
+body:not(.mini):not(.showcase) #panelBack,
+body:not(.mini):not(.showcase) #panelClose,
+body:not(.mini):not(.showcase) #panelBody :is(.dashCard,.chartCard,.bridgeSection,.agentCard,.modeCard,.approvalCard,.card,.hudSection),
+body:not(.mini):not(.showcase) #panelBody :is(.briefHero,.memoryHero,.newsTile,.newsTile.leadStory,.calendarDay){background:#0a0b0d;border-color:#282d31}
+body:not(.mini):not(.showcase) #panelBody :is(.dashButton,.brainBtn,.approvalBtn,.dashInput){background:#121416;border-color:#353b40}
+body:not(.mini):not(.showcase) #panelBody :is(.dashButton.selected,.calendarDay.selected){background:#1d2b30;border-color:#7bb5c3}
+body:not(.mini):not(.showcase) #panelBody .memoryHero{background:#050607}
+body:not(.mini):not(.showcase) #panelBody .neuralGraph{max-width:680px;width:100%;height:auto}
+.neuralLegend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;max-width:680px;margin:0 auto}
+.neuralLegendItem{display:flex;align-items:center;gap:8px;background:#0d0f11;border:1px solid #282d31;border-radius:8px;padding:10px;font-size:12px;color:#aeb9c4}
+.neuralLegendItem i{display:block;width:7px;height:7px;border-radius:50%;flex:none}
+.neuralLegendItem strong{margin-left:auto;color:#e8edf1;font-size:15px;font-weight:500}
+body:not(.mini):not(.showcase) #drawer,
+body:not(.mini):not(.showcase) #settings{background:#0a0b0d;border-color:#303438}
+body:not(.mini):not(.showcase) #settings fieldset{border-color:#2a2d31}
+body:not(.mini):not(.showcase) #settings :is(input[type=text],input[type=password],select),
+body:not(.mini):not(.showcase) #settings button{background:#121416;border-color:#33383c}
+body:not(.mini):not(.showcase) #settings #saveSettings{background:#e1e9ed;color:#111419}
+@media(max-width:900px){.neuralLegend{grid-template-columns:repeat(2,minmax(0,1fr))}}

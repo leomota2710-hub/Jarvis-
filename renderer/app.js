@@ -283,12 +283,19 @@ let bridgeSeenMemory = null; // in-memory dedupe if localStorage fails
 let lastLang = /^pt/i.test(navigator.language || '') ? 'pt' : 'en';
 
 const orb = $('#orb'), orbState = $('#orbState');
-const horizon = $('#horizonImage');
-if (horizon) {
-  const fallback = () => $('#orbWrap').classList.add('art-failed');
-  horizon.addEventListener('error', fallback);
-  if (horizon.complete && !horizon.naturalWidth) fallback();
+let horizonMemory=JarvisHorizon.memoryNodes({});
+function updateHorizonMemory() {
+  const groups = vaultVerified && settings.useVault!==false ? JarvisDashboard.groupNotes(vaultNotes) : {};
+  horizonMemory=JarvisHorizon.memoryNodes(groups);
+  const el=$('#memoryOrbitSummary');
+  if(el){
+    const pt=settings.replyLanguage==='pt-BR'||lastLang==='pt';
+    el.hidden=!horizonMemory.total;
+    el.textContent=horizonMemory.total+(pt?' memórias carregadas':' loaded memories')+(horizonMemory.total>horizonMemory.nodes.length?' · '+horizonMemory.nodes.length+(pt?' em órbita':' orbiting'):'');
+  }
+  $('#orbWrap').dataset.memoryCount=String(horizonMemory.total);
 }
+$('#memoryOrbitSummary')?.addEventListener('click',()=>renderMemoryPanel(lastLang));
 function setCommandNav(route) {
   document.querySelectorAll('.navItem').forEach(n => {
     const active = route && (n.dataset.nav || n.dataset.panel) === route;
@@ -322,7 +329,7 @@ function applyPerformance() {
   if (particleFace) particleFace.setPerformanceMode(settings.performanceMode);
 }
 applyPerformance();
-JarvisHorizon.mount($('#horizonOrbit'), $('#orbWrap'));
+if(!JarvisHorizon.mount($('#horizonOrbit'), $('#orbWrap'),()=>horizonMemory))$('#orbWrap').classList.add('art-failed');
 // Apply the saved avatar colour: CSS variables (orb/dot/buttons)
 // + particle accent. Validated hex only, via floating.js.
 function applyAvatarColour() {
@@ -381,6 +388,7 @@ function refreshMemoryStatus(state) {
   btn.setAttribute('aria-expanded', String(!panel.hidden));
   const railMemory = $('#railMemory');
   refreshLocalPriority();
+  updateHorizonMemory();
   if (railMemory) railMemory.textContent = connected
     ? 'Memory connected · ' + vaultNotes.length + ' notes'
     : chosen ? 'Memory · needs review'
@@ -522,6 +530,7 @@ function playAudioBuffer(audio, contentType) {
     const blob = new Blob([audio], { type: contentType || 'audio/mpeg' });
     currentAudioUrl = URL.createObjectURL(blob);
     const el = new Audio(currentAudioUrl);
+    el.playbackRate=0.93; el.preservesPitch=false;
     currentAudio = el;
     currentAudioSettle = resolve;
     // Chunk end clears playback only — NOT stopSpeaking(), which
@@ -545,7 +554,7 @@ function speakViaSynthesis(text) {
       voices.find(v => preferred.test(v.lang)) || voices.find(v => language.test(v.lang) && maleNames.test(v.name)) ||
       voices.find(v => language.test(v.lang)) || null;
     u.lang = u.voice ? u.voice.lang : (wantPt ? 'pt-BR' : 'en-GB');
-    u.pitch = 0.78; u.rate = 0.92;
+    u.pitch = 0.68; u.rate = 0.86;
     let started = false;
     const timer = setTimeout(() => { if (!started) reject(new Error('system voice did not start')); }, 2500);
     u.onstart = () => { started = true; clearTimeout(timer); };
@@ -983,6 +992,7 @@ async function startRealtime() {
     setOrb('thinking', 'Connecting real-time voice…'); setTalk('⏹ Stop conversation');
     const client = new JarvisRealtime.RealtimeVoiceClient({
       apiKey: key,
+      voice: settings.realtimeVoiceName === "cedar" ? "cedar" : "echo",
       instructions: realtimeInstructions(),
       history: history.slice(-12),
       onState: (state) => {
@@ -1364,6 +1374,7 @@ $('#settingsBtn').addEventListener('click', async () => {
   $('#vaultPath').value = settings.vaultPath;
   $('#useVault').checked = settings.useVault; $('#writeMemory').checked = settings.writeMemory !== false; $('#speakReplies').checked = settings.speakReplies;
   $('#formalPersona').checked = settings.formalPersona !== false; $('#realtimeVoice').checked = settings.realtimeVoice !== false;
+  $('#realtimeVoiceName').value=settings.realtimeVoiceName==='cedar'?'cedar':'echo';
   $('#replyLanguage').value = settings.replyLanguage;
   $('#greatMen').checked = settings.greatMen !== false;
   $('#wakeMusic').checked = wakeMusicSettings().enabled !== false;
@@ -1492,6 +1503,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
     $('#localVoiceBaseUrl').value = check.baseUrl;
   }
   const oldOpenAiKey = JarvisBrain.normalizeKeys(settings.keys).keys.openai;
+  const oldRealtimeVoiceName=settings.realtimeVoiceName;
   const oldPersonality = JSON.stringify(settings.personality || {});
   const oldFormalPersona = settings.formalPersona !== false;
   const oldReplyLanguage = settings.replyLanguage;
@@ -1516,6 +1528,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
   settings.vaultPath = $('#vaultPath').value.trim();
   settings.useVault = $('#useVault').checked; settings.writeMemory = $('#writeMemory').checked; settings.speakReplies = $('#speakReplies').checked;
   settings.formalPersona = $('#formalPersona').checked; settings.realtimeVoice = $('#realtimeVoice').checked;
+  settings.realtimeVoiceName=$('#realtimeVoiceName').value==='cedar'?'cedar':'echo';
   settings.replyLanguage = (typeof JarvisPersonality !== 'undefined')
     ? JarvisPersonality.normalizeReplyLanguage($('#replyLanguage').value) : 'auto';
   settings.greatMen = $('#greatMen').checked;
@@ -1547,7 +1560,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
   // key, changed the personality/formal persona, or changed vault
   // sharing/path under it, so the next Talk uses the new character
   // and never keeps vault notes Leo just stopped sharing.
-  if (realtimeActive && (settings.realtimeVoice === false || personalityChanged ||
+  if (realtimeActive && (settings.realtimeVoice === false || personalityChanged || oldRealtimeVoiceName!==settings.realtimeVoiceName ||
       (settings.useVault !== false) !== oldUseVault || settings.vaultPath !== oldVaultPath ||
       JarvisBrain.normalizeKeys(settings.keys).keys.openai !== oldOpenAiKey))
     stopRealtime(true);
@@ -1563,6 +1576,19 @@ $('#saveSettings').addEventListener('click', async (e) => {
 
 // Boot
 const credentialsReady = initialiseCredentials();
+// Start once per launch, not merely on the spoken wake command.
+const playOpeningOnce=JarvisWakeMusic.createOpeningStarter(wakeMusicPlayer, wakeMusicSettings);
+async function startOpeningMusic() {
+  const outcome=await playOpeningOnce();
+  const retry=$('#openingMusicRetry');
+  if(retry)retry.hidden=outcome!=='blocked';
+}
+if(document.readyState==='complete')startOpeningMusic();
+else window.addEventListener('load',startOpeningMusic,{once:true});
+$('#openingMusicRetry')?.addEventListener('click',async()=>{
+  const ok=await wakeMusicPlayer?.play(wakeMusicSettings());
+  $('#openingMusicRetry').hidden=!!ok||!wakeMusicSettings().enabled||wakeMusicSettings().volume===0;
+});
 if (bootNorm.notes.length) { store.set('settings', settings); }
 refreshBadge(); refreshMemoryStatus(); refreshCostMeter(); loadVault();
 if (bootNorm.notes.length) addMsg('assistant', bootNorm.notes.join(' ') + ' Brains connected: ' +

@@ -14,6 +14,8 @@ assert.equal(D.agendaRecords({agenda:['Tomorrow 10:00','2026-12-24 appointment']
 assert.deepEqual(D.localEvents([{id:'a',date:'2026-12-24',time:'25:00',title:'invalid'},{id:'b',date:'2026-12-24',time:'09:00',title:'Appointment'}]).map(e=>e.id),['b']);
 const notes=D.groupNotes([{path:'Memory/profile.md'},{path:'Training/log.md'},{path:'Money/budget.md'},{path:'Memory/journal/day.md'},{path:'Memory/tasks.md'}]);
 assert.equal(notes.Context.length,1);assert.equal(notes.Health.length,1);assert.equal(notes.Finance.length,1);assert.equal(notes.Journal.length,1);assert.equal(notes.Projects.length,1);
+const portuguese=D.groupNotes([{path:'Memory/chatgpt/Financas.md'},{path:'Memory/chatgpt/Saude e Treinamento.md'},{path:'Memory/chatgpt/Conhecimento e Leituras.md'}]);
+assert.equal(portuguese.Finance.length,1);assert.equal(portuguese.Health.length,1);assert.equal(portuguese.Knowledge.length,1);
 const news=D.newsGroups([{source:'BBC Business'},{source:'BBC Technology'},{source:'BBC World'},{source:'G1 Brasil (secondary)'}]);assert.equal(news.Business.length,1);assert.equal(news.Technology.length,1);assert.equal(news.General.length,1);assert.equal(news.Brazil.length,1);
 const fs=require('node:fs');const html=fs.readFileSync(require.resolve('../renderer/index.html'),'utf8');const app=fs.readFileSync(require.resolve('../renderer/app.js'),'utf8');
 assert.ok(html.includes('id="horizonOrbit"')&&html.includes('src="dashboard-ui.js"'));

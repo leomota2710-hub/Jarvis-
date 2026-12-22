@@ -65,7 +65,7 @@ const B = require('../renderer/brain');
   assert.ok(image.length < 200000);
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   assert.ok(html.includes('data-view="home"') && html.includes('data-nav="conversation"'));
-  assert.ok(html.includes('data-route="watchtower"') && html.includes('assets/event-horizon.webp'));
+  assert.ok(html.includes('data-route="watchtower"') && html.includes('id="horizonOrbit"') && !html.includes('assets/event-horizon.webp'));
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   assert.ok(css.includes(':is(#particleCanvas,#orb,.heroGlow,.orbitRing,.dataTicks){display:none}'));
 }
