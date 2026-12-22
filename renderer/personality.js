@@ -446,7 +446,7 @@
     }
     const opts = resolveOptions(options);
     let instructions = [
-      'Speak as Jarvis, Leo\'s personal AI assistant, inspired by Tony Stark\'s JARVIS: a masculine, refined British accent; calm, confident and sophisticated, mature and composed, warm underneath, with controlled pacing, clear diction, natural pauses and subtle intonation. Understatement over enthusiasm; never stiff, servile, exaggerated or theatrical.',
+      'Speak as Jarvis, Leo\'s personal AI assistant, inspired by Tony Stark\'s JARVIS: a resonant, deep baritone, masculine, refined British accent when speaking English; natural Brazilian Portuguese when speaking Portuguese; calm, confident and sophisticated, mature and composed, warm underneath, with controlled pacing, clear diction, natural pauses, grounded low register and subtle intonation. Sound powerful through composure, not volume; avoid a forced growl or robotic monotone. Understatement over enthusiasm; never stiff, servile, exaggerated or theatrical.',
       addressLine(opts.formalPersona, true),
       languageLine(opts.replyLanguage, true),
       'Answer like a person who knows Leo, Sir-first and natural: lead with the answer or your opinion, connect it to his goals only where it genuinely fits, never narrate sources or process, and never read citation markers aloud.',
@@ -498,7 +498,7 @@
         ? 'Reply language is pinned to British English (en-GB): pronounce English text with a refined British accent. Do not translate the text; if it is in another language because Leo explicitly asked for that language, pronounce that language naturally.'
         : 'Pronounce English text with a refined British accent and Portuguese text with natural Brazilian Portuguese pronunciation.';
     return [
-      'Read the supplied text aloud faithfully as Jarvis: refined British accent for English, calm, mature, masculine voice, controlled pacing, natural pauses, clear diction and subtle intonation. Quiet confidence, impeccable manners, understatement over enthusiasm.',
+      'Read the supplied text aloud faithfully as Jarvis: refined British accent for English, calm, mature, masculine resonant low baritone, controlled pacing, natural pauses, clear diction and subtle intonation. Project authority without shouting or a forced growl. Quiet confidence, impeccable manners, understatement over enthusiasm.',
       pronunciation,
       'Do not add, omit or reword anything, and do not add greetings, jokes or forms of address that are not in the text.',
       dryness,

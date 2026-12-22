@@ -780,3 +780,80 @@ body:not(.mini):not(.showcase)[data-performance="cinematic"] #orbWrap[data-state
 }
 @media(max-width:760px){body:not(.mini):not(.showcase) #sideNav{display:none}}
 @media(prefers-reduced-motion:reduce){#blackHoleArt img{animation:none!important}}
+
+/* Event Horizon — a seamless, responsive optical texture plus live orbit simulation. */
+body:not(.mini):not(.showcase) #orbWrap:not(.art-failed) #blackHoleArt{container-type:size;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 53% 52%,#10213955 0%,transparent 60%)}
+.horizonScene{position:relative;width:min(114cqw,155cqh);aspect-ratio:1100/710;max-width:none;isolation:isolate}
+#blackHoleArt .horizonScene img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;mask-image:radial-gradient(ellipse 52% 51% at 50% 50%,#000 46%,#000e 69%,#0005 87%,transparent 100%);-webkit-mask-image:radial-gradient(ellipse 52% 51% at 50% 50%,#000 46%,#000e 69%,#0005 87%,transparent 100%);mix-blend-mode:screen}
+#horizonOrbit{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.85}
+#orbWrap[data-state="speaking"] #horizonOrbit,#orbWrap[data-state="thinking"] #horizonOrbit{opacity:1}
+body:not(.mini):not(.showcase)[data-view="home"] #orbWrap{max-width:none}
+body:not(.mini):not(.showcase) #orbState{font-size:11px;color:#b5edff}
+body:not(.mini):not(.showcase) .navItem{padding:10px 9px}
+body:not(.mini):not(.showcase) #panelView{background:linear-gradient(145deg,#07141e,#04090f);padding:22px;border-color:#203a4b}
+#panelBody{min-width:0}
+.dashHeading{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 15px}
+.dashHeading h2,.memoryTitle h2,.briefHero h2{font-size:clamp(21px,2.4vw,32px);font-weight:500;letter-spacing:-.04em;margin:4px 0;color:#e5f6ff}
+.dashHeading p,.memoryTitle p,.briefHero p{font-size:13px;line-height:1.55;color:#a6c5d6;margin:4px 0;overflow-wrap:anywhere}
+.dashHeading .dashButton{margin-left:auto}
+.dashEyebrow{font-size:10px;text-transform:uppercase;letter-spacing:.22em;color:#74c9e6}
+.dashMeta{font-size:11px;line-height:1.5;color:#8aa7b9;margin:12px 0;overflow-wrap:anywhere}
+.dashCard{min-width:0;padding:16px;border:1px solid #264655;border-radius:12px;background:linear-gradient(145deg,#10222e,#09151e);margin-bottom:12px;overflow-wrap:anywhere}
+.dashCard h3{margin:0;font-size:13px;color:#d9f3ff;font-weight:600}
+.dashCardHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.dashCount{font-size:11px;color:#8ed8eb;background:#142e3c;border-radius:6px;padding:4px 8px}
+.dashEmpty{color:#8aa8b8;font-size:13px;line-height:1.55;margin:6px 0}
+.briefHero{padding:22px 24px;margin-bottom:16px;border:1px solid #396273;border-radius:13px;background:radial-gradient(ellipse at 92% 10%,#214655 0%,transparent 55%),#0a1a26}
+.briefHero h2{font-size:clamp(23px,3vw,34px)}
+.briefHero p{font-size:14px;max-width:680px}
+.briefGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.briefGrid .dashCard{margin:0;border-top:2px solid #346078}
+.brief-health{border-top-color:#468f83!important}.brief-commitments{border-top-color:#b99761!important}.brief-news{border-top-color:#6e7cbd!important}
+.dashLines p,.dashDetails p{margin:0;padding:9px 0;line-height:1.55;border-top:1px solid #213745;font-size:13px;color:#c3d6e0;overflow-wrap:anywhere}
+.dashLines p:first-child{border-top:0;padding-top:0}
+.dashDetails summary{color:#83d6ec;cursor:pointer;font-size:12px;margin:6px 0}
+.dashActions,.memoryGroups,.newsFilters{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+.dashButton{font-size:12px;font-weight:500;color:#bcd9e8;background:#102633;border:1px solid #315364;border-radius:7px;padding:8px 11px;cursor:pointer;text-align:center;white-space:nowrap}
+.dashButton:hover,.dashButton.selected{color:#e4faff;background:#194557;border-color:#6cbace}
+.dashInput{min-width:0;width:100%;padding:11px 12px;color:#e2f5ff;background:#07131c;border:1px solid #335262;border-radius:7px;font:inherit;color-scheme:dark;box-sizing:border-box}
+.memoryHero{background:radial-gradient(ellipse at 50% 65%,#102c42 0%,#09131f 65%);padding:20px}
+.neuralGraph{width:100%;max-width:560px;height:auto;display:block;margin:auto}
+.memoryList{max-height:250px;overflow:auto;margin-top:12px;padding:5px 12px}
+.noteRow{display:block;width:100%;text-align:left;padding:10px 6px;border-bottom:1px solid #244253;font-size:13px;color:#bde1f1;overflow-wrap:anywhere}
+.noteRow:hover{background:#173340}
+.memoryPreview:empty{display:none}
+.memoryPreview pre{max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 system-ui;color:#aecbdc}
+.calendarToolbar{display:flex;align-items:center;gap:8px;margin-bottom:16px}
+.calendarToolbar h2{flex:1;text-align:center;font-size:18px;font-weight:500;text-transform:capitalize;margin:0}
+.calendarGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.calWeekday{text-align:center;color:#8daabc;font-size:11px;padding:5px 0}
+.calendarDay{position:relative;min-width:0;min-height:44px;padding:6px 3px;border:1px solid #284651;border-radius:7px;background:#0a1b26;color:#d1e6f4;font-size:14px;text-align:center}
+.calendarDay.outside{color:#678290;background:#08121b}
+.calendarDay.today{border-color:#6ee1ee}
+.calendarDay.selected{background:#1b5266;border-color:#7edced;color:white}
+.dayDot{display:block;margin:auto;margin-top:2px;font-size:10px;color:#80deef}
+.eventRow{display:flex;align-items:center;gap:9px;padding:11px 0;border-top:1px solid #274755;flex-wrap:wrap}
+.eventTime{min-width:42px;font-size:13px;color:#79d3ed}
+.eventText{flex:1;min-width:100px;line-height:1.45;overflow-wrap:anywhere}
+.eventText strong{font-size:13px;font-weight:500}
+.eventText small{display:block;color:#89aabb;font-size:10px}
+.eventForm{display:grid;grid-template-columns:minmax(0,1fr) 100px auto;gap:8px;margin-top:14px}
+.eventForm .dashInput{font-size:12px}
+.newsGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.newsTile{text-align:left;display:flex;flex-direction:column;min-width:0;gap:12px;padding:17px;border-radius:12px;border:1px solid #284859;background:linear-gradient(155deg,#102635,#0a1720);color:#e1f4ff;overflow-wrap:anywhere}
+.newsTile:hover{border-color:#6caec3;background:#132d3d}
+.newsTile.leadStory{grid-column:1/-1;background:radial-gradient(ellipse at 95% 0%,#204c60,transparent 65%),#0b202e;min-height:160px;padding:23px}
+.newsTile h3{font-size:15px;line-height:1.5;font-weight:550;margin:0}
+.newsTile.leadStory h3{font-size:clamp(20px,2.6vw,29px);line-height:1.28;max-width:650px}
+.newsMeta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#8ca9ba;font-size:10px}
+.newsSource{color:#a7e2ee;font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+.newsRead{font-size:11px;margin-top:auto;color:#80cce3}
+#railNews .railHeadline{padding:10px 0;display:grid;gap:5px}
+#railNews .hlMeta{font-size:10px;color:#7ec2db;line-height:1.3}
+#railNews .hlTitle{font-size:12px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.railMore{width:100%;margin-top:8px;padding:8px;border:1px solid #315364;background:#102633;border-radius:6px;color:#aee6f3;font-size:11px}
+@media(max-width:1100px){.briefGrid,.newsGrid{grid-template-columns:1fr}.calendarDay{min-height:41px}.eventForm{grid-template-columns:1fr auto}.eventForm input:first-child{grid-column:1/-1}}
+body:not(.mini):not(.showcase) #orbWrap[data-state="thinking"] #blackHoleArt,
+body:not(.mini):not(.showcase) #orbWrap[data-state="speaking"] #blackHoleArt{background:radial-gradient(ellipse at 53% 52%,#17426560 0%,transparent 62%)}
+body:not(.mini):not(.showcase) #orbWrap[data-state="listening"] #orbState{color:#86efac}
+.dashButton:focus-visible,.calendarDay:focus-visible,.newsTile:focus-visible,.noteRow:focus-visible,.railMore:focus-visible{outline:2px solid #8ce2f7;outline-offset:2px}

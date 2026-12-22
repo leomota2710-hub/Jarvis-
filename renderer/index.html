@@ -94,6 +94,7 @@
     <button type="button" class="navItem" data-panel="training"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Health · Garmin</span></button>
     <button type="button" class="navItem" data-panel="channel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM10 9l5 3-5 3z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Projects</span></button>
     <button type="button" class="navItem" data-panel="agents"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2 20c1-3 3-4 5-4s4 1 5 4M12 20c1-3 3-4 5-4s4 1 5 4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Agents</span></button>
+    <button type="button" class="navItem" data-nav="news"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM7 8h10M7 12h4M7 16h10M14 12h3" stroke="currentColor" fill="none" stroke-width="1.6"/></svg><span>News</span></button>
     <div class="navSpacer"></div>
     <button type="button" class="navItem" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="currentColor" stroke-width="1.8"/></svg><span>Settings</span></button>
     <div class="navFoot"><i aria-hidden="true"></i><span>Local system</span></div>
@@ -108,7 +109,7 @@
       <div class="orbitRing o1" aria-hidden="true"></div>
       <div class="orbitRing o2" aria-hidden="true"></div>
       <div class="dataTicks" aria-hidden="true"></div>
-      <div id="blackHoleArt" aria-hidden="true"><img id="horizonImage" src="assets/event-horizon.webp" alt="" draggable="false"></div>
+      <div id="blackHoleArt" aria-hidden="true"><div class="horizonScene"><img id="horizonImage" src="assets/event-horizon.webp" alt="" draggable="false"><canvas id="horizonOrbit" aria-hidden="true"></canvas></div></div>
       <canvas id="particleCanvas" width="360" height="220" aria-hidden="true"></canvas>
       <div id="orb" class="idle"><div class="ring r1"></div><div class="ring r2"></div><div class="core"></div></div>
       <div id="orbState" aria-live="polite">Systems online</div>
@@ -210,8 +211,8 @@
     </label>
     <label class="check"><input type="checkbox" id="useVault" checked> Shared memory: include profile + briefing + agents + relevant note excerpts in every brain call</label>
     <label class="check"><input type="checkbox" id="writeMemory" checked> Shared memory: journal each conversation to Memory/journal/ (all brains read it)</label>
-    <label class="check"><input type="checkbox" id="realtimeVoice" checked> Real-time voice (interruptible, British butler) — falls back to classic Talk if unavailable</label>
-    <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (British voice if available)</label>
+    <label class="check"><input type="checkbox" id="realtimeVoice" checked> Real-time voice (interruptible, deep baritone delivery) — falls back to classic Talk if unavailable</label>
+    <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (deep voice if available)</label>
     <fieldset id="localVoiceSettings">
       <legend>Local voice (optional)</legend>
       <p class="hint">Use your own OpenAI-compatible voice server (e.g. VoiceStudio) for classic
@@ -329,6 +330,9 @@
 <script src="bridge.js"></script>
 <script src="panels.js"></script>
 <script src="operations.js"></script>
+<script src="dashboard.js"></script>
+<script src="dashboard-ui.js"></script>
+<script src="horizon.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

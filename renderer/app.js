@@ -282,6 +282,7 @@ function applyPerformance() {
   if (particleFace) particleFace.setPerformanceMode(settings.performanceMode);
 }
 applyPerformance();
+JarvisHorizon.mount($('#horizonOrbit'), $('#orbWrap'));
 // Apply the saved avatar colour: CSS variables (orb/dot/buttons)
 // + particle accent. Validated hex only, via floating.js.
 function applyAvatarColour() {
@@ -478,11 +479,15 @@ function speakViaSynthesis(text) {
     const voices = speechSynthesis.getVoices();
     const u = new SpeechSynthesisUtterance(text);
     // System-voice fallback follows the reply-language pin too.
-    const wantPt = settings.replyLanguage === 'pt-BR';
-    u.voice = wantPt
-      ? (voices.find(v => /pt[-_]BR/i.test(v.lang)) || voices.find(v => /^pt/i.test(v.lang)) || null)
-      : (voices.find(v => /en[-_]GB/i.test(v.lang)) || voices.find(v => /^en/i.test(v.lang)) || null);
+    const wantPt = settings.replyLanguage === 'pt-BR' || (settings.replyLanguage === 'auto' && lastLang==='pt');
+    const preferred = wantPt ? /pt[-_]BR/i : /en[-_]GB/i;
+    const maleNames = wantPt ? /felipe|ricardo|jo[aã]o|pedro|edy|eddy/i : /daniel|oliver|arthur|george|male|eddy/i;
+    const language = wantPt ? /^pt/i : /^en/i;
+    u.voice = voices.find(v => preferred.test(v.lang) && maleNames.test(v.name)) ||
+      voices.find(v => preferred.test(v.lang)) || voices.find(v => language.test(v.lang) && maleNames.test(v.name)) ||
+      voices.find(v => language.test(v.lang)) || null;
     u.lang = u.voice ? u.voice.lang : (wantPt ? 'pt-BR' : 'en-GB');
+    u.pitch = 0.78; u.rate = 0.92;
     let started = false;
     const timer = setTimeout(() => { if (!started) reject(new Error('system voice did not start')); }, 2500);
     u.onstart = () => { started = true; clearTimeout(timer); };
@@ -694,6 +699,7 @@ document.querySelectorAll('.chip[data-chip]').forEach(c => c.addEventListener('c
 document.querySelectorAll('.navItem[data-panel]').forEach(n => n.addEventListener('click', () => {
   document.querySelectorAll('.navItem').forEach(x => x.classList.remove('active'));
   n.classList.add('active');
+  if (n.dataset.panel === 'watchtower') { setDrawer(false); renderCalendarPanel(lastLang); return; }
   const chip = document.querySelector('.chip[data-chip="' + n.dataset.panel + '"]');
   if (chip) chip.click();
 }));
@@ -705,6 +711,10 @@ document.querySelector('.navItem[data-nav="conversation"]')?.addEventListener('c
 document.querySelectorAll('.statusLink').forEach(n => n.addEventListener('click', () => {
   document.querySelector('.navItem[data-panel="' + n.dataset.route + '"]')?.click();
 }));
+document.querySelector('.navItem[data-nav="news"]')?.addEventListener('click', () => {
+  document.querySelectorAll('.navItem').forEach(n => n.classList.toggle('active', n.dataset.nav==='news'));
+  renderNewsPanel();
+});
 const composerMic = document.getElementById('composerMic');
 if (composerMic) composerMic.addEventListener('click', () => $('#talkBtn').click());
 
@@ -2811,14 +2821,16 @@ async function renderProjectsPanel(lang) {
 async function renderBriefingPanel(lang) {
   const pt = lang === 'pt';
   const body = openPanel(pt ? 'Briefing' : 'Briefing');
+  const gen = body.dataset.gen;
   const text = await briefingNoteText();
-  if (panelStale(body)) return;
+  if (panelStale(body) || body.dataset.gen !== gen) return;
   const briefing = JarvisRituals.composeBriefing({
     now: new Date(), lang, formal: settings.formalPersona,
     changelog: (typeof JarvisChangelog !== 'undefined')
       ? JarvisChangelog.CHANGELOG : [],
     briefingText: text, hasVault: !!settings.vaultPath });
-  for (const sec of briefing.sections) hudSection(body, sec.title, sec.lines);
+  if (showcaseState.active) body.append(hudEl('p','hudNote','Briefing details hidden in showcase mode.'));
+  else JarvisDashboardUI.briefing(body, briefing, { lang, calendar: () => renderCalendarPanel(lang), news: renderNewsPanel });
   if (!text) body.append(hudEl('p', 'hudNote', pt
     ? 'Sem Memory/briefing.md no cofre ainda — inbox, pendências, tempo e notícias aparecem aqui quando o Muse o escrever e sincronizares a memória.'
     : 'No Memory/briefing.md in the vault yet — inbox, commitments, weather and news appear here once Muse writes it and you sync memory.'));
@@ -2910,34 +2922,28 @@ async function renderTopicPanel(topic, lang) {
 async function renderMemoryPanel(lang) {
   const pt = lang === 'pt';
   const body = openPanel(pt ? 'Memória' : 'Memory');
+  const gen = body.dataset.gen;
   await loadVault();
-  if (panelStale(body)) return;
+  if (panelStale(body) || body.dataset.gen !== gen) return;
   const connected = !!(settings.vaultPath && vaultVerified);
-  hudSection(body, pt ? 'Memória partilhada' : 'Shared memory', [
-    connected
-      ? (pt ? 'Ligada: ' : 'Connected: ') + vaultNotes.length +
-        (pt ? ' notas do teu repositório privado jarvis-memory. Todos os cérebros leem e escrevem a mesma memória.'
-            : ' notes from your private jarvis-memory repo. Every brain reads and journals the same memory.')
-      : settings.vaultPath
-        ? (pt ? 'Pasta escolhida, ainda não verificada como jarvis-memory. Sincroniza para confirmar.'
-              : 'Folder chosen, not yet verified as jarvis-memory. Sync to confirm.')
-        : (pt ? 'Ainda não ligada. Liga o cofre privado jarvis-memory uma vez e todos os cérebros partilham a mesma memória.'
-              : 'Not connected yet. Connect the private jarvis-memory vault once and every brain shares the same memory.')
-  ]);
-  const row = hudEl('div', 'row');
-  const choose = hudEl('button', null,
-    pt ? 'Escolher a pasta jarvis-memory' : 'Choose the jarvis-memory folder');
-  choose.addEventListener('click', async () => { await chooseMemoryVault(); renderMemoryPanel(lang); });
-  const sync = hudEl('button', null, pt ? 'Sincronizar memória' : 'Sync memory');
-  sync.addEventListener('click', async () => {
-    await syncMemory();
-    renderMemoryPanel(lang);
+  JarvisDashboardUI.memory(body, {
+    lang, connected, notes: connected && !showcaseState.active ? vaultNotes : [],
+    showcase: showcaseState.active,
+    choose: async () => { await chooseMemoryVault(); if (!panelStale(body) && body.dataset.gen === gen) renderMemoryPanel(lang); },
+    sync: async () => { await syncMemory(); if (!panelStale(body) && body.dataset.gen === gen) renderMemoryPanel(lang); }
   });
-  row.append(choose, sync);
-  body.append(row);
-  body.append(hudEl('p', 'hudNote', pt
-    ? 'Nada pessoal vai para o repositório público de código.'
-    : 'Nothing personal goes in the public code repo.'));
+}
+async function renderCalendarPanel(lang) {
+  const body = openPanel(lang === 'pt' ? 'Calendário' : 'Calendar');
+  if (showcaseState.active) { body.append(hudEl('p','hudNote','Calendar details hidden in showcase mode.')); return; }
+  const gen = body.dataset.gen;
+  const text = await briefingNoteText();
+  if (panelStale(body) || body.dataset.gen !== gen) return;
+  JarvisDashboardUI.calendar(body, {
+    lang, note: JarvisRituals.parseBriefingNote(vaultVerified ? text : ''),
+    local: store.get('calendarEvents', []),
+    save: events => store.set('calendarEvents', events)
+  });
 }
 $('#panelClose')?.addEventListener('click', () => { closePanel(); $('#input').focus(); });
 $('#panelBack')?.addEventListener('click', () => { closePanel(); $('#input').focus(); });
@@ -2960,7 +2966,8 @@ async function runBriefing(lang, opts) {
   });
   const body = showHud(lang === 'pt' ? 'Briefing da manhã' : 'Morning briefing');
   hudSection(body, ident.labelConfirmed, [ident.confirmed]);
-  for (const sec of briefing.sections) hudSection(body, sec.title, sec.lines);
+  if (showcaseState.active) body.append(hudEl('p','hudNote','Briefing details hidden in showcase mode.'));
+  else JarvisDashboardUI.briefing(body, briefing, { lang, calendar: () => renderCalendarPanel(lang), news: renderNewsPanel });
   if (!note) body.append(hudEl('p', 'hudNote', lang === 'pt'
     ? 'Sem Memory/briefing.md no cofre ainda — inbox, pendências, tempo e notícias aparecem aqui quando o Muse o escrever e sincronizares a memória.'
     : 'No Memory/briefing.md in the vault yet — inbox, commitments, weather and news appear here once Muse writes it and you sync memory.'));
@@ -4013,19 +4020,21 @@ function renderRailNews(items, fetchedAt, note) {
       note || 'Headlines unavailable — check your connection.'));
     return;
   }
-  for (const item of items) {
+  for (const item of items.slice(0, 3)) {
     const b = railEl('button', 'railHeadline');
     b.type = 'button';
     b.title = 'Open in browser: ' + item.source;
-    b.append(railEl('span', 'hlTitle', item.title),
-      railEl('span', 'hlMeta', item.source +
-        (item.publishedAt ? ' · ' + JarvisRail.agoLabel(item.publishedAt) : '')));
+    b.append(railEl('span', 'hlMeta', item.source +
+        (item.publishedAt ? ' · ' + JarvisRail.agoLabel(item.publishedAt) : '')),
+      railEl('span', 'hlTitle', item.title));
     b.addEventListener('click', () => {
       if (window.jarvisAPI && window.jarvisAPI.hands)
         window.jarvisAPI.hands.openUrl(item.link);
     });
     box.append(b);
   }
+  const more = railEl('button','railMore',lastLang==='pt'?'Todas as notícias ↗':'All headlines ↗');
+  more.type = 'button'; more.addEventListener('click', renderNewsPanel); box.append(more);
   box.append(railEl('p', 'railNote', 'BBC · CNN · Fox News · updated ' +
     (JarvisRail.agoLabel(fetchedAt) || 'time unknown') +
     (note ? ' · ' + note : '')));
@@ -4289,34 +4298,19 @@ async function renderWeatherPanel() {
     (staleNote ? ' · ' + staleNote : '')));
 }
 function renderNewsPanel() {
-  const body = openPanel('News');
+  const body = openPanel(lastLang === 'pt' ? 'Notícias' : 'News');
   const cache = store.get('railCache', {}) || {};
   const items = cache.news && Array.isArray(cache.news.items)
     ? cache.news.items.filter(i => i && typeof i.title === 'string' &&
         typeof i.link === 'string' && typeof i.source === 'string' &&
-        (typeof JarvisRail === 'undefined' ||
-         JarvisRail.linkAllowed(i.link, i.source)))
-    : [];
-  if (!items.length) {
-    body.append(hudEl('p', 'hudNote',
-      'Headlines unavailable right now — they refresh from BBC · CNN · Fox News every 30 minutes.'));
-    return;
-  }
-  for (const item of items) {
-    const b = railEl('button', 'railHeadline newsPanelItem');
-    b.type = 'button';
-    b.append(railEl('span', 'hlTitle', item.title),
-      railEl('span', 'hlMeta', item.source +
-        (item.publishedAt ? ' · ' + JarvisRail.agoLabel(item.publishedAt) : '')));
-    b.addEventListener('click', () => {
-      if (window.jarvisAPI && window.jarvisAPI.hands)
-        window.jarvisAPI.hands.openUrl(item.link);
-    });
-    body.append(b);
-  }
-  body.append(hudEl('p', 'hudNote', 'BBC · CNN · Fox News · updated ' +
-    (JarvisRail.agoLabel(cache.news.fetchedAt) || 'time unknown') +
-    ' · tap a headline to open it in your browser'));
+        JarvisRail.linkAllowed(i.link, i.source)) : [];
+  JarvisDashboardUI.news(body, {
+    lang: lastLang, items,
+    updated: cache.news ? 'Updated · ' + (JarvisRail.agoLabel(cache.news.fetchedAt) || 'time unknown') : 'Headlines unavailable',
+    age: t => t ? JarvisRail.agoLabel(t) : '',
+    open: item => window.jarvisAPI?.hands?.openUrl(item.link),
+    refresh: async () => { const gen=body.dataset.gen; await refreshRail(true); if (!panelStale(body) && body.dataset.gen===gen) renderNewsPanel(); }
+  });
 }
 (function railCardClicks() {
   const routes = [

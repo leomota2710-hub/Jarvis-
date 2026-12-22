@@ -110,8 +110,8 @@
   // tts-1) are deprecated, shutdown 6 Jan 2027, replacement is Realtime.
   // They still answer today; app falls back to speechSynthesis after.
   const TTS_MODELS = ['gpt-4o-mini-tts', 'tts-1'];
-  const TTS_VOICE = 'cedar'; // masculine; accent steered by instructions
-  const TTS_FALLBACK_INSTRUCTIONS = 'Speak as a calm, refined British butler. Masculine, measured, dry wit, straight-faced, never theatrical. Read the text faithfully; do not add words.';
+  const TTS_VOICE = 'onyx'; // deeper masculine preset for classic TTS
+  const TTS_FALLBACK_INSTRUCTIONS = 'Speak as a calm, refined British butler. Deep resonant masculine baritone, deliberate measured pace, dry wit, straight-faced, never theatrical. Read the text faithfully; do not add words.';
   // Centralised personality (renderer/personality.js), resolved like
   // brain.js: window.JarvisPersonality in the renderer (loaded before
   // voice.js), require() in Node tests. Evaluated per call, not only

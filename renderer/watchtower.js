@@ -597,7 +597,7 @@
   }
 
   const api = {
-    detectCommand, parseTimedLine, detectConflicts,
+    detectCommand, parseDatePart, parseTimedLine, detectConflicts,
     buildApprovalCards, decideApproval, applyDecisions, cardId,
     pruneDecisions, refreshApprovals,
     composeWatchtower, MAX_CARDS, MAX_STORED_DECISIONS

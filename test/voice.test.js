@@ -76,7 +76,7 @@ const blob = (type) => ({ size: 1234, type });
   const sp = await V.synthesizeSpeech({ text: 'Hello Leo', apiKey: 'sk-test', fetchImpl: ttsOk });
   assert.strictEqual(ttsSeen.url, 'https://api.openai.com/v1/audio/speech');
   assert.strictEqual(ttsSeen.body.model, 'gpt-4o-mini-tts');
-  assert.strictEqual(ttsSeen.body.voice, 'cedar');
+  assert.strictEqual(ttsSeen.body.voice, 'onyx');
   assert.ok(/British/.test(ttsSeen.body.instructions));
   assert.strictEqual(sp.audio.byteLength, 3);
   // model gone -> tts-1 fallback (no instructions field); 429 no retry
