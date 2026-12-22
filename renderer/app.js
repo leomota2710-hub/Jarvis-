@@ -239,6 +239,33 @@ async function maybeSummariseHistory() {
 }
 let vaultNotes = [];
 let vaultVerified = false;
+let vaultInfoStatus = null, vaultLoadedPath = null, vaultLoadGeneration = 0;
+function memoryDiagnostic(lang=lastLang) {
+  const pt=lang==='pt';
+  if (!settings.vaultPath) return pt?'Escolha a pasta do repositório privado jarvis-memory.':'Choose your private jarvis-memory repository folder.';
+  const reasons={
+    missing:['Pasta não encontrada. Escolha novamente.','Folder not found. Choose it again.'],
+    'not-git':['Esta pasta não é um clone Git. Escolha o clone privado.','This folder is not a Git clone. Choose the private clone.'],
+    'git-unavailable':['Git não está disponível neste Mac.','Git is unavailable on this Mac.'],
+    'root-unavailable':['Não foi possível localizar a raiz Git.','Could not locate the Git root.'],
+    subfolder:['Você selecionou uma subpasta. Use a raiz verificada abaixo.','A subfolder was selected. Use the verified root below.'],
+    credentials:['O endereço Git contém credenciais. Remova-as antes de sincronizar.','The Git URL contains credentials. Remove them before syncing.'],
+    'remote-missing':['O clone não tem origin configurado. Escolha o clone privado.','The clone has no origin configured. Choose the private clone.'],
+    'remote-mismatch':['O origin de leitura ou envio não corresponde ao repositório privado autorizado.','The fetch or push origin does not match the authorized private repository.'],
+    'read-failed':['Não foi possível ler as notas. Confirme a pasta e permissões.','Could not read notes. Check the folder and permissions.'],
+    'check-failed':['Não foi possível verificar o Git. Tente verificar novamente.','Could not verify Git. Try verifying again.']
+  };
+  if(vaultVerified) return pt?'Raiz e destino Git verificados.':'Git root and destination verified.';
+  const issue=vaultInfoStatus?.verificationIssue;
+  return (reasons[issue]||['Verificando a memória…','Checking memory…'])[pt?0:1];
+}
+async function useVerifiedMemoryRoot() {
+  const root=vaultInfoStatus?.suggestedRoot;
+  if (!root || vaultLoadedPath!==settings.vaultPath) return false;
+  settings.vaultPath=root; store.set('settings',settings);
+  const input=$('#vaultPath'); if(input)input.value=root;
+  return loadVault(root);
+}
 // v0.24.1 TDZ fix: boot (refreshMemoryStatus -> renderRailAgents)
 // reads scoutTask long before the v0.24 power section below, so
 // these must initialise here. Declaring them later threw
@@ -262,14 +289,27 @@ if (horizon) {
   horizon.addEventListener('error', fallback);
   if (horizon.complete && !horizon.naturalWidth) fallback();
 }
+function setCommandNav(route) {
+  document.querySelectorAll('.navItem').forEach(n => {
+    const active = route && (n.dataset.nav || n.dataset.panel) === route;
+    n.classList.toggle('active', !!active);
+    if (active) n.setAttribute('aria-current','page'); else n.removeAttribute('aria-current');
+  });
+}
+function refreshHomeGreeting() {
+  const now=new Date(), lang=settings.replyLanguage==='pt-BR'?'pt':settings.replyLanguage==='en-GB'?'en':lastLang;
+  const h=$('#homeGreeting'), d=$('#homeDate');
+  if(h) h.textContent=JarvisCommandCenter.homeGreeting(now,lang,settings.formalPersona);
+  if(d) d.textContent=new Intl.DateTimeFormat(lang==='pt'?'pt-BR':'en-GB',{weekday:'long',day:'numeric',month:'long'}).format(now);
+}
 function setCommandView(view) {
   document.body.dataset.view = view;
-  document.querySelectorAll('.navItem').forEach(n => {
-    const active = view === 'chat' ? n.dataset.nav === 'conversation' : n.dataset.panel === 'chat';
-    n.classList.toggle('active', active);
-  });
+  setCommandNav(JarvisCommandCenter.activeRoute(view));
+  if (view === 'home') refreshHomeGreeting();
   if (view === 'chat') $('#messages').scrollTop = $('#messages').scrollHeight;
 }
+refreshHomeGreeting();
+setInterval(refreshHomeGreeting, 60000);
 // Particle humanoid (particles.js) mirrors every orb state; if it fails
 // to start, the CSS orb below stays visible as the fallback.
 const particleFace = (typeof JarvisParticles !== 'undefined')
@@ -343,16 +383,19 @@ function refreshMemoryStatus(state) {
   refreshLocalPriority();
   if (railMemory) railMemory.textContent = connected
     ? 'Memory connected · ' + vaultNotes.length + ' notes'
-    : chosen ? 'Memory: vault loaded, not verified'
+    : chosen ? 'Memory · needs review'
     : 'Memory: not connected';
   btn.textContent = connected ? 'Memory: connected · ' + vaultNotes.length + ' notes'
-    : chosen ? 'Memory: vault loaded, not verified' : 'Memory: not connected';
+    : chosen ? 'Memory · needs review' : 'Memory: not connected';
   btn.classList.toggle('live', connected);
+  btn.title = memoryDiagnostic();
+  const rootBtn=$('#useMemoryRoot'); if(rootBtn)rootBtn.hidden=!(chosen && vaultInfoStatus?.suggestedRoot && vaultLoadedPath===settings.vaultPath);
+  const verifyBtn=$('#verifyMemoryNow'); if(verifyBtn)verifyBtn.hidden=!chosen;
   panel.classList.toggle('connected', connected);
-  $('#memoryTitle').textContent = connected ? 'Memory connected' : chosen ? 'Vault chosen — verify it is jarvis-memory, then sync' : 'Memory not connected yet';
+  $('#memoryTitle').textContent = connected ? 'Memory connected' : chosen ? 'Memory verification' : 'Memory not connected yet';
   $('#memoryText').textContent = connected
     ? vaultNotes.length + ' notes loaded from your private jarvis-memory repo. ' + (settings.useVault === false ? 'Reading memory is off in Settings. ' : 'Jarvis reads them before answering. ') + (settings.writeMemory === false ? 'Journal writing is off in Settings.' : 'Each conversation is journalled.')
-    : 'Connect your private jarvis-memory vault once, and every brain here — plus Muse in chat — reads and journals the same memory. Nothing personal goes in the public code repo.';
+    : memoryDiagnostic();
   $('#memorySteps').hidden = false;
   renderRailAgents();
   if (state) $('#memoryText').textContent = state;
@@ -429,19 +472,34 @@ function announceBridgeResults() {
 }
 
 async function loadVault(expectedPath) {
-  // A sync chained for vault A must not reload vault B if Leo
-  // changed folders meanwhile (false-delivery guard).
   if (expectedPath && settings.vaultPath !== expectedPath) return false;
-  const pathToLoad = expectedPath || settings.vaultPath;
-  vaultNotes = []; vaultVerified = false;
+  const pathToLoad=expectedPath||settings.vaultPath;
+  const gen=++vaultLoadGeneration;
+  const current=()=>gen===vaultLoadGeneration && settings.vaultPath===pathToLoad;
+  if (pathToLoad!==vaultLoadedPath) {
+    vaultNotes=[]; vaultVerified=false; vaultInfoStatus=null; vaultLoadedPath=pathToLoad;
+    refreshMemoryStatus();
+  }
   if (!pathToLoad || !window.jarvisAPI) { refreshMemoryStatus(); return false; }
   try {
-    const r = await window.jarvisAPI.readVault(pathToLoad);
-    if (settings.vaultPath !== pathToLoad) return false; // changed mid-read
-    if (r.ok) { vaultNotes = r.notes; try { const info = window.jarvisAPI.vaultInfo ? await window.jarvisAPI.vaultInfo(pathToLoad) : null; vaultVerified = !!(info && info.isGit && info.verifiedRemote === true); } catch { vaultVerified = false; } $('#vaultStatus').textContent = 'Vault loaded: ' + vaultNotes.length + ' notes.'; refreshMemoryStatus(); announceBridgeResults(); return true; }
-    $('#vaultStatus').textContent = 'Vault error: ' + r.error; refreshMemoryStatus('Memory could not load: ' + r.error);
-  } catch (err) { $('#vaultStatus').textContent = 'Vault error: ' + err.message; refreshMemoryStatus('Memory could not load: ' + err.message); }
-  return false;
+    const [r,info]=await Promise.all([
+      window.jarvisAPI.readVault(pathToLoad),
+      window.jarvisAPI.vaultInfo ? window.jarvisAPI.vaultInfo(pathToLoad).catch(()=>null) : null
+    ]);
+    if(!current())return false;
+    vaultInfoStatus=info||{verificationIssue:'check-failed'};
+    vaultNotes=r.ok && Array.isArray(r.notes)?r.notes:[];
+    vaultVerified=!!(r.ok && info?.isGit && info.verifiedRemote===true);
+    if(!r.ok && !vaultInfoStatus.verificationIssue)vaultInfoStatus={verificationIssue:'read-failed'};
+    $('#vaultStatus').textContent= vaultVerified?'Vault verified: '+vaultNotes.length+' notes.':memoryDiagnostic();
+    refreshMemoryStatus();
+    if(vaultVerified)announceBridgeResults();
+    return !!r.ok;
+  } catch {
+    if(!current())return false;
+    vaultNotes=[]; vaultVerified=false; vaultInfoStatus={verificationIssue:'read-failed'};
+    $('#vaultStatus').textContent=memoryDiagnostic(); refreshMemoryStatus(); return false;
+  }
 }
 
 // Voice out: OpenAI TTS audio playback first (Electron speechSynthesis
@@ -697,8 +755,7 @@ document.querySelectorAll('.chip[data-chip]').forEach(c => c.addEventListener('c
 
 // v0.23 left nav rail: same panel routes as drawer chips.
 document.querySelectorAll('.navItem[data-panel]').forEach(n => n.addEventListener('click', () => {
-  document.querySelectorAll('.navItem').forEach(x => x.classList.remove('active'));
-  n.classList.add('active');
+  setCommandNav(n.dataset.panel);
   if (n.dataset.panel === 'watchtower') { setDrawer(false); renderCalendarPanel(lastLang); return; }
   const chip = document.querySelector('.chip[data-chip="' + n.dataset.panel + '"]');
   if (chip) chip.click();
@@ -712,7 +769,7 @@ document.querySelectorAll('.statusLink').forEach(n => n.addEventListener('click'
   document.querySelector('.navItem[data-panel="' + n.dataset.route + '"]')?.click();
 }));
 document.querySelector('.navItem[data-nav="news"]')?.addEventListener('click', () => {
-  document.querySelectorAll('.navItem').forEach(n => n.classList.toggle('active', n.dataset.nav==='news'));
+  setCommandNav('news');
   renderNewsPanel();
 });
 const composerMic = document.getElementById('composerMic');
@@ -1367,7 +1424,7 @@ async function chooseMemoryVault() {
   settings.vaultPath = p; const wasOff = settings.useVault === false; settings.useVault = true; store.set('settings', settings);
   const ok = await loadVault();
   const note = wasOff ? ' Memory reading was switched back on (it was off in Settings).' : '';
-  refreshMemoryStatus((ok ? 'Folder chosen.' : 'Folder chosen. If it is empty, copy vault-template into it, then Sync memory.') + note);
+  refreshMemoryStatus((ok && vaultVerified ? 'Folder verified.' : memoryDiagnostic()) + note);
 }
 // One chained vault sync for every caller (manual button,
 // Settings, bridge auto-send): syncs never run concurrently, and
@@ -1414,6 +1471,8 @@ async function syncMemory() {
   else refreshMemoryStatus('Sync stopped: ' + r.error);
 }
 $('#chooseMemoryVault')?.addEventListener('click', chooseMemoryVault);
+$('#verifyMemoryNow')?.addEventListener('click',async()=>{await loadVault();refreshMemoryStatus(memoryDiagnostic());});
+$('#useMemoryRoot')?.addEventListener('click',async()=>{await useVerifiedMemoryRoot();refreshMemoryStatus(memoryDiagnostic());});
 $('#syncMemoryNow')?.addEventListener('click', syncMemory);
 $('#saveSettings').addEventListener('click', async (e) => {
   e.preventDefault();
@@ -2576,6 +2635,7 @@ let panelGen = 0;
 function openPanel(title) {
   const panel = $('#panelView'), body = $('#panelBody');
   $('#panelTitle').textContent = title;
+  setCommandNav(JarvisCommandCenter.activeRoute(document.body.dataset.view, title));
   body.textContent = '';
   panel.hidden = false;
   panelGen++;
@@ -2929,6 +2989,9 @@ async function renderMemoryPanel(lang) {
   JarvisDashboardUI.memory(body, {
     lang, connected, notes: connected && !showcaseState.active ? vaultNotes : [],
     showcase: showcaseState.active,
+    diagnostic: showcaseState.active?'':memoryDiagnostic(lang),
+    verify: async()=>{await loadVault();if(!panelStale(body)&&body.dataset.gen===gen)renderMemoryPanel(lang);},
+    repairRoot: !showcaseState.active && vaultInfoStatus?.suggestedRoot ? async()=>{await useVerifiedMemoryRoot();if(!panelStale(body)&&body.dataset.gen===gen)renderMemoryPanel(lang);} : null,
     choose: async () => { await chooseMemoryVault(); if (!panelStale(body) && body.dataset.gen === gen) renderMemoryPanel(lang); },
     sync: async () => { await syncMemory(); if (!panelStale(body) && body.dataset.gen === gen) renderMemoryPanel(lang); }
   });
@@ -3148,7 +3211,7 @@ async function runSystemCheck(lang, opts) {
         : (showcaseState.active ? L('vault set', 'cofre definido') : settings.vaultPath) +
           ' · ' + vaultNotes.length + L(' notes', ' notas') },
     { id: 'sync', label: L('Memory sync remote', 'Remoto de sincronização'),
-      status: vault && vault.remoteRepo === 'jarvis-memory' ? 'pass' : 'warn',
+      status: vault && vault.verifiedRemote === true && vault.remoteRepo === 'jarvis-memory' ? 'pass' : 'warn',
       detail: vault && vault.remoteHasCredentials
         ? L('remote URL contains embedded credentials — remove them', 'URL do remoto tem credenciais embutidas — remove-as')
         : vault && vault.remoteRepo ? vault.remoteRepo

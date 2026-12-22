@@ -1,0 +1,11 @@
+const assert=require('assert');
+const fs=require('fs');
+const C=require('../renderer/command-center');
+for (const [title,route] of [['Memória','vault'],['Calendar','watchtower'],['Daily briefing','briefing'],['Notícias','news'],['Training','training'],['Projects','channel'],['Agents','agents']]) assert.strictEqual(C.routeForTitle(title),route);
+assert.strictEqual(C.homeGreeting(new Date(2026,1,1,9),'pt',true),'Bom dia, senhor.');
+assert.strictEqual(C.activeRoute('chat',null),'conversation');
+const html=fs.readFileSync(require.resolve('../renderer/index.html'),'utf8');
+assert.ok(html.includes('command-center.js')&&html.includes('command-center.css')&&html.includes('verifyMemoryNow')&&html.includes('useMemoryRoot'));
+const css=fs.readFileSync(require.resolve('../renderer/command-center.css'),'utf8');
+assert.ok(css.includes('body:not(.mini):not(.showcase)'));
+console.log('command-center.test.js PASS');

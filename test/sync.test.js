@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { syncVault, remoteProblem, sameDirectory } = require('../sync');
+const { syncVault, remoteProblem, sameDirectory, inspectVault } = require('../sync');
 
 (async () => {
   // Remote guardrails: private jarvis-memory only, no embedded tokens.
@@ -37,6 +37,19 @@ const { syncVault, remoteProblem, sameDirectory } = require('../sync');
   assert.strictEqual(await sameDirectory(mac, alias), true);
   assert.strictEqual(await sameDirectory(mac, path.join(alias, 'Memory')), false);
   assert.strictEqual(await sameDirectory(mac, path.join(tmp, 'does-not-exist')), false);
+  const good = 'https://github.com/leomota2710-hub/jarvis-memory.git';
+  const inspectRunner = (push=good,fetch=good) => async args => ({ok:true,out:args.includes('--is-inside-work-tree')?'true':args.includes('--show-toplevel')?mac:args.includes('--push')?push:fetch});
+  assert.strictEqual((await inspectVault(alias,inspectRunner())).verifiedRemote,true);
+  const nested = await inspectVault(path.join(alias,'Memory'),inspectRunner());
+  assert.strictEqual(nested.verificationIssue,'subfolder');
+  assert.strictEqual(nested.suggestedRoot,mac);
+  const wrong = await inspectVault(path.join(alias,'Memory'),inspectRunner('https://github.com/other/jarvis-memory.git'));
+  assert.strictEqual(wrong.verificationIssue,'remote-mismatch');
+  assert.strictEqual(wrong.suggestedRoot,null);
+  const creds = await inspectVault(alias,inspectRunner('https://user:TOKEN@github.com/leomota2710-hub/jarvis-memory.git'));
+  assert.strictEqual(creds.verificationIssue,'credentials');
+  assert.ok(!JSON.stringify(creds).includes('TOKEN'));
+  assert.strictEqual((await inspectVault(path.join(tmp,'missing'))).verificationIssue,'missing');
   const rejectSubfolder = await syncVault(path.join(alias, 'Memory'), undefined, bare);
   assert.strictEqual(rejectSubfolder.ok, false);
   assert.match(rejectSubfolder.error, /not a subfolder/);

@@ -63,6 +63,13 @@
     const title=e('div','memoryTitle');title.append(e('div','dashEyebrow',l('MEMÓRIA COMPARTILHADA','SHARED MEMORY')),e('h2','',l('Rede neural','Neural network')),e('p','',opts.connected?l('Cofre verificado · ','Vault verified · ')+opts.notes.length+l(' notas carregadas',' loaded notes'):l('Cofre não verificado','Vault not verified')));
     const graph=e('canvas','neuralGraph');graph.setAttribute('role','img');graph.setAttribute('aria-label',l('Ilustração de cérebro e contagem por categoria','Brain illustration and category counts'));hero.append(title,graph);body.append(hero);neural(graph,groups);
     const tools=e('div','dashActions');tools.append(button(l('Sincronizar','Sync memory'),opts.sync),button(l('Escolher cofre','Choose vault'),opts.choose));body.append(tools);
+    if(!opts.showcase && !opts.connected){
+      const diagnostic=e('section','dashCard memoryDiagnostic');
+      diagnostic.append(e('h3','',l('Verificação da memória','Memory verification')),e('p','',opts.diagnostic||l('Escolha o cofre privado.','Choose the private vault.')));
+      if(opts.verify)diagnostic.append(button(l('Verificar novamente','Verify again'),opts.verify));
+      if(opts.repairRoot)diagnostic.append(button(l('Usar raiz verificada','Use verified root'),opts.repairRoot));
+      body.append(diagnostic);
+    }
     if(!opts.connected || opts.showcase) return;
     const groupsEl=e('div','memoryGroups'), list=e('div','dashCard memoryList'), preview=e('div','dashCard memoryPreview');let selected='All';
     const search=e('input','dashInput');search.type='search';search.placeholder=l('Buscar notas pelo título…','Search note titles…');search.setAttribute('aria-label',search.placeholder);

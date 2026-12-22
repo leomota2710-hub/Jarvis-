@@ -4,14 +4,17 @@
 // is refused as a sync target so personal notes can never land there.
 const { execFile } = require('child_process');
 const path = require('path');
-const { realpath } = require('fs/promises');
+const { realpath, stat } = require('fs/promises');
 
 // macOS exposes /var via /private/var; Git may report the physical
 // path while the folder picker supplies its alias. Resolve both,
 // failing closed if either path no longer exists.
 async function sameDirectory(a, b) {
   if (!a || !b || !path.isAbsolute(a) || !path.isAbsolute(b)) return false;
-  try { return (await realpath(a)) === (await realpath(b)); }
+  try {
+    const [x,y] = await Promise.all([stat(a,{bigint:true}),stat(b,{bigint:true})]);
+    return x.isDirectory() && y.isDirectory() && ((x.ino !== 0n && x.dev === y.dev && x.ino === y.ino) || (await realpath(a)) === (await realpath(b)));
+  }
   catch { return false; }
 }
 
@@ -24,21 +27,53 @@ function remoteProblem(url, testLocalRemote) {
   if (/^https?:\/\/[^/@\s]+@/i.test(u)) return 'Remote URL contains embedded credentials. Remove them; Jarvis uses your normal git login, never a stored token.';
   if (PUBLIC_APP_REPO.test(u)) return 'Refused: that remote is the public Jarvis app repo. Memory syncs only to your PRIVATE jarvis-memory repo.';
   if (testLocalRemote && u === testLocalRemote) return null;
-  if (!/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)leomota2710-hub\/jarvis-memory(?:\.git)?$/i.test(u))
+  if (!/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)leomota2710-hub\/jarvis-memory(?:\.git)?\/?$/i.test(u))
     return 'Refused: memory sync only targets the authorized GitHub jarvis-memory repository. Keep it private.';
   return null;
 }
 
-function makeRunner(vaultPath) {
+function makeRunner(vaultPath, timeout = 120000) {
   return (args) => new Promise((resolve) => {
     execFile('git', ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', ...args], {
-      cwd: vaultPath, timeout: 120000, maxBuffer: 4e6,
+      cwd: vaultPath, timeout, maxBuffer: 4e6,
       env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' })
     }, (err, stdout, stderr) => resolve({
       ok: !err, code: err && typeof err.code === 'number' ? err.code : 0,
       out: String(stdout || '').trim(), err: String(stderr || '').trim()
     }));
   });
+}
+
+// Read-only diagnosis; never reveal remote URLs or change Git configuration.
+async function inspectVault(vaultPath, run) {
+  const result = {ok:true,exists:false,isGit:false,remoteRepo:null,remoteHasCredentials:false,verifiedRemote:false,verificationIssue:'missing',suggestedRoot:null};
+  if (typeof vaultPath !== 'string' || !path.isAbsolute(vaultPath) || vaultPath.length > 1000) return result;
+  try { result.exists = (await stat(vaultPath)).isDirectory(); } catch {}
+  if (!result.exists) return result;
+  run = run || makeRunner(vaultPath,15000);
+  const inside = await run(['rev-parse','--is-inside-work-tree']);
+  if (!inside.ok || inside.out !== 'true') {
+    result.verificationIssue = (await run(['--version'])).ok ? 'not-git' : 'git-unavailable';
+    return result;
+  }
+  result.isGit = true;
+  const root = await run(['rev-parse','--show-toplevel']);
+  if (!root.ok || !path.isAbsolute(root.out)) { result.verificationIssue='root-unavailable'; return result; }
+  const fetch = await run(['remote','get-url','--all','origin']);
+  const push = await run(['remote','get-url','--push','--all','origin']);
+  const urls = [fetch,push].map(r=>r.ok?r.out:'');
+  result.remoteHasCredentials = urls.some(u=>/https?:\/\/[^/@\s]+@/i.test(u));
+  if (result.remoteHasCredentials) { result.verificationIssue='credentials'; return result; }
+  if (urls.some(u=>!u)) { result.verificationIssue='remote-missing'; return result; }
+  if (urls.some(u=>remoteProblem(u))) { result.verificationIssue='remote-mismatch'; return result; }
+  result.remoteRepo='jarvis-memory';
+  if (!(await sameDirectory(root.out,vaultPath))) {
+    result.verificationIssue='subfolder';
+    try { if ((await stat(root.out)).isDirectory()) result.suggestedRoot=root.out; } catch {}
+    return result;
+  }
+  result.verifiedRemote=true; result.verificationIssue=null;
+  return result;
 }
 
 // run: async (argsArray) => {ok, out, err}. Injectable for tests.
@@ -119,4 +154,4 @@ async function syncVault(vaultPath, run, testLocalRemote) {
   return { ok: true, steps, branch: branch.out };
 }
 
-module.exports = { syncVault, remoteProblem, sameDirectory };
+module.exports = { syncVault, remoteProblem, sameDirectory, inspectVault };
