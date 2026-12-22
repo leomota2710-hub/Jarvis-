@@ -2,6 +2,9 @@ const { app, BrowserWindow, ipcMain, dialog, session, screen, systemPreferences,
 const path = require('path');
 const fs = require('fs/promises');
 const { createCredentialStore } = require('./credentials');
+const { acquireSingleInstance, focusOrCreate } = require('./single-instance');
+// Quit a duplicate process before it registers IPC or touches local state.
+if (!acquireSingleInstance(app, () => focusOrCreate(() => mainWin, createWindow))) return;
 let credentialStore;
 function credentials() { return credentialStore || (credentialStore = createCredentialStore(safeStorage, app.getPath('userData'))); }
 ipcMain.handle('credentials:load', async e => {
@@ -21,6 +24,7 @@ let fullWasMaximized = false, fullWasFullScreen = false;
 const floating = require('./renderer/floating');
 
 function createWindow() {
+  if (mainWin && !mainWin.isDestroyed()) return focusOrCreate(() => mainWin, createWindow);
   const win = new BrowserWindow({
     width: 1280, height: 860, minWidth: 900, minHeight: 640,
     backgroundColor: '#000000', title: 'Jarvis',
@@ -221,7 +225,7 @@ ipcMain.handle('rail:news', async (e) => {
 
 app.whenReady().then(() => { configureMediaPermissions(); createWindow(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+app.on('activate', () => { if (app.isReady()) focusOrCreate(() => mainWin, createWindow); });
 
 // Obsidian vault: pick a folder
 ipcMain.handle('vault:pick', async () => {

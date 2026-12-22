@@ -1,0 +1,32 @@
+const assert = require('node:assert/strict');
+const {EventEmitter}=require('node:events');
+const {acquireSingleInstance,focusOrCreate}=require('../single-instance');
+function app(lock, ready=true) {
+  const a=new EventEmitter();
+  a.requestSingleInstanceLock=()=>lock;
+  a.isReady=()=>ready;
+  a.quit=()=>{a.quitted=true;};
+  return a;
+}
+let second=0;
+const duplicate=app(false);
+assert.equal(acquireSingleInstance(duplicate,()=>second++),false);
+assert.equal(duplicate.quitted,true);
+assert.equal(duplicate.listenerCount('second-instance'),0);
+const primary=app(true);
+assert.equal(acquireSingleInstance(primary,()=>second++),true);
+primary.emit('second-instance');assert.equal(second,1);
+const starting=app(true,false);
+acquireSingleInstance(starting,()=>second++);
+starting.emit('second-instance');assert.equal(second,1);
+let created=0,focused=0,restored=0,shown=0;
+const win={isDestroyed:()=>false,isMinimized:()=>true,isVisible:()=>false,restore:()=>restored++,show:()=>shown++,focus:()=>focused++};
+focusOrCreate(()=>win,()=>created++);
+assert.deepEqual([created,focused,restored,shown],[0,1,1,1]);
+focusOrCreate(()=>null,()=>created++);
+focusOrCreate(()=>({isDestroyed:()=>true}),()=>created++);
+assert.equal(created,2);
+const main=require('fs').readFileSync(require.resolve('../main.js'),'utf8');
+assert.ok(main.includes('if (!acquireSingleInstance(app,'));
+assert.ok(main.indexOf('if (!acquireSingleInstance(app,') < main.indexOf('ipcMain.handle('));
+console.log('single-instance.test.js PASS');
