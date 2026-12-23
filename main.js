@@ -1,22 +1,40 @@
-const { app, BrowserWindow, ipcMain, dialog, session, screen, systemPreferences, desktopCapturer, clipboard, shell: electronShell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, screen, systemPreferences, desktopCapturer, clipboard, safeStorage, shell: electronShell } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
+const { createCredentialStore } = require('./credentials');
+const { acquireSingleInstance, focusOrCreate } = require('./single-instance');
+// Quit a duplicate process before it registers IPC or touches local state.
+if (!acquireSingleInstance(app, () => focusOrCreate(() => mainWin, createWindow))) return;
+const { readLocalProfile } = require('./local-profile');
+const localProfile = readLocalProfile();
+ipcMain.on('profile:read', e => {
+  e.returnValue = isOurSender(e) ? {weather:localProfile.weather,scheduledJobs:localProfile.scheduledJobs,legacyGoals:localProfile.legacyGoals,missionLabels:localProfile.missionLabels} : {};
+});
+let credentialStore;
+function credentials() { return credentialStore || (credentialStore = createCredentialStore(safeStorage, app.getPath('userData'))); }
+ipcMain.handle('credentials:load', async e => {
+  if (!isOurSender(e)) return { ok: false };
+  try { return { ok: true, ...await credentials().load() }; } catch { return { ok: false }; }
+});
+ipcMain.handle('credentials:save', async (e, values) => {
+  if (!isOurSender(e)) return { ok: false };
+  try { await credentials().save(values); return { ok: true }; } catch { return { ok: false }; }
+});
 
-// Floating mini mode state (renderer/floating.js holds the pure
-// geometry): the full-size bounds are remembered so expanding
-// returns Leo exactly where he was.
 let mainWin = null, miniMode = false, fullBounds = null;
 let fullWasMaximized = false, fullWasFullScreen = false;
 const floating = require('./renderer/floating');
 
 function createWindow() {
+  if (mainWin && !mainWin.isDestroyed()) return focusOrCreate(() => mainWin, createWindow);
   const win = new BrowserWindow({
     width: 1280, height: 860, minWidth: 900, minHeight: 640,
     backgroundColor: '#000000', title: 'Jarvis',
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true, nodeIntegration: false, sandbox: true
+      contextIsolation: true, nodeIntegration: false, sandbox: true,
+      autoplayPolicy: 'no-user-gesture-required'
     }
   });
   // The renderer is a local file with API keys in local storage: it
@@ -24,19 +42,14 @@ function createWindow() {
   // through the explicit, approval-gated hands IPC instead.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith('file://')) event.preventDefault();
+    event.preventDefault();
   });
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  mainWin = win; miniMode = false; fullBounds = null;
+  mainWin = win;
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html')); miniMode = false; fullBounds = null;
   fullWasMaximized = false; fullWasFullScreen = false;
-  win.on('closed', () => { if (mainWin === win) mainWin = null; });
+  win.on('closed', () => { systemVoice.stop(); if (mainWin === win) mainWin = null; });
 }
 
-// ---------- Floating mini mode ----------
-// Compact always-on-top orb Leo can drag anywhere (CSS app-region
-// in the renderer); expanding restores the saved full bounds and
-// drops always-on-top. Boolean payload only; no other window
-// control is exposed to the renderer.
 ipcMain.handle('window:setMini', async (e, on) => {
   // Only our own window may move itself; boolean payload only.
   if (typeof on !== 'boolean' || !mainWin || mainWin.isDestroyed() ||
@@ -44,8 +57,6 @@ ipcMain.handle('window:setMini', async (e, on) => {
     return { ok: false, mini: miniMode };
   if (on === miniMode) return { ok: true, mini: miniMode };
   if (on) {
-    // Normal bounds, not fullscreen/maximized bounds, so expanding
-    // restores the exact window Leo had (state flags included).
     fullBounds = mainWin.getNormalBounds();
     fullWasMaximized = mainWin.isMaximized();
     fullWasFullScreen = mainWin.isFullScreen();
@@ -106,8 +117,6 @@ function micStatus() {
   try { return systemPreferences.getMediaAccessStatus('microphone'); }
   catch { return 'unknown'; }
 }
-// Renderer calls this on Talk click (lazy: prompt appears where Leo
-// clicked, never at launch, macOS only ever asks once).
 ipcMain.handle('mic:request', async () => {
   const appName = app.isPackaged ? app.getName() : 'Electron';
   if (process.platform !== 'darwin') return { ok: true, status: 'granted', appName };
@@ -131,15 +140,12 @@ ipcMain.handle('mic:openSettings', async () => {
   return { ok: true };
 });
 
-// ---------- Optional local voice provider (e.g. VoiceStudio) ----------
-// Classic TTS only; default off in Settings. The request runs here
-// in main, not the renderer: the renderer's CSP stays locked to the
-// three brain APIs (no broad http: allowance for LAN addresses) and
-// a local server without CORS headers still works. The shared
-// validator (renderer/localvoice.js) re-checks the URL here, so a
-// hand-edited settings blob can never point Jarvis at a public
-// host. No API key is accepted or forwarded — local voice is
-// unauthenticated on Leo's private network by design.
+// Local speech fallback when cloud audio or Electron synthesis is unavailable.
+const systemVoice=require('./system-voice').createSystemVoice();
+ipcMain.handle('systemVoice:speak', (e,payload)=>isOurSender(e)?systemVoice.speak(payload):{ok:false});
+ipcMain.handle('systemVoice:stop', e=>{if(!isOurSender(e))return {ok:false};systemVoice.stop();return {ok:true};});
+app.on('before-quit',()=>systemVoice.stop());
+
 const localVoice = require('./renderer/localvoice');
 ipcMain.handle('localVoice:tts', async (_e, payload) => {
   try {
@@ -203,14 +209,14 @@ ipcMain.handle('rail:news', async (e) => {
     if (r.status === 'fulfilled' && r.value.length) lists.push(r.value);
     else failed.push(rail.NEWS_FEEDS[i].source);
   });
-  const items = rail.mergeHeadlines(lists);
+  const items = rail.mergeHeadlines(lists, 25);
   return { ok: items.length > 0, items, failed, fetchedAt: Date.now(),
     error: items.length ? null : 'No headlines returned' };
 });
 
 app.whenReady().then(() => { configureMediaPermissions(); createWindow(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+app.on('activate', () => { if (app.isReady()) focusOrCreate(() => mainWin, createWindow); });
 
 // Obsidian vault: pick a folder
 ipcMain.handle('vault:pick', async () => {
@@ -226,6 +232,11 @@ ipcMain.handle('vault:read', async (_e, vaultPath) => {
     if (depth > 6 || notes.length >= 200) return;
     let entries;
     try { entries = await fs.readdir(dir, { withFileTypes: true }); } catch (err) { throw err; }
+    entries.sort((a, b) => {
+      const rank = ent => /^(memory|profile\.md|briefing\.md|decisions\.md|tasks\.md|agents\.md|journal|conversations)$/i.test(ent.name) ? 0 : 1;
+      return Number(a.isDirectory()) - Number(b.isDirectory()) || rank(a) - rank(b) || b.name.localeCompare(a.name);
+    });
+    if (/(?:journal|conversations)$/i.test(path.basename(dir))) entries = entries.slice(0, 40);
     for (const ent of entries) {
       if (notes.length >= 200) break;
       if (ent.name.startsWith('.')) continue;
@@ -233,14 +244,19 @@ ipcMain.handle('vault:read', async (_e, vaultPath) => {
       if (ent.isDirectory()) await walk(full, depth + 1);
       else if (ent.isFile() && ent.name.toLowerCase().endsWith('.md')) {
         try {
-          const text = await fs.readFile(full, 'utf8');
           const rel = path.relative(vaultPath, full);
           // Append-only queue/report notes: the NEWEST lines are
           // the point, so read the tail — head truncation would
           // hide bridge results once tasks.md passes 20k chars.
-          const tail = /(^|\/)Memory\/(tasks|agents)\.md$/i.test(rel);
-          notes.push({ path: rel,
-            text: tail ? text.slice(-20000) : text.slice(0, 20000) });
+          const tail = /(^|\/)Memory\/(?:tasks\.md|agents\.md|(?:journal|conversations)\/\d{4}-\d{2}-\d{2}\.md)$/i.test(rel);
+          const handle = await fs.open(full, 'r');
+          try {
+            const { size } = await handle.stat();
+            const bytes = Buffer.alloc(Math.min(size, 80000));
+            const { bytesRead } = await handle.read(bytes, 0, bytes.length, tail ? Math.max(0, size - bytes.length) : 0);
+            const text = bytes.subarray(0, bytesRead).toString('utf8');
+            notes.push({ path: rel, text: tail ? text.slice(-20000) : text.slice(0, 20000) });
+          } finally { await handle.close(); }
         } catch { /* skip unreadable */ }
       }
     }
@@ -265,6 +281,15 @@ function isOurSender(e) {
   return !!(mainWin && !mainWin.isDestroyed() && e &&
     e.sender === mainWin.webContents);
 }
+let mnemonicStore;
+ipcMain.handle('mnemosyne:action', (e, action, payload) => {
+  if (!isOurSender(e)) return {ok:false,error:'refused'};
+  try {
+    mnemonicStore ||= require('./mnemonic-store').createStore(app.getPath('userData'));
+    return mnemonicStore.dispatch(action,payload);
+  } catch { return {ok:false,error:'unavailable'}; }
+});
+app.on('before-quit',()=>{try{mnemonicStore?.close();}catch{}});
 ipcMain.handle('vault:appendJournal', async (e, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const { vaultPath, dateISO, entry } = payload || {};
@@ -275,11 +300,6 @@ ipcMain.handle('vault:appendJournal', async (e, payload) => {
   });
 });
 
-// Second-brain capture: append to Inbox/YYYY-MM-DD.md. The renderer
-// calls this only on Leo's explicit "capture: <thought>" command
-// with vault writing on; the entry must be exactly one bullet line
-// (secondbrain.js captureEntry shape), so a thought can never
-// break out into headings/frontmatter or smuggle extra notes.
 ipcMain.handle('vault:appendInbox', async (e, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const { vaultPath, dateISO, entry } = payload || {};
@@ -313,9 +333,6 @@ ipcMain.handle('vault:appendNote', async (e, payload) => {
     entry: typeof entry === 'string' ? redactSecrets(entry) : entry });
 });
 
-// Editor video job: Leo picks the file himself; the path stays in
-// main (renderer gets name/size only). ffmpeg/ffprobe probed with
-// fixed argv; absence is reported honestly, never faked.
 let pickedVideoPath = null;
 ipcMain.handle('editor:pickVideo', async (e) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
@@ -359,34 +376,16 @@ ipcMain.handle('vault:appendBriefingTask', async (e, payload) => {
 // Vault info for "system check": path exists? git repo? sync remote?
 // Only the remote's repo name is returned — never the full URL, which
 // could carry a username or embedded credentials.
-ipcMain.handle('vault:info', async (_e, vaultPath) => {
-  if (!vaultPath || typeof vaultPath !== 'string') return { ok: false, error: 'No vault path set' };
-  let exists = false;
-  try { exists = (await fs.stat(vaultPath)).isDirectory(); } catch { exists = false; }
-  if (!exists) return { ok: true, exists: false, isGit: false, remoteRepo: null };
-  const { execFile: execFileCb } = require('child_process');
-  const git = (args) => new Promise(res => execFileCb('git', ['-c', 'core.fsmonitor=false', ...args],
-    { cwd: vaultPath, timeout: 15000, env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: '0' }) },
-    (err, stdout) => res(err ? '' : String(stdout || '').trim())));
-  const inside = await git(['rev-parse', '--is-inside-work-tree']);
-  let remoteRepo = null, remoteHasCredentials = false;
-  if (inside === 'true') {
-    const url = await git(['remote', 'get-url', 'origin']);
-    // Embedded credentials (https://user:TOKEN@host/...) must never reach
-    // the renderer, chat history or the spoken summary.
-    remoteHasCredentials = /^https?:\/\/[^/@\s]+@/i.test(url);
-    if (url && !remoteHasCredentials) {
-      const base = url.replace(/\/+$/, '').split(/[/:]/).pop().replace(/\.git$/, '');
-      if (/^[A-Za-z0-9._-]{1,100}$/.test(base)) remoteRepo = base;
-    }
-  }
-  return { ok: true, exists: true, isGit: inside === 'true', remoteRepo, remoteHasCredentials };
+ipcMain.handle('vault:info', async (e, vaultPath) => {
+  if (!isOurSender(e)) return { ok:false, error:'Refused' };
+  try { return await inspectVault(vaultPath, undefined, localProfile.memoryRemote); }
+  catch { return { ok:false, verifiedRemote:false, verificationIssue:'check-failed' }; }
 });
 
 // Shared-memory bridge: sync vault <-> private jarvis-memory repo (sync.js)
-const { syncVault } = require('./sync');
+const { syncVault, inspectVault } = require('./sync');
 ipcMain.handle('vault:sync', async (_e, vaultPath) => {
-  try { return await syncVault(vaultPath); }
+  try { if (!isOurSender(_e)) return { ok: false, error: 'Refused' }; return await syncVault(vaultPath, undefined, undefined, localProfile.memoryRemote); }
   catch (err) { return { ok: false, error: String(err.message || err) }; }
 });
 
@@ -532,13 +531,6 @@ ipcMain.handle('hands:trashCache', async (_e, p) => {
 });
 
 
-// ---------- v0.24 eyes + research + extra power ----------
-// Screenshot ONLY on Leo's confirmed command (renderer confirm
-// card first): one still image of the primary display, returned
-// to the renderer for the vision brain, never saved to disk,
-// never streamed. macOS Screen Recording permission is reported
-// honestly; a denied/empty capture is a refusal with the exact
-// Settings path, never a black image passed off as his screen.
 const power = require('./renderer/power');
 ipcMain.handle('eyes:capture', async (e) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
@@ -723,8 +715,6 @@ ipcMain.handle('hands:findFiles', async (e, payload) => {
   const files = power.shapeFileResults(r.out.split('\n'), os.homedir());
   return { ok: true, files, query: q };
 });
-// Media + lock: fixed osascript templates from power.js, action
-// allowlisted there and re-checked here. No Leo text in scripts.
 ipcMain.handle('hands:media', async (e, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   if (process.platform !== 'darwin') return { ok: false, error: 'macOS only' };

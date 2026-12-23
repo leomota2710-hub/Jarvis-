@@ -1,18 +1,6 @@
-// Jarvis optional local voice provider (e.g. VoiceStudio, the
-// open-source local ElevenLabs alternative): an OpenAI-compatible
-// speech endpoint on Leo's own machine / private network.
-// Default OFF. Classic TTS only — real-time voice is unchanged.
-// The OpenAI key is NEVER sent to this provider: no auth header.
-// Works in renderer, Electron main (require) and Node tests
-// (mocked fetch, no live calls).
 (function (global) {
   'use strict';
 
-  // window.fetch throws "Illegal invocation" when extracted and
-  // called with the wrong receiver (Leo live on v0.9 realtime:
-  // this._fetch = global.fetch, then this._fetch() ran with the
-  // client as `this`, not Window). Bind fetch — injected or
-  // global — to the global object before it is ever called.
   function bindFetch(fetchImpl) {
     return typeof fetchImpl === 'function' ? fetchImpl.bind(global) : fetchImpl;
   }
@@ -121,15 +109,8 @@
     return { ok: true, baseUrl: url.origin + path };
   }
 
-  // Settings normalisation for boot/storage: default OFF, only an
-  // explicit true enables, an invalid URL disables (never silently
-  // sends text somewhere unvalidated), voice name trimmed/capped.
-  // The typed URL is preserved so Leo can fix it in Settings.
   function normalizeLocalVoice(raw) {
     const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
-    // Only a MISSING baseUrl defaults. A present-but-blank/non-string
-    // value is corrupt storage: disable, never silently substitute
-    // the default endpoint Leo did not ask for.
     const baseUrl = src.baseUrl === undefined ? DEFAULT_BASE_URL
       : typeof src.baseUrl === 'string' ? src.baseUrl.trim() : '';
     const check = validateLocalVoiceUrl(baseUrl);
@@ -216,8 +197,8 @@
   // Returns {audio, contentType, provider:'local', modelUsed}.
   async function synthesizeLocalSpeech(opts) {
     const text = String((opts && opts.text) || '').trim();
-    if (!text) throw new Error('Nothing to say out loud, Leo.');
-    if (text.length > 4000) throw new Error('That reply is too long to speak in one go, Leo.');
+    if (!text) throw new Error('Nothing to say out loud, User.');
+    if (text.length > 4000) throw new Error('That reply is too long to speak in one go, User.');
     const url = endpoint(opts && opts.baseUrl, '/audio/speech');
     const fetchImpl = bindFetch((opts && opts.fetchImpl) || global.fetch);
     if (typeof fetchImpl !== 'function') {
@@ -230,9 +211,6 @@
     try {
       result = await fetchWithTimeout(fetchImpl, url, {
         method: 'POST',
-        // Never follow a redirect: a private endpoint must not be
-        // able to bounce Leo's reply text (307/308 keep the body)
-        // to a public host. A redirect is a failure -> fallback.
         redirect: 'error',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body)
@@ -287,10 +265,6 @@
     }
   }
 
-  // System-check row. Disabled = 'info' (optional, not a problem,
-  // excluded from pass/total by aggregateSystemCheck). Enabled but
-  // unreachable/invalid = 'warn' (fallback exists, but Leo asked
-  // for local voice and it is not there). Reachable = 'pass'.
   function localVoiceSystemCheck(opts) {
     const o = opts || {};
     const pt = o.lang === 'pt';

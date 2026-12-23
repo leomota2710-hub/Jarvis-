@@ -14,10 +14,10 @@ assert.deepStrictEqual([b.agent, b.task, b.bridge, b.lang],
   ['Muse', 'check my email', true, 'en']);
 b = B.parseBridgeRequest('pede ao Muse para reservar o voo do meu irmão');
 assert.deepStrictEqual([b.task, b.lang], ['reservar o voo do meu irmão', 'pt']);
-b = B.parseBridgeRequest('manda para o Muse: envia um email ao William');
-assert.deepStrictEqual([b.task, b.lang], ['envia um email ao William', 'pt']);
-b = B.parseBridgeRequest('Muse, book the flight to Olbia');
-assert.strictEqual(b.task, 'book the flight to Olbia');
+b = B.parseBridgeRequest('manda para o Muse: envia um email ao Alex');
+assert.deepStrictEqual([b.task, b.lang], ['envia um email ao Alex', 'pt']);
+b = B.parseBridgeRequest('Muse, book the flight to Example Airport');
+assert.strictEqual(b.task, 'book the flight to Example Airport');
 b = B.parseBridgeRequest('Jarvis, ask Muse to build the next feature');
 assert.strictEqual(b.task, 'build the next feature');
 b = B.parseBridgeRequest('send this to Muse: edit and publish the video');
@@ -31,12 +31,12 @@ for (const s of ['Muse is great', 'what does Muse think about this?',
 
 // Intents integration: bridge beats the in-app send refusal,
 // confirm tier, honest description with latency + approvals.
-const intent = I.parseIntent('ask Muse to send an email to William');
+const intent = I.parseIntent('ask Muse to send an email to Alex');
 assert.strictEqual(intent.bridge, true);
 assert.strictEqual(I.tierFor(intent), 'confirm');
 assert.ok(/every 15 minutes/.test(I.describeIntent(intent)));
 assert.ok(/approvals happen in Muse chat/.test(I.describeIntent(intent)));
-assert.strictEqual(I.parseIntent('send an email to William').type, 'denied',
+assert.strictEqual(I.parseIntent('send an email to Alex').type, 'denied',
   'direct in-app send still refused honestly');
 assert.ok(/ask Muse to send/.test(I.deniedLine({ reason: 'send', lang: 'en' })));
 assert.strictEqual(I.parseIntent('assign to Editor: edit my video').agent,
@@ -59,7 +59,7 @@ const tasks = [
   '- [handoff] Muse: check my email (2026-12-22) — via Jarvis bridge; Muse executes',
   '- [working] Muse: check my email (2026-12-22) — Muse on it',
   '- [done] Muse: check my email (2026-12-22) — 3 important, result in Memory/work/claude-2026-12-22-result.md',
-  '- [needs-ok] Publisher: post the video (2026-12-22) — draft saved; action awaits Leo OK',
+  '- [needs-ok] Publisher: post the video (2026-12-22) — draft saved; action awaits User OK',
   '- [done] Scriptwriter: write a hook (2026-12-22) — Memory/work/scriptwriter-2026-12-22.md',
   '- [needs-ok] Muse: book the flight (2026-12-22) — exact total €57.97, approve in Muse chat'
 ].join('\n');
@@ -95,7 +95,7 @@ for (const sync of [{ configured: false, ok: false },
                     null]) {
   const line = B.deliveryLine(sync, 'en');
   assert.ok(!/^Sent to Muse/.test(line), 'never fake delivery');
-  assert.ok(/Sync memory/.test(line), 'tells Leo how to send it');
+  assert.ok(/Sync memory/.test(line), 'tells User how to send it');
   assert.ok(/not reached/.test(line), 'honest about not arriving');
 }
 assert.ok(/15 minutes/.test(B.deliveryLine({ configured: true, ok: true }, 'en')));
@@ -124,7 +124,7 @@ assert.ok(/announceBridgeResults\(\)/.test(app), 'result notice after vault load
 const index = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'index.html'), 'utf8');
 assert.ok(/<script src="bridge\.js"><\/script>/.test(index), 'bridge.js loaded');
 const pkg = require('../package.json');
-assert.strictEqual(pkg.version, '0.26.1');
+assert.strictEqual(pkg.version, '0.33.0');
 assert.ok(/bridge\.test\.js/.test(pkg.scripts.test), 'bridge tests in npm test');
 const changelog = fs.readFileSync(
   path.join(__dirname, '..', 'renderer', 'changelog.js'), 'utf8');
@@ -134,7 +134,7 @@ assert.ok(/v0\.26\.0/.test(changelog) && /2026-12-22/.test(changelog));
 // --- Senior Dev v0.26 regressions ---
 assert.strictEqual(B.parseBridgeRequest('ask Muse: check email').task, 'check email');
 assert.strictEqual(B.parseBridgeRequest('tell Muse: check email').task, 'check email');
-assert.strictEqual(B.parseBridgeRequest('Muse, email William').lang, 'en');
+assert.strictEqual(B.parseBridgeRequest('Muse, email Alex').lang, 'en');
 assert.strictEqual(B.parseBridgeRequest('Muse, tell me a joke'), null, 'chat imperative stays chat');
 assert.strictEqual(B.parseBridgeRequest('Muse, show me the weather'), null);
 assert.ok(B.parseBridgeRequest('ask Muse to ' + 'x'.repeat(500)).task.length <= 380,
@@ -171,7 +171,7 @@ assert.ok(/secret-shaped|looks like a secret/.test(sync), 'sync refuses secret f
 assert.strictEqual(B.bridgeTasks(
   '- [done] Editor: edit video (2026-12-22) — plan saved; Muse executes').length, 1);
 assert.strictEqual(B.bridgeTasks(
-  '- [needs-ok] Publisher: post video (2026-12-22) — draft saved; action (heavy, Muse executes) awaits Leo OK').length, 1);
+  '- [needs-ok] Publisher: post video (2026-12-22) — draft saved; action (heavy, Muse executes) awaits User OK').length, 1);
 assert.strictEqual(B.parseBridgeRequest('Muse, verifica o email').lang, 'pt');
 assert.strictEqual(B.parseBridgeRequest('pede ao Muse verificar o email').task, 'verificar o email');
 assert.ok(/--porcelain', '-uall'/.test(sync), 'untracked dirs expanded for secret scan');

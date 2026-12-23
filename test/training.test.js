@@ -13,7 +13,7 @@ const V = (o) => T.verdict(Object.assign({ now, lang: 'en', series: {} }, o));
 assert.strictEqual(T.detectCommand('should I train today?').lang, 'en');
 assert.strictEqual(T.detectCommand('devo treinar hoje?').lang, 'pt');
 assert.strictEqual(T.detectCommand('training agent').type, 'training');
-assert.strictEqual(T.detectCommand('what is training like in Galway'), null);
+assert.strictEqual(T.detectCommand('what is training like in Example City'), null);
 
 // green + coach easy -> train as written
 let v = V({ summary: green, coachText: '- Today: 6km Z2 leve' });
@@ -43,14 +43,14 @@ assert.strictEqual(v.coach, 'rest');
 // no coach + red -> rest; no coach + green -> train with caveat
 v = V({ summary: red, coachText: '' });
 assert.strictEqual(v.verdict, 'rest');
-assert.ok(/Treinus/.test(v.lines.join(' ')), 'honest about where the plan lives');
+assert.ok(/coach portal/.test(v.lines.join(' ')), 'honest about where the plan lives');
 v = V({ summary: green, coachText: '' });
 assert.strictEqual(v.verdict, 'train');
 
 // nothing at all -> unknown, honest empty state, no invention
 v = V({ summary: {}, coachText: '', briefingText: '' });
 assert.strictEqual(v.verdict, 'unknown');
-assert.ok(/no Gmail\/Treinus access/.test(v.lines.join(' ')));
+assert.ok(/no coach portal or email access/.test(v.lines.join(' ')));
 assert.ok(/never cancels/.test(v.sources.join(' ')));
 
 // pain/illness routes to coach/professional, no diagnosis

@@ -1,49 +1,3 @@
-// Jarvis safe hands (v0.22.1, Leo 2026-12-22: "computer control —
-// Jarvis actually able to do things"). LOCAL deterministic intent
-// parser: chat/voice text -> one allowlisted action, or null for
-// ordinary conversation. The brain/LLM is NEVER in this path and
-// can never inject a command: only Leo's own anchored phrasing
-// matches, arguments are validated here AND re-validated in the
-// main process (main.js / hands.js) before anything runs. No
-// arbitrary shell, ever: main uses execFile with fixed argv.
-//
-// Approval tiers (Leo's rule): open/search/read = auto. Anything
-// that writes, sends, deletes or changes the system = a confirm
-// card in chat first (note capture, volume, cancel timers).
-// Two honest exceptions, both reversible and in-app only: setting
-// a timer (Leo: "once I say set a timer it will appear on my
-// screen") runs at once and shows the on-screen countdown.
-// Capabilities Jarvis does NOT have return {type:'denied'} with
-// the reason, never a pretend success: sending messages/email,
-// deleting files, running shell commands, screenshots, screen
-// brightness (no safe standard macOS API on this Intel Mac),
-// clicking/typing in other apps.
-//
-// Compound search intents (Leo 2026-12-22: "open a site and click
-// first link" just opened Google — intent was not understood):
-//   {type:'search-open-first', query, lang}
-//     "search X and open first link", "google X then click the
-//     first result", "open Google search X and click first link",
-//     PT "pesquisa X e abre o primeiro resultado", etc.
-//     Parent execution: remember query as lastSearch, then open
-//     luckyUrl(query) (Google btnI "I'm Feeling Lucky", which
-//     redirects to the top result) via hands.openUrl. Caveat:
-//     btnI can occasionally land on the results page instead
-//     (no clear top hit / consent wall) — keeping lastSearch set
-//     means a follow-up "open first result" retries the same
-//     query. Auto tier (open/search = auto, reversible).
-//   {type:'open-first-result', lang}
-//     Bare "open/click the first link/result" (PT "abre/clica no
-//     primeiro resultado"). Carries NO query: parent resolves it
-//     from its remembered last search query; with none remembered
-//     it should show deniedLine({type:'denied',
-//     reason:'no-last-search', lang}) instead of guessing.
-//   A compound ask with no query ("search and open first link")
-//     returns denied/search-query with pending:'search-open-first';
-//     parsePendingReply then completes it as search-open-first.
-// Shapes use `type` like every existing intent (not `kind`) so
-// tierFor/describeIntent/runIntent treat them uniformly.
-// Works in renderer (window.JarvisIntents) and Node (tests, main).
 (function (global) {
   'use strict';
 
@@ -82,9 +36,6 @@
   };
   const APP_NAMES = [...new Set(Object.values(APPS))];
 
-  // ---------- known folders / vault notes ----------
-  // scope 'home' resolves under Leo's home folder, 'vault' under
-  // the chosen jarvis-memory vault. Main re-checks containment.
   const FOLDERS = {
     'downloads': { scope: 'home', rel: 'Downloads', label: 'Downloads' },
     'documents': { scope: 'home', rel: 'Documents', label: 'Documents' },
@@ -282,8 +233,6 @@
       return denied('brightness', lang);
 
 
-    // ----- v0.25 agent dispatch (Leo: control the agents) -----
-    // Explicit assign phrasing only, via dispatch.js roster.
     {
       const D = global.JarvisDispatch ||
         (typeof module !== 'undefined' && typeof require === 'function'
@@ -293,9 +242,6 @@
       if (d) return d;
     }
 
-    // ----- v0.24 eyes / research / files / tasks / control -----
-    // Screenshot is now REAL (desktopCapturer in main) but confirm
-    // tier: Leo approves the exact capture+vision send first.
     if ((m = raw.match(/^(?:look at (?:my |the )?screen and|olha para (?:o meu |o )?ecr[ãa] e)\s+(.+)$/i)))
       return { type: 'screen-look', question: m[1].trim().slice(0, 300), lang };
     if (/^(what'?s|what is|o que) (on |esta |está |ha |há )?(on |no |na )?(my |o meu |meu )?(screen|ecra|ecrã|tela)/.test(t) ||
@@ -382,7 +328,6 @@
     if (/^(volume down|turn (the )?volume down|baixa o volume|diminui o volume)$/.test(t))
       return { type: 'volume', delta: -10, lang };
 
-    // ----- timers (auto: on-screen overlay, Leo's addendum) -----
     if (/^(list|show|mostra|quais sao|que)\b.*\b(timers?|temporizadores)\b/.test(t) ||
         /^(my timers|os meus timers|timers ativos)$/.test(t))
       return { type: 'list-timers', lang };
@@ -402,7 +347,6 @@
       return { type: 'denied', reason: 'timer-duration', pending: 'timer', label: '', lang };
     if (timerMatch) {
       const rest = timerMatch[1].trim();
-      // Bare number = minutes ("set timer 10", Leo-natural).
       const bare = rest.match(/^(\d{1,3})$/);
       const seconds = parseDuration(rest) ||
         (bare && Number(bare[1]) >= 1 && Number(bare[1]) <= 720 ? Number(bare[1]) * 60 : null);
@@ -482,7 +426,6 @@
         /^(?:abre|abrir|clica(?:\s+(?:em|no|na))?|vai\s+para)\s+(?:o\s+|a\s+)?primeir[oa]\s*(?:link|resultado|site|pagina)?$/i.test(t))
       return { type: 'open-first-result', lang };
 
-    // ----- web search (auto; Google per Leo 2026-12-22) -----
     if (/^(open|abre|abrir)\s+(o\s+|the\s+)?google(\.com)?$/.test(t))
       return { type: 'open-url', url: 'https://www.google.com/', lang };
     if (/^(search|google|pesquisa|procura|busca)(\s+(on|in|no|na)\s+google)?$/.test(t) ||
@@ -673,8 +616,8 @@
         : 'I do not send email or messages from inside the app, Sir — but via the bridge I can: say "ask Muse to send..." and he handles it with your OK in Muse chat.',
       'page-url': pt ? 'Qual é o endereço da página, senhor? Cola o link, ou copia o texto e diz "resume a área de transferência".'
         : 'What is the page address, Sir? Paste the link, or copy the text and say "summarise my clipboard".',
-      'brightness': pt ? 'O brilho do ecrã não tem uma forma segura e padrão de controlar neste Mac Intel, senhor — usa as teclas F1/F2. O volume consigo: "volume para 40".'
-        : 'Screen brightness has no safe standard control on this Intel Mac, Sir — F1/F2 keys it is. Volume I can do: "set volume to 40".',
+      'brightness': pt ? 'O brilho do ecrã não tem uma forma segura e padrão de controlar em Macs Intel, senhor — usa as teclas F1/F2. O volume consigo: "volume para 40".'
+        : 'Screen brightness has no safe standard control on Intel Macs, Sir — F1/F2 keys it is. Volume I can do: "set volume to 40".',
       'scheme': pt ? 'Só abro sites https, senhor — esse tipo de link está bloqueado por segurança.'
         : 'I only open https websites, Sir — that kind of link is blocked for safety.',
       'url': pt ? 'Esse endereço não passou na verificação de segurança (só https público, sem credenciais embutidas), senhor.'

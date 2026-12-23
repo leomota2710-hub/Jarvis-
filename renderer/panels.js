@@ -1,27 +1,13 @@
-// Jarvis in-app panels (v0.15.0, Leo 2026-12-21): clicking a nav
-// item opens a real screen inside Jarvis — it never copies a
-// message into the chat. Pure logic only: the Projects panel data
-// (building Jarvis itself, stage by stage) and vault-fed panel
-// extraction for Briefing/Saúde/Flights/Snus/Memória.
-// Honesty rules: stages are labelled stages, not a measured
-// percentage; panel lines come only from the vault briefing note,
-// with a clear empty state when Muse has not written data there
-// yet. Nothing here invents numbers, dates or progress.
-// Works in renderer (window.JarvisPanels) and Node (tests).
 (function (global) {
   'use strict';
 
-  // Building Jarvis itself. Status truthfully reflects the shipped
-  // app: v0.14 is what Leo runs today, v0.15 (this build) is the
-  // clean front end + right rail + panels, the rest is next.
-  // Update a stage's status only in the commit that ships it.
   const JARVIS_STAGES = [
     { id: 'foundation', status: 'done',
       title: 'Foundation',
       detail: 'Brains (Muse, Claude, ChatGPT), voice, shared memory bridge, agent roster — shipped through v0.16.' },
     { id: 'clean-front-end', status: 'current',
-      title: 'Clean front end + right rail',
-      detail: 'v0.15–v0.18: calm header and drawer, Galway weather/news/agents rail, real panels with charts, ancient black-hole orb, clean chat, rich context + cost meter — v0.18 awaiting Leo\'s live test.' },
+      title: 'War Room — supervised agent coordination',
+      detail: 'v0.33.0: visual agent command center, real handoffs and supervised text queue; verify on the Mac before adding video execution.' },
     { id: 'packaged-app', status: 'next',
       title: 'Packaged app + auto-open',
       detail: 'A proper Mac app that opens itself when the Mac starts — no Terminal, keys stored safely.' },
@@ -38,11 +24,9 @@
       title: 'Filming-ready showcase',
       detail: 'Cinematic mode polished for recording Jarvis for the channel.' }
   ];
-  // What needs doing now, in order. Leo's steps and Muse's steps
-  // are labelled so it is obvious whose move it is.
   const JARVIS_NEXT_STEPS = [
-    { who: 'Leo', text: 'Test v0.18 on the MacBook: ancient black hole, context/cost badges, local tools.' },
-    { who: 'Leo', text: 'Approve the GitHub push when the test looks right.' },
+    { who: 'Owner', text: 'Test v0.33.0 on the MacBook: custom agent, task approval, accepted result and handoff.' },
+    { who: 'User', text: 'Approve the GitHub push when the test looks right.' },
     { who: 'Muse', text: 'Keep the vault briefing (Memory/briefing.md) fresh daily so panels show real data.' },
     { who: 'Muse', text: 'Package Jarvis as a Mac app with "open when my Mac starts".' }
   ];
@@ -61,12 +45,6 @@
   }
 
 
-  // ---- Projects charts (v0.17, Leo: "real graphics, pizza
-  // graphics, not progression bars"). Pure geometry; app.js
-  // renders SVG. Honesty: a stage slice is an equal share of
-  // the 7-stage model; progress is derived, not measured —
-  // done = full, current = half, next = empty — and the panel
-  // labels the overall figure an estimate.
   function stageProgress(stage) {
     return stage.status === 'done' ? 1 : stage.status === 'current' ? 0.5 : 0;
   }
@@ -148,9 +126,8 @@
   }
   const TOPICS = {
     training: ['training', 'treino', 'health', 'saude', 'garmin',
-      'sleep', 'sono', 'recovery', 'mont blanc', 'corrida', 'run'],
-    flights: ['flight', 'voo', 'voos', 'sardinia', 'sardenha',
-      'olbia', 'alghero', 'ryanair', 'trip', 'viagem'],
+      'sleep', 'sono', 'recovery', 'alpine', 'corrida', 'run'],
+    flights: ['flight', 'voo', 'voos', 'trip', 'viagem'],
     snus: ['snus', 'nicotine', 'nicotina', 'pouches'],
     channel: ['channel', 'canal', 'youtube', 'video', 'instagram',
       'projetos', 'projects']

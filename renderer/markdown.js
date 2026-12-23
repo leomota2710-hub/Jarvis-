@@ -23,8 +23,6 @@
       stash.push('<code>' + code + '</code>');
       return '\u0001' + (stash.length - 1) + '\u0002';
     });
-    // Links/images never become elements: keep only the visible
-    // text (model output must not navigate Leo anywhere).
     s = s.replace(/!?\[([^\]\n]{0,300})\]\([^)\n]{0,500}\)/g, '$1');
     s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/__([^_\n]+)__/g, '<strong>$1</strong>');

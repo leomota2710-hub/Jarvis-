@@ -4,31 +4,31 @@ const brain = require('../renderer/brain.js');
 
 // Retrieval: excerpt around deep match, not note start
 const longNote = { path: 'Memory/journal/2026-12-21.md',
-  text: 'filler '.repeat(400) + 'Vinicius birthday dinner in Galway ' + 'more '.repeat(200) };
+  text: 'filler '.repeat(400) + 'Example project delivery in Demo City ' + 'more '.repeat(200) };
 const ctx = I.buildContext([
-  { path: 'Memory/profile.md', text: 'Leo chef Galway' },
-  { path: 'Memory/briefing.md', text: 'Shift tomorrow 14:00' },
+  { path: 'Memory/profile.md', text: 'Synthetic profile: sample librarian in Example City' },
+  { path: 'Memory/briefing.md', text: 'Example event tomorrow 10:15' },
   { path: 'Memory/agents.md', text: '- Builder: [working] v0.18' },
-  { path: 'Memory/chatgpt/Objetivos.md', text: '# Objetivos\nMont Blanc' },
+  { path: 'Memory/chatgpt/Objetivos.md', text: '# Objetivos\nExample Mountain' },
   longNote,
-  { path: 'Templates/x.md', text: 'Vinicius birthday template' }
-], 'when is Vinicius birthday?');
+  { path: 'Templates/x.md', text: 'Example project template' }
+], 'when is Example project delivery?');
 assert.ok(ctx.notes.some(n => n.kind === 'profile'));
 assert.ok(ctx.notes.some(n => n.kind === 'briefing'));
 assert.ok(ctx.notes.some(n => n.kind === 'agents'));
 assert.ok(ctx.notes.some(n => n.kind === 'index'));
 const matched = ctx.notes.find(n => n.path.includes('journal'));
-assert.ok(matched && matched.text.includes('Vinicius birthday'), 'deep excerpt');
+assert.ok(matched && matched.text.includes('Example project delivery'), 'deep excerpt');
 assert.ok(!ctx.notes.some(n => n.path.startsWith('Templates/')));
 assert.ok(ctx.chars <= 22000, 'context cap');
 assert.match(ctx.label, /context: \d+ notes/);
 // PT accent-insensitive retrieval
-const pt = I.buildContext([{ path: 'Saude.md', text: 'Treinamento para o Mont Blanc' }],
+const pt = I.buildContext([{ path: 'Saude.md', text: 'Treinamento para o Example Mountain' }],
   'como esta o treinamento?');
 assert.ok(pt.notes.some(n => n.path === 'Saude.md'));
 // Cap respected with huge notes
 const huge = I.buildContext(Array.from({ length: 30 }, (_, i) =>
-  ({ path: 'Memory/n' + i + '.md', text: 'mont blanc '.repeat(2000) })), 'mont blanc');
+  ({ path: 'Memory/n' + i + '.md', text: 'example mountain '.repeat(2000) })), 'example mountain');
 assert.ok(huge.chars <= 22000);
 
 // Classification + routing (cheap first)
@@ -36,7 +36,7 @@ assert.strictEqual(I.classifyTask('hello'), 'trivial');
 assert.strictEqual(I.classifyTask('obrigado'), 'trivial');
 assert.strictEqual(I.classifyTask('write code for my app'), 'code');
 assert.strictEqual(I.classifyTask('why should I buy the PC now?'), 'reasoning');
-assert.strictEqual(I.classifyTask('how is my Mont Blanc training?'), 'personal');
+assert.strictEqual(I.classifyTask('how is my sleep and training?'), 'personal');
 const keys = { anthropic: 'a', openai: 'o', meta: '' };
 assert.deepStrictEqual(
   (({ provider, model }) => ({ provider, model }))(I.routeTask('hello', keys, {}, 'auto')),
@@ -74,8 +74,8 @@ assert.ok(!summary.includes('sk-ant-1234'), 'secret redacted in summary');
 assert.match(summary, /Conversation summary/);
 
 // Local intents
-assert.strictEqual(I.detectLocalIntent('what do you remember about Vinicius?').type, 'remember');
-assert.strictEqual(I.detectLocalIntent('o que sabes sobre o Mont Blanc?').type, 'remember');
+assert.strictEqual(I.detectLocalIntent('what do you remember about Example project?').type, 'remember');
+assert.strictEqual(I.detectLocalIntent('o que sabes sobre o Example Mountain?').type, 'remember');
 assert.strictEqual(I.detectLocalIntent('sync memory').type, 'sync');
 assert.strictEqual(I.detectLocalIntent('sincroniza a memória').type, 'sync');
 assert.strictEqual(I.detectLocalIntent("today's briefing").type, 'briefing');
@@ -83,10 +83,10 @@ assert.strictEqual(I.detectLocalIntent('how much have we spent?').type, 'cost');
 assert.strictEqual(I.detectLocalIntent('open projects').arg, 'projects');
 assert.strictEqual(I.detectLocalIntent('abre projetos').arg, 'projects');
 assert.strictEqual(I.detectLocalIntent('tell me a story about a dragon'), null);
-const ans = I.rememberAnswer([{ path: 'Memory/profile.md', text: 'Leo chef' },
-  { path: 'People/Vinicius.md', text: 'Vinicius birthday 22 December' }],
-  'Vinicius birthday', 'en');
-assert.match(ans, /22 December/);
+const ans = I.rememberAnswer([{ path: 'Memory/profile.md', text: 'Synthetic profile: sample librarian' },
+  { path: 'Projects/Example.md', text: 'Example project delivery 7 May' }],
+  'Example project delivery', 'en');
+assert.match(ans, /7 May/);
 assert.match(I.rememberAnswer([], 'zzz', 'en'), /found nothing/);
 
 // Brain integration: rules+date injected, usage returned
@@ -106,7 +106,7 @@ assert.match(I.rememberAnswer([], 'zzz', 'en'), /found nothing/);
   assert.strictEqual(r.usage.inputTokens, 2000);
   assert.ok(r.costUsd > 0 && r.costUsd < 0.001);
   const body = JSON.parse(seen.opts.body);
-  assert.match(body.messages[0].content, /make money/);
+  assert.match(body.messages[0].content, /goals recorded in private memory/);
   assert.match(body.messages[0].content, /Now: /);
   assert.match(body.messages[0].content, /exact total/);
   console.log('intelligence.test.js: all tests passed');
@@ -128,13 +128,13 @@ const richCtx = I.buildContext([
   { path: 'Memory/agents.md', text: 'a'.repeat(3000) },
   ...Array.from({ length: 12 }, (_, i) =>
     ({ path: 'Memory/chatgpt/Note' + i + '.md', text: '# Note ' + i + ' ' + 't'.repeat(200) })),
-  { path: 'People/Vinicius.md', text: 'Vinicius birthday 22 December' }
-], 'Vinicius birthday');
-assert.ok(richCtx.notes.some(n => n.path === 'People/Vinicius.md'),
+  { path: 'Projects/Example.md', text: 'Example project delivery 7 May' }
+], 'Example project delivery');
+assert.ok(richCtx.notes.some(n => n.path === 'Projects/Example.md'),
   'index does not starve matched retrieval');
 assert.match(I.rememberAnswer(
-  [{ path: 'Memory/profile.md', text: 'Leo birthday is in June' }],
-  'Leo birthday', 'en'), /June/, 'remember reads profile too');
+  [{ path: 'Memory/profile.md', text: 'Sample project review is in June' }],
+  'sample project review', 'en'), /June/, 'remember reads profile too');
 assert.strictEqual(I.parseUsage('openai',
   { usage: { prompt_tokens: 'x', completion_tokens: -5 } }).inputTokens, 0);
 console.log('senior dev regressions PASS');
@@ -142,19 +142,19 @@ console.log('senior dev regressions PASS');
 // v0.24.2 memory: synonyms, recency, always-notes, agent context
 {
   const notes = [
-    { path: 'Memory/profile.md', text: 'Leo chef Galway' },
-    { path: 'Memory/training.md', text: 'Updated: 2026-12-22\nInfinity coach plan, Garmin recovery' },
-    { path: 'Memory/projects.md', text: 'Updated: 2026-12-22\nJarvis v0.24 eyes research weather; gaming computer decision pending' },
-    { path: 'Memory/channel.md', text: 'Updated: 2026-12-22\nVideos start in one week, money channel' },
+    { path: 'Memory/profile.md', text: 'Synthetic profile: sample librarian in Example City' },
+    { path: 'Memory/training.md', text: 'Updated: 2026-12-22\ncoach plan, Garmin recovery' },
+    { path: 'Memory/projects.md', text: 'Updated: 2026-12-22\nFictional computer museum exhibit pending' },
+    { path: 'Memory/channel.md', text: 'Updated: 2026-12-22\nDemo videos start in three months' },
     { path: 'Memory/agents.md', text: '- Scout: [ready] standing by\n- Builder: [working] v0.24.2 answer style + memory\n- Senior Dev: [ready] reviews every line' },
-    { path: 'Memory/old.md', text: 'Updated: 2025-01-01\ngaming computer old note' }
+    { path: 'Memory/old.md', text: 'Updated: 2025-01-01\nold fictional computer exhibit' }
   ];
   const pc = I.buildContext(notes, 'should I buy the PC?');
   assert.ok(pc.notes.some(n => n.kind === 'projects'), 'PC synonym finds projects');
   assert.ok(pc.notes.some(n => n.kind === 'training'), 'training always in context');
   assert.ok(pc.notes.some(n => n.kind === 'channel'), 'channel always in context');
   const vid = I.buildContext(notes, 'when do videos start?');
-  assert.ok(vid.notes.find(n => n.kind === 'channel').text.includes('one week'));
+  assert.ok(vid.notes.find(n => n.kind === 'channel').text.includes('three months'));
   const ag = I.buildContext(notes, 'what is Builder doing?');
   assert.ok(ag.notes.find(n => n.kind === 'agents').text.includes('v0.24.2'),
     'named agent task excerpted');

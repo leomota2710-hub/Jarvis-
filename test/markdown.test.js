@@ -2,7 +2,6 @@
 const assert = require('assert');
 const M = require('../renderer/markdown.js');
 
-// Bold/italic/code render (Leo's live photo showed raw ** marks)
 assert.strictEqual(M.render('**A raise can make you poorer**'),
   '<p><strong>A raise can make you poorer</strong></p>');
 assert.ok(M.render('a *little* _dry_ humour').includes('<em>little</em>'));

@@ -1,17 +1,3 @@
-// Jarvis Motion: motion-design polish for showcase/cinematic mode,
-// from the @lucas_ddesign reel Leo shared (easing, pullback,
-// parallax, mask reveal, split text word-by-word timed to voice,
-// grain + glow). Feasible subset only: transform/opacity/clip-path,
-// no blur loops, Intel-Mac friendly, prefers-reduced-motion honoured.
-//
-// Pure core (easings, split-text, plans) is testable in Node. The
-// DOM wiring at the bottom only runs in the renderer and is additive:
-// it observes #showcaseCaption AFTER app.js has set it from
-// showcase.js captionForShowcase(), so redaction always happens
-// BEFORE splitting, and words are rendered with textContent only
-// (never innerHTML with user text). No app.js changes needed, so
-// concurrent work there cannot be clobbered by this file.
-// Works in renderer (window.JarvisMotion) and Node (tests).
 (function (global) {
   'use strict';
 

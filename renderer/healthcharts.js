@@ -1,8 +1,3 @@
-// Health graphics like Garmin Connect (Leo 2026-12-22: "real
-// graphics like the actual Garmin Connect app"). Pure SVG-string
-// builders from live Garmin series — numeric data only, fixed
-// labels escaped, no chart library, Intel-light. Honest empty
-// states: a chart with no points says so, never invents data.
 (function (global) {
   'use strict';
   const C = { bb: '#38bdf8', bbMax: 'rgba(56,189,248,.35)', sleep: '#818cf8',
@@ -108,9 +103,18 @@
   }
   function stressColor(v) { return v < 26 ? '#38bdf8' : v < 51 ? '#f59e0b' : v < 76 ? '#fb923c' : '#ef4444'; }
   // series: {daily:[{date,steps,restingHr,stress,bodyBattery}], sleep:[...], hrv:[{date,hrv}]}
-  function healthGraphics(series, summary) {
+  function performanceCards(p,lang) {
+    if(!p)return ''; const pt=lang==='pt', l=(a,b)=>pt?a:b, f=n=>typeof n==='number'&&Number.isFinite(n)?String(Math.round(n*10)/10):'—';
+    const stat=(label,value,detail,color)=>'<div class="obsStat" style="--metric:'+color+'"><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong><span>'+esc(detail)+'</span></div>';
+    const a=p.latest, dist=typeof a?.distance==='number'&&a.distance>0?a.distance/1000:null, dur=typeof a?.duration==='number'&&a.duration>0?a.duration:null;
+    const pace=dist&&dur&&/running/.test(a.activityType?.typeKey||'')?Math.round(dur/dist):null;
+    const latest=a?'<section class="obsLatest"><small>'+esc(l('ÚLTIMA ATIVIDADE','LATEST ACTIVITY'))+' · '+esc(a.startTimeLocal.slice(0,10))+'</small><h3>'+esc(a.activityName||a.activityType?.typeKey||'Activity')+'</h3><div class="observatoryStats">'+stat(l('Distância','Distance'),dist?f(dist)+' km':'—','','#59c9f9')+stat(l('Duração','Duration'),dur?Math.round(dur/60)+' min':'—','','#e5c38b')+stat(l('Pace','Pace'),pace?Math.floor(pace/60)+':'+String(pace%60).padStart(2,'0')+' /km':'—','','#79dfad')+stat(l('FC média','Average HR'),a.averageHR>0?f(a.averageHR)+' bpm':'—','','#fb7185')+stat(l('Calorias','Calories'),a.calories>=0&&typeof a.calories==='number'?f(a.calories)+' kcal':'—','','#e7ab68')+'</div></section>':'<p class="hudNote">'+esc(l('Última atividade indisponível.','Latest activity unavailable.'))+'</p>';
+    const vo=p.history.at(-1)?.vo2;
+    return '<div class="observatoryStats">'+stat(l('Corrida esta semana','Running this week'),p.runKm===null?'—':f(p.runKm)+' km',l('Desde segunda-feira','Since Monday'),'#59c9f9')+stat(l('Dias de musculação','Strength training days'),f(p.strengthDays),p.strengthSessions===null?l('Sem dados','Unavailable'):p.strengthSessions+l(' sessões registradas',' recorded sessions'),'#c4a4ff')+stat('VO₂ max',vo==null?'—':f(vo),'ml/kg/min','#79dfad')+'</div>'+latest+'<div class="healthGrid">'+lineChart(l('Evolução VO₂ max · 90 dias','VO₂ max trend · 90 days'),p.history,'vo2','#79dfad',' ml/kg/min')+barChart(l('Volume de corrida semanal','Weekly running volume'),p.days,'km','#59c9f9',' km')+'</div>';
+  }
+  function healthGraphics(series, summary, performance, lang) {
     const s = series || {};
-    return '<div class="healthGrid">' +
+    return performanceCards(performance,lang)+'<div class="healthGrid">' +
       gauge('Body Battery', summary && summary.bodyBattery) +
       lineChart('Body Battery trend', s.daily, 'bodyBattery', C.bb, '', { min: 0, max: 100 }) +
       sleepChart(s.sleep) +

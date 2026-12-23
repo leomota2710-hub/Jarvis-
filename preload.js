@@ -1,5 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('jarvisAPI', {
+  localProfile: () => ipcRenderer.sendSync('profile:read'),
+  loadCredentials: () => ipcRenderer.invoke('credentials:load'),
+  saveCredentials: (values) => ipcRenderer.invoke('credentials:save', values),
+  mnemonic: (action, payload) => ipcRenderer.invoke('mnemosyne:action', action, payload),
   pickVault: () => ipcRenderer.invoke('vault:pick'),
   readVault: (vaultPath) => ipcRenderer.invoke('vault:read', vaultPath),
   appendJournal: (payload) => ipcRenderer.invoke('vault:appendJournal', payload),
@@ -10,6 +14,8 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   micStatus: () => ipcRenderer.invoke('mic:status'),
   vaultInfo: (vaultPath) => ipcRenderer.invoke('vault:info', vaultPath),
   openMicSettings: () => ipcRenderer.invoke('mic:openSettings'),
+  systemVoice: (payload) => ipcRenderer.invoke('systemVoice:speak',payload),
+  stopSystemVoice: () => ipcRenderer.invoke('systemVoice:stop'),
   localVoiceTts: (payload) => ipcRenderer.invoke('localVoice:tts', payload),
   localVoiceProbe: (payload) => ipcRenderer.invoke('localVoice:probe', payload),
   setMiniMode: (on) => ipcRenderer.invoke('window:setMini', on === true),

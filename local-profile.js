@@ -1,0 +1,41 @@
+'use strict';
+// Machine-local, non-secret preferences; never loaded from the source tree.
+// API keys belong in encrypted credential storage, not this profile.
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const PROFILE_PATH = path.join(os.homedir(), '.config', 'jarvis', 'profile.json');
+function memoryIdentity(url) {
+  const match = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([A-Za-z0-9-]+)\/jarvis-memory(?:\.git)?\/?$/i.exec(String(url||''));
+  return match && match[0] === url ? match[1].toLowerCase() + '/jarvis-memory' : null;
+}
+function normalizeProfile(raw) {
+  const out = {weather:null,scheduledJobs:[],legacyGoals:[],missionLabels:{},memoryRemote:null};
+  const w = raw?.weather;
+  if (typeof w?.name === 'string' && w.name.trim() && w.name.length <= 80 &&
+      Number.isFinite(w.latitude) && Math.abs(w.latitude) <= 90 &&
+      Number.isFinite(w.longitude) && Math.abs(w.longitude) <= 180 &&
+      typeof w.timeZone === 'string') {
+    try {
+      new Intl.DateTimeFormat('en',{timeZone:w.timeZone});
+      out.weather={name:w.name.trim(),latitude:w.latitude,longitude:w.longitude,timeZone:w.timeZone};
+    } catch {}
+  }
+  if (Array.isArray(raw?.scheduledJobs)) out.scheduledJobs=raw.scheduledJobs.slice(0,50)
+    .filter(j=>typeof j?.id==='string' && /^[a-z0-9-]{1,60}$/.test(j.id) &&
+      typeof j.label==='string' && j.label.length<=100 && j.label.trim() &&
+      /^([01]\d|2[0-3]):[0-5]\d$/.test(j.time) &&
+      (j.days===null || Array.isArray(j.days)&&j.days.length<=7&&j.days.every(d=>Number.isInteger(d)&&d>=0&&d<=6)))
+    .map(({id,label,time,days})=>({id,label,time,days}));
+  if(Array.isArray(raw?.legacyGoals))out.legacyGoals=raw.legacyGoals.filter(x=>typeof x==='string'&&x.trim()&&x.length<=100).slice(0,30);
+  for(const id of ["mountain","ironman"]) {const label=raw?.missionLabels?.[id];if(typeof label==="string"&&label.trim()&&label.length<=80)out.missionLabels[id]=label.trim();}
+  if(memoryIdentity(raw?.memoryRemote))out.memoryRemote=raw.memoryRemote;
+  return out;
+}
+function readLocalProfile(file=PROFILE_PATH) {
+  try {
+    if (fs.statSync(file).size>32768) return normalizeProfile(null);
+    return normalizeProfile(JSON.parse(fs.readFileSync(file,'utf8')));
+  } catch { return normalizeProfile(null); }
+}
+module.exports={PROFILE_PATH,memoryIdentity,normalizeProfile,readLocalProfile};

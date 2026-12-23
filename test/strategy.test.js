@@ -1,0 +1,31 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const S=require('../renderer/strategy'),D=require('../renderer/dashboard'),R=require('../renderer/rituals'),M=require('../mnemonic-store');
+const now=new Date(),today=D.dateKey(now),d=new Date(now);d.setDate(d.getDate()-8);const early=D.dateKey(d);
+const goal={id:'g',title:'Example Mountain',priority:3,due:early,status:'active',blocker:'',lastProgress:early,milestones:[{id:'m',text:'Book guide',due:early,done:false}]};
+const state=S.summarize([goal,{...goal,id:'p',status:'paused'}],now);
+assert.equal(state.active,1);assert.equal(state.overdue,1);assert.equal(state.pick.next.text,'Book guide');assert.equal(state.rows[0].stale,true);
+assert.equal(S.summarize([{...goal,blocker:'Waiting for dates'}],now).pick,null);
+assert.match(S.briefing([goal],'pt',now),/Book guide/);
+assert.equal(S.context([goal],'Example Mountain',now).length,1);assert.equal(S.context([goal],'pancakes',now).length,0);
+const b=R.composeBriefing({now:new Date(2026,11,23,10),lang:'en',concise:true,changelog:[{date:'2026-12-23',title:'Internal changelog'}],briefingText:'Updated: 2026-12-22\n## Agenda\n- Tue 22 Dec 2026: Old shift. Wed 23 Dec: Today shift. Thu 24 Dec: Off.\n## Commitments\n- One\n- Two\n- Three'});
+assert.match(b.text,/Today shift/);assert.doesNotMatch(b.text,/Old shift|Internal changelog|Three/);assert.equal(b.note.agenda.length,1);
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'strategy-'));let db;
+try{
+ db=M.createStore(dir);const c=(...args)=>db.dispatch(...args);
+ const payload={title:'Example Mountain',due:'',blocker:'',status:'active',priority:3,milestones:[{text:'Book guide',due:today,done:false}]};
+ assert.equal(c('add',{kind:'personal',text:'Example memory'}).ok,true);
+ const created=c('strategy-save',payload);assert.equal(created.ok,true);
+ const g=created.goal;assert.equal(c('strategy-save',{...g,status:'completed'}).ok,false);
+ assert.equal(c('strategy-save',{...g,blocker:'password: fake'}).ok,false);
+ assert.equal(c('strategy-save',{...g,due:'2026-02-31'}).ok,false);
+ assert.equal(c('strategy-save',{...g,milestones:[{...g.milestones[0],done:true,completedDate:early}]}).goal.milestones[0].completedDate,today);
+ assert.equal(c('strategy-context',{query:'Example Mountain'}).notes.length,1);
+ c('preferences',{learn:false,context:false});assert.equal(c('strategy-context',{query:'Example Mountain'}).notes.length,0);
+ db.close();db=M.createStore(dir);
+ assert.equal(db.dispatch('strategy-list').goals[0].milestones[0].done,true);
+ assert.equal(db.dispatch('list').rows[0].text,'Example memory');
+ assert.equal(db.dispatch('strategy-remove',{id:g.id}).ok,true);
+ assert.equal(db.dispatch('strategy-list').goals.length,0);
+}finally{db?.close();fs.rmSync(dir,{recursive:true,force:true});}
+console.log('strategy.test.js PASS: dates, blockers, priorities, retrieval, concise briefing, persistence and existing memory');

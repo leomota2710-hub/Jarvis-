@@ -33,11 +33,6 @@
       .toString(16).padStart(2, '0');
     return '#' + ch(1) + ch(3) + ch(5);
   }
-  // Corrupt/hand-edited storage can never break the avatar: unknown
-  // preset -> emerald, invalid custom -> dropped. Migration (v0.11):
-  // a saved 'arc' with no custom colour was the old default, so it
-  // becomes emerald to match the mountain-temple scene; Leo can
-  // re-pick Arc blue in Settings any time (custom colours untouched).
   function normalizeAvatar(raw) {
     try {
       const r = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
@@ -172,9 +167,7 @@
   function connectionsSummary(model, lang, formal) {
     const c = (model && model.counts) || {};
     const n = (v) => Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) : 0;
-    // Formal toggle honoured like everywhere else: only explicit
-    // false drops Sir/senhor for Leo.
-    const who = formal === false ? 'Leo' : (lang === 'pt' ? 'senhor' : 'Sir');
+    const who = formal === false ? 'User' : (lang === 'pt' ? 'senhor' : 'Sir');
     return lang === 'pt'
       ? 'Ligações: ' + n(c.configured) + ' configuradas nesta app, ' + n(c.viaMuse) +
         ' via chat do Muse (não ligadas aqui dentro). Sem fingir, ' + who + '.'

@@ -1,4 +1,4 @@
-// Jarvis right rail (v0.15.0): Galway weather + news headlines.
+// Jarvis right rail (v0.15.0): local weather + news headlines.
 // Pure logic only — no DOM. Weather is fetched by the renderer from
 // Open-Meteo (free, no API key, CORS-enabled; CSP allows exactly
 // that host). News is fetched by the Electron main process from the
@@ -12,28 +12,21 @@
 (function (global) {
   'use strict';
 
-  // Galway, Ireland. Fixed: Leo asked for Galway weather; no
-  // geolocation permission, no location tracking.
-  const GALWAY = { name: 'Galway', latitude: 53.2707, longitude: -9.0568 };
-  const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast' +
-    '?latitude=' + GALWAY.latitude + '&longitude=' + GALWAY.longitude +
-    '&current=temperature_2m,apparent_temperature,weather_code,' +
-    'wind_speed_10m,wind_gusts_10m' +
-    '&timezone=Europe%2FDublin';
-  // Full forecast for the weather view: current conditions plus
-  // hourly + 7-day daily, all Galway / Europe/Dublin.
-  const WEATHER_FULL_URL = 'https://api.open-meteo.com/v1/forecast' +
-    '?latitude=' + GALWAY.latitude + '&longitude=' + GALWAY.longitude +
-    '&current=temperature_2m,apparent_temperature,relative_humidity_2m,' +
-    'weather_code,wind_speed_10m,wind_gusts_10m,pressure_msl' +
-    '&hourly=temperature_2m,apparent_temperature,' +
-    'precipitation_probability,precipitation,weather_code,' +
-    'wind_speed_10m,wind_gusts_10m,relative_humidity_2m' +
-    '&daily=weather_code,temperature_2m_max,temperature_2m_min,' +
-    'apparent_temperature_max,apparent_temperature_min,sunrise,sunset,' +
-    'precipitation_sum,precipitation_probability_max,' +
-    'wind_speed_10m_max,wind_gusts_10m_max' +
-    '&timezone=Europe%2FDublin&forecast_days=7';
+  let location = null;
+  function configureWeather(value) {
+    location = value && typeof value.name==='string' && Number.isFinite(value.latitude) && Math.abs(value.latitude)<=90 &&
+      Number.isFinite(value.longitude) && Math.abs(value.longitude)<=180 && typeof value.timeZone==='string' ? {...value} : null;
+    if(location)try{new Intl.DateTimeFormat('en',{timeZone:location.timeZone});}catch{location=null;}
+  }
+  function weatherUrl(full=false) {
+    if (!location) return null;
+    const base = 'https://api.open-meteo.com/v1/forecast?latitude=' + location.latitude + '&longitude=' + location.longitude;
+    const tz = '&timezone=' + encodeURIComponent(location.timeZone);
+    if (!full) return base + '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m' + tz;
+    return base + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,pressure_msl' +
+      '&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,relative_humidity_2m' +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max' + tz + '&forecast_days=7';
+  }
   const WEATHER_SOURCE = 'Open-Meteo';
 
   // WMO weather codes (Open-Meteo docs) -> short honest label.
@@ -67,7 +60,7 @@
     const wind = finiteOrNull(c.wind_speed_10m);
     if (temp === null || wind === null) return null;
     return {
-      place: GALWAY.name,
+      place: location?.name || null,
       tempC: Math.round(temp),
       feelsC: finiteOrNull(c.apparent_temperature) === null
         ? null : Math.round(finiteOrNull(c.apparent_temperature)),
@@ -201,7 +194,7 @@
     }
 
     return {
-      place: GALWAY.name,
+      place: location?.name || null,
       current, hourly, daily,
       fetchedAt: fetchedAt || null,
       source: WEATHER_SOURCE
@@ -238,13 +231,6 @@
     }));
   }
 
-  // Fixed allowlist — main process fetches exactly these, nothing
-  // the renderer asks for. `take` caps items per feed so no single
-  // source floods the rail; merged list is newest-first, capped.
-  // Leo (2026-12-22): news mainly BBC, CNN, Fox News. Those are
-  // primary; G1/NYT secondary only, labelled as such. CNN's own
-  // RSS froze in 2024, so CNN comes via a Google News site search
-  // (labelled honestly); Fox via its moxie publisher feed.
   const NEWS_FEEDS = [
     { source: 'BBC World', take: 3, primary: true, hosts: ['bbc.co.uk', 'bbc.com'], feedHosts: ['feeds.bbci.co.uk'],
       url: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
@@ -259,10 +245,14 @@
       url: 'https://moxie.foxnews.com/google-publisher/latest.xml' },
     { source: 'Fox News World', take: 2, primary: true, hosts: ['foxnews.com'], feedHosts: ['moxie.foxnews.com'],
       url: 'https://moxie.foxnews.com/google-publisher/world.xml' },
-    { source: 'G1 Brasil (secondary)', take: 1, hosts: ['g1.globo.com', 'globo.com'], feedHosts: ['g1.globo.com'],
+    { source: 'G1 Brasil (secondary)', take: 3, hosts: ['g1.globo.com', 'globo.com'], feedHosts: ['g1.globo.com'],
       url: 'https://g1.globo.com/rss/g1/' },
-    { source: 'NYT World (secondary)', take: 1, hosts: ['nytimes.com'], feedHosts: ['rss.nytimes.com'],
-      url: 'https://rss.nytimes.com/services/xml/rss/nyt/World.xml' }
+    { source: 'NYT World (secondary)', take: 3, hosts: ['nytimes.com'], feedHosts: ['rss.nytimes.com'],
+      url: 'https://rss.nytimes.com/services/xml/rss/nyt/World.xml' },
+    { source: 'The Guardian World (secondary)', take: 3, hosts: ['theguardian.com'], feedHosts: ['www.theguardian.com'],
+      url: 'https://www.theguardian.com/world/rss' },
+    { source: 'Evening Standard (secondary)', take: 2, hosts: ['standard.co.uk'], feedHosts: ['www.standard.co.uk'],
+      url: 'https://www.standard.co.uk/news/rss' }
   ];
   // A headline link may only point at its own source's hosts — a
   // compromised feed or poisoned cache cannot dress a lookalike
@@ -302,6 +292,25 @@
   // them through the existing approval-gated hands.openUrl, which
   // also enforces https). Titles are length-capped; pubDate kept
   // as epoch ms or null — never guessed.
+  const IMAGE_HOSTS={
+    BBC:['bbci.co.uk','bbc.co.uk'],CNN:['cnn.com','cnn.io'],Fox:['foxnews.com'],
+    G1:['globo.com','glbimg.com'],NYT:['nytimes.com','nyt.com'],
+    'The Guardian':['guim.co.uk'],'Evening Standard':['standard.co.uk']
+  };
+  function imageAllowed(value,source){
+    if(typeof value!=='string'||value.length>2000)return false;
+    try{const u=new URL(value);const key=Object.keys(IMAGE_HOSTS).find(k=>String(source).startsWith(k));
+      return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&!!key&&IMAGE_HOSTS[key].some(h=>u.hostname===h||u.hostname.endsWith('.'+h));
+    }catch{return false;}
+  }
+  function rssImage(block,source){
+    const tags=block.match(/<(?:media:thumbnail|media:content|enclosure)\b[^>]*>/gi)||[];
+    for(const tag of tags){if(/<enclosure/i.test(tag)&&!/type=["']image\//i.test(tag))continue;
+      if(/medium=["'](?:video|audio)/i.test(tag))continue;
+      const m=tag.match(/\burl\s*=\s*(["'])(.*?)\1/i);const u=m?decodeEntities(m[2]):'';
+      if(imageAllowed(u,source))return u;
+    }return null;
+  }
   function parseRss(xml, source, limit) {
     const items = [];
     if (typeof xml !== 'string') return items;
@@ -315,7 +324,7 @@
       const when = Date.parse(tagText(block, 'pubDate'));
       items.push({
         title, link, source: String(source || ''),
-        publishedAt: Number.isFinite(when) ? when : null
+        publishedAt: Number.isFinite(when) ? when : null, image:rssImage(block,source), description:tagText(block,'description').slice(0,320)
       });
     }
     return items;
@@ -389,11 +398,11 @@
   }
 
   const api = {
-    GALWAY, WEATHER_URL, WEATHER_FULL_URL, WEATHER_SOURCE,
+    configureWeather, get location(){return location;}, get WEATHER_URL(){return weatherUrl();}, get WEATHER_FULL_URL(){return weatherUrl(true);}, WEATHER_SOURCE,
     NEWS_FEEDS, NEWS_MAX,
     REFRESH_MS, conditionLabel, parseWeather, parseWeatherFull,
     weatherChartPoints, parseRss,
-    mergeHeadlines, agoLabel, isStale, linkAllowed
+    mergeHeadlines, agoLabel, isStale, linkAllowed, imageAllowed
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisRail = api;

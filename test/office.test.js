@@ -34,8 +34,8 @@ for (const text of [
   'show me the team photo from work',
   'mission accomplished, well done',
   'a missão foi cumprida ontem',
-  'o escritório fica no centro de Galway',
-  'mostra a equipe do Planet no sábado',
+  'o escritório fica no centro de Example City',
+  'mostra a equipe do Example Company no sábado',
   '', '   ', 'hello Jarvis'
 ]) assert.strictEqual(O.detectCommand(text), null, text);
 

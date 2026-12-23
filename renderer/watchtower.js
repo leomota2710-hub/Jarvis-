@@ -1,26 +1,3 @@
-// Jarvis Watchtower / operation view: pure logic for the proactive
-// "whole operation in view" HUD — Calendar / Tasks / Inbox / Memory /
-// Conflicts / next-step approval cards. No DOM, no network, no
-// personal data in code.
-//
-// Honesty rules (same as rituals.js/showcase.js):
-// - Data comes ONLY from the vault notes passed in: Memory/briefing.md
-//   (agenda/commitments/inbox/health) and Memory/agents.md (agent
-//   last reports). This module never reads Gmail, a calendar, or the
-//   filesystem, and never invents a count, a time or a status.
-// - A missing/empty source is an explicit "not connected" line, not
-//   a guess. Conflict detection is a simple parser over dated/timed
-//   lines already in the briefing data; it flags POSSIBLE overlaps
-//   and says what it assumed.
-// - Approval cards are local only: approve/dismiss records Leo's
-//   decision in the app and performs NO external action (nothing is
-//   sent, booked, bought, published or deleted).
-// - Showcase mode is counts-only across the WHOLE returned view:
-//   section lines carry numbers, cards carry no details, conflicts
-//   are redacted placeholders — no personal text or times anywhere.
-// - Agent waiting cards require an explicit [needs-ok] status in
-//   Memory/agents.md; roster defaults never invent one.
-// Works in renderer (window.JarvisWatchtower) and Node (tests).
 (function (global) {
   'use strict';
 
@@ -102,7 +79,7 @@
     if (m) {
       let y = m[3] ? +m[3] : now.getFullYear();
       if (y < 100) y += 2000;
-      const d = validDate(y, +m[2], +m[1]); // DD/MM, Leo's format
+      const d = validDate(y, +m[2], +m[1]); // DD/MM, User's format
       return d ? { date: d, assumed: false } : { invalid: true };
     }
     // Relative words and weekday names/abbreviations compete by
@@ -292,17 +269,6 @@
     return { blocks, conflicts };
   }
 
-  // ---------- next-step approval cards (local only) ----------
-  // Deterministic ids from content (a small hash, never the text
-  // itself) so app.js can persist decisions without storing personal
-  // text. Cards are derived, in priority order: conflicts first
-  // (flag before they hit), then pending commitments, then agents
-  // waiting for Leo's OK. Capped so the HUD stays scannable.
-  // Two seeded cyrb53 hashes (~106 bits combined) instead of one
-  // 32-bit djb2, so two different cards practically never collide
-  // into one stored decision. Still deterministic and text-free.
-  // (Ids changed vs the 32-bit scheme: a card decided under the old
-  // id simply shows pending once more and can be re-decided.)
   function hash53(s, seed) {
     let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
     for (let i = 0; i < s.length; i++) {
@@ -428,11 +394,6 @@
     const hasAgents = !!(o.agentsText && String(o.agentsText).trim());
     const reports = Rituals.parseAgentReports(o.agentsText || '');
     const roster = Rituals.agentRoster(reports);
-    // Waiting cards need an EXPLICIT [needs-ok] status written in
-    // Memory/agents.md. The roster defaults (Publisher/Inbox are
-    // needs-ok by policy) must not invent a waiting card when the
-    // vault has no report/status for that agent, and a report with
-    // no status is not a request for Leo's OK either.
     const agentsWaiting = hasAgents
       ? roster.filter(a => reports[a.id] && reports[a.id].status === 'needs-ok')
       : [];
@@ -597,7 +558,7 @@
   }
 
   const api = {
-    detectCommand, parseTimedLine, detectConflicts,
+    detectCommand, parseDatePart, parseTimedLine, detectConflicts,
     buildApprovalCards, decideApproval, applyDecisions, cardId,
     pruneDecisions, refreshApprovals,
     composeWatchtower, MAX_CARDS, MAX_STORED_DECISIONS

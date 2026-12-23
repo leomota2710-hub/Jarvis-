@@ -117,9 +117,6 @@ function isOpenableDirectory(p, isRoot) {
   return true;
 }
 
-// Volume: integer 0..100 only. The osascript command is a fixed
-// template built from this validated integer in main — no part
-// of Leo's text ever reaches the script.
 function validVolumeLevel(v) {
   return Number.isInteger(v) && v >= 0 && v <= 100 ? v : null;
 }

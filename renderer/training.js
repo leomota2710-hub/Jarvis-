@@ -1,25 +1,3 @@
-// Jarvis Training agent (v0.22.0, Leo 2026-12-22: "a Training
-// agent inside Jarvis itself that reads Garmin and tells me what
-// to do, listening also to my trainer in Treinus").
-//
-// Sources, honestly: (1) live Garmin Personal API data already
-// fetched by garmin.js (Body Battery, sleep, HRV, resting HR,
-// steps, stress — training readiness/VO2 max are NOT in that
-// API); (2) the coach plan from vault Memory/training.md and
-// Memory/briefing.md. The app has NO Gmail or Treinus access:
-// coach information reaches the vault only when Muse (in chat)
-// seeds those notes from Treinus/Gmail and Leo syncs memory.
-// The UI says exactly that.
-//
-// Authority rule: the Infinity Assessoria Esportiva coach is the
-// authority. This agent never cancels or overrides a coach
-// session. When Garmin recovery clashes with a hard coach
-// session it flags the conflict and suggests modifying +
-// messaging the coach. Deterministic rules only; an optional
-// brain explanation is a separate, explicit button in app.js.
-// General information, not medical advice: pain/illness lines
-// route to the coach / a professional, never a diagnosis.
-// Works in renderer (window.JarvisTraining) and Node (tests).
 (function (global) {
   'use strict';
 
@@ -156,8 +134,6 @@
         'Pontuação do sono ' + Math.round(s.sleepScore) + ' (razoável)');
       else add(0, 'Sleep score ' + Math.round(s.sleepScore), 'Pontuação do sono ' + Math.round(s.sleepScore));
     }
-    // HRV vs the week's own median (personal baseline, not a
-    // population number): >25% below is a real dip for Leo.
     const hrvRows = ((series && series.hrv) || []).map(r => r.hrv)
       .filter(n => typeof n === 'number');
     if (typeof s.hrvMs === 'number' && hrvRows.length >= 3) {
@@ -215,8 +191,8 @@
         'Ainda não consigo decidir hoje, senhor: sem plano do treinador no cofre e sem dados de recuperação do Garmin.');
     } else if (pain) {
       v = 'modify'; conflict = coach === 'hard' || coach === 'moderate';
-      L('Your notes mention pain or illness. I am not a doctor and this is not medical advice: do not push through it — message your Infinity coach before training, and see a professional if it persists.',
-        'As tuas notas mencionam dor ou doença. Não sou médico e isto não é aconselhamento médico: não forces — fala com o teu treinador da Infinity antes de treinar, e procura um profissional se persistir.');
+      L('Your notes mention pain or illness. I am not a doctor and this is not medical advice: do not push through it — message your coach before training, and see a professional if it persists.',
+        'As tuas notas mencionam dor ou doença. Não sou médico e isto não é aconselhamento médico: não forces — fala com o teu treinador antes de treinar, e procura um profissional se persistir.');
     } else if (coach === 'rest') {
       v = 'rest';
       L('Your coach has today as rest — the coach is the authority, so rest it is, whatever the watch says.',
@@ -227,8 +203,8 @@
         'Conflito: o teu treinador planeou uma sessão forte, mas a recuperação do Garmin está no vermelho. Não cancelo a sessão do treinador — a decisão é dele. A minha sugestão: fala com o treinador e, se fores, reduz para Z1/Z2 leve ou move o dia forte.');
     } else if (coach === 'hard' && rec.band === 'amber') {
       v = 'modify'; conflict = true;
-      L('Your coach planned hard, recovery is only moderate. Keep the session but trim it: shorter warm-up-to-work ratio, stop the reps while form is clean, and tell the coach how it felt in Treinus.',
-        'O teu treinador planeou forte, a recuperação está só moderada. Mantém a sessão mas encurta: para as repetições enquanto a técnica estiver limpa e conta ao treinador no Treinus como te sentiste.');
+      L('Your coach planned hard, recovery is only moderate. Keep the session but trim it: shorter warm-up-to-work ratio, stop the reps while form is clean, and tell the coach how it felt in coach portal.',
+        'O teu treinador planeou forte, a recuperação está só moderada. Mantém a sessão mas encurta: para as repetições enquanto a técnica estiver limpa e conta ao treinador no coach portal como te sentiste.');
     } else if ((coach === 'moderate' || coach === 'easy') && rec.band === 'red') {
       v = 'modify'; conflict = true;
       L('Recovery is in the red against a planned session. Suggest to your coach: swap today for rest or a walk, and move the session — his call, not mine.',
@@ -243,16 +219,16 @@
           : 'A recuperação apoia o plano: treina como o teu treinador escreveu.');
     } else if (rec.band === 'red') {
       v = 'rest';
-      L('No coach session found in the vault, and recovery is in the red: rest or an easy walk today, and check Treinus for the real plan.',
-        'Sem sessão do treinador no cofre e recuperação no vermelho: descanso ou caminhada leve hoje, e confirma o plano real no Treinus.');
+      L('No coach session found in the vault, and recovery is in the red: rest or an easy walk today, and check coach portal for the real plan.',
+        'Sem sessão do treinador no cofre e recuperação no vermelho: descanso ou caminhada leve hoje, e confirma o plano real no coach portal.');
     } else if (rec.band === 'amber') {
       v = 'modify';
-      L('No coach session found in the vault, recovery is moderate: keep anything today easy (Z2), and check Treinus for the real plan.',
-        'Sem sessão do treinador no cofre, recuperação moderada: mantém o que fizeres hoje leve (Z2) e confirma o plano real no Treinus.');
+      L('No coach session found in the vault, recovery is moderate: keep anything today easy (Z2), and check coach portal for the real plan.',
+        'Sem sessão do treinador no cofre, recuperação moderada: mantém o que fizeres hoje leve (Z2) e confirma o plano real no coach portal.');
     } else {
       v = 'train';
-      L('Recovery looks good and no coach session is in the vault: train, but follow the Treinus plan — I only see what Muse seeds into the vault.',
-        'A recuperação está boa e não há sessão do treinador no cofre: treina, mas segue o plano do Treinus — só vejo o que o Muse semeia no cofre.');
+      L('Recovery looks good and no coach session is in the vault: train, but follow the coach portal plan — I only see what Muse seeds into the vault.',
+        'A recuperação está boa e não há sessão do treinador no cofre: treina, mas segue o plano do coach portal — só vejo o que o Muse semeia no cofre.');
     }
 
     for (const r of rec.reasons) lines.push(pt ? r.pt : r.en);
@@ -260,8 +236,8 @@
       L('Coach plan (' + coachSource + '): ' + coachLines.join(' · '),
         'Plano do treinador (' + coachSource + '): ' + coachLines.join(' · '));
     else
-      L('No coach plan in Memory/training.md yet. The app has no Gmail/Treinus access — Muse seeds the coach plan into the vault from Treinus/Gmail, then you sync memory.',
-        'Ainda sem plano do treinador em Memory/training.md. A app não tem acesso ao Gmail/Treinus — o Muse semeia o plano do treinador no cofre a partir do Treinus/Gmail e tu sincronizas a memória.');
+      L('No coach plan in Memory/training.md yet. The app has no coach portal or email access — Muse seeds the coach plan into the vault from coach plan, then you sync memory.',
+        'Ainda sem plano do treinador em Memory/training.md. A app não tem acesso ao coach portal or email — o Muse semeia o plano do treinador no cofre a partir do coach plan e tu sincronizas a memória.');
     if (rec.band === 'unknown')
       L('No live Garmin recovery data (no key, or Garmin returned nothing readable).',
         'Sem dados de recuperação do Garmin ao vivo (sem chave, ou o Garmin não devolveu nada legível).');
@@ -278,10 +254,10 @@
       headline: headlines[v], lines,
       sources: [
         pt ? 'Garmin Personal API (ao vivo, só leitura)' : 'Garmin Personal API (live, read-only)',
-        pt ? 'Plano do treinador: cofre Memory/training.md + briefing.md (semeado pelo Muse do Treinus/Gmail — a app não lê Gmail/Treinus)'
-           : 'Coach plan: vault Memory/training.md + briefing.md (seeded by Muse from Treinus/Gmail — the app itself reads neither)',
-        pt ? 'O treinador da Infinity é a autoridade; isto nunca cancela uma sessão dele.'
-           : 'The Infinity coach is the authority; this never cancels one of his sessions.'
+        pt ? 'Plano do treinador: cofre Memory/training.md + briefing.md (semeado pelo Muse do coach plan — a app não lê coach portal or email)'
+           : 'Coach plan: vault Memory/training.md + briefing.md (seeded by Muse from coach plan — the app itself reads neither)',
+        pt ? 'O treinador é a autoridade; isto nunca cancela uma sessão dele.'
+           : 'The coach is the authority; this never cancels one of his sessions.'
       ]
     };
   }

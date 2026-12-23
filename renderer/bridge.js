@@ -1,16 +1,3 @@
-// Jarvis -> Muse bridge (v0.26, Leo 2026-12-22: "Constrói a
-// ponte Jarvis → você"). Pure logic, renderer + Node.
-//
-// How it really works: Leo asks Jarvis for a Muse-function job
-// ("ask Muse to check my email" / "pede ao Muse para..."), the
-// app queues ONE handoff line in the vault Memory/tasks.md and
-// auto-syncs the private jarvis-memory repo. Muse (in chat, with
-// Leo's connected accounts) checks that queue about every
-// 15 minutes, executes with approval gates intact (spending /
-// sending / publishing still need Leo's OK in Muse chat), and
-// writes [done]/[needs-ok] results back to Memory/tasks.md.
-// No API key gives this app Muse's functions; the shared vault
-// queue is the bridge. Nothing here claims instant execution.
 (function (global) {
   'use strict';
 
@@ -120,10 +107,6 @@
       return Object.assign({}, t, { occ });
     });
   }
-  // Decide which finished bridge results Leo has not been told
-  // about. seen === null means first run ever: seed silently so
-  // old results do not spam chat on upgrade. Returns the lines to
-  // announce (done/needs-ok only) and the new seen list to persist.
   function planResultNotice(tasksText, seen) {
     const results = withOccurrence(bridgeTasks(tasksText)
       .filter(t => t.status === 'done' || t.status === 'needs-ok'));
@@ -141,9 +124,6 @@
       seeded: false };
   }
 
-  // Honest delivery line. "Sent to Muse" ONLY when the vault sync
-  // actually succeeded; otherwise the task is queued locally and
-  // Leo is told to click Sync memory. Never fake delivery.
   function deliveryLine(sync, lang) {
     const pt = lang === 'pt';
     if (sync && sync.ok)

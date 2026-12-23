@@ -229,7 +229,7 @@ const templateText = ['vault-template/Home.md', 'vault-template/Inbox/README.md'
   'vault-template/Wiki/README.md', 'vault-template/Wiki/index.md',
   ...SB.TEMPLATES.map(t => path.join('vault-template', t.path))]
   .map(read).join('\n');
-assert.ok(!/Galway|Planet|Mont Blanc|snus|Garmin/i.test(templateText),
+assert.ok(!/Example City|Example Company|Example Mountain|snus|Garmin/i.test(templateText),
   'vault template stays generic');
 
 // Templates are boilerplate, not memory: brain context excludes
@@ -329,11 +329,11 @@ assert.strictEqual(isRealDateISO('../../etc'), false);
   // checkbox line only, symlink refusal, path-free errors.
   const vault4 = path.join(tmp, 'vault4'); fs.mkdirSync(vault4);
   r = await appendBriefingTask({ vaultPath: vault4,
-    entry: '\n- [ ] Call William (due: 2026-12-23)\n' });
+    entry: '\n- [ ] Call Alex (due: 2026-12-23)\n' });
   assert.deepStrictEqual(r, { ok: true, file: 'Memory/briefing.md' });
   assert.strictEqual(
     fs.readFileSync(path.join(vault4, 'Memory', 'briefing.md'), 'utf8'),
-    '# Briefing\n\n- [ ] Call William (due: 2026-12-23)\n');
+    '# Briefing\n\n- [ ] Call Alex (due: 2026-12-23)\n');
   for (const bad of [
     '\n- [ ] ok\n# injected heading\n',
     '- [ ] no leading newline\n',
@@ -368,31 +368,44 @@ assert.ok(personality.includes('without repeating the captured thought'));
 
 // Version, test chain, README, changelog.
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.26.1');
+assert.strictEqual(pkg.version, '0.33.0');
 assert.ok(pkg.scripts.test.includes('test/secondbrain.test.js'));
 const readme = read('README.md');
 assert.ok(/Second brain — Obsidian vault upgrade \(v0\.10\.0\)/.test(readme));
 assert.ok(/no third-party code, skills or template text is\s+installed or copied/.test(readme));
-assert.ok(/Previous working version is v0\.10\.0/.test(readme),
-  'rollback must name v0.10.0 as the previous version');
+assert.ok(/previous local v0\.32 installation/.test(readme),
+  'rollback must name the previous local v0.32 installation');
 const changelog = require('../renderer/changelog.js').CHANGELOG;
-assert.ok(/Claude Sonnet 5\.6 swap \(v0\.26\.1/.test(changelog[0].title));
-assert.ok(/Jarvis → Muse bridge \(v0\.26\.0/.test(changelog[1].title));
-assert.ok(/Agent dispatch/.test(changelog[2].title) && /BBC\/CNN\/Fox/.test(changelog[2].title));
-assert.ok(/Answer like Jarvis \(v0\.24\.2/.test(changelog[3].title));
-assert.ok(/Boot hotfix \(v0\.24\.1/.test(changelog[4].title) && /scoutTask/.test(changelog[4].title));
-assert.ok(/Eyes \+ research \+ power/.test(changelog[5].title) && /v0\.24\.0/.test(changelog[5].title));
-assert.ok(/v0\.21\.0 Garmin live graphics/.test(changelog[8].title));
-assert.ok(/Gargantua reference black hole \(v0\.20\.0/.test(changelog[9].title));
-assert.ok(/Event Horizon black hole \(v0\.19\.0/.test(changelog[10].title));
-assert.ok(/Actually smart \+ ancient black hole \(v0\.18\.0/.test(changelog[11].title));
-assert.ok(/Black hole \+ clean shot \+ real charts \(v0\.17\.0/.test(changelog[12].title));
-assert.ok(/Living orb \(v0\.16\.0/.test(changelog[13].title));
-assert.ok(/Clean front end \+ right rail \(v0\.15\.0/.test(changelog[14].title));
-assert.ok(/Morning identity \+ verdict ritual \(v0\.14\.0/.test(changelog[15].title));
-assert.ok(/Clean remake from zero \(v0\.13\.0/.test(changelog[16].title));
-assert.ok(/Light mountain-god design \(v0\.12\.0/.test(changelog[17].title));
-assert.ok(/Mountain-temple scene \(v0\.11\.0/.test(changelog[18].title));
-assert.ok(/Fetch binding hotfix \(v0\.10\.1\)/.test(changelog[19].title));
-assert.ok(/Second brain vault upgrade \+ HUD \(v0\.10\.0/.test(changelog[20].title));
+assert.ok(/v0\.33\.0/.test(changelog[0].title));
+assert.ok(/v0\.32\.0/.test(changelog[1].title));
+assert.ok(/v0\.31\.0/.test(changelog[2].title));
+assert.ok(/v0\.30\.0/.test(changelog[3].title));
+assert.ok(/v0\.29\.2/.test(changelog[4].title));
+assert.ok(/v0\.29\.1/.test(changelog[5].title));
+assert.ok(/v0\.29\.0/.test(changelog[6].title));
+assert.ok(/v0\.28\.5/.test(changelog[7].title));
+assert.ok(/v0\.28\.4/.test(changelog[8].title));
+assert.ok(/v0\.28\.3/.test(changelog[9].title));
+assert.ok(/v0\.28\.2/.test(changelog[10].title));
+assert.ok(/v0\.28\.1/.test(changelog[11].title));
+assert.ok(/v0\.28\.0/.test(changelog[12].title));
+assert.ok(/v0\.27\.0/.test(changelog[13].title));
+assert.ok(/Jarvis → Muse bridge \(v0\.26\.0/.test(changelog[14].title));
+assert.ok(/Agent dispatch/.test(changelog[15].title) && /BBC\/CNN\/Fox/.test(changelog[15].title));
+assert.ok(/Answer like Jarvis \(v0\.24\.2/.test(changelog[16].title));
+assert.ok(/Boot hotfix \(v0\.24\.1/.test(changelog[17].title) && /scoutTask/.test(changelog[17].title));
+assert.ok(/Eyes \+ research \+ power/.test(changelog[18].title) && /v0\.24\.0/.test(changelog[18].title));
+assert.ok(/v0\.21\.0 Garmin live graphics/.test(changelog[21].title));
+assert.ok(/Gargantua reference black hole \(v0\.20\.0/.test(changelog[22].title));
+assert.ok(/Event Horizon black hole \(v0\.19\.0/.test(changelog[23].title));
+assert.ok(/Actually smart \+ ancient black hole \(v0\.18\.0/.test(changelog[24].title));
+assert.ok(/Black hole \+ clean shot \+ real charts \(v0\.17\.0/.test(changelog[25].title));
+assert.ok(/Living orb \(v0\.16\.0/.test(changelog[26].title));
+assert.ok(/Clean front end \+ right rail \(v0\.15\.0/.test(changelog[27].title));
+assert.ok(/Morning identity \+ verdict ritual \(v0\.14\.0/.test(changelog[28].title));
+assert.ok(/Clean remake from zero \(v0\.13\.0/.test(changelog[29].title));
+assert.ok(/Light mountain-god design \(v0\.12\.0/.test(changelog[30].title));
+assert.ok(/Mountain-temple scene \(v0\.11\.0/.test(changelog[31].title));
+assert.ok(/Fetch binding hotfix \(v0\.10\.1\)/.test(changelog[32].title));
+assert.ok(/Second brain vault upgrade \+ HUD \(v0\.10\.0/.test(changelog[33].title));
 

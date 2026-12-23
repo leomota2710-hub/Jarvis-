@@ -64,7 +64,7 @@ const blob = (type) => ({ size: 1234, type });
   assert.ok(msg.includes('Privacy & Security') && msg.includes('"Electron"') && msg.includes('Cmd+Q'));
   assert.ok(V.micDeniedMessage('restricted', 'Jarvis').includes('restricted'));
   // --- speech out ---
-  assert.strictEqual(V.cleanForSpeech('**Hey** Leo [link](https://x.com) `code`'), 'Hey Leo link code');
+  assert.strictEqual(V.cleanForSpeech('**Hey** User [link](https://x.com) `code`'), 'Hey User link code');
   assert.deepStrictEqual(V.chunkForSpeech('One. Two.'), ['One. Two.']);
   assert.ok(V.chunkForSpeech('word '.repeat(400)).every(c => c.length <= 901));
   let ttsSeen;
@@ -73,7 +73,7 @@ const blob = (type) => ({ size: 1234, type });
     return { ok: true, status: 200, headers: { get: () => 'audio/mpeg' },
              arrayBuffer: async () => new Uint8Array([1,2,3]).buffer };
   };
-  const sp = await V.synthesizeSpeech({ text: 'Hello Leo', apiKey: 'sk-test', fetchImpl: ttsOk });
+  const sp = await V.synthesizeSpeech({ text: 'Hello User', apiKey: 'sk-test', fetchImpl: ttsOk });
   assert.strictEqual(ttsSeen.url, 'https://api.openai.com/v1/audio/speech');
   assert.strictEqual(ttsSeen.body.model, 'gpt-4o-mini-tts');
   assert.strictEqual(ttsSeen.body.voice, 'cedar');
@@ -91,6 +91,17 @@ const blob = (type) => ({ size: 1234, type });
   await V.synthesizeSpeech({ text: 'Hi', apiKey: 'k', fetchImpl: ttsGone });
   assert.deepStrictEqual(ttsModels.map(b => b.model), ['gpt-4o-mini-tts', 'tts-1']);
   assert.strictEqual(ttsModels[1].instructions, undefined);
+  assert.strictEqual(ttsModels[1].voice, 'onyx');
+  const oldSettings={realtimeVoiceName:'echo',vaultPath:'/unchanged'};
+  V.migrateVoiceSettings(oldSettings);
+  assert.equal(oldSettings.realtimeVoiceName,'cedar');
+  assert.equal(oldSettings.vaultPath,'/unchanged');
+  oldSettings.realtimeVoiceName='echo'; V.migrateVoiceSettings(oldSettings);
+  assert.equal(oldSettings.realtimeVoiceName,'echo');
+  assert.equal(V.normalizeVoiceProfile('unknown'),'cedar');
+  assert.equal(V.voiceForModel('gpt-4o-mini-tts','echo'),'echo');
+  await V.synthesizeSpeech({text:'Hello again',apiKey:'k',voice:'echo',fetchImpl:ttsOk});
+  assert.equal(ttsSeen.body.voice,'echo');
   let ttsCalls = 0;
   await assert.rejects(V.synthesizeSpeech({ text: 'Hi', apiKey: 'k',
     fetchImpl: async () => { ttsCalls++; return { ok: false, status: 429, json: async () => ({ error: { message: 'x' } }) }; } }), /429/);
@@ -154,7 +165,7 @@ const blob = (type) => ({ size: 1234, type });
 
   // TTS fallback is delivery-only, never the generative voice prompt
   assert.match(V.TTS_FALLBACK_INSTRUCTIONS, /do not add words/i);
-  assert.ok(!/Address Leo|approval/i.test(V.TTS_FALLBACK_INSTRUCTIONS));
+  assert.ok(!/Address User|approval/i.test(V.TTS_FALLBACK_INSTRUCTIONS));
 
   console.log('voice.test.js PASS');
 })().catch(e => { console.error(e); process.exit(1); });

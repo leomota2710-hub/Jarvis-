@@ -1,29 +1,3 @@
-// Jarvis Hands / computer-control mode: pure logic for the honest
-// "what can you control?" HUD, inspired by Freefall-style voice +
-// screen computer-use agents. No DOM, no network, no personal data.
-//
-// Honesty rules (same as watchtower.js/showcase.js):
-// - This HUD itself runs nothing; it lists what is real. Since
-//   v0.22 the safe hands (intents.js) DO act on Leo's own anchored
-//   commands: allowlisted apps/sites/folders open at once, writes
-//   and system changes wait for a confirm card. Since v0.24 one
-//   confirmed screenshot can be described (never streamed, never
-//   saved); still true: never clicks or
-//   types in another app, no shell. Freefall itself is not
-//   installed or bundled: it needs macOS 14+ on Apple silicon,
-//   and this Mac is Intel.
-// - Four modes, truthful for Jarvis today: Guide and Dry-run are
-//   conversational and available now (explain / plan, act on
-//   nothing); Background and Drive are NOT AVAILABLE — not built,
-//   with the reason stated, never dressed up as working.
-// - The real Mac actions are the approval-gated hands: v0.22
-//   safe-hands intents plus the older read-only scans and the
-//   listed app/cache-to-Trash flow. This HUD lists them as
-//   "today", it does not run them.
-// - Showcase mode is counts/labels only across the WHOLE returned
-//   view: mode + gate labels and availability, no details, no
-//   personal data (there is none in here to leak).
-// Works in renderer (window.JarvisHandsMode) and Node (tests).
 (function (global) {
   'use strict';
 
@@ -72,8 +46,8 @@
       { id: 'background', status: 'not-available',
         label: pt ? 'Segundo plano (Background)' : 'Background',
         detail: pt
-          ? 'NÃO DISPONÍVEL neste Mac Intel: trabalhar noutra janela enquanto usas o Mac não está construído no Jarvis, e o agente de ecrã estilo Freefall que inspirou isto precisa de macOS 14+ em Apple silicon — este Mac é Intel, por isso não corre aqui.'
-          : 'NOT AVAILABLE on this Intel Mac: working in another window while you keep using the Mac is not built in Jarvis, and the Freefall-style screen agent that inspired this needs macOS 14+ on Apple silicon — this Mac is Intel, so it cannot run here.' },
+          ? 'NÃO DISPONÍVEL em Macs Intel: trabalhar noutra janela enquanto usas o Mac não está construído no Jarvis, e o agente de ecrã estilo Freefall que inspirou isto precisa de macOS 14+ em Apple silicon — este Mac é Intel, por isso não corre aqui.'
+          : 'NOT AVAILABLE on Intel Macs: working in another window while you keep using the Mac is not built in Jarvis, and the Freefall-style screen agent that inspired this needs macOS 14+ on Apple silicon — Intel Macs are supported, so it cannot run here.' },
       { id: 'drive', status: 'not-available',
         label: pt ? 'Conduzir (Drive)' : 'Drive',
         detail: pt
@@ -180,7 +154,7 @@
           'Segundo plano e conduzir NÃO estão disponíveis: não estão construídos, e o agente de ecrã estilo Freefall precisa de Apple silicon — este Mac é Intel. ' +
           'Só vejo uma captura única quando pedes e confirmas — nunca transmito o ecrã em contínuo — e qualquer envio, eliminação, pagamento ou credencial pede a tua confirmação primeiro.'
         : 'Hands mode, ' + who + ': guide and dry-run are available, and so are the safe hands — I open allowlisted apps/sites/folders and put timers on screen when you ask; writes and system changes confirm first. ' +
-          'Background and drive are NOT available: they are not built, and the Freefall-style screen agent needs Apple silicon — this Mac is Intel. ' +
+          'Background and drive are NOT available: they are not built, and the Freefall-style screen agent needs Apple silicon — Intel Macs are supported. ' +
           'I only look at one screenshot when you ask and confirm — never a continuous stream — and anything sent, deleted, paid for or credentialed asks for your confirmation first.');
 
     // Showcase sanitises the WHOLE returned view, not just the

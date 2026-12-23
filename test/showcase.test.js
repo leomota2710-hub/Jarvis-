@@ -77,7 +77,7 @@ assert.strictEqual(S.statusLabel('idle', 'Voice error'), 'ERROR');
 
 // --- privacy redaction ---
 const dirty = 'key sk-ant-api03-abcdefgh12345678 and sk-proj-abcdefgh12345678, ' +
-  'mail leo.example@gmail.com, vault /Users/leo/Documents/JarvisVault/Memory, ' +
+  'mail user.example@gmail.com, vault /Users/user/Documents/JarvisVault/Memory, ' +
   'home ~/Documents/JarvisVault, api_key: hunter2hunter2, Bearer abcdefgh12345678';
 const clean = S.redactForShowcase(dirty);
 for (const leak of ['sk-ant', 'sk-proj', 'gmail.com', '/Users/', '~/Documents', 'hunter2'])
@@ -93,7 +93,6 @@ assert.ok(S.captionForShowcase('user', 'x'.repeat(500)).length <= 230);
 // hidden chrome + personal-panel gate
 for (const id of ['header', 'settings', 'messages', 'brainBar', 'rail', 'drawer', 'menuBtn', 'memoryPanel', 'modeBadge'])
   assert.strictEqual(S.panelVisibleInShowcase(id, true), false, id + ' must hide');
-// Leo 2026-12-21: type box + Talk stay visible/clickable in showcase
 for (const id of ['composer', 'chatPanel', 'talkBtn', 'input'])
   assert.strictEqual(S.panelVisibleInShowcase(id, true), true, id + ' must stay');
 assert.strictEqual(S.panelVisibleInShowcase('panelView', false), false);
@@ -105,14 +104,14 @@ assert.strictEqual(S.wakeLine(evening, 'en', true),
   'Rising now, Sir. Good evening. What do you need, Sir?');
 assert.strictEqual(S.wakeLine(new Date(2026, 11, 21, 8, 0), 'pt', true),
   'A levantar-me, senhor. Bom dia. O que precisa, senhor?');
-assert.ok(S.wakeLine(evening, 'en', false).includes('Leo'));
+assert.ok(S.wakeLine(evening, 'en', false).includes('User'));
 assert.ok(!S.wakeLine(evening, 'en', false).includes('Sir'));
 assert.ok(S.goodNightLine('en', true).startsWith('Good night, Sir.'));
 assert.ok(S.goodNightLine('pt', true).startsWith('Boa noite, senhor.'));
 assert.ok(!/sanctum|hundred eyes|lights low/i.test(S.goodNightLine('en', true)),
   'closing line must be original, not copied');
 assert.strictEqual(S.LORE.fictional, true);
-assert.ok(/temple of green stone/.test(S.loreLine('en', true)) && /Mont Blanc/.test(S.loreLine('en', true)) && /Entirely invented/.test(S.loreLine('en', true)));
+assert.ok(/temple of green stone/.test(S.loreLine('en', true)) && /alpine road/.test(S.loreLine('en', true)) && /Entirely invented/.test(S.loreLine('en', true)));
 assert.ok(/invent/i.test(S.loreLine('en', true)), 'lore keeps its fiction label');
 assert.ok(/ficção/.test(S.loreLine('pt', true)) && /inventado/.test(S.loreLine('pt', true)));
 // personality config carries the same lore, in every prompt flavour
@@ -130,9 +129,9 @@ for (const lang of ['en', 'pt']) {
   assert.deepStrictEqual(steps.map(s => s.id),
     ['hook', 'wake', 'system-check', 'agents', 'watchtower', 'briefing-teaser', 'lore', 'closing']);
   for (const step of steps) {
-    assert.ok(step.leo && step.expected && step.note && step.seconds > 0,
+    assert.ok(step.user && step.expected && step.note && step.seconds > 0,
       lang + '/' + step.id + ' incomplete');
-    assert.ok(!/sk-|@gmail|\/Users\//.test(step.leo + step.expected + step.note),
+    assert.ok(!/sk-|@gmail|\/Users\//.test(step.user + step.expected + step.note),
       lang + '/' + step.id + ' carries a secret shape');
   }
   assert.ok(/personal data|dados pessoais/.test(
@@ -149,7 +148,7 @@ for (const lang of ['en', 'pt']) {
 const mdPath = path.join(__dirname, '..', 'SHOWCASE-SCRIPT.md');
 assert.strictEqual(fs.readFileSync(mdPath, 'utf8'), S.demoScriptMarkdown(),
   'SHOWCASE-SCRIPT.md drifted from showcase.js — regenerate it');
-assert.ok(/Nothing publishes without Leo/.test(S.demoScriptMarkdown()));
+assert.ok(/Nothing publishes without User/.test(S.demoScriptMarkdown()));
 
 // --- wiring present in the app shell (static checks; no live Mac here) ---
 const html = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'index.html'), 'utf8');
@@ -168,7 +167,6 @@ assert.ok(/body\.showcase #talkBtn\{[^}]*opacity:1;z-index:60;pointer-events:aut
   'Talk opaque, topmost, clickable in showcase');
 assert.ok(/#showcaseBackdrop,#frameGuide,#showcaseCaption,#showcaseStatus\{pointer-events:none\}/.test(css),
   'backdrop/guide/caption never block clicks');
-// Top bar: Settings pinned outside the scrolling chip row (Leo 2026-12-21)
 assert.ok(html.indexOf('id="settingsBtn"') < html.indexOf('id="drawer"'),
   'v0.15: Settings in header, chips inside hidden drawer');
 assert.ok(/#chips\{display:flex;flex-direction:column/.test(css),
@@ -199,7 +197,7 @@ for (const leak of ['hunter2', '4242', 'AIBK', 'JarvisVault', 'abcdef123456'])
 assert.ok(!S.redactForShowcase('api key abcdefgh1').includes('abcdefgh1'));
 assert.strictEqual(S.redactForShowcase('86s demo at 22:20 on 2026-12-21, 8 of 8 checks'),
   '86s demo at 22:20 on 2026-12-21, 8 of 8 checks'); // no over-redaction
-assert.strictEqual(S.captionForShowcase('user', 'hello', NaN), 'Leo: hello');
+assert.strictEqual(S.captionForShowcase('user', 'hello', NaN), 'User: hello');
 // local-voice fallback note must not put the private IP on camera
 assert.ok(!S.redactForShowcase(
   'Local voice failed (unreachable at http://192.168.1.20:3900/v1), so I used the OpenAI voice instead.')

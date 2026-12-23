@@ -1,21 +1,9 @@
-// Garmin Connect Personal API (official, personal use, Leo
-// 2026-12-22). Leo creates his own key at
-// connect.garmin.com/app/settings/personalApiToken and pastes it
-// into Jarvis Settings himself — never in chat. Key stays local
-// (settings storage on his Mac). Exchange: POST token endpoint
-// with Authorization: ApiKey <key> -> 24h JWT (plain text).
-// Data: Bearer token to personal.connectapi.garmin.com.
-// Read-only pull: daily summaries (steps/resting HR/stress/Body
-// Battery), sleep, HRV, activities. NOT in Personal API:
-// training readiness, training status, VO2 max — Jarvis must say
-// so honestly and fall back to vault briefing / Apple Health
-// notes. No key is ever logged or included in errors.
 (function (global) {
   'use strict';
   const BASE = 'https://personal.connectapi.garmin.com';
   const TOKEN_URL = BASE + '/personalapitoken-service/personal-api/personal-api-key/token';
   const KEY_PAGE = 'https://connect.garmin.com/app/settings/personalApiToken';
-  const UNAVAILABLE = ['training readiness', 'training status', 'VO2 max'];
+  const UNAVAILABLE = ['training readiness', 'training status', 'acute/chronic load'];
 
   function isoDate(d) {
     const x = d instanceof Date ? d : new Date(d);
@@ -54,7 +42,7 @@
   }
   async function getJson(path, token, fetchFn) {
     const f = fetchFn ? fetchFn.bind(global) : global.fetch.bind(global);
-    const r = await f(BASE + path, { headers: { Authorization: 'Bearer ' + token } });
+    const r = await f(BASE + path, { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(12000) });
     if (!r.ok) { const e = new Error('Garmin request failed (HTTP ' + r.status + ') for ' + path.split('?')[0]); e.status = r.status; throw e; }
     if (r.status === 204) return null; // empty range: no body
     const text = await r.text();
@@ -184,9 +172,37 @@
     add(pt ? 'Passos (último dia)' : 'Steps (latest day)', summary.steps);
     add(pt ? 'Stress médio' : 'Average stress', summary.stress);
     lines.push(pt
-      ? 'Training readiness, training status e VO2 max não estão na Personal API da Garmin — esses vêm do briefing/cofre.'
-      : 'Training readiness, training status and VO2 max are not in Garmin\'s Personal API — those come from the briefing/vault.');
+      ? 'Training readiness, training status e carga aguda/crônica não estão disponíveis nesta integração Garmin.'
+      : 'Training readiness, training status and acute/chronic load are not in Garmin\'s Personal API.');
     return lines;
+  }
+  function monday(now) {
+    const d=new Date(now||Date.now()); d.setDate(d.getDate()-((d.getDay()+6)%7));return isoDate(d);
+  }
+  function performanceData(activities, vo2, now) {
+    const date=monday(now), end=isoDate(now||Date.now());
+    const rows=Array.isArray(activities)?activities.filter(a=>a&&typeof a.startTimeLocal==='string'&&!a.isParent):null;
+    const valid=rows?.filter(a=>a.startTimeLocal.slice(0,10)>=date&&a.startTimeLocal.slice(0,10)<=end)||[];
+    const type=a=>String(a.activityType?.typeKey||'').toLowerCase();
+    const running=valid.filter(a=>/running|^run$/.test(type(a)));
+    const strength=valid.filter(a=>/strength_training|^strength$/.test(type(a)));
+    const complete=rows!==null&&running.every(a=>num(a.distance)!==null&&a.distance>=0);
+    const latest=rows?.slice().sort((a,b)=>b.startTimeLocal.localeCompare(a.startTimeLocal))[0]||null;
+    const history=unwrapList(vo2).map(a=>a?.generic).filter(a=>a&&typeof a.calendarDate==='string').map(a=>({date:a.calendarDate,vo2:pick(a,['vo2MaxPreciseValue','vo2MaxValue'],[5,100])})).filter(a=>a.vo2!==null).sort((a,b)=>a.date.localeCompare(b.date));
+    const days=[];for(let i=0;i<7;i++){const d=new Date(date+'T12:00:00');d.setDate(d.getDate()+i);const k=isoDate(d);if(k>end)break;days.push({date:k,km:complete?running.filter(a=>a.startTimeLocal.slice(0,10)===k).reduce((s,a)=>s+a.distance/1000,0):null});}
+    return {weekStart:date,runKm:complete?running.reduce((s,a)=>s+a.distance/1000,0):null,strengthDays:rows?new Set(strength.map(a=>a.startTimeLocal.slice(0,10))).size:null,strengthSessions:rows?strength.length:null,latest,history,days};
+  }
+  async function fetchPerformance(token,o) {
+    const now=o.now||Date.now(),today=isoDate(now),start=daysAgo(90,now);
+    const result=await Promise.allSettled([
+      getJson('/activitylist-service/activities/search/activities?start=0&limit=100&startDate='+daysAgo(30,now)+'&endDate='+today,token,o.fetchFn),
+      getJson('/metrics-service/metrics/maxmet/daily/'+start+'/'+today+'?sport=RUNNING',token,o.fetchFn)
+    ]);
+    const acts=result[0].status==='fulfilled'?result[0].value:null;
+    const list=Array.isArray(acts)?acts:Array.isArray(acts?.data)?acts.data:null;
+    // A full result page may truncate the week; do not report an incomplete total.
+    const normalized=list&&list.length<100?list:null;
+    return performanceData(normalized,result[1].status==='fulfilled'?result[1].value:null,now);
   }
   async function fetchHealth(apiKey, opts) {
     const o = opts || {};
@@ -205,10 +221,11 @@
       }
     }));
     diagnostics.sort();
-    return { summary: summarise(data), series: series(data), data, diagnostics };
+    const performance=o.performance?await fetchPerformance(token,o):null;
+    return { summary: summarise(data), series: series(data), data, diagnostics, performance };
   }
   const api = { BASE, TOKEN_URL, KEY_PAGE, UNAVAILABLE, isoDate, endpoints,
-    obtainToken, getJson, summarise, healthLines, fetchHealth, unwrapList, series };
+    obtainToken, getJson, summarise, healthLines, fetchHealth, unwrapList, series, performanceData, monday };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisGarmin = api;
 })(typeof window !== 'undefined' ? window : globalThis);

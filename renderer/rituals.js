@@ -19,7 +19,7 @@
   function address(lang, formal) {
     // Same rule as personality.js/app.js: only an explicit false
     // turns the formal persona off; undefined/corrupt stays formal.
-    if (formal === false) return 'Leo';
+    if (formal === false) return 'User';
     return lang === 'pt' ? 'senhor' : 'sir';
   }
 
@@ -130,10 +130,6 @@
     return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
   }
 
-  // Morning verdict (reel DfcPxrCR68s pattern, honest version): a
-  // one-line "reviewed since yesterday" headline derived ONLY from
-  // the vault briefing note. No note -> no all-clear claim. Items in
-  // inbox/commitments -> counted as needing attention, never hidden.
   function morningVerdict(note, lang, now) {
     const pt = lang === 'pt';
     const unknown = (line) => ({ state: 'unknown', attention: null, line });
@@ -167,9 +163,6 @@
                : 'I reviewed what was consolidated since yesterday. No relevant deviations — nothing needs to interrupt your morning before the briefing.'
     };
   }
-  // Identity ritual, honest version: NO camera, NO facial
-  // recognition, no biometric template. It confirms only that this
-  // is Leo's local session on his own Mac, and says so plainly.
   function identityCheck(lang) {
     const pt = lang === 'pt';
     return {
@@ -181,6 +174,26 @@
       labelSpeaking: pt ? 'Falando' : 'Speaking',
       labelStandby: pt ? 'Em espera' : 'Standby'
     };
+  }
+  // Conservative spoken agenda: exact ISO or day/month name and year,
+  // or a weekday/day/month and source year; never move old entries forward.
+  function todayAgenda(note,now) {
+    const months=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+    const ptMonths=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+    const source=String(note.updated||'').match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+    const fragments=(note.agenda||[]).flatMap(x=>String(x).split(/(?<=\.)\s+(?=(?:mon|tue|wed|thu|fri|sat|sun|seg|ter|qua|qui|sex|sab|dom)[a-z]*\s+\d|\d{4}-\d{2}-\d{2})/i));
+    return fragments.filter(raw=>{
+      const t=norm(raw);let key;
+      const iso=t.match(/^(?:(?:mon|tue|wed|thu|fri|sat|sun|seg|ter|qua|qui|sex|sab|dom)[a-z]*\s+)?(\d{4}-\d{2}-\d{2})\b/);
+      const named=t.match(/^(?:(?:mon|tue|wed|thu|fri|sat|sun|seg|ter|qua|qui|sex|sab|dom)[a-z]*\s+)?(\d{1,2})\s+([a-z]{3,})(?:\s+(\d{4}))?\s*:/);
+      if(iso)key=iso[1];
+      else if(named){
+        const m=named[2].slice(0,3),month=Math.max(months.indexOf(m),ptMonths.indexOf(m))+1;
+        const year=named[3]||(source&&source.slice(0,4));if(!year||!month)return false;
+        key=year+'-'+String(month).padStart(2,'0')+'-'+named[1].padStart(2,'0');
+      }else if(source===isoDate(now)&&/^(today|hoje)\b/.test(t))key=source;
+      return key===isoDate(now);
+    });
   }
   function composeBriefing(opts) {
     // opts: {now, lang, formal, changelog, briefingText, hasVault}
@@ -195,8 +208,11 @@
     const lines = [greetingFor(now, lang) + ', ' + who + '.',
       (lang === 'pt' ? 'Hoje é ' : 'Today is ') + dateStr + '.'];
     const verdict = morningVerdict(note, lang, now);
-    lines.push(verdict.line);
-    sections.push({ id: 'verdict', title: lang === 'pt' ? 'Desde ontem' : 'Since yesterday', lines: [verdict.line] });
+    if(opts.concise) {
+      const updated=String(note.updated||'').slice(0,10);
+      lines.push(lang==='pt'?'Fonte do briefing: '+(updated||'data indisponível')+'. Confirme informações que possam ter mudado.':'Briefing source: '+(updated||'date unavailable')+'. Confirm information that may have changed.');
+    } else lines.push(verdict.line);
+    sections.push({ id: 'verdict', title: lang === 'pt' ? 'Desde ontem' : 'Since yesterday', lines: [opts.concise?(lang==='pt'?'Resumo da última nota disponível; confirme pendências atuais.':'Summary of the latest available note; confirm current commitments.'):verdict.line] });
 
     if (imp.count > 0) {
       const impLine = lang === 'pt'
@@ -208,7 +224,7 @@
             ? imp.count + (imp.count === 1 ? ' improvement' : ' improvements') + ' since yesterday: '
             : 'No new improvements since yesterday; ' + imp.count + ' in the changelog so far: ')
           + imp.titles.slice(0, 3).join('; ') + (imp.titles.length > 3 ? '; and more.' : '.');
-      lines.push(impLine);
+      if(!opts.concise) lines.push(impLine);
       sections.push({ id: 'improvements', title: lang === 'pt' ? 'Melhorias' : 'Improvements', lines: imp.titles });
     }
 
@@ -219,9 +235,12 @@
       const body = items.length ? items : (missingLine ? [missingLine] : []);
       if (!body.length) return;
       sections.push({ id, title, lines: body });
-      lines.push(title + ': ' + body.join(' '));
+      if(opts.concise){
+        const brief=body.slice(0,2).map(v=>v.length>440?v.slice(0,437)+'…':v);
+        lines.push(title+': '+brief.join(' ')+(body.length>2?(lang==='pt'?' Veja os demais itens no painel.':' See remaining items in the panel.'):''));
+      }else lines.push(title + ': ' + body.join(' '));
     };
-    addSection('agenda', lang === 'pt' ? 'Agenda' : 'Agenda', note.agenda, null);
+    addSection('agenda', 'Agenda', opts.concise?todayAgenda(note,now):note.agenda, opts.concise?(lang==='pt'?'Nenhum compromisso com data de hoje confirmado na nota. Confira o calendário.':'No appointment dated today confirmed in the note. Check the calendar.'):null);
     addSection('health', lang === 'pt' ? 'Saúde e treino' : 'Health and training', note.health, null);
     addSection('inbox', lang === 'pt' ? 'Caixa de entrada' : 'Inbox', note.inbox,
       notConnected(lang === 'pt' ? 'Caixa de entrada' : 'Inbox'));
@@ -230,7 +249,7 @@
     // Weather/news only ever come from the vault note — never invented.
     addSection('weather', lang === 'pt' ? 'Tempo' : 'Weather', note.weather, null);
     addSection('news', lang === 'pt' ? 'Notícias' : 'News', note.news, null);
-    if (note.updated)
+    if (note.updated && !opts.concise)
       lines.push((lang === 'pt' ? 'Dados do cofre atualizados em ' : 'Vault briefing data updated ') + note.updated + '.');
 
     return {
@@ -243,11 +262,11 @@
   // compose only from shared memory, admit unknowns, invent nothing.
   function briefingBrainPrompt(lang) {
     return lang === 'pt'
-      ? 'Acabei de ler o briefing local ao Leo, mas o cofre não tem tempo nem notícias de hoje. ' +
+      ? 'Acabei de ler o briefing local ao User, mas o cofre não tem tempo nem notícias de hoje. ' +
         'Usando APENAS o contexto da memória partilhada, acrescenta no máximo 3 frases curtas sobre o dia dele ' +
         '(turno, treino, pendências que estejam nas notas). Se algo não estiver nas notas, diz que não sabes. ' +
         'Nunca inventes tempo, notícias, números ou horários. Responde em português.'
-      : 'I just read Leo his local briefing, but the vault has no weather or news for today. ' +
+      : 'I just read User his local briefing, but the vault has no weather or news for today. ' +
         'Using ONLY the shared-memory context, add at most 3 short sentences about his day ' +
         '(shift, training, pending items that are in the notes). If something is not in the notes, say you do not know. ' +
         'Never invent weather, news, numbers or times.';
@@ -335,16 +354,11 @@
            all.find(n => /(^|\/)agents\.md$/i.test(n.path)) || null;
   }
 
-  // Leo's scheduled Jarvis jobs (local time). days: 0=Sun..6=Sat, null=daily.
-  const SCHEDULED_JOBS = [
-    { id: 'space-refresh', label: 'My Jarvis Space refresh', time: '07:35', days: null },
-    { id: 'briefing', label: 'Morning briefing', time: '08:00', days: null },
-    { id: 'pc-watch', label: 'Gaming PC price watch', time: '11:04', days: [1] },
-    { id: 'snus-checkin', label: 'Snus check-in', time: '21:02', days: null },
-    { id: 'garmin', label: 'Garmin update', time: '23:00', days: null },
-    { id: 'snus-nudge', label: 'Before-bed snus nudge', time: '01:30', days: null },
-    { id: 'podcast', label: 'Long-run podcast', time: '19:27', days: [6] }
-  ];
+  let SCHEDULED_JOBS = [];
+  function configureSchedule(jobs) {
+    SCHEDULED_JOBS = Array.isArray(jobs) ? jobs.filter(j=>typeof j?.id==='string' && typeof j.label==='string' &&
+      /^([01]\d|2[0-3]):[0-5]\d$/.test(j.time) && (j.days===null || Array.isArray(j.days)&&j.days.every(d=>Number.isInteger(d)&&d>=0&&d<=6))).slice(0,50) : [];
+  }
   function jobDateOn(job, day) {
     const [h, m] = job.time.split(':').map(Number);
     return new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m, 0, 0);
@@ -448,7 +462,7 @@
     improvementsSummary, parseBriefingNote, findBriefingNote,
     greetingFor, composeBriefing, briefingBrainPrompt, morningVerdict, identityCheck,
     aggregateSystemCheck, AGENTS, parseAgentReports, agentRoster, agentsWalkthroughLine, findAgentsNote,
-    SCHEDULED_JOBS, jobsOnDay, nextJob,
+    configureSchedule, get SCHEDULED_JOBS(){return SCHEDULED_JOBS;}, jobsOnDay, nextJob,
     researchPrompt, parseResearchReport, researchSpokenSummary,
     silenceLine, lateNightLine
   };

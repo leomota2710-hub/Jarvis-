@@ -51,7 +51,7 @@ assert.ok(eps.hrv.includes('/hrv-service/hrv/daily/'));
 const fs2 = require('fs'); const path2 = require('path');
 const appSrc = fs2.readFileSync(path2.join(__dirname,'..','renderer','app.js'),'utf8');
 const htmlSrc = fs2.readFileSync(path2.join(__dirname,'..','renderer','index.html'),'utf8');
-assert.ok(appSrc.includes("settings.garminKey = ($('#key-garmin')?.value || '').trim();"),
+assert.ok(appSrc.includes("const nextGarmin = ($('#key-garmin')?.value || '').trim();") && appSrc.includes("await saveCredentials(nextKeys, nextGarmin)") && appSrc.includes("settings.garminKey = nextGarmin;"),
   'saveSettings persists Garmin key');
 assert.ok((appSrc.match(/settings\.garminKey =/g)||[]).length >= 2, 'garmin key read on save and sync');
 assert.ok(htmlSrc.includes('https://personal.connectapi.garmin.com'), 'CSP allows Garmin host');
@@ -60,7 +60,6 @@ assert.ok(!G.healthLines({stress:-1,restingHr:0,hrvMs:0,sleepSeconds:17980},'en'
   'no sentinel/rounding nonsense in health lines');
 console.log('garmin wiring ok');
 
-// Health graphics (Leo: real graphics like Garmin Connect)
 const HC = require('../renderer/healthcharts.js');
 const fixtureSeries = {
   daily: [{date:'2026-12-21',steps:6079,restingHr:57,stress:28,bodyBattery:41},

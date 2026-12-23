@@ -1,26 +1,18 @@
-// Jarvis agent dispatch (v0.25, Leo 2026-12-22: "Jarvis must
-// actually control agents — send video, Editor edits").
-// Pure logic, renderer + Node: roster, dispatch parsing EN/PT,
-// vault task-queue entries, agent work prompts, heavy-job routing.
-// Honesty: a task is only "done" when a work product was actually
-// produced and saved; heavy jobs (real video render, publishing,
-// sending, booking, buying, building code) go to the Muse handoff
-// queue in Memory/tasks.md, never faked in-app.
 (function (global) {
   'use strict';
 
   const AGENTS = [
     { name: 'Chief of Staff', aliases: ['chief of staff', 'chief', 'chefe de gabinete'],
-      role: 'coordinates the team and Leo priorities',
+      role: 'coordinates the team and User priorities',
       work: 'a short plan: goal, steps in order, who does what, first small step' },
     { name: 'Scout', aliases: ['scout', 'pesquisador'],
       role: 'research with real sources',
-      work: 'a research brief: answer first, key facts, what it means for Leo' },
+      work: 'a research brief: answer first, key facts, what it means for User' },
     { name: 'Builder', aliases: ['builder', 'construtor'],
       role: 'builds Jarvis features (via Muse, Senior Dev reviewed)',
       work: 'a build spec for Muse: goal, scope, acceptance checks', heavy: true },
     { name: 'Senior Dev', aliases: ['senior dev', 'senior', 'revisor'],
-      role: 'reviews every line of code before Leo',
+      role: 'reviews every line of code before User',
       work: 'a review checklist and risks for the named change', heavy: true },
     { name: 'Editor', aliases: ['editor', 'montador'],
       role: 'video editing: hook text, word captions, B-roll',
@@ -44,13 +36,13 @@
       role: 'Portuguese scripts',
       work: 'um roteiro em português: gancho, corpo, fecho, legenda' },
     { name: 'Publisher', aliases: ['publisher', 'publicador'],
-      role: 'publishing, only with Leo explicit yes',
+      role: 'publishing, only with User explicit yes',
       work: 'a publish checklist and draft caption — never publishes itself', needsOk: true },
     { name: 'Inbox', aliases: ['inbox', 'email', 'emails'],
-      role: 'email triage, deletions only with Leo approval',
+      role: 'email triage, deletions only with User approval',
       work: 'a triage plan: what matters, what can wait, draft replies', needsOk: true },
     { name: 'Training', aliases: ['training', 'treino', 'coach', 'treinador'],
-      role: 'Garmin + Infinity coach plan verdict',
+      role: 'Garmin + coach plan verdict',
       work: 'a training note grounded in the coach plan and recovery; coach is authority' }
   ];
   const byAlias = new Map();
@@ -76,9 +68,6 @@
       .test(fold(task));
   }
 
-  // Parse Leo dispatch phrasing EN/PT. Anchored: an explicit assign
-  // verb, or "Agent, task", or "send/give X to Agent". Ordinary
-  // chat mentioning an agent returns null.
   function parseDispatch(text) {
     const raw = String(text || '').trim()
       .replace(/^(hey\s+)?jarvis[,:]?\s+/i, '');
@@ -100,7 +89,7 @@
     }
     // "Editor: task" / "Editor, task" — full agent names only and
     // an imperative task, so ordinary chat ("Training, I did legs",
-    // "Email: from William", "Sound: the mic is broken") stays chat.
+    // "Email: from Alex", "Sound: the mic is broken") stays chat.
     if ((m = raw.match(/^([a-zà-ÿ ]{3,24}?)\s*[:,]\s*(.+)$/i))) {
       const FULL = ['chief of staff','scout','builder','senior dev','editor',
         'designer','director','cinematographer','sound designer',
@@ -158,16 +147,16 @@
     if (!a) return null;
     const pt = lang === 'pt';
     const t = clean(task, 500);
-    if (pt) return 'És o ' + a.name + ' da equipe do Leo (' + a.role + '). ' +
-      'O Leo atribuiu-te esta tarefa: ' + t + '\n' +
+    if (pt) return 'És o ' + a.name + ' da equipe do User (' + a.role + '). ' +
+      'O User atribuiu-te esta tarefa: ' + t + '\n' +
       'Produz o trabalho, não um plano sobre o trabalho: ' + a.work + '.\n' +
-      'Natural e direto, como o Jarvis do Leo; liga aos objetivos dele só onde encaixar (canal de dinheiro, Mont Blanc setembro 2027, vídeos a começar em cerca de uma semana). ' +
+      'Natural e direto, como o Jarvis do User; liga aos objetivos dele só onde encaixar registrados no cofre. ' +
       'Nunca afirmes que publicaste, enviaste, reservaste, compraste, apagaste, pagaste, cancelaste, mandaste mensagem ou renderizaste algo — isso precisa do OK dele e das mãos do Muse. ' +
       'Se faltar informação, entrega o melhor possível e diz no fim, numa linha, o que precisas dele. Responde em português.';
-    return 'You are Leo\'s ' + a.name + ' (' + a.role + '). ' +
-      'Leo assigned you this task: ' + t + '\n' +
+    return 'You are User\'s ' + a.name + ' (' + a.role + '). ' +
+      'User assigned you this task: ' + t + '\n' +
       'Produce the work itself, not a plan about the work: ' + a.work + '.\n' +
-      'Natural and direct, like Leo\'s Jarvis; connect to his goals only where it genuinely fits (money channel, Mont Blanc September 2027, videos starting in about a week). ' +
+      'Natural and direct, like User\'s Jarvis; connect to his goals only where it genuinely fits recorded in the vault. ' +
       'Never claim you published, sent, booked, bought, deleted, paid, cancelled, messaged or rendered anything — that needs his OK and Muse hands. ' +
       'If information is missing, deliver the best possible and end with one line on what you need from him. Answer in English.';
   }

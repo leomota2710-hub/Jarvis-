@@ -1,41 +1,6 @@
-// Jarvis black hole (v0.20.0, Leo reference image 2026-12-22
-// 00:44): Gargantua-style hero as in his reference UI — huge
-// dark core, wide tilted blue-white accretion disc with warm
-// inner highlights, gravitational lensing arcs bent over and
-// under the core, starfield, information particles in the disc.
-// Default theme 'gargantua'. EHT amber ring (v0.19) selectable.
-// Jarvis black hole (v0.19.0, Leo 2026-12-22 00:39: "Just make
-// it look like an actual black hole... that famous picture...
-// But with the information... Just give me your best idea"):
-// ONE hero design, default — the Event Horizon Telescope look:
-// dark central shadow, bright asymmetric amber-orange plasma
-// ring (brighter crescent low), soft fuzzy glow layers, with
-// information particles orbiting and infalling through the ring.
-// Always moving slowly; thinking = faster, brighter, infall
-// surge. Clean shot, dark background, same perf caps. Earlier
-// A/B/C variant themes remain selectable, not default.
-// Jarvis ancient black hole (v0.18.0, Leo 2026-12-22: "make it
-// more ancient"): eclipse core inside a slow bronze astrolabe
-// ring with runic tick marks, sparse aged-bronze embers in a
-// blue-white disc — mythic, not golden-Olympus. v0.17 base:
-// horizon with a clean edge, a tilted blue-white accretion disc
-// of fine points swirling slowly at rest (light on RAM/CPU), a
-// photon-ring glow and a gravitational-lensing arc bent over the
-// core. Typing/talking/thinking/speaking speeds and brightens
-// the disc with a slight flare — energy lerps smoothly, particle
-// arrays are reused, nothing is allocated in the frame loop.
-// Original canvas art, no assets.
-// Reference-reel scene (Leo, 2026-12-21): a glowing
-// particle head-and-torso rising over a dark-green mountain valley,
-// a classical temple on the ridge, mist bands and a low moon.
-// States via setState(), captions via setCaption(), head turns via
-// turnHead(-1|0|1). Reduced-motion and hidden-window safe.
 (function (global) {
   'use strict';
   const STATES = ['idle', 'typing', 'listening', 'thinking', 'speaking', 'error'];
-  // energy 0..1 drives swirl speed, radial pulse, jitter, glow and
-  // frame rate. One clean futuristic blue family in every live
-  // state (Leo: elegant, not colourful chaos); error alone is red.
   const STATE_PARAMS = {
     idle:      { main: '#38bdf8', bright: '#e0f2fe', violet: '#0369a1', core: '#bae6fd', amp: 0.004, speed: 0.7, glow: 0.8,  energy: 0.16, fps: 20 },
     typing:    { main: '#38bdf8', bright: '#f0f9ff', violet: '#0284c7', core: '#bae6fd', amp: 0.006, speed: 1.3, glow: 1.0,  energy: 0.52, fps: 30 },
@@ -69,7 +34,7 @@
   }
   function formatCaption(role, text, max) {
     const clean = truncateCaption(text, max);
-    return clean ? (role === 'user' ? 'Leo: ' : 'Jarvis: ') + clean : '';
+    return clean ? (role === 'user' ? 'User: ' : 'Jarvis: ') + clean : '';
   }
   // "turn your head to the right/left", PT: "vira a cabeça para a direita/esquerda"
   function headTurnDirection(text) {
@@ -179,12 +144,6 @@
   Object.values(SCENE).forEach(v => { if (Array.isArray(v)) v.forEach(p => Object.freeze(p)); Object.freeze(v); });
   Object.freeze(SCENE);
 
-  // ---- v0.17 black hole (original geometry, Leo direction) ----
-  // Clean and sparse by design: ~340 fine points, most in a
-  // tilted accretion disc (inner orbits faster, Kepler-style),
-  // a few sparse infalling points, six flare highlights. The
-  // core, photon ring and lensing arc are drawn as clean shapes
-  // in draw(). No copied artwork/assets/text; blue-white only.
   const BLACKHOLE = Object.freeze({ highlights: 6, tilt: 0.34,
     coreR: 0.24, innerR: 0.31, maxPoints: 420, defaultPoints: 340,
     // Ancient layer (v0.18): bronze astrolabe ring + tick marks.
@@ -219,10 +178,6 @@
     return Object.prototype.hasOwnProperty.call(THEMES, t) ? t : 'gargantua';
   }
   function themeFor(name) { return THEMES[normalizeTheme(name)]; }
-  // Move-and-pause breathing (Leo 2026-12-22 00:44: "it should
-  // move. And pause."): speed envelope 0.06..1 — ease in, move,
-  // ease out, near-still hold, resume. Idle cycle ~6.5s with a
-  // long pause; thinking cycle ~3.5s with a shorter pause.
   function breathEnvelope(tSeconds, energy) {
     const e = Math.max(0, Math.min(1, energy || 0));
     const period = 6.5 - e * 3;
@@ -297,6 +252,20 @@
   const SCULPTURE = BLACKHOLE;
   const makeSculpture = makeBlackHole;
   const projectSculpture = projectBlackHole;
+  const QUALITY = Object.freeze({
+    eco: Object.freeze({ count: 100, idle: 5, active: 12, scale: 0.65 }),
+    balanced: Object.freeze({ count: 200, idle: 12, active: 20, scale: 0.85 }),
+    cinematic: Object.freeze({ count: 340, idle: 20, active: 30, scale: 1 })
+  });
+  function normalizePerformance(mode) {
+    return ['auto', 'eco', 'balanced', 'cinematic'].includes(mode) ? mode : 'auto';
+  }
+  function performanceProfile(mode, active, autoTier) {
+    const name = normalizePerformance(mode);
+    const tier = name === 'auto' ? (autoTier === 'eco' ? 'eco' : 'balanced') : name;
+    const q = QUALITY[tier];
+    return { mode: tier, count: q.count, fps: active ? q.active : q.idle, scale: q.scale };
+  }
   function create(canvas, opts) {
     if (!canvas || typeof canvas.getContext !== 'function') return null;
     const options = opts || {}; const ctx = canvas.getContext('2d');
@@ -304,7 +273,21 @@
     const statusEl = options.statusEl || null, captionEl = options.captionEl || null;
     const reduced = typeof global.matchMedia === 'function' &&
       global.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const particles = makeBlackHole(options.count);
+    let mode = normalizePerformance(options.performanceMode), autoTier = 'balanced';
+    let profile = performanceProfile(mode, false, autoTier);
+    let particles = makeBlackHole(options.count || profile.count);
+    let slowFrames = 0, healthyFrames = 0;
+    function reportPerformance() {
+      if (typeof options.onPerformance === 'function')
+        options.onPerformance({ ...profile, requestedMode: mode });
+    }
+    function refreshPerformance() {
+      const next = performanceProfile(mode, state !== 'idle' && state !== 'error', autoTier);
+      const changed = next.mode !== profile.mode;
+      profile = next;
+      if (changed) { particles = makeBlackHole(options.count || profile.count); cachedHalo = null; resize(); }
+      reportPerformance();
+    }
     const ticks = ancientTicks(); // hoisted: no per-frame alloc
     const rand = mulberry32(4242);
     const stars = Array.from({ length: 14 }, () => ({ x: rand(), y: rand(), s: rand() * 1.3 + 0.4, p: rand() * 6.28 }));
@@ -321,7 +304,7 @@
       // means no layout — keep the old backing store and let
       // frame() skip drawing instead of painting 900x700 unseen.
       if (!canvas.clientWidth || !canvas.clientHeight) return;
-      const dpr = Math.min(1, global.devicePixelRatio || 1);
+      const dpr = Math.min(1, global.devicePixelRatio || 1) * profile.scale;
       canvas.width = Math.round(canvas.clientWidth * dpr);
       canvas.height = Math.round(canvas.clientHeight * dpr);
     }
@@ -353,8 +336,8 @@
       const brightCol = state === 'error' ? p.bright : (th.bright || p.bright);
       ctx.clearRect(0, 0, w, h);
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      // Event Horizon hero
       if (themeName === 'eht') {
-        // --- Event Horizon hero (Leo's famous-picture direction) ---
         const ringR = Math.min(discRx * 0.44, h * 0.30); // height-aware: halo fits canvas
         const shadowR = ringR * 0.72;
         const breathe = reduced ? 1 : 1 + Math.sin(t * 0.5) * 0.008;
@@ -431,7 +414,6 @@
         ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = ease;
         ctx.fillStyle = '#000000';
         ctx.beginPath(); ctx.arc(cx, cy, shadowR * breathe, 0, 6.283); ctx.fill();
-        // Thin bright photon edge where plasma meets shadow.
         ctx.globalCompositeOperation = 'lighter';
         ctx.strokeStyle = err ? '#fecaca' : (accent || '#ffedd5');
         ctx.globalAlpha = (0.35 + e * 0.4) * ease; ctx.lineWidth = 1.6;
@@ -550,7 +532,6 @@
       ctx.globalAlpha = ease;
       ctx.fillStyle = '#01030a';
       ctx.beginPath(); ctx.arc(cx, cy, coreR, 0, 6.283); ctx.fill();
-      // Photon ring: the bright clean rim.
       ctx.globalCompositeOperation = 'lighter';
       ctx.strokeStyle = brightCol;
       ctx.globalAlpha = (0.55 + e * 0.45) * ease; ctx.lineWidth = 1.8;
@@ -625,12 +606,24 @@
     function frame(nowMs) {
       if (destroyed) return;
       // Intel-Mac cap: ~20fps idle drift, 30fps only while alive.
-      if (!reduced && lastFrame && nowMs - lastFrame < 1000 / fpsFor(state)) {
+      if (!reduced && lastFrame && nowMs - lastFrame < 1000 / profile.fps) {
         raf = global.requestAnimationFrame(frame); return;
       }
       lastFrame = nowMs;
       if (!canvas.clientWidth || !canvas.clientHeight) { raf = 0; return; }
+      const before = performance.now();
       draw(nowMs);
+      // Auto reacts to actual drawing cost, not a fictional GPU percentage.
+      if (mode === 'auto' && !reduced) {
+        const elapsed = performance.now() - before;
+        if (elapsed > 1000 / profile.fps * 0.65) { slowFrames++; healthyFrames = 0; }
+        else { healthyFrames++; slowFrames = Math.max(0, slowFrames - 1); }
+        if (autoTier === 'balanced' && slowFrames >= 6) {
+          autoTier = 'eco'; slowFrames = healthyFrames = 0; refreshPerformance();
+        } else if (autoTier === 'eco' && healthyFrames >= 180 && state === 'idle') {
+          autoTier = 'balanced'; slowFrames = healthyFrames = 0; refreshPerformance();
+        }
+      }
       raf = (!reduced && !(typeof document !== 'undefined' && document.hidden))
         ? global.requestAnimationFrame(frame) : 0;
     }
@@ -652,11 +645,11 @@
     if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(onResize); ro.observe(canvas); }
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
     if (typeof global.addEventListener === 'function') global.addEventListener('resize', onResize);
-    kick();
+    reportPerformance(); kick();
     return {
       setState(next, label) { state = normalizeState(next, label);
         if (statusEl) statusEl.textContent = statusText(state);
-        if (reduced) kick(); return state; },
+        refreshPerformance(); kick(); return state; },
       setCaption(role, text) { if (captionEl) captionEl.textContent = formatCaption(role, text); },
       turnHead(dir) { turnTarget = Math.max(-1, Math.min(1, Number(dir) || 0));
         turnUntil = turnTarget ? performance.now() + 2600 : 0; if (reduced) { turn = turnTarget; kick(); if (turnTarget) setTimeout(() => { turnTarget = 0; turn = 0; kick(); }, 2600); }
@@ -668,6 +661,12 @@
         return { accent, accent2 };
       },
       setTheme(name) { themeName = normalizeTheme(name); kick(); return themeName; },
+      setPerformanceMode(next) {
+        const normalized = normalizePerformance(next);
+        if (mode !== normalized) { mode = normalized; autoTier = 'balanced'; slowFrames = healthyFrames = 0; }
+        refreshPerformance(); kick(); return mode;
+      },
+      getPerformance() { return { ...profile, requestedMode: mode }; },
       getTheme() { return themeName; },
       getState() { return state; },
       getEnergy() { return energy; },
@@ -677,7 +676,7 @@
     };
   }
   const PERF = Object.freeze({ maxParticles: 420, defaultParticles: 340, fps: 30, idleFps: 20, maxDpr: 1, stars: 14 });
-  const api = { STATES, STATE_PARAMS, SCENE, PERF, BLACKHOLE, THEMES, normalizeTheme, themeFor, breathEnvelope, ancientTicks, makeBlackHole, projectBlackHole, discRadius, SCULPTURE, makeSculpture, projectSculpture, normalizeState, statusText, energyFor, fpsFor, lerpEnergy, truncateCaption,
+  const api = { STATES, STATE_PARAMS, SCENE, PERF, QUALITY, normalizePerformance, performanceProfile, BLACKHOLE, THEMES, normalizeTheme, themeFor, breathEnvelope, ancientTicks, makeBlackHole, projectBlackHole, discRadius, SCULPTURE, makeSculpture, projectSculpture, normalizeState, statusText, energyFor, fpsFor, lerpEnergy, truncateCaption,
     formatCaption, headTurnDirection, pointInSilhouette, makeParticles, makeBranches, contourPaths, create };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisParticles = api;

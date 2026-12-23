@@ -1,10 +1,3 @@
-// Jarvis wake music: an original ambient piece generated live with
-// WebAudio oscillators — no audio file, no sampled or copyrighted
-// track, nothing to license for Leo's recordings. A slow mystic
-// swell (low drone + minor-add9 pad + sparse bell arpeggio) under
-// the "Rise, Jarvis" ritual, ducked beneath speech, fading out on
-// its own or on good-night / showcase exit. Pure schedule/settings
-// logic is testable in Node; the player only touches WebAudio.
 (function (global) {
   'use strict';
 
@@ -123,8 +116,6 @@
           master.connect(filter); filter.connect(ctx.destination);
         }
         if (ctx.state === 'suspended') {
-          // Bounded wait: a hung resume must not start music
-          // minutes later on Leo's next unrelated click.
           await Promise.race([ctx.resume(),
             new Promise(r => setTimeout(r, 3000))]);
         }
@@ -190,10 +181,24 @@
       isPlaying: () => playing, isFading: () => fading };
   }
 
+  // Opening is independent of the wake ritual. Do not retry on unrelated
+  // gestures; show a dedicated retry button when the environment blocks audio.
+  function createOpeningStarter(player,getSettings) {
+    let started=false;
+    return async function start(){
+      if(started)return 'already';
+      started=true;
+      const settings=normalizeWakeMusic(getSettings());
+      if(!settings.enabled||!settings.volume)return 'disabled';
+      try{return player && await player.play(settings)?'playing':'blocked';}
+      catch{return 'blocked';}
+    };
+  }
+
   const api = {
     DEFAULT_VOLUME, DURATION_SECONDS, DUCK_FACTOR,
     normalizeWakeMusic, gainForVolume, schedule, shouldPlay, shouldStop,
-    createPlayer
+    createPlayer, createOpeningStarter
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisWakeMusic = api;

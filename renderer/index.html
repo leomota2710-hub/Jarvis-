@@ -2,26 +2,28 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https://api.anthropic.com https://api.openai.com https://api.meta.ai https://api.open-meteo.com https://personal.connectapi.garmin.com; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.bbci.co.uk https://*.bbc.co.uk https://*.foxnews.com https://*.nytimes.com https://*.nyt.com https://*.globo.com https://*.glbimg.com https://*.guim.co.uk https://*.standard.co.uk https://*.cnn.com https://*.cnn.io; font-src 'self'; connect-src https://api.anthropic.com https://api.openai.com https://api.meta.ai https://api.open-meteo.com https://personal.connectapi.garmin.com; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
 <title>Jarvis</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="command-center.css">
+<link rel="stylesheet" href="neural-void.css">
+<link rel="stylesheet" href="observatory.css">
+<link rel="stylesheet" href="war-room.css">
 </head>
-<body>
-<!-- v0.23 cinematic backdrop: CSS starfield + depth vignette,
-     purely decorative, transform/opacity animation only. -->
+<body data-view="home">
+
 <div id="starfield" aria-hidden="true"></div>
 <div id="vignette" aria-hidden="true"></div>
 <header>
-  <div class="brand"><span class="dot"></span> JARVIS <span id="onlinePill" title="Jarvis status"><i aria-hidden="true"></i>ONLINE</span> <span id="modeBadge" class="badge">demo mode</span> <span id="contextBadge" class="badge" title="Vault context sent with your last message">context: —</span> <span id="costBadge" class="badge" title="Estimated chat API cost, all time / last reply">cost: —</span></div>
+  <div class="brand"><span class="dot" aria-hidden="true"></span><span class="brandWord">JARVIS</span><span class="buildVersion">v0.33.0</span></div>
+  <div class="headerStatus"><span id="onlinePill" title="Jarvis status"><i aria-hidden="true"></i>ONLINE</span> <span id="modeBadge" class="badge">demo mode</span> <span id="contextBadge" class="badge" title="Vault context sent with your last message">context: —</span> <span id="costBadge" class="badge" title="Estimated chat API cost, all time / last reply">cost: —</span></div>
   <div class="headerSpacer"></div>
   <button class="chip" id="memoryBtn" title="Shared memory status" aria-expanded="false" aria-controls="memoryPanel">Memory: not connected</button>
   <button class="chip" id="menuBtn" aria-expanded="false" aria-controls="drawer" title="Menu: briefing, agents, brains, Mac health and more">Menu</button>
   <button class="chip" id="settingsBtn">Settings</button>
 </header>
 
-<!-- Drawer: everything secondary lives here, hidden until Menu.
-     Same chip ids/data-chip handlers as before v0.15 — hidden,
-     not deleted. Brain selector and Mac health live here too. -->
+
 <aside id="drawer" hidden aria-label="Jarvis menu">
   <div class="drawerHead"><span>Menu</span><button type="button" id="drawerClose" title="Close menu" aria-label="Close menu">✕</button></div>
   <nav id="chips">
@@ -55,9 +57,7 @@
 </aside>
 
 <main>
-  <!-- Showcase / cinematic mode overlay: backdrop, big captions,
-       9:16 safe-frame guide, teleprompter. Hidden until body.showcase.
-       Never carries keys, paths or personal data (see showcase.js). -->
+  
   <div id="showcaseBackdrop" aria-hidden="true"><div class="ridge rFar"></div><div class="ridge rNear"></div></div>
   <div id="frameGuide" aria-hidden="true"><span>9:16</span></div>
   <div id="showcaseStatus" aria-live="polite">READY</div>
@@ -69,7 +69,7 @@
   </div>
   <section id="demoPanel" hidden aria-live="polite">
     <div class="demoHead"><h2 id="demoTitle">Demo script</h2><span id="demoCount"></span></div>
-    <p class="demoLeo"><span>Say:</span> <strong id="demoLeo"></strong></p>
+    <p class="demoUser"><span>Say:</span> <strong id="demoUser"></strong></p>
     <p class="demoExpected"><span>Jarvis (expected):</span> <span id="demoExpected"></span></p>
     <p class="demoNote" id="demoNote"></p>
     <div class="demoRow">
@@ -78,49 +78,50 @@
       <button type="button" id="demoClose">Close</button>
     </div>
   </section>
-  <!-- Left nav rail (v0.23, Leo's reference mockup). Visual shell:
-       data-panel values match the existing drawer chip routes
-       (chat/briefing/vault/training/channel/agents) so the
-       parent wires clicks to the same panel renderers; Settings
-       uses data-nav because #settingsBtn already exists in header.
-       NOT .chip[data-chip]: tests pin that count at 14. -->
+  
   <nav id="sideNav" aria-label="Jarvis sections">
-    <div class="navLabel">Navigation</div>
-    <button type="button" class="navItem active" data-panel="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-6v-6H10v6H4z"/></svg><span>Home</span></button>
-    <button type="button" class="navItem" data-panel="briefing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Briefing</span></button>
-    <button type="button" class="navItem" data-panel="vault"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a7 7 0 1 1-7 7M12 3v4M12 7l4 4M5 21h14" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Memory</span></button>
-    <button type="button" class="navItem" data-panel="training"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Health · Garmin</span></button>
-    <button type="button" class="navItem" data-panel="channel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM10 9l5 3-5 3z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Projects</span></button>
-    <button type="button" class="navItem" data-panel="agents"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2 20c1-3 3-4 5-4s4 1 5 4M12 20c1-3 3-4 5-4s4 1 5 4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Agents</span></button>
+    <div class="navLabel">Workspace</div>
+    <button type="button" class="navItem active" data-panel="chat" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20H6a3 3 0 0 1-3-3zM9 20v-7h6v7"/></svg><span>Home</span></button>
+    <button type="button" class="navItem" data-nav="conversation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4A8.5 8.5 0 1 1 21 11.5zM8 11.5h8M8 15h5"/></svg><span>Chat</span></button>
+    <button type="button" class="navItem" data-panel="briefing"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg><span>Briefing</span></button>
+    <button type="button" class="navItem" data-panel="watchtower"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M7 14h2M12 14h2M17 14h1M7 17h2M12 17h2"/></svg><span>Calendar</span></button>
+    <button type="button" class="navItem" data-nav="news"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h4M7 16h4M15 12h2v4h-2z"/></svg><span>News</span></button>
+    <div class="navLabel navGroup">Intelligence</div>
+    <button type="button" class="navItem" data-panel="vault"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5c-2-4-7-2-7 1-3 1-3 5-1 7-1 4 2 7 5 7 2 0 3-2 3-4zM12 5c2-4 7-2 7 1 3 1 3 5 1 7 1 4-2 7-5 7-2 0-3-2-3-4zM6 9c2-1 3 0 3 2M18 9c-2-1-3 0-3 2M6 15c2-1 3 0 3 2M18 15c-2-1-3 0-3 2"/></svg><span>Memory</span></button>
+    <button type="button" class="navItem" data-panel="training"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span>Health · Garmin</span></button>
+    <button type="button" class="navItem" data-panel="channel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3zM3 11h18"/></svg><span>Legacy</span></button>
+    <button type="button" class="navItem" data-panel="agents"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="8" r="3"/><circle cx="17" cy="8" r="3"/><path d="M2 20c1-3 3-4 5-4s4 1 5 4M12 20c1-3 3-4 5-4s4 1 5 4"/></svg><span>Agents</span></button>
     <div class="navSpacer"></div>
-    <button type="button" class="navItem" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="currentColor" stroke-width="1.8"/></svg><span>Settings</span></button>
-    <div class="navFoot"><i aria-hidden="true"></i><span>Systems online</span></div>
+    <button type="button" class="navItem" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="8"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg><span>Settings</span></button>
+    <div class="navFoot"><i aria-hidden="true"></i><span>Local system</span></div>
   </nav>
 
   <div id="centre">
+  <div id="homeIntro"><p id="homeDate"></p><h1 id="homeGreeting">Good morning, sir.</h1></div>
   <section id="left">
     <div id="orbWrap">
-      <!-- Hero stage dressing (v0.23): layered glow, orbit rings,
-           data-stream tick ring. Decorative; canvas stays the star. -->
+      
       <div class="heroGlow" aria-hidden="true"></div>
       <div class="orbitRing o1" aria-hidden="true"></div>
       <div class="orbitRing o2" aria-hidden="true"></div>
       <div class="dataTicks" aria-hidden="true"></div>
+      <div id="blackHoleArt" aria-hidden="true"><canvas id="horizonOrbit" width="800" height="500" aria-hidden="true"></canvas></div>
+      <button type="button" id="memoryOrbitSummary" hidden title="Open memory">Memory</button>
+      <button type="button" id="openingMusicRetry" hidden>Play opening music</button>
       <canvas id="particleCanvas" width="360" height="220" aria-hidden="true"></canvas>
       <div id="orb" class="idle"><div class="ring r1"></div><div class="ring r2"></div><div class="core"></div></div>
+      <div id="voidMode" aria-hidden="true">NEURAL CORE</div>
       <div id="orbState" aria-live="polite">Systems online</div>
       <div id="caption" aria-live="polite"></div>
       <div id="talkRow">
-        <button type="button" id="talkBtn" title="Talk to Jarvis">🎙 Talk</button>
+        <button type="button" id="eclipseBtn" aria-pressed="false">Eclipse</button>
+        <button type="button" id="talkBtn" data-mode="idle" aria-pressed="false" title="Start voice conversation"><span class="talkSymbol" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="talkLabel">Talk to JARVIS</span></button>
         <button type="button" id="miniExpandBtn" title="Back to full Jarvis" hidden>⤢ Full</button>
       </div>
     </div>
   </section>
 
-  <!-- In-app panel screen (v0.15): nav clicks open a real panel
-       here — Projects, Briefing, Saúde, Flights, Snus, Memória and
-       the existing HUD views. Chat composer stays pinned below,
-       right rail stays. Back returns to Início/chat. -->
+  
   <section id="panelView" hidden>
     <div class="panelHead">
       <button type="button" id="panelBack" title="Back to chat">← Início</button>
@@ -131,45 +132,50 @@
   </section>
 
   <section id="chatPanel">
+    <div id="voidFlow" role="status" hidden></div>
     <section id="memoryPanel" aria-live="polite">
       <div><strong id="memoryTitle">Memory not connected yet</strong>
       <p id="memoryText">Connect your private <b>jarvis-memory</b> vault once, and every brain here — plus Muse in chat — reads and journals the same memory. Nothing personal goes in the public code repo.</p></div>
       <ol id="memorySteps">
-        <li>Clone your private repo in Terminal: <code id="memoryClone">git clone https://github.com/leomota2710-hub/jarvis-memory.git ~/Documents/jarvis-memory</code> <button type="button" id="copyMemoryClone">Copy</button></li>
+        <li>Clone your own authorized private memory repository, then choose its root folder below.</li>
         <li><button type="button" id="chooseMemoryVault">Choose the jarvis-memory folder</button></li>
+        <li><button type="button" id="verifyMemoryNow" hidden>Verify memory</button> <button type="button" id="useMemoryRoot" hidden>Use verified root</button></li>
         <li><button type="button" id="syncMemoryNow">Sync memory</button> then tell Muse in chat: “memory repo ready”.</li>
       </ol>
     </section>
     <div id="messages" role="log" aria-live="polite" aria-label="Conversation with Jarvis"></div>
     <form id="composer">
-      <!-- Composer mic (v0.23): parent wires click -> #talkBtn.
-           Waveform bars are decorative, animate on focus-within. -->
+      
       <button type="button" id="composerMic" data-nav="talk" title="Talk to Jarvis" aria-label="Talk to Jarvis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
-      <input id="input" type="text" placeholder="Message Jarvis…" aria-label="Message Jarvis" autocomplete="off">
+      <input id="input" type="text" placeholder="How can I help, sir?" aria-label="Message Jarvis" autocomplete="off">
       <span class="waveBars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
       <button type="submit" id="sendBtn">Send</button>
     </form>
   </section>
   </div>
 
-  <!-- Right rail (Leo, 2026-12-21; reordered v0.16 so weather
-       and today sit on top, news shorter below, agents last): Real data only — Open-Meteo + BBC/G1 RSS via main,
-       agent status only from vault Memory/agents.md. Hidden in
-       showcase/mini and on narrow windows. -->
-  <aside id="rail" aria-label="Galway weather, today, news and agents">
+  
+  <aside id="rail" aria-label="Weather, today, news and agents">
     <div class="railHead"><span>System status</span><i aria-hidden="true"></i></div>
-    <section class="railCard" id="weatherCard">
-      <h3>Galway</h3>
-      <div id="railWeather" aria-live="polite"><p class="railNote">Loading weather…</p></div>
-    </section>
     <section class="railCard" id="todayCard">
       <h3>Today</h3>
-      <p class="railToday"><strong id="galwayClock">--:--</strong> <span id="railDate"></span></p>
+      <p class="railToday"><strong id="localClock">--:--</strong> <span id="railDate"></span></p>
       <p class="railNote" id="railMemory">Memory: not connected</p>
+      <p class="railNote" id="railPriority" aria-live="polite"></p>
+    </section>
+    <section class="railCard" id="weatherCard">
+      <h3 id="weatherHeading">Weather</h3>
+      <div id="railWeather" aria-live="polite"><p class="railNote">Loading weather…</p></div>
     </section>
     <section class="railCard" id="newsCard">
       <h3>News</h3>
       <div id="railNews" aria-live="polite"><p class="railNote">Loading headlines…</p></div>
+    </section>
+    <section class="railCard statusLinks" aria-label="System shortcuts">
+      <button type="button" class="statusLink" data-route="vault"><span>Memory</span><span aria-hidden="true">›</span></button>
+      <button type="button" class="statusLink" data-route="training"><span>Garmin</span><span aria-hidden="true">›</span></button>
+      <button type="button" class="statusLink" data-route="watchtower"><span>Agenda</span><span aria-hidden="true">›</span></button>
+      <button type="button" class="statusLink briefingLink" data-route="briefing"><span>Daily briefing</span><span aria-hidden="true">›</span></button>
     </section>
     <section class="railCard" id="agentsCard">
       <h3>Agents</h3>
@@ -183,7 +189,11 @@
     <h2>Settings</h2>
     <p class="hint">Add keys for any brains you have. In Auto mode Jarvis chooses per task:
     cheapest brain for quick/personal messages, Claude for reasoning/writing/code, ChatGPT for review.
-    Keys are stored only on this Mac, never in code or a repo.</p>
+    Keys are encrypted on this Mac using the system secure storage, never in code or a repo.</p>
+    <p id="credentialStatus" class="hint" role="status">Checking secure storage…</p>
+    <label>Graphics performance <select id="performanceMode"><option value="auto">Auto (adaptive)</option><option value="eco">Eco (Intel)</option><option value="balanced">Balanced</option><option value="cinematic">Cinematic</option></select></label>
+    <p id="performanceStatus" class="hint" role="status">Graphics: adaptive target</p>
+    <label class="check"><input id="proactiveEnabled" type="checkbox" checked> Show automatic local daily priority (no paid calls)</label>
     <label>Muse (Meta Model API) key <input id="key-meta" type="password" placeholder="dev.meta.ai key" autocomplete="off" spellcheck="false"></label>
     <label>Muse model <select id="model-meta"></select></label>
     <label>Claude (Anthropic) key <input id="key-anthropic" type="password" placeholder="console.anthropic.com key" autocomplete="off" spellcheck="false"></label>
@@ -196,8 +206,10 @@
     </label>
     <label class="check"><input type="checkbox" id="useVault" checked> Shared memory: include profile + briefing + agents + relevant note excerpts in every brain call</label>
     <label class="check"><input type="checkbox" id="writeMemory" checked> Shared memory: journal each conversation to Memory/journal/ (all brains read it)</label>
-    <label class="check"><input type="checkbox" id="realtimeVoice" checked> Real-time voice (interruptible, British butler) — falls back to classic Talk if unavailable</label>
-    <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (British voice if available)</label>
+    <label class="check"><input type="checkbox" id="realtimeVoice" checked> Real-time voice (interruptible, deep baritone delivery) — falls back to classic Talk if unavailable</label>
+    <label>Voice profile <select id="realtimeVoiceName"><option value="cedar">Cedar — Sovereign</option><option value="echo">Echo — Previous voice</option></select></label>
+    <label class="check"><input type="checkbox" id="deepVoice" checked> Cinematic voice — deeper pitch on classic audio (live voice uses its natural timbre)</label>
+    <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (deep voice if available)</label>
     <fieldset id="localVoiceSettings">
       <legend>Local voice (optional)</legend>
       <p class="hint">Use your own OpenAI-compatible voice server (e.g. VoiceStudio) for classic
@@ -231,7 +243,7 @@
       <label>Custom colour <input type="color" id="avatarCustom" value="#34d399"></label>
     </fieldset>
     <label class="check"><input type="checkbox" id="formalPersona"> Formal butler persona — address me as senhor / sir</label>
-    <label class="check"><input type="checkbox" id="wakeMusic" checked> Wake music — original ambient swell when Jarvis rises ("Rise, Jarvis"), generated live, no copyrighted track</label>
+    <label class="check"><input type="checkbox" id="wakeMusic" checked> Opening music — original ambient swell at launch and when Jarvis rises ("Rise, Jarvis"), generated live</label>
     <label class="traitRow" for="wakeMusicVolume"><span>Wake music volume <output id="wakeMusicVolumeValue" for="wakeMusicVolume">35%</output></span><input type="range" min="0" max="100" step="1" value="35" id="wakeMusicVolume" aria-label="Wake music volume" aria-valuetext="35 percent"></label>
     <span class="row"><button type="button" id="previewWakeMusic">Preview wake music</button></span>
     <p class="hint" id="wakeMusicStatus" aria-live="polite"></p>
@@ -289,6 +301,8 @@
 <script src="brain.js"></script>
 <script src="localvoice.js"></script>
 <script src="voice.js"></script>
+<script src="voice-depth.js"></script>
+<script src="identity.js"></script>
 <script src="realtime.js"></script>
 <script src="changelog.js"></script>
 <script src="rituals.js"></script>
@@ -314,6 +328,25 @@
 <script src="dispatch.js"></script>
 <script src="bridge.js"></script>
 <script src="panels.js"></script>
+<script src="operations.js"></script>
+<script src="dashboard.js"></script>
+<script src="observatory.js"></script>
+<script src="memory-atlas.js"></script>
+<script src="mnemosyne-ui.js"></script>
+<script src="dashboard-ui.js"></script>
+<script src="mission-progress.js"></script>
+<script src="mission-detail.js"></script>
+<script src="mission-ui.js"></script>
+<script src="reflection.js"></script>
+<script src="reflection-ui.js"></script>
+<script src="strategy.js"></script>
+<script src="strategy-ui.js"></script>
+<script src="agent-core.js"></script>
+<script src="war-room.js"></script>
+<script src="agent-core-ui.js"></script>
+<script src="neural-void.js"></script>
+<script src="horizon.js"></script>
+<script src="command-center.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

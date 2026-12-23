@@ -62,8 +62,8 @@ assert.deepStrictEqual(P.parseDuckResults('<p>no results</p>'), []);
 
 // --- parseBingRss: CDATA, entities, filtering, cap ---
 const rss = `<?xml version="1.0"?><rss><channel>
-<item><title><![CDATA[Galway &amp; weather]]></title>
-<link>https://example.com/galway</link>
+<item><title><![CDATA[Example City &amp; weather]]></title>
+<link>https://example.com/weather</link>
 <description>Rain &lt;likely&gt; &amp; wind</description></item>
 <item><title>Router</title><link>https://192.168.0.1/</link>
 <description>private</description></item>
@@ -72,12 +72,12 @@ const rss = `<?xml version="1.0"?><rss><channel>
 <item><title>Bing internal</title>
 <link>https://www.bing.com/search?q=x</link>
 <description>no</description></item>
-<item><title>Dupe</title><link>https://example.com/galway</link>
+<item><title>Dupe</title><link>https://example.com/weather</link>
 <description>dupe</description></item>
 </channel></rss>`;
 assert.deepStrictEqual(P.parseBingRss(rss), [{
-  title: 'Galway & weather',
-  url: 'https://example.com/galway',
+  title: 'Example City & weather',
+  url: 'https://example.com/weather',
   snippet: 'Rain <likely> & wind'
 }]);
 const rssMany = '<rss><channel>' + Array.from({ length: 10 }, (_, i) =>
@@ -122,7 +122,7 @@ const rp = P.researchPrompt('When to climb?', sources, 'en');
 assert.ok(rp.includes('ONLY the numbered sources'));
 assert.ok(/natural, direct, with an opinion/.test(rp));
 assert.ok(/NO citation markers/.test(rp));
-assert.ok(/September 2027/.test(rp));
+assert.ok(/recorded in the vault/.test(rp));
 assert.ok(/Silently ignore irrelevant/.test(rp));
 assert.ok(rp.includes('[1]'));
 assert.ok(/not sufficient/i.test(rp));
@@ -158,17 +158,16 @@ assert.ok(P.ensureCitations('Resposta, senhor.', sources, 'pt')
   .includes('\n\nFontes consultadas: Guide'));
 assert.strictEqual(P.ensureCitations('Plain.', [], 'en'), 'Plain.');
 assert.strictEqual(P.ensureCitations('Plain.', null, 'en'), 'Plain.');
-// Leo live photo 2026-12-22: robotic research answer cleaned.
 {
-  const dirty = 'I can answer your question about Mont Blanc using these sources:\n\n' +
-    'Mont Blanc is the highest mountain in the Alps, standing at 4,806 metres [1]. ' +
-    'It was first ascended in 1786 [3].\n\n' +
-    'Source [2] is about Montblanc luxury goods and is not relevant to the mountain.';
+  const dirty = 'I can answer your question about Example Mountain using these sources:\n\n' +
+    'Example Mountain is a fictional peak, standing at 4,000 metres [1]. ' +
+    'It was first ascended in 1901 [3].\n\n' +
+    'Source [2] is about the fictional Atlas brand and is not relevant to the mountain.';
   const cleanAns = P.cleanResearchAnswer(dirty);
   assert.ok(!/I can answer/.test(cleanAns), 'meta opener stripped');
   assert.ok(!/\[\d+\]/.test(cleanAns), 'inline markers stripped');
   assert.ok(!/not relevant/.test(cleanAns), 'irrelevant-source commentary stripped');
-  assert.ok(cleanAns.includes('4,806 metres.'), 'facts kept');
+  assert.ok(cleanAns.includes('4,000 metres.'), 'facts kept');
   assert.strictEqual(P.cleanResearchAnswer(''), '');
   assert.strictEqual(P.cleanResearchAnswer(null), '');
   assert.strictEqual(P.cleanResearchAnswer('Plain answer, Sir.'), 'Plain answer, Sir.');
@@ -182,7 +181,7 @@ assert.strictEqual(P.ensureCitations('Plain.', null, 'en'), 'Plain.');
 assert.ok(P.ensureCitations('', sources, 'en').startsWith(''));
 
 // --- sanitizeFileQuery: no shell/path/glob/option injection ---
-assert.strictEqual(P.sanitizeFileQuery('mont blanc guide'), 'mont blanc guide');
+assert.strictEqual(P.sanitizeFileQuery('example mountain guide'), 'example mountain guide');
 assert.strictEqual(P.sanitizeFileQuery('relatório final.pdf'),
   'relatório final.pdf');
 assert.strictEqual(P.sanitizeFileQuery('"; rm -rf ~; echo "'), 'rm rf echo');
@@ -356,12 +355,6 @@ assert.strictEqual(P.taskEntry({ text: 'a', due: '2026-12-24T09:30' }),
   '- [ ] a (due: 2026-12-24)');
 console.log('power senior-dev regressions PASS');
 
-// --- v0.24.1 boot TDZ regression (Leo live photo 2026-12-22) ---
-// Boot calls refreshMemoryStatus() -> renderRailAgents(), which
-// reads scoutTask. In v0.24 scoutTask was declared ~100 lines
-// AFTER that boot call, so app.js threw at boot, memory stayed
-// unverified and rail weather/news never loaded. Pin the order:
-// both power state vars initialise before the boot call, once.
 {
   const fs = require('fs'), path = require('path');
   const app = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8');
@@ -377,6 +370,6 @@ console.log('power senior-dev regressions PASS');
   assert.ok(app.includes("const live = (scoutTask && a.name === 'Scout') || !!liveAgentTasks[a.name];"),
     'renderRailAgents reads scoutTask + liveAgentTasks');
   const pkg = require('../package.json');
-  assert.strictEqual(pkg.version, '0.26.1');
+  assert.strictEqual(pkg.version, '0.33.0');
 }
-console.log('power v0.26.1 boot TDZ regression PASS');
+console.log('power v0.26.0 boot TDZ regression PASS');

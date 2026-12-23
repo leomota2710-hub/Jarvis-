@@ -1,24 +1,15 @@
-// Jarvis intelligence layer (v0.18, Leo: "it's still not smart").
-// Pure logic, renderer + Node: rich vault context with local
-// retrieval, Leo's standing rules, task classification + cheap-first
-// brain routing, usage/cost estimation, conversation summarising,
-// and deterministic local intents that never need an API call.
-// No keys, no network, no personal data baked in beyond Leo's own
-// standing rules (which he dictated and can read here).
 (function (global) {
   'use strict';
 
-  // Leo's standing rules, injected into every brain call so Claude
-  // and ChatGPT behave like Jarvis, not generic chatbots.
-  const LEO_RULES = [
-    'Leo\'s standing rules (he dictated these; they outrank generic habits):',
-    '- Mission: Jarvis exists to help Leo make money and become a better version of himself. Judge suggestions by whether they move him toward income, not just polish. The creation matters too, but money is the main thing.',
+  const STANDING_RULES = [
+    'Application standing rules:',
+    '- Mission: Help the user achieve goals recorded in private memory or stated in this conversation. Judge suggestions by meaningful progress rather than polish.',
     '- One reply, never two messages for the same thing. One clear recommendation with the exact total price (fees included) over long option lists. Never present a ceiling/estimate as if it were the price.',
-    '- State running costs upfront in numbers before Leo commits time or money; never call a setup free when any part bills him. His API credits are small — be economical, never waste a call.',
-    '- Nothing publishes, sends, books, buys, cancels or deletes without Leo\'s explicit approval of the exact action and exact total.',
+    '- State running costs upfront in numbers before User commits time or money; never call a setup free when any part bills him. Be economical and never waste a call.',
+    '- Nothing publishes, sends, books, buys, cancels or deletes without User\'s explicit approval of the exact action and exact total.',
     '- Technical steps: each command separately, exactly as it should be pasted, minimal narration. Never read symbols aloud for him to type.',
-    '- Code for Leo is reviewed line by line (Senior Dev) and goes on GitHub first; personal data/secrets never go in the public repo.',
-    '- Starting projects can be hard for Leo: offer one small executable first step, not a grand plan.',
+    '- Code for User is reviewed line by line (Senior Dev) and goes on GitHub first; personal data/secrets never go in the public repo.',
+    '- When starting projects, offer one small executable first step, not a grand plan.',
     '- Proactive help is welcome (research, prepare, remind); still ask before spending/cancelling/publishing/messaging others.',
     '- Honest about limits: if the vault/context does not contain a fact, say so instead of inventing it. Distinguish planned from done.'
   ].join('\n');
@@ -34,7 +25,7 @@
     'o a os as um uma uns umas de do da dos das em no na nos nas por pelo pela para com sem que ' +
     'e ou mas se ao aos eu voce ele ela nos eles meu minha seu sua isso isto aquilo ' +
     'como quando onde quem qual quais porque por que me te lhe foi ser esta estao tem tinha ' +
-    'jarvis sir senhor leo').split(/\s+/));
+    'jarvis sir senhor user').split(/\s+/));
   function tokenize(text) {
     return fold(text).split(/[^a-z0-9]+/)
       .filter(w => (w.length > 2 || w === 'pc' || w === 'ai') && !STOP.has(w));
@@ -57,37 +48,38 @@
   // cannot drown the rest.
   const _tokenCache = new Map();
   function noteTokens(note) {
-    const key = note.path + '|' + note.text.length + '|' + note.text.slice(0, 64);
+    const key = note.path;
     let v = _tokenCache.get(key);
-    if (!v) {
+    if (!v || v.source !== note.text) {
       if (_tokenCache.size > 400) _tokenCache.clear();
       const counts = new Map();
       for (const t of tokenize(note.text)) counts.set(t, (counts.get(t) || 0) + 1);
-      v = { counts,
+      v = { source: note.text, counts,
         pathParts: fold(note.path || '').split(/[^a-z0-9]+/),
         headParts: fold((note.text.match(/^#{1,4} .*$/gm) || []).join(' ')).split(/[^a-z0-9]+/) };
       _tokenCache.set(key, v);
     }
     return v;
   }
-  // Domain synonyms EN/PT (Leo addendum 2026-12-22: better memory):
-  // asking about the PC should find the gaming/finance note, asking
-  // about videos should find channel, Mont Blanc finds training.
   const SYNONYMS = {
     pc: ['computer', 'gaming', 'computador'], computer: ['pc', 'gaming'],
     computador: ['pc', 'computer'], gaming: ['pc', 'computer'],
     video: ['channel', 'youtube', 'canal'], videos: ['channel', 'youtube', 'canal'],
     channel: ['video', 'youtube', 'canal'], canal: ['video', 'channel'],
-    flight: ['sardinia', 'vinicius', 'voo', 'olbia'], voo: ['flight', 'sardinia'],
-    sardinia: ['flight', 'olbia', 'vinicius'],
-    mountain: ['mont', 'blanc', 'climb', 'training'], montanha: ['mont', 'blanc', 'treino'],
-    climb: ['mont', 'blanc', 'training'], training: ['treino', 'garmin', 'coach'],
+    flight: ['voo', 'travel', 'trip'], voo: ['flight', 'viagem'],
+    mountain: ['alpine', 'climb', 'training'], montanha: ['alpine', 'treino'],
+    climb: ['alpine', 'training'], training: ['treino', 'garmin', 'coach'],
     treino: ['training', 'garmin', 'treinador'], garmin: ['training', 'sleep', 'recovery'],
     money: ['finance', 'dinheiro', 'income', 'channel'], dinheiro: ['money', 'finance'],
     rota: ['shift', 'work', 'turno'], shift: ['rota', 'work'], turno: ['rota', 'shift'],
-    snus: ['nicotine', 'pouches'], brother: ['vinicius', 'irmao'], irmao: ['vinicius', 'brother'],
+    snus: ['nicotine', 'pouches'], brother: ['family', 'irmao'], irmao: ['family', 'brother'],
     agent: ['agents', 'agentes'], agents: ['agentes'], agentes: ['agents'],
-    memory: ['memoria', 'vault'], memoria: ['memory', 'vault']
+    memory: ['memoria', 'vault', 'obsidian'], memoria: ['memory', 'vault', 'obsidian'],
+    savings: ['poupanca', 'guardar', 'finance'], poupanca: ['savings', 'finance', 'guardar'],
+    sono: ['sleep', 'recovery', 'hrv'], sleep: ['sono', 'recovery', 'hrv'],
+    corrida: ['run', 'running', 'pace', 'treino'], running: ['corrida', 'pace', 'training'],
+    github: ['branch', 'commit', 'repository', 'codigo'], codigo: ['code', 'github', 'software'],
+    budget: ['orcamento', 'finance', 'cost'], orcamento: ['budget', 'custos', 'finance']
   };
   function expandTokens(qTokens) {
     const out = new Set(qTokens);
@@ -138,7 +130,7 @@
         i = folded.indexOf(q.slice(0, Math.max(4, q.length - 2)), i + q.length);
       }
     }
-    if (!hits.length) return text.slice(0, maxChars) + '\n…[truncated]';
+    if (!hits.length) return /(?:journal|conversations)\//i.test(note.path) ? '…[recent tail]\n' + text.slice(-Math.max(1, maxChars - 20)) : text.slice(0, maxChars) + '\n…[truncated]';
     hits.sort((a, b) => a - b);
     const win = Math.max(240, Math.floor(maxChars / Math.min(3, hits.length)));
     const parts = [];
@@ -168,11 +160,6 @@
   const AGENT_NAMES = ['chief of staff', 'scout', 'builder', 'senior dev',
     'editor', 'designer', 'director', 'cinematographer', 'sound designer',
     'scriptwriter', 'roteirista', 'publisher', 'inbox', 'training'];
-  // Rich context per message: profile + briefing + decisions +
-  // agents always (capped), a ChatGPT-notes index (titles only, so
-  // the brain knows what exists), then keyword-matched excerpts.
-  // Leo 2026-12-22: more context in memory — total ~22k chars
-  // (~5.5k tokens) every message; badge shows tokens honestly.
   function buildContext(notes, query, opts) {
     const o = opts || {};
     const maxChars = o.maxChars || 22000;
@@ -227,7 +214,7 @@
         return '- ' + n.path + (h ? ' — ' + h[1].trim().slice(0, 80) : '');
       }).join('\n');
       push('Memory index (titles only)',
-        ('Notes that exist in the vault (ask Leo or use retrieval for full text):\n' + titles).slice(0, 900),
+        ('Notes that exist in the vault (ask User or use retrieval for full text):\n' + titles).slice(0, 900),
         'index');
     }
     const rest = all.filter(n => !alwaysPaths.has(n.path) &&
@@ -262,7 +249,7 @@
     const pad = n => String(n).padStart(2, '0');
     return 'Now: ' + days[d.getDay()] + ' ' + d.getDate() + ' ' + months[d.getMonth()] +
       ' ' + d.getFullYear() + ', ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) +
-      ' local time (Galway, Ireland). Use this for "today/tomorrow/tonight" — never guess the date.';
+      ' local system time. Use this for "today/tomorrow/tonight" — never guess the date.';
   }
 
   // ---- Task classification + cheap-first routing ----
@@ -284,7 +271,7 @@
     if (/\b(why|porque|por que|explain|explica|analyse|analyze|analisa|compare|compara|should i|devo|decide|decidir|plan|plano|strategy|estrategia|think (about|through)|pensa|reason|pros and cons|vantagens)\b/.test(t) ||
         t.length > 420)
       return 'reasoning';
-    if (/\b(train|treino|mont blanc|snus|flight|voo|briefing|shift|turno|rota|sleep|dormir|brother|irmao|money|dinheiro|invest|galway|chef|work|trabalho|channel|canal|pc|computer|computador)\b/.test(t))
+    if (/\b(train|treino|alpine|snus|flight|voo|briefing|shift|turno|rota|sleep|dormir|brother|irmao|money|dinheiro|invest|city|work|work|trabalho|channel|canal|pc|computer|computador)\b/.test(t))
       return 'personal';
     return 'quick';
   }
@@ -320,7 +307,7 @@
     const provider = order.find(have);
     if (!provider) return null;
     // Respect a cheaper saved model; never silently upgrade to Opus
-    // in Auto (it burns the $5 test credit).
+    // in Auto; keep costs low.
     let model = tier[provider];
     const saved = models && models[provider];
     if (saved && /opus/.test(saved) && tier === STRONG) model = STRONG[provider];
@@ -360,8 +347,7 @@
   }
   function formatCost(usd) {
     if (usd == null || !Number.isFinite(usd) || usd < 0) return 'cost unknown';
-    if (usd < 0.001) return '~$' + usd.toFixed(4) + ' est.';
-    return '~$' + usd.toFixed(3) + ' est.';
+    return '~' + (usd * 100).toFixed(usd < 0.001 ? 3 : 2) + '¢ (' + '$' + usd.toFixed(usd < 0.001 ? 5 : 3) + ') est.';
   }
   // Rough per-message estimate before sending (for Settings/help).
   function estimateMessageCost(model, contextChars, historyChars, replyTokens) {
@@ -394,15 +380,13 @@
       .replace(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,6}(?:[ ]?[A-Z0-9]{1,3})?\b/g, '[redacted iban]')
       .replace(/\b(?:\d[ -]?){12,18}\d\b/g, '[redacted number]');
   }
-  // Local extractive summary of older turns (no API call): Leo's
-  // asks/decisions + Jarvis outcomes, redacted, bounded.
   function summariseTurns(turns, dateISO) {
     const lines = [];
     for (const m of turns || []) {
       if (!m || typeof m.content !== 'string') continue;
       const text = basicRedact(m.content).replace(/\s+/g, ' ').trim();
       if (!text) continue;
-      if (m.role === 'user') lines.push('- Leo asked: ' + text.slice(0, 220));
+      if (m.role === 'user') lines.push('- User asked: ' + text.slice(0, 220));
       else if (/\b(decided|approved|done|pushed|built|booked|decidi|aprovado|feito|pronto)\b/i.test(text))
         lines.push('- Jarvis: ' + text.slice(0, 220));
     }
@@ -464,7 +448,7 @@
       '**' + n.path + '**\n' + n.text.slice(0, 900)).join('\n\n');
   }
 
-  const api = { LEO_RULES, fold, tokenize, scoreNote, expandTokens, excerpt, buildContext,
+  const api = { STANDING_RULES, fold, tokenize, scoreNote, expandTokens, excerpt, buildContext,
     nowLine, classifyTask, routeTask, CHEAP, STRONG, PRICE_TABLE,
     parseUsage, costFor, formatCost, estimateMessageCost,
     trimHistory, summariseTurns, detectLocalIntent, rememberAnswer };

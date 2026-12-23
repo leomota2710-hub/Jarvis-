@@ -56,7 +56,7 @@ function makeClient(extra, handlers) {
   const mic = fakeMic();
   const gumCalls = [];
   const client = new R.RealtimeVoiceClient(Object.assign({
-    apiKey: 'sk-leo', instructions: 'You are Jarvis.',
+    apiKey: 'sk-user', instructions: 'You are Jarvis.',
     fetchImpl, RTCPeerConnectionImpl: FakePC,
     getUserMediaImpl: async (c) => { gumCalls.push(c); return mic; },
     createAudioElement: fakeAudio, sleepImpl: noSleep,
@@ -98,7 +98,7 @@ function makeClient(extra, handlers) {
 
   // --- history items ------------------------------------------------------
   const items = R.buildHistoryItems([
-    { role: 'system', content: 'Leo trains for Mont Blanc.' },
+    { role: 'system', content: 'Sample note: the fictional Atlas project is active.' },
     { role: 'user', text: 'hello' },
     { role: 'assistant', content: 'Hello, Sir.' },
     { role: 'bogus', content: 'skip me' },
@@ -148,7 +148,7 @@ function makeClient(extra, handlers) {
   assert.strictEqual(client.connected, true);
   const mint = fetchImpl.calls[0], call = fetchImpl.calls[1];
   assert.strictEqual(mint.url, 'https://api.openai.com/v1/realtime/client_secrets');
-  assert.strictEqual(mint.opts.headers.authorization, 'Bearer sk-leo');
+  assert.strictEqual(mint.opts.headers.authorization, 'Bearer sk-user');
   assert.strictEqual(JSON.parse(mint.opts.body).session.model, 'gpt-realtime-2.1-mini');
   assert.strictEqual(call.url, 'https://api.openai.com/v1/realtime/calls');
   assert.strictEqual(call.opts.headers.authorization, 'Bearer ek_test123');
@@ -224,7 +224,7 @@ function makeClient(extra, handlers) {
   assert.ok(client.sendText('typed hello'));
   assert.deepStrictEqual(pc.dc.sent.map(e => e.type),
     ['conversation.item.create', 'response.create']);
-  assert.ok(client.injectContext('Leo is tired.'));
+  assert.ok(client.injectContext('User is tired.'));
   assert.strictEqual(pc.dc.sent[2].item.role, 'system');
 
   // disconnect: mic stopped, no fallback, state idle
@@ -235,6 +235,20 @@ function makeClient(extra, handlers) {
   assert.strictEqual(fallbacks, 0);
   assert.strictEqual(pc.closed, true);
 
+  // Talk greeting explicitly requested once; direct output errors stop the mic.
+  {
+    let played=0, fallback;
+    const x=makeClient({greet:'At your service, Sir.',createAudioElement:()=>({
+      srcObject:null,play:async()=>{played++;throw Error('audio blocked');}
+    }),onFallback:(e,m)=>{fallback=m.reason;}});
+    await x.client.connect();
+    const pc=FakePC.instances[0];
+    const greeting=pc.dc.sent.find(e=>e.type==='response.create');
+    assert.match(greeting.response.instructions,/At your service, Sir/);
+    await pc.ontrack({streams:[{id:'audio'}]});
+    assert.equal(played,2);assert.equal(fallback,'playback-failed');
+    assert.equal(x.mic.track.readyState,'ended');
+  }
   // --- model fallback: mini gone -> gpt-realtime-2.1 -----------------------
   let mintCount = 0;
   const fb = makeClient({}, {
@@ -336,7 +350,7 @@ function makeClient(extra, handlers) {
   const leak = makeClient({ history: [{ role: 'user', content: 'secret-history' }] });
   await leak.client.connect();
   const mintBody = leak.fetchImpl.calls[0].opts.body;
-  assert.ok(!mintBody.includes('sk-leo'), 'api key must not be in mint body');
+  assert.ok(!mintBody.includes('sk-user'), 'api key must not be in mint body');
   assert.ok(!mintBody.includes('secret-history'), 'history must not be in mint body');
   // duplicate transcript 'completed' events are deduped (chat + journal)
   const lpc = FakePC.instances[0];

@@ -1,12 +1,3 @@
-// Jarvis on-screen timers (v0.22.0, Leo 2026-12-22: "set up an
-// actual timer so once I say set a timer it will appear on my
-// screen. It won't be there forever. Just when I say set a
-// timer."). Pure state machine — no DOM, no clock of its own:
-// every function takes `now` (ms) so tests are deterministic and
-// app.js drives it with one 250ms interval only while a timer is
-// on screen. Timers live in memory only (honest: quitting Jarvis
-// clears them; they are not system alarms).
-// Works in renderer (window.JarvisTimers) and Node (tests).
 (function (global) {
   'use strict';
 

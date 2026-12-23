@@ -44,7 +44,7 @@ const byId = Object.fromEntries(view.modes.map(m => [m.id, m]));
 assert.ok(/explains|explain/i.test(byId.guide.detail) &&
   /ONE screenshot when you ask and confirm/.test(byId.guide.detail) && /never continuously/.test(byId.guide.detail), 'guide: gated one-shot eyes only');
 assert.ok(/act on nothing/.test(byId['dry-run'].detail), 'dry-run acts on nothing');
-assert.ok(/NOT AVAILABLE on this Intel Mac/.test(byId.background.detail) &&
+assert.ok(/NOT AVAILABLE on Intel Macs/.test(byId.background.detail) &&
   /Apple silicon/.test(byId.background.detail) &&
   /not built/.test(byId.background.detail), 'background: Intel/not-built reason');
 assert.ok(/NOT AVAILABLE/.test(byId.drive.detail) &&
@@ -68,15 +68,14 @@ assert.ok(view.sections[2].lines.some(l => /Read-only Mac scans/.test(l)));
 assert.ok(/Hands mode, sir:/.test(view.summary) &&
   /Background and drive are NOT available/.test(view.summary) &&
   /Intel/.test(view.summary) && /only look at one screenshot when you ask and confirm/.test(view.summary));
-// formal off -> Leo, never sir
 view = H.composeHandsMode({ lang: 'en', formal: false });
-assert.ok(/Hands mode, Leo:/.test(view.summary) && !/sir/.test(view.summary));
+assert.ok(/Hands mode, User:/.test(view.summary) && !/sir/.test(view.summary));
 
 // --- PT view ---
 view = H.composeHandsMode({ lang: 'pt', formal: true });
 assert.deepStrictEqual(view.modes.map(m => m.status),
   ['available', 'available', 'not-available', 'not-available']);
-assert.ok(/NÃO DISPONÍVEL neste Mac Intel/.test(
+assert.ok(/NÃO DISPONÍVEL em Macs Intel/.test(
   view.modes.find(m => m.id === 'background').detail));
 assert.ok(/não transmito|não clica/.test(
   view.modes.find(m => m.id === 'drive').detail));
@@ -114,7 +113,7 @@ assert.ok(/what can you control/.test(P.buildSystemPrompt()) &&
   /never claim you can stream\/watch the screen continuously/i.test(P.buildSystemPrompt()) &&
   /ONE screenshot/.test(P.buildSystemPrompt()));
 assert.ok(/modo mãos/.test(P.buildVoiceInstructions()) &&
-  /NOT available on this Intel Mac/.test(P.buildVoiceInstructions()));
+  /NOT available on Intel Macs/.test(P.buildVoiceInstructions()));
 
 // --- wiring present in the app shell (static checks; no live Mac here) ---
 const html = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'index.html'), 'utf8');
@@ -140,12 +139,12 @@ for (const banned of ['getDisplayMedia', 'desktopCapturer', 'capturePage',
 const css = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'styles.css'), 'utf8');
 assert.ok(/\.modeCard\.not-available/.test(css));
 const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-assert.strictEqual(pkg.version, '0.26.1'); // fetch-binding hotfix on second brain 0.10.0
+assert.strictEqual(pkg.version, '0.33.0'); // fetch-binding hotfix on second brain 0.10.0
 assert.ok(pkg.scripts.test.includes('test/handsmode.test.js'));
 const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
 assert.ok(/Hands — computer control \(v0\.7\.0\)/.test(readme) &&
-  /NOT AVAILABLE on this Intel Mac/.test(readme));
-assert.ok(/Previous working version is v0\.10\.0/.test(readme),
-  'rollback must name v0.10.0 as the previous version');
+  /NOT AVAILABLE on Intel Macs/.test(readme));
+assert.ok(/previous local v0\.32 installation/.test(readme),
+  'rollback must name the previous local v0.32 installation');
 
 console.log('handsmode.test.js PASS');

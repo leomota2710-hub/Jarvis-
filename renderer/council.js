@@ -1,23 +1,3 @@
-// Jarvis Council: pure logic for testing an idea before Leo spends
-// money on it — instead of asking the brain "what do you think?"
-// (warm, generic), ONE structured request makes it argue from three
-// named perspectives, state explicitly where they DISAGREE, and end
-// with a keep / change / next-concrete-step synthesis. No DOM, no
-// network, no personal data in code.
-//
-// Honesty rules (same as rituals.js/watchtower.js/showcase.js):
-// - The council is a SIMULATION of expert thinking by one brain, not
-//   three real experts and not market research. The prompt demands
-//   that caveat in the reply, and the spoken summary repeats it.
-// - No invented market numbers: the prompt bans fabricated prices,
-//   market sizes and statistics; anything assumed must be labelled
-//   as an assumption.
-// - Demo mode (no brain key) refuses honestly — never a fake council.
-// - No idea given = ask for the idea; never invent one for Leo.
-// - Showcase mode is counts-only: the idea and the debate may be
-//   personal, so on camera only perspective/disagreement counts and
-//   the caveat show — no idea text, no verdicts, no next step.
-// Works in renderer (window.JarvisCouncil) and Node (tests).
 (function (global) {
   'use strict';
 
@@ -34,21 +14,7 @@
     return Showcase ? Showcase.redactForShowcase(text) : String(text == null ? '' : text);
   }
 
-  // ---------- command detection (EN + PT, anchored) ----------
-  // Returns {type:'council', lang, idea} — idea is null when Leo
-  // convened the council without saying what about (app asks; it
-  // never invents an idea) — or null for ordinary chat.
-  // Anchored at the start (after an optional "Jarvis,") and the bare
-  // noun needs a colon/dash, so "the council decided…" or "conselho
-  // de administração…" stay chat. Patterns run on the ORIGINAL text
-  // (accent-tolerant classes) so the idea keeps its accents/casing.
   const IDEA_STOPWORDS = /^(later|tomorrow|please|now|today|depois|amanh[aã]|por favor|agora|hoje)$/i;
-  // Without a colon/dash, a remainder starting with a continuation
-  // word is a sentence ABOUT testing ("test this idea with customers
-  // first", "testa esta ideia com clientes"), not the idea itself —
-  // ordinary chat, never hijacked into a paid council request. The
-  // colon form always captures ("test this idea: with customers…"
-  // is Leo explicitly handing over the idea).
   const BARE_CONTINUATION = {
     en: /^(with|against|before|after|on|in|at|first|later|tomorrow|today|now|please)\b/i,
     // NB: \b fails after accented letters in JS, hence the lookahead.
@@ -159,7 +125,7 @@
         'each disagreement exposes. Do not smooth them into consensus.',
       '- "Synthesis" has exactly three lines, each starting with its label: ' +
         '"Keep:" (what survives the argument), "Change:" (what must change), ' +
-        '"Next concrete step:" (one small, cheap, real-world test Leo can ' +
+        '"Next concrete step:" (one small, cheap, real-world test User can ' +
         'do before spending serious money).',
       '- Never invent market numbers: no fabricated prices, market sizes, ' +
         'conversion rates or statistics. If a number would help, state it ' +
@@ -170,10 +136,10 @@
       pt
         ? '- Responde em português (títulos incluídos, mas mantém os ' +
           'rótulos "Verdict:", "Keep:", "Change:" e "Next concrete step:" ' +
-          'exactamente assim para a app os encontrar). Trata o Leo por ' +
+          'exactamente assim para a app os encontrar). Trata o User por ' +
           '"senhor" na síntese, com o teu humor seco habitual; os três ' +
           'especialistas falam cada um na sua voz.'
-        : '- Reply in English. Address Leo as "Sir" in the synthesis, with ' +
+        : '- Reply in English. Address User as "Sir" in the synthesis, with ' +
           'your usual dry humour; the three perspectives each speak in ' +
           'their own voice.'
     ];
@@ -296,10 +262,6 @@
     ];
   }
 
-  // Showcase captions for the council turn itself: Leo records
-  // videos, so his own command line (which contains the idea) and
-  // the realtime ack must not reach the on-camera caption either —
-  // counts/labels only, same as the assistant side.
   function showcaseUserCaption(lang) {
     return lang === 'pt'
       ? 'Conselho convocado — ideia fora de câmara'

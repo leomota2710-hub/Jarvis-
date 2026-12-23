@@ -11,7 +11,7 @@ assert.strictEqual(h.isTrashableApp('/Applications/Foo.app'), true);
 assert.strictEqual(h.isTrashableApp('/System/Applications/Foo.app'), false);
 assert.strictEqual(h.isTrashableApp('/Applications/Utilities/Terminal.app'), false);
 assert.strictEqual(h.isTrashableApp('/Applications/Foo.app/Contents/Bar.app'), false);
-assert.strictEqual(h.isTrashableApp('/Users/leo/Documents/Foo.app'), false);
+assert.strictEqual(h.isTrashableApp('/Users/user/Documents/Foo.app'), false);
 assert.strictEqual(h.isTrashableCache(path.join(os.homedir(), 'Library/Caches/com.foo')), true);
 assert.strictEqual(h.isTrashableCache(path.join(os.homedir(), 'Documents/important')), false);
 assert.strictEqual(h.isTrashableCache(path.join(os.homedir(), 'Library/Caches')), false);
@@ -21,13 +21,13 @@ console.log('hands tests passed');
 assert.ok(h.appCandidates('Spotify').includes('/Applications/Spotify.app'));
 assert.strictEqual(h.appCandidates('Terminal'), null);
 assert.strictEqual(h.appCandidates('Spotify; rm -rf /'), null);
-assert.strictEqual(h.resolveContained('/Users/leo/vault', 'Memory/training.md'),
-  '/Users/leo/vault/Memory/training.md');
-assert.strictEqual(h.resolveContained('/Users/leo/vault', ''), '/Users/leo/vault');
-assert.strictEqual(h.resolveContained('/Users/leo/vault', '../.ssh/id_rsa'), null);
-assert.strictEqual(h.resolveContained('/Users/leo/vault', 'Memory/../../.ssh'), null);
-assert.strictEqual(h.resolveContained('/Users/leo/vault', '/etc/passwd'), null);
-assert.strictEqual(h.resolveContained('/Users/leo/vault', '~/secret'), null);
+assert.strictEqual(h.resolveContained('/Users/user/vault', 'Memory/training.md'),
+  '/Users/user/vault/Memory/training.md');
+assert.strictEqual(h.resolveContained('/Users/user/vault', ''), '/Users/user/vault');
+assert.strictEqual(h.resolveContained('/Users/user/vault', '../.ssh/id_rsa'), null);
+assert.strictEqual(h.resolveContained('/Users/user/vault', 'Memory/../../.ssh'), null);
+assert.strictEqual(h.resolveContained('/Users/user/vault', '/etc/passwd'), null);
+assert.strictEqual(h.resolveContained('/Users/user/vault', '~/secret'), null);
 assert.strictEqual(h.isOpenableFile('/v/Memory/training.md'), true);
 assert.strictEqual(h.isOpenableFile('/v/run.sh'), false);
 assert.strictEqual(h.isOpenableFile('/v/app.app'), false);
@@ -38,14 +38,14 @@ assert.strictEqual(h.volumeScript(40.5), null);
 assert.strictEqual(h.parseCurrentVolume('output volume:55, input volume:50'), 55);
 assert.strictEqual(h.parseCurrentVolume('missing value'), null);
 // Senior Dev blocker: .app bundles are directories — never openable
-assert.strictEqual(h.isOpenableDirectory('/Users/leo/Applications/Terminal.app', false), false);
+assert.strictEqual(h.isOpenableDirectory('/Users/user/Applications/Terminal.app', false), false);
 assert.strictEqual(h.isOpenableDirectory('/System/Applications/Utilities/Terminal.app', false), false);
-assert.strictEqual(h.isOpenableDirectory('/Users/leo/Downloads/Anything.app', true), false);
+assert.strictEqual(h.isOpenableDirectory('/Users/user/Downloads/Anything.app', true), false);
 assert.strictEqual(h.isOpenableDirectory('/v/Foo.workflow', false), false);
 assert.strictEqual(h.isOpenableDirectory('/v/my.folder', false), false);
-assert.strictEqual(h.isOpenableDirectory('/Users/leo/Downloads', false), true);
-assert.strictEqual(h.isOpenableDirectory('/Users/leo/Documents/jarvis-memory', true), true);
-assert.strictEqual(h.isOpenableDirectory('/Users/leo/my.vault', true), true);
+assert.strictEqual(h.isOpenableDirectory('/Users/user/Downloads', false), true);
+assert.strictEqual(h.isOpenableDirectory('/Users/user/Documents/jarvis-memory', true), true);
+assert.strictEqual(h.isOpenableDirectory('/Users/user/my.vault', true), true);
 console.log('hands bundle-refusal tests passed');
 
 // Senior Dev v0.24: every file-search extension is openable,
@@ -56,20 +56,20 @@ for (const ext of ['pdf','txt','md','rtf','doc','docx','xls','xlsx',
   'ppt','pptx','csv','odt','ods','odp','epub','jpg','jpeg','png',
   'gif','webp','heic','heif','bmp','tif','tiff','mp3','m4a','wav',
   'flac','ogg','aac','mp4','mov','m4v','webm','avi','mkv']) {
-  assert.strictEqual(h.isOpenableFile('/Users/leo/Documents/f.' + ext),
+  assert.strictEqual(h.isOpenableFile('/Users/user/Documents/f.' + ext),
     true, 'openable: ' + ext);
   assert.strictEqual(power.shapeFileResults(
-    ['/Users/leo/Documents/f.' + ext], '/Users/leo').length, 1,
+    ['/Users/user/Documents/f.' + ext], '/Users/user').length, 1,
     'shapeable: ' + ext);
 }
 assert.strictEqual(h.isInsideSafeHomeFolder(
-  '/Users/leo', '/Users/leo/Documents/report.pdf'), true);
+  '/Users/user', '/Users/user/Documents/report.pdf'), true);
 assert.strictEqual(h.isInsideSafeHomeFolder(
-  '/Users/leo', '/Users/leo/Downloads'), true);
+  '/Users/user', '/Users/user/Downloads'), true);
 assert.strictEqual(h.isInsideSafeHomeFolder(
-  '/Users/leo', '/Users/leo/Library/secret.pdf'), false);
+  '/Users/user', '/Users/user/Library/secret.pdf'), false);
 assert.strictEqual(h.isInsideSafeHomeFolder(
-  '/Users/leo', '/Users/leo/.ssh/id_rsa.pdf'), false);
+  '/Users/user', '/Users/user/.ssh/id_rsa.pdf'), false);
 assert.strictEqual(h.isInsideSafeHomeFolder(
-  '/Users/leo', '/Users/leo/DocumentsEvil/x.pdf'), false);
+  '/Users/user', '/Users/user/DocumentsEvil/x.pdf'), false);
 console.log('hands senior-dev regressions PASS');

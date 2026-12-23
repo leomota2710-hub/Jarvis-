@@ -11,14 +11,14 @@ d = D.parseDispatch('send this video to Editor');
 assert.strictEqual(d.agent, 'Editor'); assert.strictEqual(d.heavy, true);
 d = D.parseDispatch('Scriptwriter, write a hook about raises');
 assert.deepStrictEqual([d.agent, d.heavy], ['Scriptwriter', false]);
-d = D.parseDispatch('ask Scout to research Mont Blanc routes');
+d = D.parseDispatch('ask Scout to research Example Mountain routes');
 assert.strictEqual(d.agent, 'Scout');
 d = D.parseDispatch('manda para o Editor: edita este vídeo');
 assert.strictEqual(d.agent, 'Editor'); assert.strictEqual(d.lang, 'pt');
 d = D.parseDispatch('assign to Publisher: post the video');
 assert.strictEqual(d.needsOk, true); assert.strictEqual(d.heavy, true);
 assert.strictEqual(D.parseDispatch('what is Editor doing?'), null, 'chat stays chat');
-for (const s of ['Training, I did legs today', 'Email: from William about rota',
+for (const s of ['Training, I did legs today', 'Email: from Alex about rota',
   'Sound: the mic is broken', 'Design, is hard', 'Chief, good morning'])
   assert.strictEqual(D.parseDispatch(s), null, 'no hijack: ' + s);
 assert.strictEqual(D.parseDispatch('assign to Scout: pay the invoice').heavy, true);
@@ -43,7 +43,7 @@ assert.strictEqual(D.taskEntry('Nobody', 'x'.repeat(10), 'queued', '2026-12-22')
 const pr = D.agentPrompt('Scriptwriter', 'hook about raises', 'en');
 assert.ok(/Produce the work itself/.test(pr));
 assert.ok(/Never claim you published/.test(pr));
-assert.ok(/September 2027/.test(pr));
+assert.ok(/recorded in the vault/.test(pr));
 
 // Vault writer: fixed files only, symlink refusal, shapes
 (async () => {

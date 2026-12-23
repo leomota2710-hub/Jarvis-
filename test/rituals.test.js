@@ -54,7 +54,7 @@ const Brain = require('../renderer/brain.js');
     '# Briefing', 'updated: 2026-12-22 07:35', '',
     '## Caixa de entrada', '- 23 emails, 3 importantes', '> example ignored',
     '## Pendências', '- [ ] decidir voo', '- encomenda amanhã',
-    '## Tempo', '- Galway 9°C, chuva às 15:00',
+    '## Tempo', '- Example City 9°C, chuva às 15:00',
     '## Notícias', '- AI: modelo novo',
     '## Agenda', '- Turno 14:00-22:20',
     '## Random', '- not a known section'
@@ -83,19 +83,18 @@ const Brain = require('../renderer/brain.js');
   assert.ok(!/emails|°C/.test(b.text)); // no invented inbox/weather numbers
   assert.strictEqual(b.needsBrainAddendum, true);
   const b2 = R.composeBriefing({ now: morning, lang: 'en', formal: false, changelog: CHANGELOG,
-    briefingText: '## Inbox\n- 5 emails, 1 important\n## Weather\n- Galway 9C rain later\n## News\n- Markets up' });
-  assert.ok(b2.text.startsWith('Good morning, Leo.'));
-  assert.ok(b2.text.includes('5 emails, 1 important') && b2.text.includes('Galway 9C'));
+    briefingText: '## Inbox\n- 5 emails, 1 important\n## Weather\n- Example City 9C rain later\n## News\n- Markets up' });
+  assert.ok(b2.text.startsWith('Good morning, User.'));
+  assert.ok(b2.text.includes('5 emails, 1 important') && b2.text.includes('Example City 9C'));
   assert.strictEqual(b2.needsBrainAddendum, false);
   assert.ok(R.briefingBrainPrompt('en').includes('Never invent weather'));
 
-  // --- morning verdict + identity ritual (reel DfcPxrCR68s, honest) ---
   assert.strictEqual(b.verdict.state, 'unknown'); // no note: no all-clear claim
   assert.ok(!/Sem desvios relevantes/.test(b.text));
   assert.strictEqual(b2.verdict.state, 'attention');
   assert.strictEqual(b2.verdict.attention, 1);
   const agendaOnly = R.composeBriefing({ now: morning, lang: 'pt', formal: true, changelog: [],
-    briefingText: '## Agenda\n- Folga hoje\n## Tempo\n- Galway 8C' });
+    briefingText: '## Agenda\n- Folga hoje\n## Tempo\n- Example City 8C' });
   assert.strictEqual(agendaOnly.verdict.state, 'unknown'); // absent inbox/commitments is not all-clear
   const stale = R.composeBriefing({ now: morning, lang: 'pt', formal: true, changelog: [],
     briefingText: 'updated: 2026-01-01\n## Inbox\n## Pendências' });
@@ -138,19 +137,19 @@ const Brain = require('../renderer/brain.js');
   assert.strictEqual(roster.find(a => a.id === 'editor').lastReport, null);
 
   // --- timeline / next job (Mon 21 Dec 2026) ---
-  const mon = new Date(2026, 11, 21, 9, 0);
-  assert.strictEqual(mon.getDay(), 1);
-  const jobsMon = R.jobsOnDay(mon);
-  assert.ok(jobsMon.some(j => j.id === 'pc-watch'));       // Monday-only job present
-  assert.ok(!jobsMon.some(j => j.id === 'podcast'));       // Saturday-only absent
-  assert.strictEqual(R.nextJob(mon).id, 'pc-watch');       // 11:04 next after 09:00
-  assert.strictEqual(R.nextJob(new Date(2026, 11, 21, 0, 30)).id, 'snus-nudge'); // 01:30
-  const late = R.nextJob(new Date(2026, 11, 21, 23, 30));
-  assert.strictEqual(late.id, 'snus-nudge'); assert.strictEqual(late.tomorrow, true);
-  const sat = new Date(2026, 11, 26, 18, 0);
-  assert.strictEqual(sat.getDay(), 6);
-  assert.strictEqual(R.nextJob(sat).id, 'podcast');        // Sat 19:27
-  assert.ok(jobsMon.every(j => j.dayPercent >= 0 && j.dayPercent <= 100));
+  assert.deepStrictEqual(R.jobsOnDay(new Date()),[]);
+  R.configureSchedule([{id:'weekly-demo',label:'Example weekly event',time:'10:00',days:[1]},
+    {id:'daily-demo',label:'Example daily event',time:'07:00',days:null},
+    {id:'weekend-demo',label:'Example weekend event',time:'20:00',days:[6]}]);
+  const mon=new Date(2026,11,21,9,0);
+  const jobsMon=R.jobsOnDay(mon);
+  assert.ok(jobsMon.some(j=>j.id==='weekly-demo'));
+  assert.ok(!jobsMon.some(j=>j.id==='weekend-demo'));
+  assert.strictEqual(R.nextJob(mon).id,'weekly-demo');
+  assert.strictEqual(R.nextJob(new Date(2026,11,21,0,30)).id,'daily-demo');
+  assert.strictEqual(R.nextJob(new Date(2026,11,21,23,30)).tomorrow,true);
+  assert.strictEqual(R.nextJob(new Date(2026,11,26,18,0)).id,'weekend-demo');
+  assert.ok(jobsMon.every(j=>j.dayPercent>=0&&j.dayPercent<=100));
 
   // --- research parsing: counts only from actual content ---
   const report = R.parseResearchReport([
@@ -176,16 +175,16 @@ const Brain = require('../renderer/brain.js');
   let seenBody;
   await Brain.callBrainRouted({
     text: 'hello', settings: { mode: 'openai', keys: { openai: 'sk-test' }, models: {} },
-    history: [{ role: 'user', content: 'hello' }], systemExtra: 'Address Leo as sir.',
+    history: [{ role: 'user', content: 'hello' }], systemExtra: 'Address User as sir.',
     fetchImpl: async (url, opts) => {
       seenBody = JSON.parse(opts.body);
       return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'hi' } }] }) };
     }
   });
-  assert.ok(seenBody.messages[0].content.includes('Address Leo as sir.'));
+  assert.ok(seenBody.messages[0].content.includes('Address User as sir.'));
 
   // One formal rule everywhere: only explicit false is off
-  assert.strictEqual(R.address('en', false), 'Leo');
+  assert.strictEqual(R.address('en', false), 'User');
   assert.strictEqual(R.address('en', undefined), 'sir');
   assert.strictEqual(R.address('pt', undefined), 'senhor');
 

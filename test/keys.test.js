@@ -2,7 +2,6 @@ const assert = require('assert');
 const B = require('../renderer/brain.js');
 const OPENAI = 'sk-proj-' + 'a'.repeat(40);
 const ANTHROPIC = 'sk-ant-' + 'b'.repeat(40);
-// Leo's bug: OpenAI key pasted into Muse/Meta field
 let n = B.normalizeKeys({ meta: OPENAI, anthropic: '', openai: '' });
 assert.strictEqual(n.keys.openai, OPENAI); assert.strictEqual(n.keys.meta, '');
 assert.match(n.notes.join(' '), /actually a ChatGPT key/);

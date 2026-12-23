@@ -23,7 +23,7 @@ assert.notStrictEqual(P.STATE_PARAMS.listening.main, P.STATE_PARAMS.error.main);
 assert.ok(P.STATE_PARAMS.speaking.speed > P.STATE_PARAMS.idle.speed);
 
 // captions: role prefix, whitespace collapse, truncation, empty
-assert.strictEqual(P.formatCaption('user', '  hey   Jarvis '), 'Leo: hey Jarvis');
+assert.strictEqual(P.formatCaption('user', '  hey   Jarvis '), 'User: hey Jarvis');
 assert.strictEqual(P.formatCaption('assistant', 'Voice test received.'), 'Jarvis: Voice test received.');
 assert.strictEqual(P.formatCaption('user', '   '), '');
 const long = P.truncateCaption('word '.repeat(60), 50);
@@ -105,7 +105,7 @@ const css = fs.readFileSync(__dirname + '/../renderer/styles.css', 'utf8');
 assert.ok(!css.includes('data:image'), 'v0.13 from zero: no photo backdrop');
 assert.ok(!css.includes('backdrop-filter'), 'no expensive blur');
 assert.ok(/body\.showcase #composer\{display:flex\}/.test(css), 'typing always visible in showcase');
-assert.ok(fs.statSync(__dirname + '/../renderer/assets/mountain-god.webp').size < 120000, 'backdrop <120KB');
+assert.ok(!css.includes('mountain-god.webp'), 'removed photo backdrop must not be referenced');
 console.log('light design perf PASS');
 
 assert.ok(css.includes('body.mini header'),'mini mode styled from zero');
@@ -127,8 +127,6 @@ assert.ok(Math.abs(e - e1) < 0.001, 'energy converges');
 assert.strictEqual(P.lerpEnergy(e0, e1, 0), e0);
 console.log('living orb PASS');
 
-// v0.17 black hole (Leo: cleaner, "more like a black hole",
-// disc visibly moving even at idle): disc geometry + caps
 const sc = P.makeBlackHole();
 assert.strictEqual(sc.length, 340);
 assert.strictEqual(P.makeBlackHole(99999).length, 420, 'hard point cap');
@@ -161,7 +159,6 @@ P.projectBlackHole(hi, 0.7, 0.16); const hiIdle = Math.hypot(hi.sx, hi.sy / P.BL
 P.projectBlackHole(hi, 0.7, 1);
 assert.ok(Math.hypot(hi.sx, hi.sy / P.BLACKHOLE.tilt) > hiIdle, 'flare expands when thinking');
 assert.strictEqual(P.fpsFor('idle'), 20); assert.strictEqual(P.fpsFor('speaking'), 30);
-// idle rotation is clearly alive, not static (Leo 23:44)
 const src = require('fs').readFileSync(__dirname + '/../renderer/particles.js', 'utf8');
 assert.ok(/rotation \+= dt \* \(0\.16 \+ e \* e \* 1\.15\)/.test(src),
   'ancient heavier idle swirl present within 20fps cap');
@@ -177,7 +174,6 @@ assert.ok(P.discRadius(380,218) > P.discRadius(320,184) &&
   'black hole actually shrinks as chat grows');
 console.log('disc shrink PASS');
 
-// v0.19 themes (Leo rejected v0.18; EHT hero default, variants selectable)
 assert.deepStrictEqual(Object.keys(P.THEMES), ['eht', 'current', 'eclipse', 'gargantua', 'oracle']);
 assert.strictEqual(P.normalizeTheme('ECLIPSE'), 'eclipse');
 assert.strictEqual(P.normalizeTheme('gargantua'), 'gargantua');
@@ -212,7 +208,7 @@ assert.ok(flatY < Math.abs(tp.sy), 'eclipse disc flatter than current');
   global.requestAnimationFrame = (cb) => { rafCb = cb; return 1; };
   global.cancelAnimationFrame = () => {};
   const face = P.create(canvas, {});
-  assert.strictEqual(face.getTheme(), 'gargantua', 'Gargantua reference is default (Leo 00:44)');
+  assert.strictEqual(face.getTheme(), 'gargantua', 'Gargantua reference is default (User 00:44)');
   for (const name of ['eht', 'current', 'eclipse', 'gargantua', 'oracle']) {
     assert.strictEqual(face.setTheme(name), name);
     face.setState('idle'); rafCb(5000); rafCb(6000);
@@ -233,7 +229,6 @@ assert.ok(ehtSrc.includes('Event Horizon hero'), 'EHT draw path present');
 assert.ok(!ehtSrc.includes('ctx.shadowBlur'), 'no shadowBlur perf trap');
 console.log('eht hero PASS');
 
-// move-and-pause breathing (Leo 00:44)
 assert.ok(P.breathEnvelope(0, 0.16) < 0.1, 'starts in pause');
 assert.ok(P.breathEnvelope(2, 0.16) > 0.9, 'full move mid-cycle idle');
 assert.ok(P.breathEnvelope(5.5, 0.16) < 0.1, 'pause hold late idle cycle');

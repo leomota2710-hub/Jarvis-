@@ -42,13 +42,42 @@ const B = require('../renderer/brain.js');
     const body = JSON.parse(opts.body); seen2.push(body.model);
     if (body.model === 'claude-sonnet-5-6')
       return { ok: false, status: 404, json: async () => ({ error: { code: 'model_not_found', message: 'deprecated' } }) };
-    return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: 'hello Leo' }] }) };
+    return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: 'hello User' }] }) };
   };
   const r = await B.callBrain({ provider: 'anthropic', apiKey: 'k', model: 'claude-sonnet-4-5', history: [{ role: 'user', content: 'hey' }], fetchImpl: mock2 });
   assert.deepStrictEqual(seen2, ['claude-sonnet-5-6', 'claude-haiku-4-5']);
-  assert.strictEqual(r.text, 'hello Leo');
+  assert.strictEqual(r.text, 'hello User');
   assert.strictEqual(r.modelUsed, 'claude-haiku-4-5');
   assert.strictEqual(r.fellBackFrom, 'claude-sonnet-4-5');
+  // Unified migration: adaptive thinking shares the original cap.
+  for (const [model, maxTokens, content] of [
+    ['claude-sonnet-5-6', 1024, [{type:'thinking',thinking:'private'},{type:'text',text:'Partial'}]],
+    ['claude-opus-5-6', 700, [{type:'thinking',thinking:'private'}]]
+  ]) {
+    let count = 0;
+    const partial = await B.callBrain({provider:'anthropic',apiKey:'k',model,
+      maxTokens,strictModel:true,replyLanguage:'pt-BR',history:[{role:'user',content:'olá'}],
+      fetchImpl:async(url,opts)=>{
+        count++;
+        const body=JSON.parse(opts.body);
+        assert.strictEqual(body.model,model);
+        assert.strictEqual(body.max_tokens,maxTokens);
+        assert.deepStrictEqual(body.thinking,{type:'adaptive'});
+        assert.deepStrictEqual(body.output_config,{effort:'low'});
+        return {ok:true,json:async()=>({content,stop_reason:'max_tokens',usage:{input_tokens:1000,output_tokens:maxTokens}})};
+      }});
+    assert.strictEqual(count,1);
+    assert.strictEqual(partial.truncated,true);
+    assert.match(partial.text,/limite de tokens/);
+    assert.doesNotMatch(partial.text,/private/);
+    assert.strictEqual(partial.usage.outputTokens,maxTokens);
+    assert(partial.costUsd>0);
+  }
+  const done=await B.callBrain({provider:'anthropic',apiKey:'k',model:'claude-sonnet-5-6',
+    history:[{role:'user',content:'hi'}],fetchImpl:async()=>({ok:true,json:async()=>({content:[{type:'text',text:'Complete answer'}],stop_reason:'end_turn',usage:{input_tokens:1000,output_tokens:100}})})});
+  assert.strictEqual(done.text,'Complete answer');
+  assert.strictEqual(done.truncated,false);
+  assert.strictEqual(done.costUsd,0.003);
   // 401 does NOT retry other models
   let calls = 0;
   const mock401 = async () => { calls++; return { ok: false, status: 401, json: async () => ({ error: { message: 'bad key' } }) }; };

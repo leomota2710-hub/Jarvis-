@@ -20,9 +20,9 @@ assert(floating.includes('migrated13')&&floating.includes("preset: 'arc'"));
 assert(app.includes('vaultVerified')&&app.includes("remoteRepo === 'jarvis-memory'"));
 console.log('clean regressions PASS');
 
-// v0.16: markdown script wired, rail order weather/today/news/agents
+// v0.16: markdown script wired, rail order today/weather/news/agents
 assert(html.includes('markdown.js') && app.includes('JarvisMarkdown.render'));
-const railOrder = ['weatherCard','todayCard','newsCard','agentsCard']
+const railOrder = ['todayCard','weatherCard','newsCard','agentsCard']
   .map(id => html.indexOf('id="' + id + '"'));
 assert(railOrder.every((v,i) => v >= 0 && (i === 0 || v > railOrder[i-1])), 'rail order');
 assert(app.includes("addEventListener('input'") && app.includes("'typing'"));
@@ -39,7 +39,7 @@ assert(css.includes('#centre:has(.msg:nth-child(5)) #particleCanvas'),
   'orb eases smaller as conversation grows');
 assert(!app.includes("who.className = 'who'"), 'no label over every message');
 assert(app.includes("sr.className = 'srOnly'"), 'speaker kept for assistive tech');
-assert(html.includes('placeholder="Message Jarvis…"'), 'quiet composer placeholder');
+assert(html.includes('placeholder="How can I help, sir?"'), 'quiet composer placeholder');
 assert(css.includes('.chartGrid{') && css.includes('.chartCard{'), 'projects charts styled');
 assert(app.includes('renderProjectsCharts') && app.includes('donutSlices'),
   'projects charts rendered from stage model');

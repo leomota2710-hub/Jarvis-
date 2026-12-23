@@ -1,0 +1,46 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const M=require('../mnemonic-store');
+assert.equal(M.candidate('Jarvis, meu objetivo é concluir Example Mountain').kind,'strategic');
+assert.equal(M.candidate('Prefiro voz grave').kind,'personal');
+assert.equal(M.candidate('Qual o meu objetivo?'),null);
+assert.equal(M.candidate('Lembre que minha senha é ficticia'),null);
+assert.equal(M.cleanText('sk-test123456789'),null);
+assert.equal(M.cleanText('a'.repeat(601)),null);
+const app=fs.readFileSync(require.resolve('../renderer/app.js'),'utf8'),main=fs.readFileSync(require.resolve('../main.js'),'utf8'),html=fs.readFileSync(require.resolve('../renderer/index.html'),'utf8');
+assert.ok(app.includes('settings.useVault===false || showcaseState.active'));
+assert.ok(app.includes('settings.writeMemory===false || showcaseState.active'));
+assert.ok(app.includes('...localNotes,...(ctx'));
+assert.ok(app.includes('JarvisMnemosyneUI.mount'));
+assert.ok(main.includes("ipcMain.handle('mnemosyne:action'")&&main.includes("if (!isOurSender(e)) return {ok:false,error:'refused'}"));
+assert.ok(html.includes('mnemosyne-ui.js'));
+try{require('node:sqlite');}catch{console.log('mnemosyne.test.js: pure tests PASS; SQLite unavailable in shell Node — runtime test requires Node 22+');process.exit(0);}
+const temp=fs.mkdtempSync(path.join(os.tmpdir(),'mnemosyne-test-'));
+let db;try{
+ db=M.createStore(temp);const call=(...a)=>db.dispatch(...a);
+ assert.deepEqual(call('list').prefs,{learn:false,context:true});
+ assert.equal(call('suggest',{text:'Prefiro voz grave'}).skipped,true);
+ assert.equal(call('preferences',{learn:true,context:true}).ok,true);
+ const proposal=call('suggest',{text:'Prefiro voz grave'});assert.equal(proposal.ok,true);
+ assert.equal(call('retrieve',{query:'voz grave'}).notes.length,0);
+ assert.equal(call('suggest',{text:'PREFIRO VOZ GRAVE.'}).error,'duplicate');
+ assert.equal(call('edit',{id:proposal.id,kind:'personal',text:'Prefiro voz grave',approve:true}).ok,true);
+ assert.equal(call('retrieve',{query:'voz grave'}).notes.length,1);
+ assert.equal(call('retrieve',{query:'astronomia'}).notes.length,0);
+ const other=call('add',{kind:'strategic',text:'Meu objetivo é concluir Example Mountain'});assert.equal(other.ok,true);
+ assert.equal(call('retrieve',{query:'Example Mountain'}).notes.length,1);
+ assert.equal(call('add',{kind:'x',text:'irrelevant'}).ok,false);
+ assert.equal(call('edit',{id:proposal.id,kind:'personal',text:'Prefiro voz serena'}).ok,true);
+ assert.equal(call('retrieve',{query:'grave'}).notes.length,0);
+ assert.equal(call('preferences',{learn:true,context:false}).ok,true);
+ assert.equal(call('retrieve',{query:'voz'}).notes.length,0);
+ db.close();db=M.createStore(temp);
+ assert.equal(db.dispatch('list').rows.length,2);
+ assert.equal(db.dispatch('list').prefs.context,false);
+ assert.equal(db.dispatch('remove',{id:proposal.id}).ok,true);
+ assert.equal(db.dispatch('list').rows.length,1);
+ assert.equal(db.dispatch('preferences',{learn:false,context:true}).ok,true);
+ assert.equal(db.dispatch('retrieve',{query:'voz'}).notes.length,0);
+ assert.equal(fs.statSync(path.join(temp,'mnemosyne','memory-v1.sqlite')).mode&0o777,0o600);
+ console.log('mnemosyne.test.js PASS: SQLite persistence, review, opt-in, deduplication, retrieval, edits and deletion');
+}finally{db?.close();fs.rmSync(temp,{recursive:true,force:true});}

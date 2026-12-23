@@ -16,7 +16,7 @@ for (const [text, idea] of [
 
 // --- command parsing PT (accents survive in the idea) ---
 for (const [text, idea] of [
-  ['conselho: vender marmitas fitness em Galway', 'vender marmitas fitness em Galway'],
+  ['conselho: vender marmitas fitness em Example City', 'vender marmitas fitness em Example City'],
   ['Jarvis, conselho: uma app de treinos a 9 euros', 'uma app de treinos a 9 euros'],
   ['reúne o conselho sobre um canal de investimentos', 'um canal de investimentos'],
   ['reune o conselho sobre vender pão caseiro', 'vender pão caseiro'],
@@ -43,7 +43,7 @@ for (const text of [
   'I need to test this idea with real customers first, what do you think?',
   'can you test this idea against the data?',
   'o conselho de administração aprovou o orçamento',
-  'conselho municipal de Galway',
+  'conselho municipal de Example City',
   'preciso de um conselho sobre a minha carreira',
   'dá-me um conselho',
   'research the council housing market',
@@ -145,7 +145,6 @@ assert.strictEqual(C.hudTitle('ideia secreta', 'pt', true), 'Conselho');
 assert.ok(C.hudTitle('sell boxes', 'en', false).includes('sell boxes'));
 assert.ok(!C.hudTitle('key sk-abcdefgh12345678 idea', 'en', false).includes('sk-abcdefgh'),
   'secret shapes redacted from HUD title even off camera');
-// Leo's own command line + the realtime ack stay off camera too
 assert.ok(!C.showcaseUserCaption('en').includes('idea:'));
 assert.ok(/off camera/.test(C.showcaseUserCaption('en')));
 assert.ok(/fora de câmara/.test(C.showcaseUserCaption('pt')));

@@ -40,7 +40,7 @@ ok(W.schedule()[0].freq !== 1, 'composition cannot be mutated by callers');
 ok(W.shouldPlay('wake', { enabled: true, volume: 35 }), 'wake plays');
 ok(!W.shouldPlay('wake', { enabled: false, volume: 35 }), 'toggle off silences wake');
 ok(!W.shouldPlay('wake', { enabled: true, volume: 0 }), 'volume 0 silences wake');
-ok(W.shouldPlay('wake', undefined), 'defaults play (Leo asked for music)');
+ok(W.shouldPlay('wake', undefined), 'defaults play (User asked for music)');
 for (const t of ['goodnight', 'exit', 'enter', 'guide', 'demo', 'lore', null, undefined])
   ok(!W.shouldPlay(t, { enabled: true, volume: 35 }), 'no music for ' + t);
 ok(W.shouldStop('goodnight') && W.shouldStop('exit'), 'goodnight/exit stop music');
@@ -49,6 +49,11 @@ ok(W.DUCK_FACTOR > 0 && W.DUCK_FACTOR < 0.5, 'ducking is real but not mute');
 
 // Player is inert and honest without WebAudio (Node)
 (async () => {
+  let starts=0; const opening=W.createOpeningStarter({play:async()=>{starts++;return true;}},()=>({enabled:true,volume:35}));
+  ok(await opening()==='playing','opening starts independently of wake');
+  ok(await opening()==='already'&&starts===1,'opening only plays once');
+  ok(await W.createOpeningStarter({play:async()=>false},()=>({enabled:true,volume:35}))()==='blocked','opening reports blocked audio');
+  ok(await W.createOpeningStarter({play:async()=>{throw Error('must not play');}},()=>({enabled:false}))()==='disabled','opening respects disabled setting');
   const p = W.createPlayer({});
   ok(await p.play({ enabled: true, volume: 35 }) === false, 'no WebAudio -> honest false');
   ok(p.isPlaying() === false, 'not playing');

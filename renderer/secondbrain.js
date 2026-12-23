@@ -1,29 +1,3 @@
-// Jarvis Second Brain: pure logic for the Obsidian vault view Leo
-// asked for after the second-brain repos reel (vault templates,
-// agent skills for notes, AI-maintained linked wiki notes,
-// Zettelkasten templates, plugin lists). Original implementation —
-// no third-party code, skills or template text is copied or
-// installed; the vault-template/ upgrade is written for Jarvis.
-//
-// Honesty rules (same as council.js/office.js/watchtower.js):
-// - Counts come ONLY from real vault files the existing bridge read
-//   (vault:read, bounded to the first 200 notes) — paths and
-//   wikilink occurrences, never note titles or text in the HUD.
-// - No vault connected / folder missing / nothing readable = say so
-//   plainly and show the template list as guidance, never invented
-//   counts.
-// - Capture ("capture: <thought>") writes ONLY on that explicit
-//   command, appends the exact thought to Inbox/YYYY-MM-DD.md in
-//   Leo's private vault via the journal-mirroring bridge, and only
-//   while vault writing is on. No vault = honest refusal, never a
-//   fake "saved".
-// - Wiki notes are AI-proposed, Leo-approved: nothing in the vault
-//   is created, rewritten, merged or deleted without his approval
-//   of the exact change (capture of his own dictated thought is the
-//   one explicit exception, and it only appends).
-// - Showcase mode is counts-only: no note paths, titles or text,
-//   and a capture thought (plus the realtime ack) stays off camera.
-// Works in renderer (window.JarvisSecondBrain) and Node (tests).
 (function (global) {
   'use strict';
 
@@ -56,13 +30,6 @@
       usePt: 'um resultado com próxima ação e marcos' }
   ];
 
-  // ---------- command detection (EN + PT, anchored) ----------
-  // {type:'second-brain', lang} or {type:'capture', lang, thought}
-  // — thought is null when Leo said capture without the thought
-  // (app asks; it never invents one) — or null for ordinary chat.
-  // Capture needs explicit syntax (colon/dash) so "capture the
-  // moment" / "captura de ecrã" stay chat, exactly like council
-  // ideas and office missions.
   const THOUGHT_STOPWORDS = /^(later|tomorrow|please|now|today|depois|amanh[aã]|por favor|agora|hoje)$/i;
   const MAX_THOUGHT_CHARS = 2000; // bound the vault append; thoughts are short
   function stripPrefixes(s) {
@@ -89,10 +56,6 @@
       out = next;
     }
   }
-  // The thought is Leo's exact words: trailing "please"/"Jarvis"
-  // are part of it ("capture: ring Jarvis"), never stripped.
-  // Over-long thoughts are trimmed to the bound and FLAGGED, so
-  // the saved line can say so instead of claiming an exact save.
   function cleanThought(raw) {
     const thought = String(raw || '').trim();
     if (!thought || THOUGHT_STOPWORDS.test(thought)) return null;
@@ -110,7 +73,6 @@
     if (!raw) return null;
     const bare = stripPrefixes(raw);
     let m;
-    // Capture first: it carries Leo's thought.
     if ((m = bare.match(/^(?:capture this(?: thought| idea)?|capture|note this|add to (?:the )?inbox)\s*[:\-—]\s*([\s\S]*)$/i)))
       return captureResult('en', m[1]);
     if ((m = bare.match(/^(?:captura isto|capturar isto|captura|capturar|anota isto|anotar isto|guarda isto|adiciona (?:à|a) inbox)\s*[:\-—]\s*([\s\S]*)$/i)))
@@ -160,8 +122,6 @@
       lower.filter(p => p.startsWith(folder + '/')).length;
     let links = 0;
     for (const n of list) {
-      // Templates/ wikilinks are shipped boilerplate, not Leo's
-      // linked thinking — they never inflate the link count.
       if (normPath(n.path).toLowerCase().startsWith('templates/')) continue;
       const text = typeof n.text === 'string' ? n.text : '';
       const found = text.match(/\[\[[^\]\n]+\]\]/g);
@@ -237,9 +197,6 @@
       ? 'Não capturei, ' + who + ': nenhum cofre Obsidian ligado. Escolhe a pasta do cofre nas Definições (copia vault-template/ primeiro) e diz outra vez — nada foi guardado.'
       : 'Not captured, ' + who + ': no Obsidian vault connected. Choose the vault folder in Settings (copy vault-template/ first) and say it again — nothing was saved.';
   }
-  // Markdown appended to Inbox/YYYY-MM-DD.md. The thought is Leo's
-  // exact words on one bullet line (whitespace collapsed so it can
-  // never break out into headings or frontmatter of its own).
   function captureEntry(opts) {
     const o = opts || {};
     const thought = String(o.thought || '')

@@ -1,41 +1,6 @@
-// Jarvis realtime voice: OpenAI Realtime API over WebRTC (speech-to-speech,
-// barge-in). Leo brings his own OpenAI key; we mint a short-lived client
-// secret (ek_...) with it, then the browser/Electron renderer talks to
-// OpenAI directly over a peer connection. No server of ours involved.
-//
-// Verified against OpenAI docs 21 Dec 2026:
-//  - POST https://api.openai.com/v1/realtime/client_secrets  {session:{...}}
-//    -> {value:"ek_...", expires_at, session:{...}}
-//  - POST https://api.openai.com/v1/realtime/calls  (Bearer ek_...,
-//    Content-Type: application/sdp, body = SDP offer) -> SDP answer text.
-//  - Data channel label "oai-events" carries JSON events both ways.
-//  - Session config is nested: session.audio.input.{turn_detection,
-//    noise_reduction,transcription}, session.audio.output.voice.
-//  - Models: gpt-realtime-2.1-mini (default here), gpt-realtime-2.1.
-//  - Voices: alloy ash ballad coral echo sage shimmer verse marin cedar.
-//    OpenAI recommends marin/cedar; cedar is the masculine one, marin the
-//    feminine one. No voice is British-accented, so we steer accent in
-//    instructions. Voice locks once the model has spoken in a session.
-//  - Transcription models include gpt-transcribe (committed audio; the
-//    legacy whisper-1/gpt-4o-*-transcribe shut down 26 Feb 2027).
-//    gpt-live-transcribe must NOT be used here: it disables VAD.
-//  - turn_detection interrupt_response:true makes the server cancel the
-//    current response on speech start; we additionally send
-//    response.cancel + conversation.item.truncate and mute the remote
-//    audio element so buffered speech stops immediately.
-//
-// Coordinator wiring lives in app.js (Talk prefers realtime, classic
-// record/transcribe loop is the fallback). CSP in index.html allows
-// connect-src https://api.openai.com (both POSTs) and blob: media for
-// classic TTS; the remote WebRTC track plays via srcObject.
 (function (global) {
   'use strict';
 
-  // window.fetch throws "Illegal invocation" when extracted and
-  // called with the wrong receiver (Leo live on v0.9 realtime:
-  // this._fetch = global.fetch, then this._fetch() ran with the
-  // client as `this`, not Window). Bind fetch — injected or
-  // global — to the global object before it is ever called.
   function bindFetch(fetchImpl) {
     return typeof fetchImpl === 'function' ? fetchImpl.bind(global) : fetchImpl;
   }
@@ -48,7 +13,7 @@
     'shimmer', 'verse', 'marin', 'cedar'];
   const DEFAULT_TRANSCRIPTION_MODEL = 'gpt-transcribe';
   const ACCENT_STEER = 'Speak in a calm, clear British English accent. ' +
-    'If Leo speaks Portuguese, reply in Portuguese.';
+    'If User speaks Portuguese, reply in Portuguese.';
   const HISTORY_MAX_ITEMS = 20;
   const HISTORY_MAX_CHARS = 2000;
 
@@ -87,8 +52,6 @@
     if (o.noiseReduction !== null)
       input.noise_reduction = { type: o.noiseReduction === 'near_field' ? 'near_field' : 'far_field' }; // laptop mic
     if (o.transcriptionModel !== null)
-      // No language pin: Leo switches English/Portuguese; auto-detect.
-      // Whitelisted: an arbitrary string here is a paid-model footgun.
       input.transcription = { model: ['gpt-transcribe', 'gpt-4o-mini-transcribe', 'gpt-4o-transcribe', 'whisper-1']
         .includes(o.transcriptionModel) ? o.transcriptionModel : DEFAULT_TRANSCRIPTION_MODEL };
     const session = {
@@ -115,8 +78,6 @@
     return { session: buildSessionConfig(opts) };
   }
 
-  // [{role, content|text}] -> conversation.item.create client events.
-  // Assistant history uses output_text, user/system use input_text (GA).
   function buildHistoryItems(history, maxItems) {
     const cap = maxItems || HISTORY_MAX_ITEMS;
     const items = [];
@@ -233,13 +194,13 @@
       this._sleep = o.sleepImpl || ((ms) => new Promise(r => setTimeout(r, ms)));
       this._now = o.nowImpl || (() => Date.now());
       this._pc = null; this._dc = null; this._mic = null; this._audio = null;
-      this._closed = true; this._connecting = false; this._fallbackSent = false;
+      this._closed = true; this._connecting = false; this._fallbackSent = false; this._greetSent = false;
       this._activeResponseId = null; this._assistantItemId = null;
       this._speakingSince = null; this._userPartial = ''; this._asstPartial = '';
       this._attempt = 0;
       this._seenUserDone = new Set(); this._seenAsstDone = new Set();
       this._connectedAt = 0; this._flaps = 0; this._disconnectTimer = null;
-      this._ownsAudio = false;
+      this._ownsAudio = false; this._voiceEffect = null; this._trackGeneration=0;
     }
 
     get connected() { return !!this._dc && this._dc.readyState === 'open'; }
@@ -278,11 +239,11 @@
     async connect() {
       if (this._connecting || this.connected) return;
       if (!String(this.opts.apiKey || '').trim()) {
-        const e = new Error('Realtime voice needs your ChatGPT (OpenAI) key, Leo. Add it in Settings — typing works without it.');
+        const e = new Error('Realtime voice needs your ChatGPT (OpenAI) key, User. Add it in Settings — typing works without it.');
         e.fatal = true; this._setState('error'); this._fail(e, true);
         this._fallback(e, 'no-api-key', 0); throw e;
       }
-      this._closed = false; this._fallbackSent = false; this._connecting = true;
+      this._closed = false; this._fallbackSent = false; this._greetSent = false; this._connecting = true;
       try {
         await this._connectWithRetry('connect');
       } finally { this._connecting = false; }
@@ -303,7 +264,6 @@
           return;
         } catch (err) {
           lastErr = err;
-          // Closed mid-connect (Leo tapped stop): release the mic too.
           this._teardownTransport(this._closed);
           if (this._closed) return;
           if (isFatal(err) || attempt === this.maxReconnects) break;
@@ -351,19 +311,47 @@
     }
 
     async _connectOnce() {
-      if (!this._PC) { const e = new Error('WebRTC is not available here, Leo.'); e.fatal = true; throw e; }
-      if (!this._gum) { const e = new Error('No microphone access here, Leo.'); e.fatal = true; throw e; }
+      if (!this._PC) { const e = new Error('WebRTC is not available here, User.'); e.fatal = true; throw e; }
+      if (!this._gum) { const e = new Error('No microphone access here, User.'); e.fatal = true; throw e; }
       const ephemeral = await this._mintClientSecret();
       if (this._closed) throw new Error('Realtime voice stopped.');
 
       const pc = new this._PC();
       this._pc = pc;
       this._audio = this.opts.audioElement || this._audio || this._makeAudioElement();
-      pc.ontrack = (ev) => {
-        const stream = (ev.streams && ev.streams[0]) || null;
-        if (this._audio) {
-          this._audio.srcObject = stream;
-          if (this._audio.play) this._audio.play().catch(() => {});
+      pc.ontrack = async (ev) => {
+        const stream = (ev.streams && ev.streams[0]) || (ev.track && global.MediaStream ? new global.MediaStream([ev.track]) : null);
+        const gen=++this._trackGeneration;
+        this._voiceEffect?.dispose(); this._voiceEffect=null;
+        if(!this._audio||this._closed||pc!==this._pc)return;
+        // Default transport remains intact; an optional local processor
+        // returns a MediaStream routed through the same mute/barge-in element.
+        if (this.opts.transformRemoteAudio && stream) {
+          this._audio.srcObject=null;
+          let processed=null;
+          try{processed=await this.opts.transformRemoteAudio(stream);}catch{}
+          if(gen!==this._trackGeneration||this._closed||pc!==this._pc){processed?.dispose();return;}
+          if(processed?.stream){this._voiceEffect=processed;this._audio.srcObject=processed.stream;}
+          else this._audio.srcObject=stream;
+        }else this._audio.srcObject=stream;
+        // Never swallow a playback failure: retry with the direct track,
+        // then release the mic and switch to classic voice if needed.
+        try {
+          if (!stream || !this._audio.play) throw new Error('Remote audio unavailable');
+          this._audio.volume = 1; this._audio.muted = false;
+          await this._audio.play();
+        } catch {
+          if (gen!==this._trackGeneration||this._closed||pc!==this._pc) return;
+          try {
+            this._voiceEffect?.dispose(); this._voiceEffect=null;
+            this._audio.srcObject=stream; this._audio.muted=false;
+            if(!stream)throw new Error('Missing stream');
+            await this._audio.play();
+          } catch {
+            if (gen!==this._trackGeneration||this._closed||pc!==this._pc) return;
+            const err=new Error('Realtime audio output failed. Switching voice engine.');
+            this.disconnect(); this._fail(err,true); this._fallback(err,'playback-failed',0);
+          }
         }
       };
       pc.onconnectionstatechange = () => {
@@ -390,8 +378,8 @@
             echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
         } catch (err) {
           const e = new Error(err && err.name === 'NotAllowedError'
-            ? 'Microphone is blocked for Jarvis, Leo. Allow it in System Settings > Privacy & Security > Microphone.'
-            : 'Could not open the microphone, Leo: ' + ((err && err.message) || err));
+            ? 'Microphone is blocked for Jarvis, User. Allow it in System Settings > Privacy & Security > Microphone.'
+            : 'Could not open the microphone, User: ' + ((err && err.message) || err));
           e.fatal = true; e.cause = err; throw e;
         }
       }
@@ -434,7 +422,11 @@
 
       // Seed context, then optionally let Jarvis speak first.
       for (const item of buildHistoryItems(this.history)) this._send(item);
-      if (this.opts.greet) this._send({ type: 'response.create' });
+      if (this.opts.greet && !this._greetSent) {
+        this._greetSent = true;
+        const line = typeof this.opts.greet === 'string' ? this.opts.greet.slice(0,200) : 'At your service, Sir.';
+        this._send({type:'response.create',response:{instructions:'Speak only this brief activation greeting, naturally: '+line}});
+      }
     }
 
     _makeAudioElement() {
@@ -477,8 +469,6 @@
         this._dc.send(JSON.stringify(obj));
     }
 
-    // Barge-in: stop generation, cut the assistant item to what Leo
-    // actually heard, and silence buffered remote audio until next reply.
     interrupt() {
       if (!this._activeResponseId && this.state !== 'speaking') return false;
       if (this.state === 'speaking' && this._assistantItemId && this._speakingSince != null) {
@@ -614,6 +604,7 @@
     }
 
     _teardownTransport(stopMic) {
+      this._trackGeneration++; this._voiceEffect?.dispose(); this._voiceEffect=null;
       if (this._disconnectTimer) { clearTimeout(this._disconnectTimer); this._disconnectTimer = null; }
       try { if (this._dc) this._dc.close(); } catch {}
       try { if (this._pc) this._pc.close(); } catch {}

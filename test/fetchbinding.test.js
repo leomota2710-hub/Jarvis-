@@ -1,14 +1,4 @@
 'use strict';
-// Regression: Leo live on v0.9 — realtime.js stored
-// `this._fetch = o.fetchImpl || global.fetch` and called
-// `this._fetch(...)`, so window.fetch ran with the client (not
-// Window) as receiver and Chromium threw "Illegal invocation".
-// The same extract-then-call-unbound pattern lived in brain.js,
-// voice.js and localvoice.js. Node's fetch tolerates any receiver,
-// so these tests use a strict fetch that mimics Chromium: it
-// throws unless `this` is the global object. Every module must
-// bind fetch (injected AND default global) before calling it.
-// Mock tests only — no live/paid calls.
 const assert = require('assert');
 const B = require('../renderer/brain.js');
 const V = require('../renderer/voice.js');
@@ -104,7 +94,7 @@ const realtimeHandler = async (url) => {
   assert.strictEqual(stt.text, 'Hey Jarvis');
 
   const ttsFetch = strictFetch(async () => audioRes());
-  const tts = await V.synthesizeSpeech({ text: 'Hello Leo',
+  const tts = await V.synthesizeSpeech({ text: 'Hello User',
     apiKey: 'sk-test', fetchImpl: ttsFetch });
   assert.strictEqual(tts.audio.byteLength, 3);
 
@@ -127,8 +117,6 @@ const realtimeHandler = async (url) => {
     [R.CLIENT_SECRETS_URL, R.CALLS_URL]);
   client.disconnect && client.disconnect();
 
-  // --- default path: NO fetchImpl anywhere; global fetch itself is
-  // strict. This is the exact Leo-live configuration. ---
   const realFetch = globalThis.fetch;
   try {
     globalThis.fetch = strictFetch(async (url) => {
@@ -150,7 +138,7 @@ const realtimeHandler = async (url) => {
       apiKey: 'sk-test', FormDataImpl: FakeFormData });
     assert.strictEqual(gStt.text, 'global stt');
 
-    const gTts = await V.synthesizeSpeech({ text: 'Hello Leo', apiKey: 'sk-test' });
+    const gTts = await V.synthesizeSpeech({ text: 'Hello User', apiKey: 'sk-test' });
     assert.strictEqual(gTts.audio.byteLength, 3);
 
     const gLocal = await LV.synthesizeLocalSpeech({ text: 'Hello Sir',

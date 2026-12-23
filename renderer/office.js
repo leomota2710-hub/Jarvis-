@@ -1,24 +1,3 @@
-// Jarvis Agent Office: pure logic for the virtual-office view Leo
-// asked for after the Infinibot reel (multi-model agent team, office
-// map, Kanban, reviewer-before-done). No DOM, no network, no
-// personal data in code.
-//
-// Honesty rules (same as rituals.js/watchtower.js/council.js):
-// - The office is a MAP of Leo's real agent roster (Muse chat
-//   subagents + scheduled jobs), not live telemetry. Statuses come
-//   only from Memory/agents.md in the vault; without a report an
-//   agent is "ready", never shown working.
-// - Brain routing shows which brains have a key in Settings (names
-//   only, never key values) and which job each is best at. A brain
-//   without a key is labelled not connected — never implied live.
-// - A team mission is a PLAN split into research/build/design/
-//   review/approve. Nothing runs from this panel: Leo approves and
-//   the work happens via Muse chat, Senior Dev review included.
-// - Showcase mode strips vault last-reports (personal specifics);
-//   names, rooms and status counts are safe on camera. A mission
-//   goal is personal too: showcaseUserCaption/showcaseAckCaption
-//   keep Leo's command line and the realtime ack off camera.
-// Works in renderer (window.JarvisOffice) and Node (tests).
 (function (global) {
   'use strict';
 
@@ -30,8 +9,6 @@
   function norm(s) { return Rituals.norm(s); }
   function address(lang, formal) { return Rituals.address(lang, formal); }
   function safeLine(text) {
-    // Fail closed: if the redactor failed to load, never fall back
-    // to raw user/vault text on screen.
     return Showcase ? Showcase.redactForShowcase(text) : '[hidden]';
   }
 
@@ -158,9 +135,6 @@
     return null;
   }
 
-  // Showcase captions for a mission turn: Leo's own line carries the
-  // goal, and the realtime ack might repeat it — neither may reach
-  // the on-camera caption. Counts/labels only, same as the HUD.
   function showcaseUserCaption(lang) {
     return lang === 'pt'
       ? 'Missão da equipe — objetivo fora de câmara'
@@ -226,8 +200,6 @@
       return {
         id: a.id, name: a.name, room: a.room,
         role: pt ? a.rolePt : a.role,
-        // Approval-gated agents (Publisher/Inbox) stay needs-ok: a
-        // vault [ready]/[working] report never lifts Leo's gate.
         status: a.status === 'needs-ok' ? 'needs-ok'
           : ((r && r.status) || a.status),
         // Vault reports can carry personal specifics: never on camera.
@@ -278,12 +250,6 @@
       ' of 3 brains have a key in Settings (key present, not a live connection test).';
   }
 
-  // ---------- team mission plan ----------
-  // Splits one goal into research/build/design/review/approve with
-  // the brain best at each job. A plan only — execution needs Leo's
-  // approval and happens via Muse chat with Senior Dev review.
-  // Word boundaries so "channeling"/"canalização" don't add a
-  // Designer step; plurals listed explicitly.
   const VISUAL_WORDS = /\b(videos?|v[ií]deos?|designs?|thumbnails?|hud|interfaces?|visual|channels?|canais|canal|instagram|youtube|reels?|logos?|brands?)\b/i;
   function missionPlan(goal, lang, brains) {
     const pt = lang === 'pt';

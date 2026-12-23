@@ -1,16 +1,6 @@
-// Jarvis voice input: record -> transcribe (OpenAI) -> chat.
-// Web Speech recognition does NOT work in Electron (it needs Google
-// Chrome's cloud backend), so Talk records with MediaRecorder and
-// transcribes via the OpenAI audio API with Leo's existing key.
-// Works in renderer and Node (tests, mocked fetch/FormData).
 (function (global) {
   'use strict';
 
-  // window.fetch throws "Illegal invocation" when extracted and
-  // called with the wrong receiver (Leo live on v0.9 realtime:
-  // this._fetch = global.fetch, then this._fetch() ran with the
-  // client as `this`, not Window). Bind fetch — injected or
-  // global — to the global object before it is ever called.
   function bindFetch(fetchImpl) {
     return typeof fetchImpl === 'function' ? fetchImpl.bind(global) : fetchImpl;
   }
@@ -51,15 +41,15 @@
     try { return await fetchImpl(url, Object.assign({}, opts, { signal: ctrl.signal })); }
     catch (err) {
       if (err && err.name === 'AbortError')
-        throw new Error('OpenAI voice request timed out, Leo. Check your connection and tap Talk again.');
+        throw new Error('OpenAI voice request timed out, User. Check your connection and tap Talk again.');
       throw err;
     } finally { clearTimeout(timer); }
   }
 
   async function transcribeAudio(opts) {
-    if (!opts || !opts.blob || !opts.blob.size) throw new Error('I did not catch any audio, Leo. Tap Talk and speak a bit longer.');
-    if (opts.blob.size > 25 * 1024 * 1024) throw new Error('That recording is too long to transcribe, Leo. Keep each turn under a minute or so.');
-    if (!opts.apiKey) throw new Error('Voice needs your ChatGPT (OpenAI) key for transcription, Leo. Add it in Settings — typing works without it.');
+    if (!opts || !opts.blob || !opts.blob.size) throw new Error('I did not catch any audio, User. Tap Talk and speak a bit longer.');
+    if (opts.blob.size > 25 * 1024 * 1024) throw new Error('That recording is too long to transcribe, User. Keep each turn under a minute or so.');
+    if (!opts.apiKey) throw new Error('Voice needs your ChatGPT (OpenAI) key for transcription, User. Add it in Settings — typing works without it.');
     const fetchImpl = bindFetch(opts.fetchImpl || global.fetch);
     const FormDataImpl = opts.FormDataImpl || global.FormData;
     const models = (opts.models && opts.models.length) ? opts.models : TRANSCRIBE_MODELS;
@@ -68,7 +58,6 @@
       const form = new FormDataImpl();
       form.append('file', opts.blob, 'jarvis-voice.' + extensionForMime(opts.blob.type));
       form.append('model', models[i]);
-      // No language pin: Leo switches English/Portuguese; auto-detect.
       const res = await fetchWithTimeout(fetchImpl, 'https://api.openai.com/v1/audio/transcriptions', {
         method: 'POST',
         headers: { 'authorization': 'Bearer ' + opts.apiKey },
@@ -77,7 +66,7 @@
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         const text = String((data && data.text) || '').trim();
-        if (!text) throw new Error('I heard sound but no words, Leo. Try again a bit closer to the mic.');
+        if (!text) throw new Error('I heard sound but no words, User. Try again a bit closer to the mic.');
         return { text, modelUsed: models[i] };
       }
       const msg = (data.error && data.error.message) || 'check key/model';
@@ -97,8 +86,8 @@
   function micDeniedMessage(status, appName) {
     const name = appName || 'Electron';
     if (status === 'restricted')
-      return 'Microphone is restricted on this Mac (parental controls / device management), Leo, so Jarvis cannot listen. Typing still works.';
-    return 'Microphone is blocked for Jarvis, Leo. One-time fix:\n' +
+      return 'Microphone is restricted on this Mac (parental controls / device management), User, so Jarvis cannot listen. Typing still works.';
+    return 'Microphone is blocked for Jarvis, User. One-time fix:\n' +
       '1. Open System Settings (Apple menu, top-left).\n' +
       '2. Go to Privacy & Security, then Microphone.\n' +
       '3. Turn ON the switch next to "' + name + '".\n' +
@@ -110,13 +99,22 @@
   // tts-1) are deprecated, shutdown 6 Jan 2027, replacement is Realtime.
   // They still answer today; app falls back to speechSynthesis after.
   const TTS_MODELS = ['gpt-4o-mini-tts', 'tts-1'];
-  const TTS_VOICE = 'cedar'; // masculine; accent steered by instructions
-  const TTS_FALLBACK_INSTRUCTIONS = 'Speak as a calm, refined British butler. Masculine, measured, dry wit, straight-faced, never theatrical. Read the text faithfully; do not add words.';
-  // Centralised personality (renderer/personality.js), resolved like
-  // brain.js: window.JarvisPersonality in the renderer (loaded before
-  // voice.js), require() in Node tests. Evaluated per call, not only
-  // at load: load order must never freeze a stale/generic personality
-  // into TTS, and Leo's slider changes apply to the next reply.
+  const TTS_VOICE = 'cedar'; // new Sovereign voice for classic TTS
+  function normalizeVoiceProfile(value){return value==='echo'?'echo':'cedar';}
+  function migrateVoiceSettings(settings){
+    if(settings.voiceSovereignMigrated!==true){
+      settings.realtimeVoiceName='cedar';
+      settings.voiceSovereignMigrated=true;
+    }
+    settings.realtimeVoiceName=normalizeVoiceProfile(settings.realtimeVoiceName);
+    return settings;
+  }
+  function voiceForModel(model,requested){
+    const voice=requested||TTS_VOICE;
+    // Legacy TTS models never supported Cedar; keep a compatible deep preset.
+    return /^tts-1(?:-hd)?$/.test(model)&&voice==='cedar'?'onyx':voice;
+  }
+  const TTS_FALLBACK_INSTRUCTIONS = 'Speak as a calm, refined British butler. Mature, weighty resonant masculine baritone, deliberate measured pace, dry wit, straight-faced, never theatrical. Read the text faithfully; do not add words.';
   function personalityModule() {
     if (global.JarvisPersonality) return global.JarvisPersonality;
     if (typeof module !== 'undefined' && typeof require === 'function') {
@@ -174,14 +172,14 @@
   // Returns {audio: ArrayBuffer, contentType, modelUsed}.
   async function synthesizeSpeech(opts) {
     const text = cleanForSpeech(opts && opts.text);
-    if (!text) throw new Error('Nothing to say out loud, Leo.');
-    if (!opts.apiKey) throw new Error('Voice replies need your ChatGPT (OpenAI) key, Leo. Add it in Settings.');
-    if (text.length > 4000) throw new Error('That reply is too long to speak in one go, Leo.');
+    if (!text) throw new Error('Nothing to say out loud, User.');
+    if (!opts.apiKey) throw new Error('Voice replies need your ChatGPT (OpenAI) key, User. Add it in Settings.');
+    if (text.length > 4000) throw new Error('That reply is too long to speak in one go, User.');
     const fetchImpl = bindFetch(opts.fetchImpl || global.fetch);
     const models = (opts.models && opts.models.length) ? opts.models : TTS_MODELS;
     let lastErr;
     for (let i = 0; i < models.length; i++) {
-      const body = { model: models[i], voice: opts.voice || TTS_VOICE, input: text, response_format: 'mp3' };
+      const body = { model: models[i], voice: voiceForModel(models[i],opts.voice), input: text, response_format: 'mp3' };
       if (models[i].includes('gpt-')) body.instructions = opts.instructions || ttsInstructions({
         traits: opts.traits != null ? opts.traits : opts.personality,
         formalPersona: opts.formalPersona,
@@ -196,7 +194,7 @@
       }, opts.timeoutMs || 30000);
       if (res.ok) {
         const audio = await res.arrayBuffer();
-        if (!audio || !audio.byteLength) throw new Error('OpenAI sent back empty audio, Leo.');
+        if (!audio || !audio.byteLength) throw new Error('OpenAI sent back empty audio, User.');
         const ct = (res.headers && res.headers.get) ? res.headers.get('content-type') : null;
         return { audio, contentType: ct || 'audio/mpeg', modelUsed: models[i] };
       }
@@ -289,7 +287,7 @@
     };
   }
 
-  const api = { TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, TTS_INSTRUCTIONS, TTS_FALLBACK_INSTRUCTIONS, ttsInstructions, extensionForMime, pickMimeType,
+  const api = { normalizeVoiceProfile, migrateVoiceSettings, voiceForModel, TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, TTS_INSTRUCTIONS, TTS_FALLBACK_INSTRUCTIONS, ttsInstructions, extensionForMime, pickMimeType,
     transcribeAudio, synthesizeSpeech, synthesizeSpeechWithLocalFallback, cleanForSpeech, chunkForSpeech,
     createVoiceLoop, micDeniedMessage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

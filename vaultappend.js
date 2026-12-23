@@ -1,22 +1,3 @@
-// Append-only daily-note writer for Leo's private Obsidian vault:
-// Memory/journal/YYYY-MM-DD.md (shared-memory journal) and
-// Inbox/YYYY-MM-DD.md (second-brain capture). Pure Node (no
-// Electron) so the safety rules are unit-tested with real files.
-//
-// Safety rules, re-validated here in the main process — the
-// renderer is never trusted with a path:
-// - The vault folder must already exist (a typo'd or deleted path
-//   is refused, never silently recreated) and be absolute.
-// - The subfolder is a fixed whitelist from main.js, never a
-//   renderer-supplied path segment; the filename comes only from
-//   a real calendar date (2026-02-30 is refused, not filed).
-// - Symlinks are refused at every step: a symlinked Inbox/ or
-//   journal folder, or a symlinked daily file, can never redirect
-//   the append outside the vault (lexical path checks alone
-//   cannot see that). The final file is opened O_NOFOLLOW.
-// - Append-only, bounded entry, new files created 0600 (the vault
-//   is private), errors are generic — no absolute paths are ever
-//   returned to the renderer, chat history or a caption.
 'use strict';
 const fs = require('fs/promises');
 const { constants } = require('fs');

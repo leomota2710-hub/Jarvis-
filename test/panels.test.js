@@ -1,6 +1,3 @@
-// v0.15.0 in-app panels (Leo: nav clicks open a panel/screen,
-// never copy a message into chat). Projects panel = building
-// Jarvis itself, honest stages. Topic panels = vault lines only.
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const P = require('../renderer/panels.js');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
@@ -21,7 +18,7 @@ for (const s of stages) {
     'no invented percentage in stage ' + s.id);
 }
 const current = stages.find(s => s.status === 'current');
-assert.ok(/v0\.18/.test(current.detail), 'current stage is the v0.18 build');
+assert.ok(/v0\.33\.0/.test(current.detail), 'current stage is the v0.33.0 build');
 const summary = P.stageSummary(stages);
 assert.strictEqual(summary.total, stages.length);
 assert.ok(/Stage \d+ of \d+/.test(summary.label));
@@ -34,8 +31,8 @@ for (const step of P.JARVIS_NEXT_STEPS)
 const note = [
   '# Briefing', 'Updated: 2026-12-21', '',
   '## Health and training', '- Long run Sunday 18km', '- Sleep 7h12', '',
-  '## Commitments', '- Brother flight Dublin to Olbia, not booked yet',
-  '- Snus: strength 3, taper plan', '',
+  '## Commitments', '- Sample flight Example City to Demo Airport, not booked yet',
+  '- Snus: fictional test note', '',
   '## Channel', '- Test video script ready, awaiting filming', '',
   '> - Template example that must not leak', '',
   '<!--', '## Snus', '- Commented template line', '-->'
@@ -43,9 +40,9 @@ const note = [
 assert.deepStrictEqual(P.topicLines(note, 'training'),
   ['Long run Sunday 18km', 'Sleep 7h12']);
 assert.deepStrictEqual(P.topicLines(note, 'flights'),
-  ['Brother flight Dublin to Olbia, not booked yet']);
+  ['Sample flight Example City to Demo Airport, not booked yet']);
 assert.deepStrictEqual(P.topicLines(note, 'snus'),
-  ['Snus: strength 3, taper plan']);
+  ['Snus: fictional test note']);
 assert.deepStrictEqual(P.topicLines(note, 'channel'),
   ['Test video script ready, awaiting filming']);
 assert.deepStrictEqual(P.topicLines('', 'flights'), []);
@@ -100,7 +97,7 @@ assert.ok(app.includes('Single source: Memory/briefing.md'));
 
 // package test chain
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.26.1');
+assert.strictEqual(pkg.version, '0.33.0');
 assert.ok(pkg.scripts.test.includes('test/panels.test.js'));
 assert.ok(/Projetos|Projects panel/.test(read('README.md')));
 

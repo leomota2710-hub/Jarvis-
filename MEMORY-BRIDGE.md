@@ -9,7 +9,7 @@ refuses to sync to it.
 Muse in chat ──GitHub connector──► private jarvis-memory repo ◄──git sync── Jarvis Mac app (vault)
 ```
 
-## Leo's 3-step setup (once)
+## User's 3-step setup (once)
 
 1. **Create the private repo.** github.com → **+** (top right) → **New
    repository** → Repository name: `jarvis-memory` → select **Private** →
@@ -31,7 +31,7 @@ in a local commit — nothing is overwritten.
 
 ## Muse side (how Jarvis in chat uses it)
 
-Once Leo selects `jarvis-memory` for the Muse GitHub App, Muse
+Once User selects `jarvis-memory` for the Muse GitHub App, Muse
 verifies access with a read (`get_file_contents` on `Memory/profile.md`),
 then:
 
@@ -41,19 +41,23 @@ then:
 - **Writes** by appending dated journal entries and decision lines with
   `push_files` (snapshot push), one small commit per update, message
   `Jarvis memory: <what changed>`. Append-only journal; never rewrite
-  Leo's notes, never delete.
+  User's notes, never delete.
 - **Never** writes API keys, passwords, passport/financial identifiers,
-  or anything Leo has not shared for memory. Private repo ≠ safe for
+  or anything User has not shared for memory. Private repo ≠ safe for
   secrets.
 - If the repo is not selected/accessible, Muse says so and re-sends the
   selection link instead of pretending to sync.
 
+## Local authorization
+
+Set `memoryRemote` in the machine-local `~/.config/jarvis/profile.json` to the exact HTTPS or SSH URL of your own **verified private** repository. Never place tokens or personal data in the public code tree. Existing vault notes remain untouched. Synchronization refuses unconfigured or mismatched fetch and push remotes; reading the local vault remains available.
+
 ## Security rules (enforced in code, `sync.js`)
 
-- Sync target must be a repo named `jarvis-memory`; the public `Jarvis-`
+- Sync target must match the locally authorized `jarvis-memory` repository identity; the public `Jarvis-`
   repo and any other remote are refused.
 - Remote URLs with embedded credentials are refused; the app stores no
-  tokens and uses Leo's existing git credentials (SSH key / credential
+  tokens and uses User's existing git credentials (SSH key / credential
   helper). `GIT_TERMINAL_PROMPT=0`, so sync never hangs on a prompt.
 - Local changes are committed before pulling; a conflict aborts the
   rebase and pushes nothing.

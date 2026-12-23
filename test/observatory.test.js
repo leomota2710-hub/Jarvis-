@@ -1,0 +1,13 @@
+'use strict';
+const assert=require('node:assert/strict'),G=require('../renderer/garmin'),C=require('../renderer/healthcharts'),R=require('../renderer/rail'),O=require('../renderer/observatory'),A=require('../renderer/memory-atlas');
+const now=new Date('2026-12-23T12:00:00Z'),run=(date,distance)=>({startTimeLocal:date+' 12:00:00',activityType:{typeKey:'running'},distance,duration:1500,activityName:'Run'});
+const strength=(date)=>({startTimeLocal:date+' 10:00:00',activityType:{typeKey:'strength_training'},duration:1000});
+const p=G.performanceData([run('2026-12-20',10000),run('2026-12-21',5000),run('2026-12-23',3000),strength('2026-12-22'),strength('2026-12-22')],[{generic:{calendarDate:'2026-12-21',vo2MaxPreciseValue:53.4}}],now);
+assert.equal(p.weekStart,'2026-12-21');assert.equal(p.runKm,8);assert.equal(p.strengthDays,1);assert.equal(p.strengthSessions,2);assert.equal(p.history[0].vo2,53.4);assert.equal(p.latest.distance,3000);assert.equal(G.performanceData(null,null,now).runKm,null);assert.equal(G.performanceData([],[],now).runKm,0);
+assert.match(C.healthGraphics({}, {},p,'pt'),/Corrida esta semana/);
+assert.match(C.healthGraphics({}, {},p,'pt'),/VO₂ max/);
+const html='<item><title>London update</title><link>https://www.bbc.co.uk/news/a</link><description>Source excerpt</description><media:thumbnail url="https://ichef.bbci.co.uk/photo.jpg"/></item>';
+const n=R.parseRss(html,'BBC World',3)[0];assert.equal(n.image,'https://ichef.bbci.co.uk/photo.jpg');assert.equal(n.description,'Source excerpt');assert.equal(R.imageAllowed('https://bbci.co.uk.evil.test/x','BBC World'),false);assert.equal(R.imageAllowed('http://ichef.bbci.co.uk/x','BBC World'),false);assert.equal(O.regionGroups([n])[0].name,'UK');
+const day=O.sunVector(new Date('2026-03-20T12:00:00Z')),night=O.sunVector(new Date('2026-03-20T00:00:00Z'));assert.ok(day[2]>.95&&night[2]<-.95);
+const graph=A.build({Health:[{path:'health.md',text:'[[other]]'}],Context:[{path:'other.md',text:''}]});assert.equal(graph.nodes.length,2);assert.ok(graph.edges.some(e=>e.kind==='reference'));
+console.log('observatory.test.js PASS');

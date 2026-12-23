@@ -1,6 +1,3 @@
-// v0.22 safe hands: local intent parser, allowlists, tiers.
-// The brain is never in this path; these tests pin exactly what
-// Leo's own phrasing can and cannot make Jarvis do.
 const assert = require('assert');
 const I = require('../renderer/intents');
 const P = (s) => I.parseIntent(s);
@@ -46,8 +43,8 @@ assert.strictEqual(P('open /etc/passwd').reason, 'path');
 assert.strictEqual(P('open ~/Documents/secret.md').reason, 'path');
 
 // --- search + music ---
-assert.deepStrictEqual(P('search for Mont Blanc weather'),
-  { type: 'search', query: 'Mont Blanc weather', lang: 'en' });
+assert.deepStrictEqual(P('search for Example Mountain weather'),
+  { type: 'search', query: 'Example Mountain weather', lang: 'en' });
 assert.strictEqual(P('pesquisa por treino z2').query, 'treino z2');
 assert.strictEqual(P('play Ludovico Einaudi on spotify').query, 'Ludovico Einaudi');
 assert.strictEqual(P('toca música de Ludovico').query, 'Ludovico');
@@ -101,7 +98,7 @@ assert.strictEqual(P('brilho para 50').reason, 'brightness');
 
 // --- refused capabilities are explicit, never silent ---
 assert.strictEqual(P('delete my documents').reason, 'delete');
-assert.strictEqual(P('send an email to William').reason, 'send');
+assert.strictEqual(P('send an email to Alex').reason, 'send');
 assert.strictEqual(P('take a screenshot').type, 'screen-look'); // v0.24 gated eyes
 assert.strictEqual(P('run a shell command').reason, 'shell');
 assert.ok(/Trash/.test(I.deniedLine(P('delete my documents'))));
@@ -109,7 +106,7 @@ assert.strictEqual(I.tierFor(P('take a screenshot')), 'confirm');
 
 // --- ordinary chat is not hijacked ---
 for (const s of ['what is the weather today', 'how do I open a bank account',
-  'should I buy a new Mac', 'tell me about the Mont Blanc route',
+  'should I buy a new Mac', 'tell me about the Example Mountain route',
   'I opened Spotify earlier and it was slow', ''])
   assert.strictEqual(P(s), null, JSON.stringify(s));
 
@@ -130,7 +127,6 @@ assert.strictEqual(P('open the app Spotify').app, 'Spotify');
 assert.strictEqual(I.validateUrl('https://127.0.0.1.nip.io/'), null);
 console.log('intents tests passed');
 
-// --- v0.22.1 Leo live-test phrases (2026-12-22 01:44 GMT) ---
 assert.strictEqual(P('set timer').pending, 'timer');
 assert.strictEqual(P('set the timer for 10 minutes').seconds, 600);
 assert.strictEqual(P('can you set a timer for 5 minutes please').seconds, 300);
@@ -157,14 +153,11 @@ const mainSrc = require('fs').readFileSync(
   require('path').join(__dirname, '..', 'main.js'), 'utf8');
 assert.ok(mainSrc.includes('https://www.google.com/search?q='),
   'default search is Google');
-// v0.24: DuckDuckGo HTML is a research source fetcher only;
-// the default web search Leo sees is still Google.
 assert.ok(mainSrc.includes('https://html.duckduckgo.com/html/?q='), 'research fetcher present');
 console.log('intents v0.22.1 phrases ok');
 
-// --- compound search + open first result (Leo 2026-12-22) ---
-assert.deepStrictEqual(P('search Mont Blanc weather and open first link'),
-  { type: 'search-open-first', query: 'Mont Blanc weather', lang: 'en' });
+assert.deepStrictEqual(P('search Example Mountain weather and open first link'),
+  { type: 'search-open-first', query: 'Example Mountain weather', lang: 'en' });
 assert.strictEqual(P('search for flights then open the first result').query, 'flights');
 assert.strictEqual(P('open google search flights and click first link').query, 'flights');
 assert.strictEqual(P('open Google and search for flights then open the first result').query, 'flights');
@@ -201,8 +194,8 @@ assert.ok(/no earlier search/.test(I.deniedLine(
   { type: 'denied', reason: 'no-last-search', lang: 'en' })));
 
 // --- luckyUrl: btnI top-result redirect, bounded like query ---
-assert.strictEqual(I.luckyUrl('mont blanc'),
-  "https://www.google.com/search?q=mont%20blanc&btnI=I%27m%20Feeling%20Lucky");
+assert.strictEqual(I.luckyUrl('example mountain'),
+  "https://www.google.com/search?q=example%20mountain&btnI=I%27m%20Feeling%20Lucky");
 assert.strictEqual(I.luckyUrl(''), null);
 assert.strictEqual(I.luckyUrl('x'.repeat(201)), null);
 assert.strictEqual(I.luckyUrl(null), null);
@@ -211,12 +204,12 @@ console.log('intents compound search-open-first ok');
 // --- v0.24 eyes/research/files/tasks/control ---
 assert.strictEqual(P("what's on my screen").type, 'screen-look');
 assert.strictEqual(P('o que está no meu ecrã').type, 'screen-look');
-assert.strictEqual(P('research Mont Blanc routes').type, 'research');
-assert.strictEqual(P('research: Mont Blanc routes').query, 'Mont Blanc routes');
+assert.strictEqual(P('research Example Mountain routes').type, 'research');
+assert.strictEqual(P('research: Example Mountain routes').query, 'Example Mountain routes');
 assert.strictEqual(P('research shows coffee is good'), null);
 assert.strictEqual(P('find my payslip file').query, 'payslip');
 assert.strictEqual(P('open file 2').index, 2);
-assert.strictEqual(P('remember to call William tomorrow').type, 'remember-task');
+assert.strictEqual(P('remember to call Alex tomorrow').type, 'remember-task');
 assert.strictEqual(P('remind me tomorrow to train').type, 'remember-task');
 assert.strictEqual(P('remind me in 20 minutes to stretch').type, 'timer');
 assert.strictEqual(P('pause music').action, 'play-pause');

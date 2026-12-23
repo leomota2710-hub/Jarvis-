@@ -1,0 +1,50 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const Core=require('../renderer/agent-core'),M=require('../mnemonic-store'),B=require('../renderer/brain');
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'core-test-'));let db;
+(async()=>{
+ try{
+ db=M.createStore(dir);const c=(...args)=>db.dispatch(...args);
+ const cfg={name:'Social Media',mission:'Create original captions',output:'Three short captions'};
+ assert.equal(c('core-agent-create',{...cfg,mission:'password: fake'}).ok,false);
+ const custom=c('core-agent-create',cfg);assert.equal(custom.ok,true);
+ assert.equal(c('core-agent-create',cfg).error,'duplicate');
+ assert.equal(c('add',{kind:'personal',text:'Previous memory'}).ok,true);
+ const j=c('core-job-create',{agentId:custom.agent.id,task:'Create captions for a mountain video',lang:'en'}).job;
+ const job2=c('core-job-create',{agentId:'editor',task:'Plan a second video',lang:'en'}).job;
+ const provider='openai',model=B.PROVIDERS.openai.models[0];
+ assert.equal(c('core-start',{id:j.id,provider,model}).ok,false);
+ assert.equal(c('core-start',{id:j.id,provider,model:'fake',confirmed:true}).ok,false);
+ let calls=0;
+ const r=await Core.execute({id:j.id,provider,model,call:async(...a)=>c(...a),request:async(prompt)=>{
+  calls++;assert.match(prompt,/Create captions/);assert.match(prompt,/no tools/i);assert.equal(c('core-start',{id:job2.id,provider,model,confirmed:true}).error,'busy');
+  assert.equal(c('core-finish',{id:j.id,runToken:'fake',ok:true,result:'fake'}).ok,false);
+  return {text:'Here are three original captions.',costUsd:0.001};
+ }});
+ assert.equal(r.ok,true);assert.equal(calls,1);assert.equal(r.job.status,'review');assert.equal(r.job.cost,0.001);
+ assert.equal(c('core-job-create',{agentId:'reviewer',task:'Review captions',lang:'en',parentId:j.id}).ok,false);
+ assert.equal(c('core-review',{id:j.id,accept:true}).ok,true);
+ const review=c('core-job-create',{agentId:'reviewer',task:'Review captions',lang:'en',parentId:j.id}).job;
+ assert.equal(c('core-remove',{id:j.id}).ok,false);
+ const first=c('core-start',{id:review.id,provider,model,confirmed:true});
+ assert.match(first.prompt,/Here are three original captions/);
+ assert.equal(c('core-list').jobs.find(x=>x.id===review.id).runToken,undefined);
+ db.close();db=M.createStore(dir);
+ assert.equal(c('core-list').jobs.find(x=>x.id===review.id).status,'interrupted');
+ assert.equal(c('core-list').jobs.find(x=>x.id===j.id).status,'accepted');
+ assert.equal(c('list').rows[0].text,'Previous memory');
+ const failed=await Core.execute({id:job2.id,provider,model,call:async(...a)=>c(...a),request:async()=>{throw new Error('test');}});
+ assert.equal(failed.job.status,'failed');
+ const partialJob=c('core-job-create',{agentId:'editor',task:'Plan a video',lang:'en'}).job;
+ let partialCalls=0;
+ const partial=await Core.execute({id:partialJob.id,provider,model,call:async(...a)=>c(...a),request:async()=>{partialCalls++;return {text:'partial',truncated:true,costUsd:0.004};}});
+ assert.equal(partialCalls,1);
+ assert.equal(partial.job.status,'failed');
+ assert.equal(partial.job.cost,0.004);
+ assert.equal(c('core-review',{id:partialJob.id,accept:true}).ok,false);
+ assert.equal(c('core-job-create',{agentId:'reviewer',task:'Review partial',lang:'en',parentId:partialJob.id}).ok,false);
+ assert.equal(c('core-agent-remove',{id:custom.agent.id}).ok,true);
+ assert.equal(c('core-list').jobs.find(x=>x.id===j.id).agent.name,'Social Media');
+ console.log('agent-core.test.js PASS: custom agents, approval, one worker, mocked execution, review, handoff, restart, failure, cost, existing memory');
+ }finally{db?.close();fs.rmSync(dir,{recursive:true,force:true});}
+})().catch(err=>{console.error(err);process.exitCode=1;});

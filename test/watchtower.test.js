@@ -314,7 +314,7 @@ const css = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'styles.css')
 assert.ok(/\.approvalCard/.test(css));
 assert.ok(/\.approvalBtn:focus-visible/.test(css), 'approval buttons need a focus ring');
 const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
-assert.ok(/Previous working version is v0\.10\.0/.test(readme),
-  'rollback must name v0.10.0 as the previous version');
+assert.ok(/previous local v0\.32 installation/.test(readme),
+  'rollback must name the previous local v0.32 installation');
 
 console.log('watchtower.test.js PASS');

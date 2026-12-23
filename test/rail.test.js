@@ -1,8 +1,10 @@
-// v0.15.0 right rail: Galway weather (Open-Meteo), BBC/G1 news,
+// v0.15.0 right rail: Example City weather (Open-Meteo), BBC/G1 news,
 // agents card, drawer header, collapsed memory panel.
 // Honesty: real data only, source+age labelled, unavailable stated.
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const R = require('../renderer/rail.js');
+assert.strictEqual(R.WEATHER_URL,null);
+R.configureWeather({name:'Example City',latitude:12.3456,longitude:-23.4567,timeZone:'UTC'});
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const html = read('renderer/index.html');
 const css = read('renderer/styles.css');
@@ -12,8 +14,8 @@ const preload = read('preload.js');
 
 // --- weather parsing ---
 assert.ok(R.WEATHER_URL.startsWith('https://api.open-meteo.com/v1/forecast?'));
-assert.ok(R.WEATHER_URL.includes('latitude=53.2707') &&
-  R.WEATHER_URL.includes('longitude=-9.0568'), 'Galway coordinates');
+assert.ok(R.WEATHER_URL.includes('latitude=12.3456') &&
+  R.WEATHER_URL.includes('longitude=-23.4567'), 'Example City coordinates');
 assert.ok(!/api[_-]?key/i.test(R.WEATHER_URL), 'no API key');
 const w = R.parseWeather({ current: {
   temperature_2m: 6.4, apparent_temperature: 3.1, weather_code: 61,
@@ -21,7 +23,7 @@ const w = R.parseWeather({ current: {
   time: '2026-12-21T22:15' } }, 1000);
 assert.deepStrictEqual(
   [w.place, w.tempC, w.feelsC, w.condition, w.windKmh, w.gustsKmh, w.source],
-  ['Galway', 6, 3, 'Light rain', 25, 41, 'Open-Meteo']);
+  ['Example City', 6, 3, 'Light rain', 25, 41, 'Open-Meteo']);
 assert.strictEqual(R.parseWeather(null), null);
 assert.strictEqual(R.parseWeather({ current: { weather_code: 0 } }), null,
   'missing temp/wind is unavailable, never invented');
@@ -31,8 +33,8 @@ assert.strictEqual(R.conditionLabel(12345), 'Conditions unknown');
 
 // --- full weather: URL shape + parse fixture ---
 for (const part of [
-  'https://api.open-meteo.com/v1/forecast?', 'latitude=53.2707',
-  'longitude=-9.0568',
+  'https://api.open-meteo.com/v1/forecast?', 'latitude=12.3456',
+  'longitude=-23.4567',
   'current=temperature_2m,apparent_temperature,relative_humidity_2m,' +
     'weather_code,wind_speed_10m,wind_gusts_10m,pressure_msl',
   'hourly=temperature_2m,apparent_temperature,' +
@@ -42,7 +44,7 @@ for (const part of [
     'apparent_temperature_max,apparent_temperature_min,sunrise,sunset,' +
     'precipitation_sum,precipitation_probability_max,' +
     'wind_speed_10m_max,wind_gusts_10m_max',
-  'timezone=Europe%2FDublin', 'forecast_days=7'
+  'timezone=UTC', 'forecast_days=7'
 ]) assert.ok(R.WEATHER_FULL_URL.includes(part), 'full URL: ' + part);
 assert.ok(!/api[_-]?key/i.test(R.WEATHER_FULL_URL), 'no API key (full)');
 
@@ -85,7 +87,7 @@ const fullFixture = {
   }
 };
 const full = R.parseWeatherFull(fullFixture, 2000);
-assert.strictEqual(full.place, 'Galway');
+assert.strictEqual(full.place, 'Example City');
 assert.strictEqual(full.source, 'Open-Meteo');
 assert.strictEqual(full.fetchedAt, 2000);
 assert.deepStrictEqual(full.current, {
@@ -180,7 +182,6 @@ const merged = R.mergeHeadlines([
 ]);
 assert.deepStrictEqual(merged.map(i => i.title), ['new', 'old', 'undated']);
 assert.strictEqual(R.mergeHeadlines([items], 1).length, 1);
-// Leo 2026-12-22: BBC/CNN/Fox primary, G1/NYT secondary fill only
 const fair = R.mergeHeadlines([
   [{ title: 'bbc1', link: 'https://www.bbc.co.uk/1', source: 'BBC World', publishedAt: 900 },
    { title: 'bbc2', link: 'https://www.bbc.co.uk/2', source: 'BBC World', publishedAt: 800 }],
@@ -231,7 +232,7 @@ assert.ok(!/demo data/i.test(html), 'no demo data in shell');
 assert.ok(!html.includes('particleStatus'));
 // Right rail cards present, rail.js loaded before app.js.
 for (const id of ['rail', 'railWeather', 'railNews', 'railAgents',
-                  'galwayClock', 'railMemory'])
+                  'localClock', 'railMemory'])
   assert.ok(html.includes('id="' + id + '"'), 'rail id ' + id);
 assert.ok(html.indexOf('rail.js') < html.indexOf('app.js'));
 // CSP allows Open-Meteo only as the new host.
@@ -250,10 +251,10 @@ assert.ok(!css.includes('#designCards') && !css.includes('backdrop-filter'),
 
 // app.js: drawer toggle, memory collapse, rail fetch/cache/honesty.
 assert.ok(app.includes('function setDrawer'));
-assert.ok(app.includes('panel.hidden = connected && !memoryExpanded'),
-  'memory panel collapses once connected');
+assert.ok(app.includes('panel.hidden = connected || !memoryExpanded'),
+  'unverified setup stays collapsed until opened; verified setup stays hidden');
 assert.ok(app.includes('memoryExpanded = !memoryExpanded'),
-  'memory pill toggles the panel');
+  'unverified memory pill toggles setup');
 assert.ok(app.includes('JarvisRail.WEATHER_URL'));
 assert.ok(app.includes('railCache') && app.includes('offline — showing last update'),
   'cached rail data labelled when offline');
@@ -275,23 +276,36 @@ assert.ok(preload.includes('railNews'));
 
 // version + changelog + README
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.26.1');
+assert.strictEqual(pkg.version, '0.33.0');
 assert.ok(pkg.scripts.test.includes('test/rail.test.js'));
 const changelog = require('../renderer/changelog.js').CHANGELOG;
-assert.ok(/Claude Sonnet 5\.6 swap \(v0\.26\.1/.test(changelog[0].title));
-assert.ok(/Jarvis → Muse bridge \(v0\.26\.0/.test(changelog[1].title));
-assert.ok(/Agent dispatch/.test(changelog[2].title) && /BBC\/CNN\/Fox/.test(changelog[2].title));
-assert.ok(/Answer like Jarvis \(v0\.24\.2/.test(changelog[3].title));
-assert.ok(/Boot hotfix \(v0\.24\.1/.test(changelog[4].title) && /scoutTask/.test(changelog[4].title));
-assert.ok(/Eyes \+ research \+ power/.test(changelog[5].title) && /v0\.24\.0/.test(changelog[5].title));
-assert.ok(/v0\.21\.0 Garmin live graphics/.test(changelog[8].title));
-assert.ok(/Gargantua reference black hole \(v0\.20\.0/.test(changelog[9].title));
-assert.ok(/Event Horizon black hole \(v0\.19\.0/.test(changelog[10].title));
-assert.ok(/Actually smart \+ ancient black hole \(v0\.18\.0/.test(changelog[11].title));
-assert.ok(/Black hole \+ clean shot \+ real charts \(v0\.17\.0/.test(changelog[12].title));
-assert.ok(/Living orb \(v0\.16\.0/.test(changelog[13].title));
-assert.ok(/Clean front end \+ right rail \(v0\.15\.0/.test(changelog[14].title));
-assert.ok(/Morning identity \+ verdict ritual \(v0\.14\.0/.test(changelog[15].title));
+assert.ok(/v0\.33\.0/.test(changelog[0].title));
+assert.ok(/v0\.32\.0/.test(changelog[1].title));
+assert.ok(/v0\.31\.0/.test(changelog[2].title));
+assert.ok(/v0\.30\.0/.test(changelog[3].title));
+assert.ok(/v0\.29\.2/.test(changelog[4].title));
+assert.ok(/v0\.29\.1/.test(changelog[5].title));
+assert.ok(/v0\.29\.0/.test(changelog[6].title));
+assert.ok(/v0\.28\.5/.test(changelog[7].title));
+assert.ok(/v0\.28\.4/.test(changelog[8].title));
+assert.ok(/v0\.28\.3/.test(changelog[9].title));
+assert.ok(/v0\.28\.2/.test(changelog[10].title));
+assert.ok(/v0\.28\.1/.test(changelog[11].title));
+assert.ok(/v0\.28\.0/.test(changelog[12].title));
+assert.ok(/v0\.27\.0/.test(changelog[13].title));
+assert.ok(/Jarvis → Muse bridge \(v0\.26\.0/.test(changelog[14].title));
+assert.ok(/Agent dispatch/.test(changelog[15].title) && /BBC\/CNN\/Fox/.test(changelog[15].title));
+assert.ok(/Answer like Jarvis \(v0\.24\.2/.test(changelog[16].title));
+assert.ok(/Boot hotfix \(v0\.24\.1/.test(changelog[17].title) && /scoutTask/.test(changelog[17].title));
+assert.ok(/Eyes \+ research \+ power/.test(changelog[18].title) && /v0\.24\.0/.test(changelog[18].title));
+assert.ok(/v0\.21\.0 Garmin live graphics/.test(changelog[21].title));
+assert.ok(/Gargantua reference black hole \(v0\.20\.0/.test(changelog[22].title));
+assert.ok(/Event Horizon black hole \(v0\.19\.0/.test(changelog[23].title));
+assert.ok(/Actually smart \+ ancient black hole \(v0\.18\.0/.test(changelog[24].title));
+assert.ok(/Black hole \+ clean shot \+ real charts \(v0\.17\.0/.test(changelog[25].title));
+assert.ok(/Living orb \(v0\.16\.0/.test(changelog[26].title));
+assert.ok(/Clean front end \+ right rail \(v0\.15\.0/.test(changelog[27].title));
+assert.ok(/Morning identity \+ verdict ritual \(v0\.14\.0/.test(changelog[28].title));
 assert.ok(/Clean front end \+ right rail \(v0\.15\.0\)/.test(read('README.md')));
 
 // Senior Dev v0.24: corrupt dates never reach the panel.

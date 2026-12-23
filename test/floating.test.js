@@ -122,11 +122,10 @@ assert.deepStrictEqual(F.detectCommand('sai do modo mini'), { type: 'mini-off', 
 assert.deepStrictEqual(F.detectCommand('fica por cima'), { type: 'mini-on', lang: 'pt' });
 assert.deepStrictEqual(F.detectCommand('mostra-me as conexões'), { type: 'connections', lang: 'pt' });
 assert.strictEqual(F.detectCommand('please expand on that'), null);
-// formal toggle: Sir/senhor only when formal, Leo when explicitly off
 assert.ok(F.connectionsSummary(model, 'en', true).endsWith('Sir.'));
-assert.ok(F.connectionsSummary(model, 'en', false).endsWith('Leo.'));
+assert.ok(F.connectionsSummary(model, 'en', false).endsWith('User.'));
 assert.ok(F.connectionsSummary(model, 'pt', true).endsWith('senhor.'));
-assert.ok(F.connectionsSummary(model, 'pt', false).endsWith('Leo.'));
+assert.ok(F.connectionsSummary(model, 'pt', false).endsWith('User.'));
 assert.ok(!F.connectionsSummary(null, 'en').includes('undefined'));
 // hostile storage getters cannot crash boot normalisation
 const hostile = {}; Object.defineProperty(hostile, 'preset',
