@@ -289,7 +289,7 @@
     return 'quick';
   }
   const CHEAP = { openai: 'gpt-6-luna', anthropic: 'claude-haiku-4-5', meta: 'muse-spark-1.3' };
-  const STRONG = { anthropic: 'claude-sonnet-4-5', openai: 'gpt-6.1-terra', meta: 'muse-wonder-1.0' };
+  const STRONG = { anthropic: 'claude-sonnet-5-6', openai: 'gpt-6.1-terra', meta: 'muse-wonder-1.0' };
   function routeTask(text, keys, models, mode, taskOverride) {
     const task = taskOverride || classifyTask(text);
     const have = p => !!(keys && keys[p]);
@@ -338,8 +338,8 @@
     'gpt-6.1-terra': { in: 0.50, out: 2.50 },
     'gpt-6.2-sol': { in: 2.50, out: 10.00 },
     'claude-haiku-4-5': { in: 1.00, out: 5.00 },
-    'claude-sonnet-4-5': { in: 3.00, out: 15.00 },
-    'claude-opus-4-5': { in: 5.00, out: 25.00 }
+    'claude-sonnet-5-6': { in: 2.00, out: 10.00 },
+    'claude-opus-5-6': { in: 4.00, out: 20.00 }
   });
   function parseUsage(provider, data) {
     if (!data || typeof data !== 'object' || !data.usage) return null;

@@ -19,7 +19,7 @@ const savedSettings = (savedSettingsRaw && typeof savedSettingsRaw === 'object' 
   !Array.isArray(savedSettingsRaw)) ? savedSettingsRaw : {};
 let settings = Object.assign(
   { mode: 'auto', keys: { meta: '', anthropic: '', openai: '' },
-    models: { meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-6-luna' },
+    models: { meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-5-6', openai: 'gpt-6-luna' },
     vaultPath: '', garminKey: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto', greatMen: true, wakeMusic: { enabled: true, volume: 35 }, localVoice: { enabled: false, baseUrl: 'http://127.0.0.1:3900/v1', voice: '' }, avatar: { preset: 'arc', custom: '', migrated: true, migrated12: true, migrated13: true } },
   savedSettings
 );
@@ -28,7 +28,7 @@ if (savedSettings.apiKey && savedSettings.provider) settings.keys[savedSettings.
 settings.keys = Object.assign({ meta: '', anthropic: '', openai: '' }, settings.keys);
 const bootNorm = (typeof JarvisBrain !== 'undefined') ? JarvisBrain.normalizeKeys(settings.keys) : { keys: settings.keys, notes: [] };
 settings.keys = bootNorm.keys;
-settings.models = Object.assign({ meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-4-5', openai: 'gpt-6-luna' }, settings.models);
+settings.models = Object.assign({ meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-5-6', openai: 'gpt-6-luna' }, settings.models);
 for (const p of ['meta', 'anthropic', 'openai'])
   settings.models[p] = JarvisBrain.normalizeModel(p, settings.models[p]);
 // Personality sliders persist as settings.personality; normalise on

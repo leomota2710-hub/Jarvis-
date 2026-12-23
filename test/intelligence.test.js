@@ -42,11 +42,11 @@ assert.deepStrictEqual(
   (({ provider, model }) => ({ provider, model }))(I.routeTask('hello', keys, {}, 'auto')),
   { provider: 'openai', model: 'gpt-6-luna' });
 assert.strictEqual(I.routeTask('write a video hook', keys, {}, 'auto').provider, 'anthropic');
-assert.strictEqual(I.routeTask('write a video hook', keys, {}, 'auto').model, 'claude-sonnet-4-5');
+assert.strictEqual(I.routeTask('write a video hook', keys, {}, 'auto').model, 'claude-sonnet-5-6');
 assert.strictEqual(I.routeTask('how is training?', { anthropic: 'a' }, {}, 'auto').model,
   'claude-haiku-4-5', 'no ChatGPT key -> Haiku, not Sonnet');
-assert.strictEqual(I.routeTask('hello', keys, { anthropic: 'claude-opus-4-5' }, 'anthropic').model,
-  'claude-opus-4-5', 'manual override respected');
+assert.strictEqual(I.routeTask('hello', keys, { anthropic: 'claude-opus-5-6' }, 'anthropic').model,
+  'claude-opus-5-6', 'manual override respected');
 assert.strictEqual(I.routeTask('hello', {}, {}, 'auto'), null);
 
 // Cost
@@ -60,7 +60,7 @@ assert.strictEqual(I.costFor('muse-spark-1.3', { inputTokens: 1, outputTokens: 1
   'unknown price stays unknown');
 assert.match(I.formatCost(0.0042), /est\./);
 assert.ok(I.estimateMessageCost('gpt-6-luna', 14000, 4000) <
-  I.estimateMessageCost('claude-sonnet-4-5', 14000, 4000));
+  I.estimateMessageCost('claude-sonnet-5-6', 14000, 4000));
 
 // History trim + summary redaction
 const hist = Array.from({ length: 40 }, (_, i) =>
@@ -113,8 +113,8 @@ assert.match(I.rememberAnswer([], 'zzz', 'en'), /found nothing/);
 })().catch(e => { console.error(e); process.exit(1); });
 
 // Senior Dev regressions (v0.18 review)
-assert.deepStrictEqual(brain.modelFallbacks('anthropic', 'claude-sonnet-4-5'),
-  ['claude-sonnet-4-5', 'claude-haiku-4-5'], 'never silent Opus');
+assert.deepStrictEqual(brain.modelFallbacks('anthropic', 'claude-sonnet-5-6'),
+  ['claude-sonnet-5-6', 'claude-haiku-4-5'], 'never silent Opus');
 assert.deepStrictEqual(brain.modelFallbacks('anthropic', 'claude-haiku-4-5'),
   ['claude-haiku-4-5']);
 assert.deepStrictEqual(brain.modelFallbacks('openai', 'gpt-6-luna'), ['gpt-6-luna']);

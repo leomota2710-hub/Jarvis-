@@ -41,7 +41,7 @@ const Brain = require('../renderer/brain.js');
   const imp = R.improvementsSummary(CHANGELOG, tonight);
   assert.strictEqual(imp.scope, 'since-yesterday');
   assert.strictEqual(imp.count,
-    CHANGELOG.filter(e => e.date >= '2026-12-21').length);
+    CHANGELOG.filter(e => e.date >= '2026-12-21' && e.date <= '2026-12-22').length); // future-dated entries excluded
   const later = R.improvementsSummary(CHANGELOG, new Date(2027, 0, 10, 8, 0));
   assert.strictEqual(later.scope, 'total'); // none recent -> labelled total, never fake "since yesterday"
   assert.strictEqual(R.improvementsSummary([], tonight).count, 0);

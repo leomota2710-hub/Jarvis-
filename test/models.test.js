@@ -9,8 +9,18 @@ const B = require('../renderer/brain.js');
   assert.strictEqual(B.normalizeModel('openai', 'gpt-6.1-terra'), 'gpt-6.1-terra');
   // v0.18: fallback never upgrades price (no silent Opus/Sol)
   assert.deepStrictEqual(B.modelFallbacks('openai', 'gpt-5-mini'), ['gpt-6-luna']);
+  // v0.26.1: retired Sonnet 4.5 / deprecated Opus 4.5 saved ids
+  // migrate to same-tier successors, never reach the API
+  assert.strictEqual(B.normalizeModel('anthropic', 'claude-sonnet-4-5'), 'claude-sonnet-5-6');
+  assert.strictEqual(B.normalizeModel('anthropic', 'claude-opus-4-5'), 'claude-opus-5-6');
+  assert.strictEqual(B.normalizeModel('anthropic', 'claude-haiku-4-5'), 'claude-haiku-4-5');
+  assert.strictEqual(B.normalizeModel('anthropic', 'claude-sonnet-4-5-20250929'), 'claude-sonnet-5-6');
+  assert.strictEqual(B.normalizeModel('anthropic', 'claude-opus-4-5-20251101'), 'claude-opus-5-6');
+  assert.strictEqual(B.normalizeModel('anthropic', 'claude-haiku-4-5-20251001'), 'claude-haiku-4-5');
+  assert.deepStrictEqual(B.modelFallbacks('anthropic', 'claude-opus-5-6'),
+    ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-4-5']);
   assert.deepStrictEqual(B.modelFallbacks('anthropic', 'claude-sonnet-4-5'),
-    ['claude-sonnet-4-5', 'claude-haiku-4-5']);
+    ['claude-sonnet-5-6', 'claude-haiku-4-5']);
   // saved deprecated model never reaches API
   let c = B.chooseBrain('hey', { mode: 'openai', keys: { openai: 'sk-x'.padEnd(30, 'a') }, models: { openai: 'gpt-5-mini' } });
   assert.strictEqual(c.model, 'gpt-6-luna');
@@ -30,12 +40,12 @@ const B = require('../renderer/brain.js');
   const seen2 = [];
   const mock2 = async (url, opts) => {
     const body = JSON.parse(opts.body); seen2.push(body.model);
-    if (body.model === 'claude-sonnet-4-5')
+    if (body.model === 'claude-sonnet-5-6')
       return { ok: false, status: 404, json: async () => ({ error: { code: 'model_not_found', message: 'deprecated' } }) };
     return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: 'hello Leo' }] }) };
   };
   const r = await B.callBrain({ provider: 'anthropic', apiKey: 'k', model: 'claude-sonnet-4-5', history: [{ role: 'user', content: 'hey' }], fetchImpl: mock2 });
-  assert.deepStrictEqual(seen2, ['claude-sonnet-4-5', 'claude-haiku-4-5']);
+  assert.deepStrictEqual(seen2, ['claude-sonnet-5-6', 'claude-haiku-4-5']);
   assert.strictEqual(r.text, 'hello Leo');
   assert.strictEqual(r.modelUsed, 'claude-haiku-4-5');
   assert.strictEqual(r.fellBackFrom, 'claude-sonnet-4-5');

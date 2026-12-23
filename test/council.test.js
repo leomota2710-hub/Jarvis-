@@ -182,7 +182,7 @@ assert.ok(/maxTokens: 2048/.test(app), 'council requests a larger token cap');
   const brain = require('../renderer/brain.js');
   let sent = null;
   await brain.callBrain({ provider: 'anthropic', apiKey: 'test-key',
-    model: 'claude-sonnet-4-5', maxTokens: 2048,
+    model: 'claude-sonnet-5-6', maxTokens: 2048,
     history: [{ role: 'user', content: 'hi' }],
     fetchImpl: async (url, opts) => { sent = JSON.parse(opts.body);
       return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: 'ok' }] }) }; } });

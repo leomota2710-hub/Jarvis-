@@ -92,7 +92,11 @@
   }
 
   const PROVIDERS = {
-    anthropic: { label: 'Anthropic Claude', models: ['claude-sonnet-4-5', 'claude-opus-4-5', 'claude-haiku-4-5'] },
+    // Dec 2026: claude-sonnet-4-5 retired 30 Nov 2026 (Anthropic
+    // email 23 Dec, 8 failed requests); claude-opus-4-5 deprecated,
+    // retires 22 Jan 2027. Successors Sonnet 5.6 ($2/$10 per 1M)
+    // and Opus 5.6 ($4/$20). Haiku 4.5 still Active, kept as cheap.
+    anthropic: { label: 'Anthropic Claude', models: ['claude-sonnet-5-6', 'claude-opus-5-6', 'claude-haiku-4-5'] },
     // Dec 2026: gpt-5/gpt-5-mini/gpt-5-nano shut down 11 Dec 2026.
     // Cheapest current first: gpt-6-luna ($0.10/$0.50 per 1M), then
     // gpt-6.1-terra (official gpt-5-mini replacement), then gpt-6.2-sol.
@@ -103,18 +107,32 @@
   // Models retired by providers: never send these, migrate silently.
   const DEPRECATED_MODELS = {
     openai: ['gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'gpt-5-pro', 'o3', 'o3-pro', 'gpt-4o', 'gpt-4o-mini'],
-    anthropic: [], meta: []
+    anthropic: ['claude-sonnet-4-5', 'claude-sonnet-4-5-20250929',
+      'claude-opus-4-5', 'claude-opus-4-5-20251101'], meta: []
+  };
+  // Retired/deprecated saved ids migrate to their same-tier successor
+  // (never a pricier tier than Leo had saved).
+  const MODEL_MIGRATIONS = {
+    anthropic: {
+      'claude-sonnet-4-5': 'claude-sonnet-5-6',
+      'claude-sonnet-4-5-20250929': 'claude-sonnet-5-6',
+      'claude-opus-4-5': 'claude-opus-5-6',
+      'claude-opus-4-5-20251101': 'claude-opus-5-6',
+      'claude-haiku-4-5-20251001': 'claude-haiku-4-5'
+    }
   };
   function normalizeModel(provider, model) {
     const list = (PROVIDERS[provider] || {}).models || [];
     if (model && list.includes(model)) return model;
-    return list[0] || model || null; // unknown/deprecated -> current cheap default
+    const migrated = (MODEL_MIGRATIONS[provider] || {})[model];
+    if (migrated && list.includes(migrated)) return migrated;
+    return list[0] || model || null; // unknown/deprecated -> current default (list[0])
   }
   // Fallback on a retired-model error must NEVER upgrade price:
   // Sonnet -> Haiku only (never Opus), Luna -> nothing pricier.
   // Leo's credits are small; a silent upgrade is a trust breach.
   const MODEL_PRICE_RANK = {
-    anthropic: ['claude-haiku-4-5', 'claude-sonnet-4-5', 'claude-opus-4-5'],
+    anthropic: ['claude-haiku-4-5', 'claude-sonnet-5-6', 'claude-opus-5-6'],
     openai: ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol'],
     meta: ['muse-spark-1.3', 'muse-wonder-1.0']
   };
@@ -404,7 +422,7 @@
     const models = (settings && settings.models) || {};
     if (keys.anthropic) {
       let model = normalizeModel('anthropic', models.anthropic);
-      if (model === 'claude-opus-4-5') model = 'claude-sonnet-4-5';
+      if (model === 'claude-opus-5-6') model = 'claude-sonnet-5-6';
       return { provider: 'anthropic', model, label: BRAIN_NAMES.anthropic, demo: false };
     }
     if (keys.openai) {

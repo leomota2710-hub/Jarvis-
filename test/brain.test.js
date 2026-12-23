@@ -23,7 +23,7 @@ const brain = require('../renderer/brain.js');
     seen = { url, opts };
     return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: 'At your service, Leo.' }] }) };
   };
-  const r1 = await brain.callBrain({ provider: 'anthropic', apiKey: 'test-key', model: 'claude-sonnet-4-5', history: [{ role: 'user', content: 'hi' }], vaultNotes: rel, fetchImpl: mockAnthropic });
+  const r1 = await brain.callBrain({ provider: 'anthropic', apiKey: 'test-key', model: 'claude-sonnet-5-6', history: [{ role: 'user', content: 'hi' }], vaultNotes: rel, fetchImpl: mockAnthropic });
   assert.strictEqual(r1.text, 'At your service, Leo.');
   assert.strictEqual(seen.url, 'https://api.anthropic.com/v1/messages');
   assert.strictEqual(seen.opts.headers['x-api-key'], 'test-key');
@@ -94,9 +94,9 @@ const brain = require('../renderer/brain.js');
   // Vision brain choice: Anthropic first, cost downgrades, key normalisation
   const visKeys = { keys: { anthropic: 'sk-ant-visiontest123456', openai: 'sk-visiontest123456789' }, models: {} };
   assert.deepStrictEqual(brain.chooseVisionBrain(visKeys),
-    { provider: 'anthropic', model: 'claude-sonnet-4-5', label: 'Claude', demo: false });
+    { provider: 'anthropic', model: 'claude-sonnet-5-6', label: 'Claude', demo: false });
   assert.strictEqual(brain.chooseVisionBrain(
-    { ...visKeys, models: { anthropic: 'claude-opus-4-5' } }).model, 'claude-sonnet-4-5');
+    { ...visKeys, models: { anthropic: 'claude-opus-4-5' } }).model, 'claude-sonnet-5-6');
   assert.strictEqual(brain.chooseVisionBrain(
     { ...visKeys, models: { anthropic: 'claude-haiku-4-5' } }).model, 'claude-haiku-4-5');
   const openaiOnly = { keys: { openai: 'sk-visiontest123456789' }, models: {} };
@@ -130,13 +130,13 @@ const brain = require('../renderer/brain.js');
   assert.strictEqual(visAnthropic.text, 'A small test image.');
   assert.strictEqual(visAnthropic.demo, false);
   assert.strictEqual(visAnthropic.brain.provider, 'anthropic');
-  assert.strictEqual(visAnthropic.brain.model, 'claude-sonnet-4-5');
+  assert.strictEqual(visAnthropic.brain.model, 'claude-sonnet-5-6');
   assert.deepStrictEqual(visAnthropic.usage, { inputTokens: 1000, outputTokens: 100 });
-  assert.ok(Math.abs(visAnthropic.costUsd - 0.0045) < 1e-9);
+  assert.ok(Math.abs(visAnthropic.costUsd - 0.003) < 1e-9); // Sonnet 5.6 $2/$10
   assert.strictEqual(seen.url, 'https://api.anthropic.com/v1/messages');
   assert.strictEqual(seen.opts.headers['x-api-key'], 'sk-ant-visiontest123456');
   const anthBody = JSON.parse(seen.opts.body);
-  assert.strictEqual(anthBody.model, 'claude-sonnet-4-5');
+  assert.strictEqual(anthBody.model, 'claude-sonnet-5-6');
   assert.match(anthBody.system, /only what is visibly present/);
   assert.match(anthBody.system, /facial recognition/);
   assert.deepStrictEqual(anthBody.messages[0].content[0],
