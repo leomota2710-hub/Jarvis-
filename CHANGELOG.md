@@ -1,5 +1,34 @@
 # Histórico de versões
 
+## v0.38.1 — 24/12/2026
+
+- **Entregas no menu principal:** uma página própria, com contador de resultados novos, o começo
+  de cada entrega e o botão para abrir. Substitui a aba Missões e também abre pelo chat: "entregas".
+- **Aviso em toda tela:** quando um agente termina, falha ou precisa de resposta, um aviso fica no
+  topo até você abrir, inclusive depois de reiniciar. Com a janela em segundo plano, o macOS avisa.
+- **Motivo claro das falhas:** falta de créditos, limite de pedidos e Claude fora do ar têm
+  mensagens próprias, com a resposta da Anthropic.
+- **Português do Brasil:** o texto que o público lê ou ouve sai sempre em português do Brasil,
+  mesmo com o manual do canal escrito na variante europeia.
+- **Correção:** uma missão com erro interno ficava "em andamento" e travava a fila.
+
+## v0.38.0 — 24/12/2026
+
+- **Uma empresa de agentes:** JARVIS comanda seis diretores (Conteúdo, Pesquisa, Performance,
+  Operações, Negócios e Tecnologia) e 21 especialistas, seis deles novos. O diretor planeja,
+  distribui e confere o trabalho da equipe.
+- **Ordens pelo chat:** todo agente, inclusive os criados por você, atende pelo nome: "Scout: ...",
+  "peça ao Editor para ..." ou "Empresa: ...". A entrega volta no chat. Também há "status da
+  missão" e "pare a missão". A conversa ao vivo recebeu a mesma ferramenta.
+- **Ficha da empresa:** o que a equipe precisa saber de você, as suas regras e o manual do
+  canal. Fica no Mac e, quando ligada, vai para a Anthropic em cada missão.
+- **Teto mensal:** dentro dele, as missões começam sem perguntar. Sem teto, cada uma pede OK.
+- **Fila e franqueza:** novas ordens esperam a vez, e uma ideia fraca volta com uma sugestão
+  antes de gastar.
+- **Nova área dos agentes:** um edifício holográfico que mostra quem está trabalhando, com
+  missões, Ficha e equipe. Substitui o radar da Sala de comando; as tarefas avulsas e a equipe
+  do cofre continuam lá.
+
 ## v0.37.0 — 24/12/2026
 
 - **Briefing com personalidade:** abre com uma frase que depende da hora, com um pouco de

@@ -290,7 +290,10 @@
         'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
       body: JSON.stringify(body)
     });
-    if (!res.ok) { const e = new Error('Anthropic error ' + res.status); e.status = res.status; throw e; }
+    if (!res.ok) {
+      const said = ((await res.json().catch(() => null)) || {}).error || {}, e = new Error('Anthropic error ' + res.status);
+      e.status = res.status; e.type = String(said.type || ''); e.detail = redactSecrets(String(said.message || '')).slice(0, 300); throw e;
+    }
     const data = await res.json(), usage = intelligence.parseUsage('anthropic', data);
     return { data, usage, costUsd: intelligence.costFor(body.model, usage) };
   }

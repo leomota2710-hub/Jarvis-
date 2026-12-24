@@ -8,15 +8,14 @@
 <link rel="stylesheet" href="command-center.css">
 <link rel="stylesheet" href="neural-void.css">
 <link rel="stylesheet" href="observatory.css">
-<link rel="stylesheet" href="war-room.css">
-<link rel="stylesheet" href="commander.css">
+<link rel="stylesheet" href="hq.css">
 </head>
 <body data-view="home">
 
 <div id="starfield" aria-hidden="true"></div>
 <div id="vignette" aria-hidden="true"></div>
 <header>
-  <div class="brand"><span class="dot" aria-hidden="true"></span><span class="brandWord">JARVIS</span><span class="buildVersion">v0.37.0</span></div>
+  <div class="brand"><span class="dot" aria-hidden="true"></span><span class="brandWord">JARVIS</span><span class="buildVersion">v0.38.1</span></div>
   <div class="headerStatus"><span id="onlinePill" title="Jarvis status"><i aria-hidden="true"></i>ONLINE</span> <span id="modeBadge" class="badge">demo mode</span> <span id="contextBadge" class="badge" title="Vault context sent with your last message">context: —</span> <span id="costBadge" class="badge" title="Estimated chat API cost, all time / last reply">cost: —</span></div>
   <div class="headerSpacer"></div>
   <button class="chip" id="memoryBtn" title="Shared memory status" aria-expanded="false" aria-controls="memoryPanel">Memory: not connected</button>
@@ -92,12 +91,14 @@
     <button type="button" class="navItem" data-panel="training"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span>Health · Garmin</span></button>
     <button type="button" class="navItem" data-panel="channel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3zM3 11h18"/></svg><span>Legacy</span></button>
     <button type="button" class="navItem" data-panel="agents"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="8" r="3"/><circle cx="17" cy="8" r="3"/><path d="M2 20c1-3 3-4 5-4s4 1 5 4M12 20c1-3 3-4 5-4s4 1 5 4"/></svg><span>Agents</span></button>
+    <button type="button" class="navItem" data-nav="deliveries"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l3-8h12l3 8v7H3zM3 13h5l1.5 3h5L16 13h5"/></svg><span>Deliveries</span></button>
     <div class="navSpacer"></div>
     <button type="button" class="navItem" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="8"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg><span>Settings</span></button>
     <div class="navFoot"><i aria-hidden="true"></i><span>Local system</span></div>
   </nav>
 
   <div id="centre">
+  <section id="missionDock" role="status" hidden></section>
   <div id="homeIntro"><p id="homeDate"></p><h1 id="homeGreeting">Good morning, sir.</h1></div>
   <section id="left">
     <div id="orbWrap">
@@ -362,10 +363,10 @@
 <script src="briefvoice.js"></script>
 <script src="daybrief.js"></script>
 <script src="agent-core.js"></script>
+<script src="company.js"></script>
 <script src="commander.js"></script>
 <script src="war-room.js"></script>
-<script src="commander-ui.js"></script>
-<script src="agent-core-ui.js"></script>
+<script src="hq.js"></script>
 <script src="neural-void.js"></script>
 <script src="horizon.js"></script>
 <script src="command-center.js"></script>

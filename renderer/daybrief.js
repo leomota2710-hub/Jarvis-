@@ -134,7 +134,7 @@
     const by = test => all.filter(a => test(a.x, a.kind));
     const groups = [
       [by(x => x.status === 'running'), 'Em andamento', 'Working now'],
-      [by(x => x.status === 'review'), 'À espera da sua revisão', 'Waiting for your review'],
+      [by(x => ['review', 'question'].includes(x.status)), 'À espera da sua revisão', 'Waiting for your review'],
       [by((x, k) => k === 'mission' ? ['done', 'partial'].includes(x.status) && recent(x) : x.status === 'accepted' && recent(x)), 'Concluído nas últimas 24 horas', 'Finished in the last 24 hours'],
       [by(x => ['failed', 'interrupted'].includes(x.status) && recent(x)), 'Falhou ou foi interrompido', 'Failed or was interrupted'],
       [by(x => x.status === 'queued'), 'Na fila', 'Queued']

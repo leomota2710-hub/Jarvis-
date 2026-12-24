@@ -1,0 +1,86 @@
+'use strict';
+// The company card, the channel manual and the monthly ceiling, kept only in
+// the local database of this Mac. Nothing is sent to the agents until he turns
+// the card on.
+const crypto = require('node:crypto'), fs = require('node:fs');
+const Brain = require('./renderer/brain'), Company = require('./renderer/company'), I = require('./renderer/intelligence');
+const { dayKey } = require('./memory-backup');
+const START = { enabled: false, projects: true, ceiling: 0, manual: '' };
+function createCompany(db, cleanText, sources, now = () => new Date()) {
+  db.exec('CREATE TABLE IF NOT EXISTS company_items(id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS company_settings(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL); ' +
+    'CREATE TABLE IF NOT EXISTS company_spend(month TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_imports(hash TEXT PRIMARY KEY, imported TEXT NOT NULL)');
+  const fail = error => ({ ok: false, error });
+  const items = () => db.prepare('SELECT data FROM company_items ORDER BY rowid').all().map(r => JSON.parse(r.data));
+  const settings = () => { const r = db.prepare('SELECT data FROM company_settings WHERE id=1').get(); return { ...START, ...(r ? JSON.parse(r.data) : {}) }; };
+  const write = data => db.prepare('INSERT INTO company_settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(JSON.stringify(data));
+  const month = () => Company.monthKey(now());
+  const spent = () => db.prepare('SELECT usd FROM company_spend WHERE month=?').get(month())?.usd || 0;
+  // Deleting a mission never gives its money back, so spending has its own row.
+  function spend(usd) {
+    if (typeof usd === 'number' && Number.isFinite(usd) && usd > 0)
+      db.prepare('INSERT INTO company_spend VALUES(?,?) ON CONFLICT(month) DO UPDATE SET usd=usd+excluded.usd').run(month(), usd);
+  }
+  const left = () => Company.meter(settings().ceiling, spent()).left;
+  const validCeiling = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1000;
+  function cleanManual(value) {
+    if (typeof value !== 'string') return null;
+    const s = value.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
+    return s.length <= Company.LIMITS.manual && Brain.redactSecrets(s) === s ? s : null;
+  }
+  function saveItem(p) {
+    const text = cleanText(p?.text), scope = p?.scope || 'all', all = items(), old = p?.id ? all.find(i => i.id === p.id) : null;
+    if (!text || text.length > Company.LIMITS.item || !Company.KINDS.includes(p?.kind) || !Object.hasOwn(Company.SCOPES, scope) || (p.id && !old)) return fail('invalid');
+    if (all.some(i => i.id !== p.id && I.fold(i.text) === I.fold(text))) return fail('duplicate');
+    if (!old && all.length >= Company.LIMITS.items) return fail('limit');
+    const item = { id: old ? old.id : crypto.randomUUID(), kind: p.kind, scope, text, share: p.share !== false, date: old ? old.date : dayKey(now()) };
+    db.prepare('INSERT INTO company_items VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(item.id, JSON.stringify(item));
+    return { ok: true, item };
+  }
+  // What a mission receives. His memory switch turns this off too.
+  function context() {
+    const s = settings();
+    if (!s.enabled || !sources.allowed()) return { enabled: false };
+    return { enabled: true, items: items().filter(i => i.share), projects: s.projects ? sources.projects() : [], manual: s.manual };
+  }
+  // A private file outside the code folder can fill the card in once. It only
+  // adds, and it never replaces a manual or a ceiling that he already has.
+  function importFile(file) {
+    let raw;
+    try { const st = fs.lstatSync(file); if (!st.isFile() || st.size > 65536) return fail('invalid'); raw = fs.readFileSync(file, 'utf8'); } catch { return { ok: true, skipped: 'none' }; }
+    const hash = crypto.createHash('sha256').update(raw).digest('hex');
+    if (db.prepare('SELECT hash FROM company_imports WHERE hash=?').get(hash)) return { ok: true, skipped: 'done' };
+    let data; try { data = JSON.parse(raw); } catch { return fail('invalid'); }
+    if (!data || typeof data !== 'object') return fail('invalid');
+    let added = 0;
+    db.exec('BEGIN');
+    try {
+      for (const i of (Array.isArray(data.items) ? data.items : []).slice(0, Company.LIMITS.items)) if (i && saveItem({ kind: i.kind, scope: i.scope, text: i.text }).ok) added++;
+      const s = settings(), manual = cleanManual(Array.isArray(data.manual) ? data.manual.join('\n') : data.manual);
+      if (!s.manual && manual) s.manual = manual;
+      if (!s.ceiling && validCeiling(data.ceiling)) s.ceiling = data.ceiling;
+      if (data.enabled === true) s.enabled = true;
+      write(s);
+      db.prepare('INSERT INTO company_imports VALUES(?,?)').run(hash, now().toISOString());
+      db.exec('COMMIT');
+    } catch (err) { db.exec('ROLLBACK'); throw err; }
+    return { ok: true, added };
+  }
+  return { importFile, spend, left, dispatch(action, p = {}) {
+    if (action === 'company-get') {
+      const s = settings(), usd = spent();
+      return { ok: true, items: items(), settings: s, projects: sources.projects(), allowed: sources.allowed(), spent: usd, ...Company.meter(s.ceiling, usd) };
+    }
+    if (action === 'company-context') return { ok: true, card: context() };
+    if (action === 'company-item-save') return saveItem(p);
+    if (action === 'company-item-remove') return db.prepare('DELETE FROM company_items WHERE id=?').run(String(p?.id || '')).changes ? { ok: true } : fail('not-found');
+    if (action === 'company-settings') {
+      const s = settings(), next = { ...s };
+      for (const k of ['enabled', 'projects']) if (p?.[k] !== undefined) { if (typeof p[k] !== 'boolean') return fail('invalid'); next[k] = p[k]; }
+      if (p?.ceiling !== undefined) { if (!validCeiling(p.ceiling)) return fail('invalid'); next.ceiling = p.ceiling; }
+      if (p?.manual !== undefined) { const m = cleanManual(p.manual); if (m === null) return fail('invalid'); next.manual = m; }
+      write(next); return { ok: true, settings: next };
+    }
+    return fail('invalid');
+  } };
+}
+module.exports = { createCompany };

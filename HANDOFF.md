@@ -2,9 +2,66 @@
 
 Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
 
-## v0.37.0: briefing personalizado (Claude, 24/12/2026)
+## v0.38.1: entregas à vista (Claude, 24/12/2026)
+
+**Situação:** no mesmo pull request da v0.38.0. O fundador testou a v0.38.0 no Mac: os agentes
+funcionam, mas o resultado ficava escondido. Ao fechar a área dos agentes, o app voltava à tela
+inicial, que não mostra o chat.
+
+- `refreshDock` em `renderer/app.js` desenha o aviso e o contador a partir das missões salvas.
+  As já abertas ficam em `missionsSeen`, no armazenamento local.
+- `core-mission-close` em `agent-core-store.js` encerra a missão cujo processo quebrou.
+- Verificado no Electron em Linux com o Claude simulado. O aviso do macOS não foi testado em um Mac.
+
+## v0.38.0: a empresa de agentes (Claude, 24/12/2026)
 
 **Situação:** em pull request. Aguarda teste no Mac, revisão do ChatGPT e autorização do fundador.
+**Base:** `main` em `6256c0d` (v0.37.0).
+
+### O que mudou e por quê
+
+| Mudança | Motivo | Arquivos |
+| --- | --- | --- |
+| Seis diretores, 21 especialistas (6 novos) e JARVIS no comando | Pedido do fundador | `renderer/company.js`, `renderer/commander.js`, `renderer/agent-core.js` |
+| Ordens pelo chat e pela voz ao vivo a qualquer agente | Pedido do fundador | `renderer/company.js` (`parseOrder`), `renderer/app.js`, `renderer/voice-tools.js` |
+| Ficha da empresa, manual do canal e teto mensal | Contexto comum e gasto sob controle | `company-store.js`, `mnemonic-store.js`, `about-store.js`, `main.js` |
+| Fila de missões e aviso de ideia fraca | Dar várias ordens e não gastar à toa | `agent-core-store.js`, `renderer/commander.js` |
+| Nova área dos agentes | Pedido do fundador | `renderer/hq.js`, `renderer/hq.css` |
+
+`renderer/hq.js` substitui `agent-core-ui.js`, `commander-ui.js`, `war-room.css` e
+`commander.css`. `war-room.js` guarda só identidades e estados.
+
+### Decisões para conhecer
+
+- **Privacidade:** com a Ficha ligada, o texto dela vai para a Anthropic em cada missão. Antes
+  ia só o objetivo. Vem desligada. Itens de saúde só chegam à equipe de Performance e itens de
+  finanças só à de Negócios. O manual chega ao JARVIS e à equipe de Conteúdo.
+- **Buscas:** uma consulta que repete trechos da Ficha ou nomes próprios dela é recusada.
+- **Gasto:** sem teto mensal, cada missão pede autorização. Com teto, a ordem do usuário vale
+  como autorização, e a missão que não cabe no que resta não começa.
+- **Chat:** com o Claude conectado, "Scout: ..." vira uma missão, e não mais uma linha na fila
+  do cofre. Sem o Claude, a fila antiga continua valendo. A ponte com o Muse não mudou.
+- **Histórico do chat:** entregas de Performance e Negócios aparecem no chat, mas não entram no
+  histórico enviado ao cérebro da conversa.
+- `company_items`, `company_settings`, `company_spend` e `company_imports` são tabelas novas.
+- `~/.config/jarvis/company.json`, fora do repositório, preenche a Ficha uma vez, só acrescentando.
+
+### Limitações
+
+- Testado no Electron em Linux, com respostas simuladas do Claude. Qualidade, tempo e custo
+  reais não foram medidos; as estimativas são calculadas.
+- Agentes produzem texto, e 11 deles também pesquisam na web. Não editam vídeo, não leem Garmin, agenda nem e-mail.
+- Uma missão por vez. A ordem por voz ao vivo não foi testada com voz real.
+
+### O que o ChatGPT precisa revisar
+
+1. `parseOrder` em `renderer/company.js`: frases comuns que virem ordem por engano.
+2. `leaks` em `renderer/company.js`: o que uma busca pode revelar.
+3. `renderer/hq.css`: identidade visual e desempenho no Mac Intel.
+
+## v0.37.0: briefing personalizado (Claude, 24/12/2026)
+
+**Situação:** na `main` desde 24/12/2026 (`6256c0d`), com autorização do fundador. Falta revisão do ChatGPT.
 **Base:** `main` em `76aaf6b` (v0.36.0).
 
 ### O que mudou e por quê
