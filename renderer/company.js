@@ -123,7 +123,7 @@
     return t ? t.lead[lang === 'pt' ? 'pt' : 'en'] : (agents.find(a => a.id === to) || { name: lang === 'pt' ? 'Agente removido' : 'Removed agent' }).name;
   }
   // JARVIS speaks English unless asked, but an order written in Portuguese gets its work in Portuguese.
-  const PT = /\b(?:um|uma|uns|umas|o|os|as|do|da|dos|das|no|na|nos|nas|de|para|pra|sobre|com|que|meu|minha|meus|minhas|como|quem|qual|fazer|escreva|escreve|crie|faca|quero|ideias?)\b/g;
+  const PT = /\b(?:um|uma|uns|umas|o|os|da|dos|das|na|nos|nas|de|para|pra|sobre|com|que|meu|minha|meus|minhas|como|quem|qual|fazer|escreva|escreve|crie|faca|quero|ideias?)\b/g;
   const orderLang = (goal, lang) => lang === 'pt' || /[ãõç]/i.test(String(goal)) || (fold(goal).match(PT) || []).length >= 2 ? 'pt' : 'en';
   // Returns {type:'order', to, label, goal}, {type:'stop'}, {type:'status'} or null.
   function parseOrder(text, agents) {
