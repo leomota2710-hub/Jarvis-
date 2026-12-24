@@ -7,9 +7,9 @@
   --ground:#0a1120; --deep:#080d19; --field:#0a1221; --surface:#121b2d; --raised:#1b2740; --lift:#24334f;
   --veil:rgba(150,182,230,.08); --line:rgba(158,186,228,.14); --edge:rgba(158,186,228,.3);
   --text:#edf1f8; --soft:#c5d0e0; --muted:#93a3bc;
-  --gold:#f0c584; --gold-ink:#1d1405; --glacier:#86b6ea; --pine:#80cfa5; --ember:#f0917a;
+  --gold:#f0c584; --gold-ink:#1d1405; --accent:#a9c9f2; --accent-ink:#0a1526; --glacier:#86b6ea; --pine:#80cfa5; --ember:#f0917a;
   --font:"Mona Sans",-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;
-  --bg:var(--ground); --panel:var(--surface); --amber:var(--gold);
+  --bg:var(--ground); --panel:var(--surface); --amber:var(--accent);
   --par-near-x:0px; --par-near-y:0px;
   --par-humanoid-x:0px; --par-humanoid-y:0px;
 }
@@ -39,7 +39,7 @@ header{position:relative;z-index:70;display:flex;align-items:center;gap:10px;
 .headerSpacer{flex:1}
 .chip{color:var(--muted);border:1px solid transparent;border-radius:999px;padding:6px 11px;font-size:13px;white-space:nowrap}
 .chip:hover,.chip.active{background:var(--veil);color:var(--text);border-color:var(--line)}
-#memoryBtn{flex:0 0 auto;border:1px solid var(--gold);color:var(--gold);background:var(--veil)}
+#memoryBtn{flex:0 0 auto;border:1px solid var(--accent);color:var(--accent);background:var(--veil)}
 #memoryBtn.live{border-color:var(--line);color:var(--text);background:var(--veil)}
 #menuBtn,#settingsBtn{flex:0 0 auto;border:1px solid var(--line);color:var(--text)}
 
@@ -138,14 +138,14 @@ body.mini #caption{display:block;min-height:20px}
   padding:10px 24px;font-size:14.5px}
 
 
-#memoryPanel{margin:10px 0 2px;padding:12px 16px;border:1px solid var(--gold);
+#memoryPanel{margin:10px 0 2px;padding:12px 16px;border:1px solid var(--accent);
   border-radius:16px;background:var(--veil)}
 #memoryPanel[hidden]{display:none}
 #memoryPanel.connected{border-color:var(--line);background:var(--veil);padding:10px 16px}
 #memoryPanel.pulse{outline:2px solid var(--jarvis-accent)}
 #memoryPanel p{margin:6px 0;color:var(--muted);line-height:1.55;font-size:14px}
 #memorySteps{margin:8px 0 2px;padding-left:20px;line-height:2.1;font-size:14px;color:var(--muted)}
-#memorySteps code{background:var(--veil);padding:3px 7px;border-radius:7px;color:var(--gold);font-size:12px;word-break:break-all}
+#memorySteps code{background:var(--veil);padding:3px 7px;border-radius:7px;color:var(--accent);font-size:12px;word-break:break-all}
 #memoryPanel button{background:var(--veil);border:1px solid var(--line);border-radius:999px;padding:5px 13px}
 
 
@@ -257,7 +257,7 @@ body.panel-open #chatPanel{flex:0 0 auto}
 .modeTitle{font-weight:600;color:var(--text)}
 .modeStatus{color:var(--soft);font-size:12px;letter-spacing:.1em;text-transform:uppercase}
 .modeDetail{color:var(--muted);font-size:13px;line-height:1.55;margin-top:3px}
-.approvalCard{border:1px solid var(--gold);border-radius:14px;padding:12px}
+.approvalCard{border:1px solid var(--accent);border-radius:14px;padding:12px}
 .approvalTitle{font-weight:600}
 .approvalDetail,.approvalStatus{color:var(--muted);font-size:13px;line-height:1.55;margin-top:3px}
 .approvalRow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
@@ -369,7 +369,7 @@ body.dimmed main{opacity:.55}
   padding:12px 18px 12px 12px;border-radius:20px;
   background:var(--veil);border:1px solid var(--line);
   box-shadow:none}
-.timerCard.done{border-color:var(--gold);
+.timerCard.done{border-color:var(--accent);
   box-shadow:none}
 .timerRing{position:relative;width:80px;height:80px;flex:0 0 80px}
 .timerRing svg{transform:rotate(-90deg)}
@@ -390,7 +390,7 @@ body.dimmed main{opacity:.55}
 #reminderOverlay[hidden],body.mini #reminderOverlay,body:has(#panelView:not([hidden]) :is(.briefRinging,.remindersCard)) #reminderOverlay{display:none}
 .briefRinging{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:14px}
 .briefRinging[hidden]{display:none}
-.reminderCard{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:14px;background:var(--surface);border:1px solid var(--gold);box-shadow:none}
+.reminderCard{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:14px;background:var(--surface);border:1px solid var(--accent);box-shadow:none}
 .reminderCard strong{font-size:15px;font-weight:600;color:var(--text);overflow-wrap:anywhere}
 .reminderEyebrow{font-size:12px;color:var(--amber)}
 .reminderActions{display:flex;gap:8px;margin-top:6px}
@@ -637,8 +637,8 @@ body.mini .orbitRing,body.mini .dataTicks{display:none!important}
 .agentCard.working .agentAvatar{animation:agentPulse 1.8s ease-in-out infinite}
 @keyframes agentPulse{0%,100%{box-shadow:0 0 14px rgba(52,255,190,.5)}50%{box-shadow:0 0 34px rgba(52,255,190,.95)}}
 .statusPill{font-size:10px;letter-spacing:.14em;padding:4px 9px;border-radius:999px;border:1px solid var(--line);color:var(--text)}
-.statusPill.working{color:var(--gold-ink);background:var(--text);border-color:var(--glacier);animation:agentPulse 1.8s ease-in-out infinite}
-.statusPill.needs-ok{color:var(--gold);border-color:var(--gold)}
+.statusPill.working{color:var(--accent-ink);background:var(--text);border-color:var(--glacier);animation:agentPulse 1.8s ease-in-out infinite}
+.statusPill.needs-ok{color:var(--accent);border-color:var(--accent)}
 .agentCard .name{font-size:16px}
 .agentTask{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);color:var(--text);font-size:12.5px;line-height:1.5}
 @media (prefers-reduced-motion:reduce){.agentCard,.agentCard.working .agentAvatar,.statusPill.working{animation:none}}
@@ -650,7 +650,7 @@ body.mini .orbitRing,body.mini .dataTicks{display:none!important}
 .bridgeRow{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
 .bridgeRow .statusPill{flex:0 0 auto;margin-top:2px}
 .statusPill.handoff{color:var(--text);border-color:var(--edge)}
-.statusPill.done{color:var(--gold-ink);background:var(--text);border-color:var(--glacier)}
+.statusPill.done{color:var(--accent-ink);background:var(--text);border-color:var(--glacier)}
 .bridgeMain{min-width:0}
 .bridgeTask{color:var(--text);font-size:13.5px;line-height:1.45;overflow-wrap:anywhere}
 .bridgeNote{color:var(--muted);font-size:12px;line-height:1.45;margin-top:2px;overflow-wrap:anywhere}
@@ -761,7 +761,7 @@ body:not(.mini):not(.showcase) #panelView{background:var(--surface);padding:22px
 .briefHero p{font-size:14px;max-width:680px}
 .briefGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .briefGrid .dashCard{margin:0;border-top:2px solid var(--edge)}
-.brief-health{border-top-color:var(--edge)!important}.brief-commitments{border-top-color:var(--gold)!important}.brief-news{border-top-color:var(--edge)!important}
+.brief-health{border-top-color:var(--edge)!important}.brief-commitments{border-top-color:var(--accent)!important}.brief-news{border-top-color:var(--edge)!important}
 .dashLines p,.dashDetails p{margin:0;padding:9px 0;line-height:1.55;border-top:1px solid var(--line);font-size:13px;color:var(--soft);overflow-wrap:anywhere}
 .dashLines p:first-child{border-top:0;padding-top:0}
 .dashDetails summary{color:var(--soft);cursor:pointer;font-size:12px;margin:6px 0}
@@ -815,10 +815,10 @@ body:not(.mini):not(.showcase) #orbWrap[data-state="listening"] #orbState{color:
 .storyView{max-width:720px;margin:0 auto;padding-bottom:28px}
 .storyView .newsMeta{margin-top:18px}
 .storyTitle{font-size:clamp(21px,2.6vw,30px);line-height:1.25;margin:8px 0 22px}
-.storyContent h3{font-size:13px;font-weight:600;color:var(--gold);margin:22px 0 6px}
+.storyContent h3{font-size:13px;font-weight:600;color:var(--accent);margin:22px 0 6px}
 .storyText{font-size:15px;line-height:1.65;color:var(--text);margin:0 0 12px}
 .storyWait{color:var(--muted);font-size:14px}
-.storyWarn{font-size:13px;line-height:1.55;color:var(--gold);margin:16px 0}
+.storyWarn{font-size:13px;line-height:1.55;color:var(--accent);margin:16px 0}
 .storyActions{margin-top:22px}
-.briefClosing{margin:16px 2px;font-size:15px;line-height:1.6;color:var(--gold)}
+.briefClosing{margin:16px 2px;font-size:15px;line-height:1.6;color:var(--accent)}
 .aboutCard{display:grid;gap:10px}.aboutField{display:grid;gap:6px;font-size:13px}.aboutField textarea{resize:vertical}.aboutCard .dashButton{justify-self:start}

@@ -38,7 +38,7 @@ body.showcase :is(#orbState,#showcaseStatus){color:#ddd;text-shadow:none}
 body.showcase #showcaseStatus{top:26px;font-size:11px;letter-spacing:.3em}
 body.showcase #showcaseCaption{bottom:132px;font-size:clamp(16px,2.1vw,25px);color:#eee}
 body.showcase :is(#composer,#showcaseBar button){background:#101010;border-color:#333;color:#ddd;box-shadow:none}
-body.showcase #sendBtn{background:var(--gold);color:var(--gold-ink);box-shadow:none}
+body.showcase #sendBtn{background:var(--accent);color:var(--accent-ink);box-shadow:none}
 body.showcase #talkRow{margin-top:5px}
 body.showcase #chatPanel{bottom:24px}
 body.showcase.panel-open #panelView{background:#0b0b0b;border-color:#333}
@@ -56,7 +56,7 @@ body.mini #miniExpandBtn{min-height:38px;border:0;border-radius:10px;background:
 #talkBtn .talkSymbol i{display:block;width:2px;background:currentColor;height:6px;border-radius:2px}
 #talkBtn .talkSymbol i:nth-child(2),#talkBtn .talkSymbol i:nth-child(4){height:11px}
 #talkBtn .talkSymbol i:nth-child(3){height:17px}
-body.showcase #talkBtn[data-mode="active"],body.mini #talkBtn[data-mode="active"]{background:var(--text);color:var(--gold-ink)}
+body.showcase #talkBtn[data-mode="active"],body.mini #talkBtn[data-mode="active"]{background:var(--text);color:var(--accent-ink)}
 #orbWrap:is([data-state="listening"],[data-state="speaking"]) #talkBtn[data-mode="active"] .talkSymbol i{animation:voiceSignal 1s ease-in-out infinite alternate}
 #talkBtn .talkSymbol i:nth-child(2){animation-delay:.19s!important}
 #talkBtn .talkSymbol i:nth-child(4){animation-delay:.35s!important}

@@ -276,10 +276,10 @@ assert.ok(preload.includes('railNews'));
 
 // version + changelog + README
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.40.0');
+assert.strictEqual(pkg.version, '0.40.1');
 assert.ok(pkg.scripts.test.includes('test/*.test.js'));
 const changelog = require('../renderer/changelog.js').CHANGELOG;
-assert.ok(/v0\.40\.0/.test(changelog[0].title));
+assert.ok(/v0\.40\.1/.test(changelog[0].title));
 assert.ok(/v0\.38\.1/.test(changelog[1].title));
 assert.ok(/v0\.38\.0/.test(changelog[2].title));
 assert.ok(/v0\.37\.0/.test(changelog[3].title));

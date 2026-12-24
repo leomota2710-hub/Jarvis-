@@ -13,11 +13,12 @@
 <link rel="stylesheet" href="legacy.css">
 </head>
 <body data-view="home">
+<script src="awaken.js"></script>
 
 <div id="starfield" aria-hidden="true"></div>
 <div id="vignette" aria-hidden="true"></div>
 <header>
-  <div class="brand"><span class="dot" aria-hidden="true"></span><span class="brandWord">JARVIS</span><span class="buildVersion">v0.40.0</span></div>
+  <div class="brand"><span class="dot" aria-hidden="true"></span><span class="brandWord">JARVIS</span><span class="buildVersion">v0.40.1</span></div>
   <div class="headerStatus"><span id="onlinePill" title="Jarvis status"><i aria-hidden="true"></i>Online</span> <span id="modeBadge" class="badge">demo mode</span> <span id="contextBadge" class="badge" title="Vault context sent with your last message">context: —</span> <span id="costBadge" class="badge" title="Estimated chat API cost, all time / last reply">cost: —</span></div>
   <div class="headerSpacer"></div>
   <button class="chip" id="memoryBtn" title="Shared memory status" aria-expanded="false" aria-controls="memoryPanel">Memory: not connected</button>
@@ -100,6 +101,7 @@
   </nav>
 
   <div id="centre">
+  <canvas id="space" aria-hidden="true"></canvas>
   <section id="missionDock" role="status" hidden></section>
   <div id="homeIntro"><p id="homeDate"></p><h1 id="homeGreeting">Good morning, sir.</h1></div>
   <section id="left">
@@ -195,6 +197,7 @@
     cheapest brain for quick/personal messages, Claude for reasoning/writing/code, ChatGPT for review.
     Keys are encrypted on this Mac using the system secure storage, never in code or a repo.</p>
     <p id="credentialStatus" class="hint" role="status">Checking secure storage…</p>
+    <label>Home background <select id="homeSpace"><option value="orbit">Orbit</option><option value="galaxy">Galaxy</option><option value="moon">Moon</option></select></label>
     <label>Graphics performance <select id="performanceMode"><option value="auto">Auto (adaptive)</option><option value="eco">Eco (Intel)</option><option value="balanced">Balanced</option><option value="cinematic">Cinematic</option></select></label>
     <p id="performanceStatus" class="hint" role="status">Graphics: adaptive target</p>
     <label class="check"><input id="proactiveEnabled" type="checkbox" checked> Show automatic local daily priority (no paid calls)</label>
@@ -312,6 +315,7 @@
 </dialog>
 
 <script src="sky.js"></script>
+<script src="space.js"></script>
 <script src="username.js"></script>
 <script src="personality.js"></script>
 <script src="intelligence.js"></script>

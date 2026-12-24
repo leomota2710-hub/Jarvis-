@@ -1,12 +1,12 @@
 
 .obsScene{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;padding:8px;margin:10px 0}
 .obsScene canvas{width:100%;height:auto;max-height:420px;object-fit:contain;display:block;cursor:pointer}
-.obsSceneBar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 13px;color:var(--gold);font-size:13px}
+.obsSceneBar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 13px;color:var(--accent);font-size:13px}
 .obsSceneBar strong{color:var(--text)}
 .obsSceneBar span{color:var(--muted)}
 .obsNeurons{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;max-height:110px;overflow:auto}
 .obsNeurons button{background:var(--surface);border:1px solid var(--line);color:var(--soft);border-radius:8px;padding:5px 8px;font-size:11px}
-.obsNeurons button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+.obsNeurons button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
 .obsScene .atlasLegend{padding:10px 12px}
 .newsTile{overflow:hidden;text-align:left!important}
 .newsTile .obsPhoto{display:block;width:100%;height:145px;object-fit:cover;border-radius:8px;margin-bottom:12px;background:var(--surface)}

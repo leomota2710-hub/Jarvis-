@@ -38,7 +38,7 @@ function hero(root,o){
 }
 function charts(root,o){
  const box=el('div','healthGraphics');
- box.innerHTML=global.JarvisHealthCharts.healthGraphics(o.series,o.summary,o.performance,o.lang); // every value is escaped there
+ box.innerHTML=global.JarvisHealthCharts.healthGraphics(o.series,o.summary,o.performance,o.lang,o.day); // every value is escaped there
  root.append(box);
 }
 function source(root,o){

@@ -127,9 +127,9 @@ function mountain(c,level=1,w=600,h=240){
   for(const on of [false,true]){
    c.beginPath();
    for(let i=1;i<b.length;i++){const q=b[i],r=b[i-1],edge=Math.min(i,b.length-i);if((q.on&&r.on)!==on||edge<3)continue;c.moveTo(r.x,r.y);c.lineTo(q.x,q.y);if(i%2){c.moveTo(q.x,q.y);c.lineTo(a[i].x,a[i].y);}}
-   c.strokeStyle=on?'#f0c584':'#86b6ea';c.lineWidth=on?.95:.7;c.globalAlpha=(on?.72:.3)*fade;c.stroke();
+   c.strokeStyle=on?'#7fc0ff':'#6d86a8';c.lineWidth=on?.95:.7;c.globalAlpha=(on?.72:.3)*fade;c.stroke();
   }
-  for(let i=2;i<b.length-2;i+=2){const q=b[i];if(q.e>.1&&q.on)dot(c,q.x,q.y,.5+q.e*1.1,'#fff3dc',Math.min(.95,.25+q.e)*fade);}
+  for(let i=2;i<b.length-2;i+=2){const q=b[i];if(q.e>.1&&q.on)dot(c,q.x,q.y,.5+q.e*1.1,'#e6f3ff',Math.min(.95,.25+q.e)*fade);}
  }
  c.globalAlpha=1;
 }

@@ -1,6 +1,6 @@
 (function(global){
 'use strict';
-const colors=['#c9b0d7','#9bbde3','#9bc7bf','#b7cd8b','#e6bd79','#e6a49f'];
+const colors=['#c9b0d7','#9bbde3','#9bc7bf','#b7cd8b','#8fa0dc','#e6a49f'];
 const normalize=s=>String(s).replace(/\\/g,'/').replace(/\.md$/i,'').trim().toLowerCase();
 function build(groups){
  const nodes=Object.entries(groups).flatMap(([group,notes],i)=>notes.map(note=>({group,note,color:colors[i%colors.length]})));

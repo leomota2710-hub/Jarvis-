@@ -344,6 +344,7 @@ function refreshHomeGreeting() {
   if(h) h.textContent=JarvisCommandCenter.homeGreeting(now,lang,settings.formalPersona);
   if(d) d.textContent=new Intl.DateTimeFormat(lang==='pt'?'pt-BR':'en-GB',{weekday:'long',day:'numeric',month:'long'}).format(now);
 }
+JarvisSpace.mount($('#space'), settings.homeSpace);
 function setCommandView(view) {
   document.body.dataset.view = view;
   setCommandNav(JarvisCommandCenter.activeRoute(view));
@@ -1490,6 +1491,7 @@ $('#settingsBtn').addEventListener('click', async () => {
   fillModels();
   void paintMailStatus();
   $('#performanceMode').value = settings.performanceMode;
+  $('#homeSpace').value = JarvisSpace.scene(settings.homeSpace);
   $('#proactiveEnabled').checked = settings.proactiveEnabled;
   fillPersonalitySliders(settings.personality);
   $('#vaultPath').value = settings.vaultPath;
@@ -1691,6 +1693,8 @@ $('#saveSettings').addEventListener('click', async (e) => {
         custom: $('#avatarCustomOn').checked ? $('#avatarCustom').value : '' })
     : settings.avatar;
   settings.performanceMode = JarvisParticles.normalizePerformance($('#performanceMode').value);
+  settings.homeSpace = JarvisSpace.scene($('#homeSpace').value);
+  JarvisSpace.show(settings.homeSpace);
   settings.proactiveEnabled = $('#proactiveEnabled').checked;
   applyPerformance();
   applyAvatarColour();
@@ -2921,7 +2925,7 @@ function renderProjectsCharts(stages, pt, agentsNote) {
   const P = JarvisPanels;
   const grid = hudEl('div', 'chartGrid');
   const overall = Math.round(P.overallProgress(stages) * 100);
-  const statusColour = { done: '#f0c584', current: '#86b6ea', next: 'rgba(158,186,228,.16)' };
+  const statusColour = { done: '#86b6ea', current: '#d5e4f8', next: 'rgba(158,186,228,.16)' };
 
   // Donut ("pizza"): one equal slice per stage, coloured by
   // status; centre shows the derived overall estimate.
@@ -3031,7 +3035,7 @@ function renderProjectsCharts(stages, pt, agentsNote) {
     const counts = P.agentStatusCounts(all);
     const maxCount = Math.max(1, counts.working, counts.ready, counts['needs-ok']);
     const barRows = [
-      [pt ? 'A trabalhar' : 'Working', counts.working, '#f0c584'],
+      [pt ? 'A trabalhar' : 'Working', counts.working, '#a9c9f2'],
       [pt ? 'Prontos' : 'Ready', counts.ready, '#86b6ea'],
       [pt ? 'Precisam de OK' : 'Needs OK', counts['needs-ok'], '#f0917a']
     ];
@@ -3376,7 +3380,7 @@ async function renderHealthPanel(lang) {
   if (stale()) return;
   let live = null, failed = '';
   if (settings.garminKey) {
-    try { live = await JarvisGarmin.fetchHealth(settings.garminKey, { performance: true }); }
+    try { live = await JarvisGarmin.fetchHealth(settings.garminKey, { performance: true, day: true }); }
     catch (err) { failed = JarvisBrain.redactSecrets(String((err && err.message) || err)); }
     if (stale()) return;
     if (live) lastGarminLines = JarvisGarmin.healthLines(live.summary, 'en');
@@ -3399,7 +3403,7 @@ async function renderHealthPanel(lang) {
     const errs = Object.keys(live.data || {}).filter(k => k.endsWith('Error')).map(k => live.data[k]);
     const lines = JarvisGarmin.healthLines(live.summary, lang);
     if (errs.length) body.append(hudEl('p', 'healthWarn', (pt ? 'Alguns dados do Garmin falharam: ' : 'Some Garmin data failed: ') + errs.join(' · ')));
-    JarvisHealthUI.charts(body, { lang, series: live.series, summary: live.summary, performance: live.performance });
+    JarvisHealthUI.charts(body, { lang, series: live.series, summary: live.summary, performance: live.performance, day: live.day });
     JarvisHealthUI.source(body, { lang, series: live.series, diagnostics: live.diagnostics,
       lines: lines.length > 1 ? lines : [pt ? 'O Garmin ligou, mas não devolveu dados legíveis.' : 'Garmin connected but returned no readable data.', ...lines] });
   } else {
@@ -3522,6 +3526,7 @@ async function firstUseOfDay() {
   dailyBriefingBusy = true;
   try {
     await credentialsReady;
+    await JarvisAwaken.done;
     await new Promise(r => setTimeout(r, 1500)); // let the window and the opening music settle
     if (due() && free()) await runBriefing(lastLang, { auto: true });
   } finally { dailyBriefingBusy = false; }

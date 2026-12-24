@@ -2,6 +2,29 @@
 
 Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
 
+## v0.40.1: ajustes do fundador sobre a v0.40.0 (Claude, 24/12/2026)
+
+**Situação:** mesmo pull request da v0.40.0. Aguarda teste no Mac, revisão e autorização do fundador.
+
+| Mudança | Motivo | Arquivos |
+| --- | --- | --- |
+| Tela inicial no espaço, três cenas | O fundo com serra não agradou | `renderer/space.js`, `renderer/command-center.css`, `renderer/index.html`, `renderer/app.js` |
+| Animação de abertura, uma vez por dia | Pedido do fundador | `renderer/awaken.js`, `renderer/horizon.js` |
+| Dourado só no JARVIS (`--gold`); o resto usa `--accent` | Pedido do fundador | todos os `.css`, `renderer/observatory.js`, `renderer/mission-ui.js`, `renderer/neural-void.js` |
+| Gráficos no estilo de um relógio esportivo | Pedido do fundador | `renderer/healthcharts.js`, `renderer/health.css`, `renderer/garmin.js` (`fetchDay`) |
+
+`assets/ridge-near.svg` saiu, porque só a tela inicial antiga usava. Nenhuma função foi retirada.
+
+- **Verificado:** `npm test`; Electron real em Linux com Garmin simulado, inclusive a animação, o
+  pulo por tecla e a passagem para o briefing.
+- **Limites:** a API pessoal da Garmin não traz as fases do sono minuto a minuto nem o tempo por
+  zona de cada atividade. O tempo por zona é calculado com as leituras de frequência do dia e
+  aparece como aproximado. Três leituras novas são opcionais: se a chave não permitir, o gráfico
+  avisa e o resto da página continua.
+- **Não verificado:** Mac, chave real da Garmin nas três leituras novas.
+- **Revisar:** `readings`, `zoneFloors` e `zoneSeconds` em `renderer/garmin.js`; a ordem entre
+  `JarvisAwaken.done` e o briefing em `renderer/app.js`.
+
 ## v0.40.0: nova identidade visual (Claude, 24/12/2026)
 
 **Situação:** em pull request. Aguarda teste no Mac, revisão do ChatGPT e autorização do fundador.

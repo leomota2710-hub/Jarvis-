@@ -27,7 +27,7 @@
     const lines=contourLines(),head=(t*1.6)%(LEVELS+5);
     lines.forEach((segs,k)=>{
       const near=Math.max(0,1-Math.abs(head-k)/2.2);
-      for(const [color,alpha,width] of [['#86b6ea',.2+k/LEVELS*.4,.9],['#f0c584',near*.95,1.5]]){
+      for(const [color,alpha,width] of [['#86b6ea',.2+k/LEVELS*.4,.9],['#cfe0f6',near*.95,1.5]]){
         if(alpha<.03)continue;
         ctx.globalAlpha=alpha;ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();
         for(const [a,b] of segs){ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);}ctx.stroke();
@@ -39,7 +39,7 @@
     ctx.clearRect(0,0,W,H);
     // Swimming: flowing lanes of water.
     ctx.save();ctx.translate(105,126);
-    for(let j=0;j<7;j++){ctx.beginPath();ctx.lineWidth=j===3?2.3:1.1;ctx.strokeStyle=j===3?'#f0c584':'#86b6ea78';for(let x=-90;x<=90;x+=4){const y=(j-3)*13+5*Math.sin(x*.09+t*.8+j*.35);x===-90?ctx.moveTo(x,y):ctx.lineTo(x,y);}ctx.stroke();}
+    for(let j=0;j<7;j++){ctx.beginPath();ctx.lineWidth=j===3?2.3:1.1;ctx.strokeStyle=j===3?'#cfe0f6':'#86b6ea78';for(let x=-90;x<=90;x+=4){const y=(j-3)*13+5*Math.sin(x*.09+t*.8+j*.35);x===-90?ctx.moveTo(x,y):ctx.lineTo(x,y);}ctx.stroke();}
     ctx.restore();
     // Cycling: rotating technical wheel spokes.
     ctx.save();ctx.translate(300,120);
@@ -50,7 +50,7 @@
     // Running: nested track lanes and moving light, no athlete depiction.
     ctx.save();ctx.translate(495,120);ctx.rotate(-.27);
     for(let i=0;i<6;i++){ctx.beginPath();ctx.ellipse(0,0,72-i*7,49-i*6,0,0,TAU);ctx.lineWidth=1.25;ctx.strokeStyle=i===2?'#86b6ea':'#86b6ea60';ctx.stroke();}
-    const a=t*.7;ctx.beginPath();ctx.ellipse(0,0,58,37,0,a,a+.48);ctx.lineWidth=3.5;ctx.strokeStyle='#f0c584';ctx.stroke();ctx.restore();
+    const a=t*.7;ctx.beginPath();ctx.ellipse(0,0,58,37,0,a,a+.48);ctx.lineWidth=3.5;ctx.strokeStyle='#cfe0f6';ctx.stroke();ctx.restore();
   }
   function animate(canvas,paint){
     const ctx=canvas.getContext('2d');if(!ctx)return;

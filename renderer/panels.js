@@ -7,7 +7,7 @@
       detail: 'Brains (Muse, Claude, ChatGPT), voice, shared memory bridge, agent roster — shipped through v0.16.' },
     { id: 'clean-front-end', status: 'current',
       title: 'Personal briefing',
-      detail: 'v0.40.0: a new look for the whole app; Health opens on the mountain and Legacy draws every goal as a peak. Verify it on the Mac.' },
+      detail: 'v0.40.1: a new look for the whole app; JARVIS wakes up in space, Health reads like a sports watch and Legacy draws every goal as a peak. Verify it on the Mac.' },
     { id: 'packaged-app', status: 'next',
       title: 'Packaged app + auto-open',
       detail: 'A proper Mac app that opens itself when the Mac starts — no Terminal, keys stored safely.' },
@@ -25,7 +25,7 @@
       detail: 'Cinematic mode polished for recording Jarvis for the channel.' }
   ];
   const JARVIS_NEXT_STEPS = [
-    { who: 'Owner', text: 'Test v0.40.0 on the MacBook: open Health and Legacy, tick a step and check that the app stays smooth.' },
+    { who: 'Owner', text: 'Test v0.40.1 on the MacBook: open Health and Legacy, tick a step and check that the app stays smooth.' },
     { who: 'Owner', text: 'Approve the GitHub push when the test looks right.' },
     { who: 'Muse', text: 'Keep the vault briefing (Memory/briefing.md) fresh daily so panels show real data.' },
     { who: 'Muse', text: 'Package Jarvis as a Mac app with "open when my Mac starts".' }

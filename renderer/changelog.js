@@ -7,7 +7,7 @@
   'use strict';
 
   const CHANGELOG = [
-    { date: '2026-12-24', title: 'v0.40.0 A new look: blue-hour palette with gold light and one typeface; Health opens on a mountain lit by the Body Battery; Legacy draws every goal as a peak whose route is its steps.' },
+    { date: '2026-12-24', title: 'v0.40.1 A new look: blue palette with gold kept for JARVIS, one typeface; a black home in space and a wake-up scene once a day; Health with rings, day curves, sleep stages and heart-rate zones; Legacy draws every goal as a peak whose route is its steps.' },
     { date: '2026-12-24', title: 'v0.38.1 Deliveries in plain sight: a Deliveries page in the main menu with a counter, a notice on every screen until the result is opened, and clear reasons when a mission fails.' },
     { date: '2026-12-24', title: 'v0.38.0 The company: six directors lead 21 specialists under JARVIS; every one takes orders from the chat; shared company card, monthly ceiling, mission queue, and a new Agents area drawn as a building.' },
     { date: '2026-12-24', title: 'v0.37.0 Personal briefing: an opening line for the hour, important Gmail (read-only, off until connected), weekly training, projects, agents and a closing line; projects and training known in every conversation.' },

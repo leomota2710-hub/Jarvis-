@@ -148,9 +148,9 @@
       stop();if(!canvas.isConnected){dispose();return;}if(!visible())return;
       frame();
       const eco=document.body.dataset.performance==='eco'||document.body.dataset.effectivePerformance==='eco';
-      const waking=!brain&&document.body.classList.contains('materialising');
+      const waking=!brain&&(document.body.classList.contains('materialising')||document.body.classList.contains('awakening'));
       if(reduced.matches||(eco&&!waking))return;
-      timer=setInterval(frame,eco?125:document.body.dataset.performance==='cinematic'?50:80);
+      timer=setInterval(frame,document.body.classList.contains('awakening')?40:eco?125:document.body.dataset.performance==='cinematic'?50:80);
     }
     function dispose(){if(disposed)return;disposed=true;stop();ob?.disconnect();io?.disconnect();detach?.disconnect();document.removeEventListener('visibilitychange',sync);reduced.removeEventListener?.('change',sync);}
     ob=new MutationObserver(sync);ob.observe(document.body,{attributes:true,attributeFilter:['class','data-view','data-performance','data-effective-performance']});
@@ -162,6 +162,10 @@
   const api={memoryNodes,orbit,drawCore,drawBrain,CATEGORIES,COLORS,
     mount:(canvas,wrap,getData)=>mountScene(canvas,wrap,(ctx,t,state,data)=>{
       if(!global.JarvisVoid)return drawCore(ctx,t,state,data);
+      if(document.body.classList.contains('awakening')){
+        const from=Number(wrap.dataset.wakeStart);
+        return from?global.JarvisVoid.wake(ctx,(performance.now()-from)/global.JarvisVoid.WAKE_MS,t):ctx.clearRect(0,0,W,H);
+      }
       if(document.body.classList.contains('showcase')){
         if(document.body.classList.contains('materialising')&&wrap.dataset.wakeStart&&!global.matchMedia('(prefers-reduced-motion: reduce)').matches){
           return global.JarvisVoid.wake(ctx,(performance.now()-Number(wrap.dataset.wakeStart))/global.JarvisVoid.WAKE_MS,t);

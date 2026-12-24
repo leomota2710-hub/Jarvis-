@@ -1,5 +1,19 @@
 # Histórico de versões
 
+## v0.40.1 — 24/12/2026
+
+Ajustes depois do primeiro teste do fundador, no mesmo pull request da v0.40.0.
+
+- **Tela inicial no espaço:** fundo quase preto, desenhado uma vez e parado. Em Settings, "Home
+  background" troca entre Orbit (padrão), Galaxy e Moon.
+- **JARVIS acorda:** na primeira abertura do dia, o núcleo se forma no escuro por cerca de cinco
+  segundos e depois vem o briefing. Qualquer tecla ou clique pula. Com movimento reduzido no
+  macOS, não aparece.
+- **Dourado só no JARVIS:** núcleo, botão de falar, respostas, a sede dos agentes e a bandeira das
+  metas concluídas. Botões, gráficos, globo e memória passaram para azul-gelo.
+- **Gráficos de Health:** anéis do dia, Body Battery e frequência cardíaca ao longo do dia, fases
+  do sono com a faixa ideal, HRV com a faixa equilibrada, tempo nas zonas e a semana.
+
 ## v0.40.0 — 24/12/2026
 
 A v0.39.0 está reservada para a compreensão de pedidos, em outro ramo.

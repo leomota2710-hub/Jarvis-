@@ -27,10 +27,28 @@ assert.equal(Charts.esc('<img src=x>').includes('<'),false);
 // Files the page asks for exist, and the typeface ships with its licence.
 const html=read('index.html');
 for(const [,f] of html.matchAll(/(?:src|href)="([\w./-]+\.(?:js|css))"/g))assert.ok(fs.existsSync(path.join(__dirname,'..','renderer',f)),f);
-for(const f of ['fonts/mona-sans.woff2','fonts/OFL.txt','assets/ridge-far.svg','assets/ridge-near.svg'])assert.ok(fs.existsSync(path.join(__dirname,'..','renderer',f)),f);
+for(const f of ['fonts/mona-sans.woff2','fonts/OFL.txt','assets/ridge-far.svg'])assert.ok(fs.existsSync(path.join(__dirname,'..','renderer',f)),f);
 // Every colour variable that is used is defined somewhere.
 const css=['styles.css','command-center.css','neural-void.css','observatory.css','hq.css','health.css','legacy.css'].map(read).join('\n'),js=fs.readdirSync(path.join(__dirname,'..','renderer')).filter(f=>f.endsWith('.js')).map(read).join('\n');
 for(const [,name] of css.matchAll(/var\((--[\w-]+)\)/g))assert.ok(new RegExp(name+'["\']?\\s*[:,]').test(css+js+html),name+' is not defined');
 // Each Legacy tab carries the panel's generation, or its content would never load.
 assert.ok(read('app.js').includes('page.dataset.gen = body.dataset.gen'));
+
+// Home: three space scenes, always the same drawing for the same size.
+const Space=require('../renderer/space'),Awaken=require('../renderer/awaken');
+assert.deepEqual(Space.SCENES,['orbit','galaxy','moon']);assert.equal(Space.scene('nope'),'orbit');assert.equal(Space.scene('moon'),'moon');
+const record=name=>{const log=[],grad={addColorStop(...a){log.push(a);}};Space.draw(new Proxy({},{get:(_,k)=>/^create/.test(k)?(...a)=>{log.push([k,...a]);return grad;}:(...a)=>{log.push([k,...a]);},set:(_,k,v)=>{log.push([k,typeof v==='string'||typeof v==='number'?v:'']);return true;}}),800,500,name);return JSON.stringify(log);};
+for(const name of Space.SCENES){const first=record(name);assert.equal(first,record(name));assert.ok(!/NaN|undefined|null/.test(first),name);}
+assert.notEqual(record('orbit'),record('galaxy'));
+// Waking up: once a day, the day turning at 04:00, never with reduced motion.
+const time=(d,h)=>new Date(2026,0,d,h).getTime();
+assert.equal(Awaken.dayKey(time(6,3)),'2026-01-05');
+assert.ok(Awaken.due('2026-01-05',time(6,9),false));
+assert.ok(!Awaken.due('2026-01-06',time(6,23),false));
+assert.ok(!Awaken.due('',time(6,9),true));
+assert.ok(html.indexOf('awaken.js')<html.indexOf('id="centre"')&&html.includes('id="space"')&&html.includes('id="homeSpace"'));
+assert.ok(read('app.js').includes('await JarvisAwaken.done'),'the briefing waits for the wake-up scene');
+// Gold is JARVIS's own colour: only its core, its voice and its place use it.
+const gold=css.split('\n').filter(l=>l.includes('var(--gold)')).length;
+assert.ok(gold>0&&gold<=10,'gold is spreading again: '+gold);
 console.log('design: all passed');
