@@ -1,8 +1,8 @@
-# Release review — v0.33.1
+# Release review — v0.34.0
 
-- Fixes only; see CHANGELOG.md and HANDOFF.md for the change list and open points.
-- Existing memory is never edited, replaced or restored by the update. The first
-  start copies the database before any other statement runs on it.
+- Voice tools, explained news and language rules; see CHANGELOG.md and HANDOFF.md for the change list and open points.
+- Existing memory is never edited, replaced or restored by the update.
+- Voice tools reuse the existing confirmation cards and never bypass them.
 - No real credentials, databases, private notes or personal profile are included.
 - The private memory remote must be explicitly configured and match both fetch and push.
 - Truncated or refused outputs cannot become accepted agent deliverables.

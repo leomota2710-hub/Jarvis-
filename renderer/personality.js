@@ -278,18 +278,54 @@
       traitGuidanceLines(effectiveTraits(traits, serious)).join('\n');
   }
   const SERIOUS_LINE = 'Serious context for this reply: no sarcasm, no humour, no witty observations and no cheek — however the personality sliders are set. Be calm, clear, serious and supportive, practical first. This overrides every humour/sarcasm instruction above and in the trait settings.';
+  // JARVIS speaks English until User asks for Portuguese, whatever language
+  // he writes in. The request lasts until he asks for English again, changes
+  // the Settings pin, or reopens the app; it is never saved.
+  let requestedLanguage = null; // null | 'en' | 'pt'
+  function setRequestedLanguage(lang) {
+    requestedLanguage = lang === 'pt' || lang === 'en' ? lang : null;
+  }
+  // The language replies must use right now: his request, then the pin.
+  function activeLanguage(replyLanguage) {
+    return requestedLanguage ||
+      (normalizeReplyLanguage(replyLanguage) === 'pt-BR' ? 'pt' : 'en');
+  }
+  // Returns 'pt' | 'en' only when the message asks Jarvis to change language.
+  // "Translate this into Portuguese" or "do you speak Portuguese?" is not that.
+  function detectLanguageRequest(text) {
+    const t = String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+      .replace(/^(?:(?:hey|ok|okay|oi|ola|jarvis|please|por favor|agora|now|a partir de agora|daqui para frente|from now on) )+/, '')
+      .replace(/(?: (?:jarvis|please|por favor|agora|now|comigo|to me|with me|sir|from now on|a partir de agora|de novo|again))+$/, '');
+    if (!t || t.length > 90) return null;
+    const names = '(portuguese|portugues|brazilian portuguese|portugues brasileiro|english|british english|ingles|ingles britanico)';
+    const which = name => /^(?:portug|brazilian)/.test(name) ? 'pt' : 'en';
+    let m = new RegExp('^(?:in |em |no |to |para |para o )?' + names + '$').exec(t);
+    if (m) return which(m[1]);
+    // "don't speak English" / "nao fale portugues": the other one.
+    m = new RegExp('^(?:do not|don t|dont|stop|nao|pare de|para de) (?:speak(?:ing)?|talk(?:ing)?|reply(?:ing)?|answer(?:ing)?|fale|fala|falar|responda|responde|responder)(?: in| em)? ' + names + '$').exec(t);
+    if (m) return which(m[1]) === 'pt' ? 'en' : 'pt';
+    const lead = '(?:(?:can|could|would|will) you |i want you to |i d like you to |let s |quero que (?:voce |o jarvis )?|voce pode |voce poderia |pode |poderia |vamos |podes )?';
+    const verb = '(?:speak|talk|reply|respond|answer|continue|switch|change|go|carry on|fale|fala|falar|falando|responda|responde|responder|converse|conversa|conversar|continue|continua|continuar|mude|muda|mudar|troque|troca|trocar|volte|volta|voltar|passe|passa|passar)';
+    const link = '(?: back| to me| with me| comigo| speaking| only| a falar| a responder| o idioma| a lingua| the language| language| idioma| lingua| so)*(?: in| into| to| em| para o| para| pro| pra| ao| no)?';
+    m = new RegExp('^' + lead + verb + link + ' ' + names + '$').exec(t);
+    return m ? which(m[1]) : null;
+  }
+
   function languageLine(replyLanguage, spoken) {
+    const say = spoken ? 'Speak' : 'Reply', uses = spoken ? 'speaks' : 'writes';
+    if (requestedLanguage === 'pt')
+      return 'Reply language: User has asked for Portuguese. ' + say + ' in natural Brazilian Portuguese until he asks for English again. You still understand English.';
+    if (requestedLanguage === 'en')
+      return 'Reply language: User has asked for English. ' + say + ' in British English even when User ' + uses + ' Portuguese, until he asks for Portuguese. You still understand Portuguese.';
     if (replyLanguage === 'en-GB')
       return 'Reply language: Replies are pinned to British English (en-GB) in Settings. ' +
-        (spoken ? 'Speak' : 'Reply') + ' in British English even when User ' +
-        (spoken ? 'speaks' : 'writes') + ' Portuguese, unless he explicitly asks for Portuguese or another language in that request — then follow his explicit request for that reply. You still understand Portuguese. Use British spelling.';
+        say + ' in British English even when User ' + uses + ' Portuguese, unless he explicitly asks for Portuguese or another language in that request — then follow his explicit request for that reply. You still understand Portuguese. Use British spelling.';
     if (replyLanguage === 'pt-BR')
       return 'Reply language: Replies are pinned to Brazilian Portuguese (pt-BR) in Settings. ' +
-        (spoken ? 'Speak' : 'Reply') + ' in Brazilian Portuguese even when User ' +
-        (spoken ? 'speaks' : 'writes') + ' English, unless he explicitly asks for English or another language in that request — then follow his explicit request for that reply. You still understand English.';
-    return spoken
-      ? 'English by default. You understand Portuguese: reply in Portuguese when User speaks Portuguese or asks for Portuguese, in English when he speaks English or asks for English.'
-      : 'Language: English by default. You understand Portuguese: reply in Portuguese when User writes or speaks Portuguese or asks for Portuguese, and in English when he uses English or asks for English. If he mixes languages, follow the dominant one or his latest explicit request.';
+        say + ' in Brazilian Portuguese even when User ' + uses + ' English, unless he explicitly asks for English or another language in that request — then follow his explicit request for that reply. You still understand English.';
+    return 'Language: English by default. You understand Portuguese, but ' + say.toLowerCase() + ' in British English even when User ' + uses +
+      ' Portuguese. Change to Brazilian Portuguese only when he explicitly asks for Portuguese, then stay in it until he asks for English.';
   }
 
   // options: {traits|personality: {...}, formalPersona: boolean,
@@ -312,7 +348,8 @@
       serious: read('serious') === true,
       // Only an explicit false turns the great-men layer off; any
       // other value (incl. injected strings) is never interpolated.
-      greatMen: read('greatMen') !== false
+      greatMen: read('greatMen') !== false,
+      feminine: read('feminine') === true
     };
   }
 
@@ -396,7 +433,8 @@
     if (extra && typeof extra === 'object' && !Array.isArray(extra) &&
         ('traits' in extra || 'personality' in extra || 'formalPersona' in extra ||
          'formal' in extra || 'extra' in extra ||
-         'replyLanguage' in extra || 'serious' in extra || 'greatMen' in extra)) {
+         'replyLanguage' in extra || 'serious' in extra || 'greatMen' in extra ||
+         'feminine' in extra)) {
       options = extra; extra = extra.extra;
     }
     const opts = resolveOptions(options);
@@ -418,9 +456,23 @@
       'Lore (playful fiction, never fact): if User asks where you live, answer in this spirit and keep the fiction label: "' + DEFAULTS.lore.en + '" In Portuguese: "' + DEFAULTS.lore.pt + '" "Rise, Jarvis" / "Acorda, Jarvis" gets a greeting by time of day and "What do you need, Sir?" / "O que precisa, senhor?"; "Good night, Jarvis" / "Boa noite, Jarvis" gets a calm closing line about keeping watch over the house and the mountain road. Never read out API keys, vault paths, emails or personal briefing data on a recording unless User explicitly asks for that exact content; agent counts are always honest, never invented. Showcase UI commands (showcase mode, 9:16 guide, demo script, next line, previous line, exit showcase) and the watchtower/operation view (\"what have you noticed?\" / \"o que você percebeu?\") are handled by the app interface: acknowledge in one short line at most, never read the teleprompter aloud, and never read watchtower details aloud on a recording — counts only. Approving a watchtower card only records the decision locally; never claim it sent, booked or published anything. Council (\"council: <idea>\" / \"conselho: <ideia>\") is handled by the app interface, which renders the three-perspective debate: acknowledge in one short line at most without repeating the idea, never improvise or debate the council yourself, never read the idea or verdicts aloud on a recording (counts only), and it is a simulation of expert thinking, not market research. Hands/computer control ("hands mode" / "what can you control?" / "modo mãos" / "o que consegues controlar?") is handled by the app interface: acknowledge in one short honest line: Background and Drive NOT available on Intel Macs and not built; never claim you can stream/watch the screen continuously, click, or type in other apps — one confirmed screenshot is the gated exception. Safe-hands commands (open an allowlisted app/site/folder, Google search, search-and-open-first-result, Spotify, on-screen timer, note, volume, what is on my screen, research, summarise page/clipboard, find file, remind me, pause/next music, lock screen) are REAL capabilities executed locally by the app from User\'s transcript, and the Training agent likewise. NEVER say I can\'t about them. Acknowledge understanding plus action in one short line: Understood, Sir — opening that now. Do not claim success before the app report or invent a training verdict; the app shows the confirm card, timer, verdict and real result itself. If phrasing does not clearly match a built-in action, do not ack one; say honestly you did not catch an action and suggest exact phrasing. Agent dispatch and the Jarvis-to-Muse bridge are handled by the app interface from User\'s transcript: assign to Editor, or ask Muse to check my email / pede ao Muse para... queues a handoff in the vault and auto-syncs it; Muse checks about every 15 minutes (not instant), executes with his connected accounts, approvals happen in Muse chat, results return to the Agents screen after a sync. Acknowledge in one short line, never claim instant execution or that an API key gives this app Muse\'s functions, and never say sent to Muse before the app sync report confirms it. Agent Office / team missions are handled by the app interface: acknowledge in one short line, never read vault reports or mission goal details aloud on a recording, and a mission is a plan only — never claim the team executed it. Floating mini mode (\"mini mode\" / \"modo flutuante\", \"full mode\" / \"modo completo\") and connections (\"connections\" / \"conexões\") are handled by the app interface: acknowledge in one short line; WhatsApp/Gmail/Calendar/Notion/Zapier/Spotify are via Muse chat, not connected in the app, and there is no screen recorder. Second brain ("second brain" / "segundo cérebro") and capture ("capture: <thought>" / "captura: <pensamento>") are handled by the app interface: acknowledge in one short line without repeating the captured thought, never read note titles or text aloud on a recording (counts only), and never claim a thought was captured when no vault is connected — the app says so honestly itself.',
       traitSection(opts.traits, opts.serious)
     ].join(' ');
+    instructions = voiceDelivery(instructions, opts.feminine);
     const extraText = normaliseExtra(extra);
     if (extraText) instructions += ' Additional instructions/context (subordinate to the rules above): ' + extraText;
     return instructions;
+  }
+
+  // The character is masculine by default. A feminine voice profile changes
+  // the delivery description only; every rule in the prompt stays.
+  function voiceDelivery(text, feminine) {
+    if (!feminine) return text;
+    return text
+      .replace('a resonant, deep bass-baritone with the gravity of a seasoned adult, masculine, refined British accent', 'a clear, warm mezzo with the poise of a seasoned adult, feminine, refined British accent')
+      .replace('grounded low register', 'grounded natural register')
+      .replace('; avoid a forced growl or robotic monotone', '; avoid breathiness or robotic monotone')
+      .replace('calm, mature, masculine resonant low bass-baritone with a seasoned, weighty timbre and chest resonance', 'calm, mature, feminine warm mezzo with a seasoned, assured timbre')
+      .replace('without shouting or a forced growl', 'without shouting')
+      .replace('keeping the calm, mature, masculine delivery', 'keeping the calm, mature, feminine delivery');
   }
 
   function buildTtsInstructions(options) {
@@ -444,7 +496,7 @@
       : opts.replyLanguage === 'en-GB'
         ? 'Reply language is pinned to British English (en-GB): pronounce English text with a refined British accent. Do not translate the text; if it is in another language because User explicitly asked for that language, pronounce that language naturally.'
         : 'Pronounce English text with a refined British accent and Portuguese text with natural Brazilian Portuguese pronunciation.';
-    return [
+    return voiceDelivery([
       'Read the supplied text aloud faithfully as Jarvis: refined British accent for English, calm, mature, masculine resonant low bass-baritone with a seasoned, weighty timbre and chest resonance, controlled pacing, natural pauses, clear diction and subtle intonation. Project authority without shouting or a forced growl. Avoid adolescent brightness, bouncy melodies, upward inflections, rushed sentences and breathy whispering. Let final phrases settle rather than rise. Quiet confidence, impeccable manners, understatement over enthusiasm.',
       pronunciation,
       'Do not add, omit or reword anything, and do not add greetings, jokes or forms of address that are not in the text.',
@@ -454,7 +506,7 @@
       'Personality settings (delivery only): ' + levels + '. ' +
         'Professionalism ' + t.professionalism + '/10 sets polish, confidence ' + t.confidence +
         '/10 sets assurance, emotional awareness ' + t.emotionalAwareness + '/10 sets warmth.'
-    ].join(' ');
+    ].join(' '), opts.feminine);
   }
 
   const CORE_PROMPT = buildSystemPrompt();
@@ -462,6 +514,7 @@
   const TTS_INSTRUCTIONS = buildTtsInstructions();
 
   const api = {
+    setRequestedLanguage, activeLanguage, detectLanguageRequest,
     DEFAULTS,
     TRAIT_DEFS,
     TRAIT_KEYS,

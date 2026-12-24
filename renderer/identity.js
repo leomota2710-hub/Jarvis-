@@ -10,7 +10,7 @@
     return null;
   }
   function speech(lang,formal=true){return (lang==='pt'?PT:EN).replace(formal?/$^/:lang==='pt'?/, senhor/g:/, sir/g,'').replace(formal?/$^/:/O senhor me despertou/g,'Você me despertou');}
-  function realtimePrompt(formal=true){return 'When explicitly asked to introduce yourself, who you are, or what you do, deliver the following original introduction verbatim in the language of the question. This is the one exception to ordinary brevity: finish the entire passage, with a mature low-register baritone, solemn measured pauses, quiet conviction, and a cinematic sense of scale. The cosmic opening is explicitly poetic, not a literal origin. Do not recite it for ordinary questions. Portuguese: '+speech('pt',formal)+' English: '+speech('en',formal);}
+  function realtimePrompt(formal=true,feminine=false){return 'When explicitly asked to introduce yourself, who you are, or what you do, deliver the following original introduction verbatim in the language you are currently replying in. This is the one exception to ordinary brevity: finish the entire passage, with a mature '+(feminine?'warm mezzo':'low-register baritone')+', solemn measured pauses, quiet conviction, and a cinematic sense of scale. The cosmic opening is explicitly poetic, not a literal origin. Do not recite it for ordinary questions. Portuguese: '+speech('pt',formal)+' English: '+speech('en',formal);}
   const api={detect,speech,realtimePrompt};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   global.JarvisIdentity=api;

@@ -27,7 +27,7 @@
 
   const FALLBACK_SYSTEM_PROMPT = [
     'You are Jarvis' + you() + '\'s personal AI assistant. Warm, direct, practical. One reply, never two messages for the same thing.',
-    'Match User\'s language: he moves between English and Portuguese.',
+    'You understand English and Portuguese.',
     'Personal facts about User live in his private Obsidian vault (Memory/profile.md), included as context when set. Never assume facts not in the vault or this conversation.',
     'Approval gates: never spend User\'s money, cancel/delete anything, sign him up, publish anything public,',
     'or message other people without his explicit approval of the exact action and exact total first.',
@@ -73,6 +73,8 @@
       prompt += ' Reply in British English (en-GB) even if User writes Portuguese, unless he explicitly asks for another language in that request.';
     else if (o.replyLanguage === 'pt-BR')
       prompt += ' Reply in Brazilian Portuguese (pt-BR) even if User writes English, unless he explicitly asks for another language in that request.';
+    else
+      prompt += ' Reply in British English even if User writes Portuguese, until he explicitly asks for Portuguese.';
     if (o.greatMen !== false && o.serious !== true)
       prompt += ' Great-men inspiration (Alexander, Caesar, Napoleon, Churchill): audacity, decisiveness, preparation, endurance. Quote only verified lines with attribution, sparingly; never invent attributions.';
     if (o.serious === true)

@@ -4,7 +4,7 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 
 ## Fase 1: estabilidade (atual)
 
-- [ ] v0.33.1: correções de memória, voz, custos e respostas (aguarda revisão e teste no Mac)
+- [ ] v0.33.1: correções de memória, voz, custos e respostas (na `main`; falta confirmar a voz com conta real)
 - [ ] Atualizar o Electron 39, sem suporte desde maio de 2026, em pull request separado
 - [ ] Validar Claude, ChatGPT, memória e War Room com contas reais
 - [ ] Medir o desempenho no MacBook Intel
@@ -14,6 +14,7 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 ## Próximas fases
 
 2. **Experiência cinematográfica:** demonstração de 60 segundos com notícias por voz.
+   - [ ] v0.34.0: voz que age e notícias explicadas (aguarda revisão e teste no Mac)
 3. **Voz e comunicação:** voz feminina britânica, conversa em tempo real e ativação por voz.
 4. **Aplicativo nativo para Mac:** ícone, abertura sem Terminal e atualizações simples.
 5. **Estúdio de conteúdo:** agentes de pesquisa, roteiro, edição e análise.

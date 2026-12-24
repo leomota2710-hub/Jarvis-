@@ -811,3 +811,13 @@ body:not(.mini):not(.showcase) #orbWrap[data-state="thinking"] #blackHoleArt,
 body:not(.mini):not(.showcase) #orbWrap[data-state="speaking"] #blackHoleArt{background:radial-gradient(ellipse at 53% 52%,#17426560 0%,transparent 62%)}
 body:not(.mini):not(.showcase) #orbWrap[data-state="listening"] #orbState{color:#86efac}
 .dashButton:focus-visible,.calendarDay:focus-visible,.newsTile:focus-visible,.noteRow:focus-visible,.railMore:focus-visible{outline:2px solid #8ce2f7;outline-offset:2px}
+
+/* News story: Jarvis's summary and explanation, link last. */
+.storyView{max-width:720px;margin:0 auto;padding-bottom:28px}
+.storyView .newsMeta{margin-top:18px}
+.storyTitle{font-size:clamp(21px,2.6vw,30px);line-height:1.25;margin:8px 0 22px}
+.storyContent h3{font-size:13px;font-weight:600;color:#d8b46a;margin:22px 0 6px}
+.storyText{font-size:15px;line-height:1.65;color:#e6ebef;margin:0 0 12px}
+.storyWait{color:var(--muted);font-size:14px}
+.storyWarn{font-size:13px;line-height:1.55;color:#e2c58c;margin:16px 0}
+.storyActions{margin-top:22px}
