@@ -23,6 +23,11 @@ test('orders in his own words, and ordinary chat left alone', () => {
   for (const chat of ['agents are cool: really', 'manda o email para o João', 'Training, I did legs', 'get training data', 'tell me about security', 'What is finance: a definition', 'bom dia', 'agents', 'pede ao Muse para enviar', 'stop', 'open the editor', 'usa a sugestão', 'add to inbox: buy milk', 'Scout:', ''])
     assert.equal(to(chat), null, chat);
 });
+test('the work comes in the language of the order', () => {
+  for (const g of ['escreva um gancho sobre disciplina', 'três ideias de vídeo', 'criar uma capa para o canal', 'versão mais curta']) assert.equal(P.orderLang(g, 'en'), 'pt', g);
+  for (const g of ['find who talks about philosophy', 'write a hook about the mountain', 'do a plan as a table']) assert.equal(P.orderLang(g, 'en'), 'en', g);
+  assert.equal(P.orderLang('anything', 'pt'), 'pt');
+});
 test('card text, leaks and ceiling', () => {
   const card = { enabled: true, items: [{ kind: 'about', scope: 'all', text: 'Works in Springfield as a baker' }, { kind: 'about', scope: 'health', text: 'Slept badly' }], projects: ['Finish the long mountain race'], manual: 'Hook in three seconds always first' };
   assert.doesNotMatch(P.cardText(card, ''), /Slept/); assert.match(P.cardText(card, 'performance'), /Slept/); assert.equal(P.cardText({ ...card, enabled: false }, ''), '');

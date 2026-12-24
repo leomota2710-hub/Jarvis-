@@ -3784,7 +3784,7 @@ async function refreshCompanyAgents(){if(coreAllowed()){const r=await mnemonicCa
 // p: {to,goal,lang,model,budget,force,confirmed}. Without confirmed, it runs only inside his monthly ceiling.
 async function giveOrder(p){
  if(!claudeReady())return {ok:false,error:'unavailable'};
- const made=await mnemonicCall('core-mission-create',{...p,queue:true,auto:p.confirmed!==true});
+ const made=await mnemonicCall('core-mission-create',{...p,lang:JarvisCompany.orderLang(p.goal,p.lang),queue:true,auto:p.confirmed!==true});
  if(made.ok&&made.mission.status==='running')launchMission(made.mission);
  return made;
 }

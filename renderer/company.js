@@ -122,6 +122,9 @@
     const t = to.startsWith('team:') ? team(to.slice(5)) : null;
     return t ? t.lead[lang === 'pt' ? 'pt' : 'en'] : (agents.find(a => a.id === to) || { name: lang === 'pt' ? 'Agente removido' : 'Removed agent' }).name;
   }
+  // JARVIS speaks English unless asked, but an order written in Portuguese gets its work in Portuguese.
+  const PT = /\b(?:um|uma|uns|umas|o|os|as|do|da|dos|das|no|na|nos|nas|de|para|pra|sobre|com|que|meu|minha|meus|minhas|como|quem|qual|fazer|escreva|escreve|crie|faca|quero|ideias?)\b/g;
+  const orderLang = (goal, lang) => lang === 'pt' || /[ãõç]/i.test(String(goal)) || (fold(goal).match(PT) || []).length >= 2 ? 'pt' : 'en';
   // Returns {type:'order', to, label, goal}, {type:'stop'}, {type:'status'} or null.
   function parseOrder(text, agents) {
     const raw = String(text || '').normalize('NFC').trim().replace(/^(?:hey\s+|ei\s+|ol[aá]\s+|oi\s+)?jarvis[,:]?\s+/i, '').replace(/^(?:por favor|please)[,:]?\s+/i, '');
@@ -147,7 +150,7 @@
     return null;
   }
 
-  const api = { TEAMS, KINDS, SCOPES, LIMITS, team, teamOf, cardText, manualText, leaks, monthKey, meter, fold, parseOrder, label, roster };
+  const api = { TEAMS, KINDS, SCOPES, LIMITS, team, teamOf, cardText, manualText, leaks, monthKey, meter, fold, parseOrder, orderLang, label, roster };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisCompany = api;
 })(typeof window !== 'undefined' ? window : globalThis);
