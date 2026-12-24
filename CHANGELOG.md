@@ -1,5 +1,17 @@
 # Histórico de versões
 
+## v0.38.1 — 24/12/2026
+
+- **Entregas no menu principal:** uma página própria, com contador de resultados novos, o começo
+  de cada entrega e o botão para abrir. Substitui a aba Missões e também abre pelo chat: "entregas".
+- **Aviso em toda tela:** quando um agente termina, falha ou precisa de resposta, um aviso fica no
+  topo até você abrir, inclusive depois de reiniciar. Com a janela em segundo plano, o macOS avisa.
+- **Motivo claro das falhas:** falta de créditos, limite de pedidos e Claude fora do ar têm
+  mensagens próprias, com a resposta da Anthropic.
+- **Português do Brasil:** o texto que o público lê ou ouve sai sempre em português do Brasil,
+  mesmo com o manual do canal escrito na variante europeia.
+- **Correção:** uma missão com erro interno ficava "em andamento" e travava a fila.
+
 ## v0.38.0 — 24/12/2026
 
 - **Uma empresa de agentes:** JARVIS comanda seis diretores (Conteúdo, Pesquisa, Performance,

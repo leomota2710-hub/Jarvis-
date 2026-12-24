@@ -23,6 +23,7 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 5. **Estúdio de conteúdo:** agentes de pesquisa, roteiro, edição e análise.
 6. **Autonomia avançada:** agentes coordenados, com supervisão humana.
    - [ ] v0.35.0: Claude no comando dos agentes (na `main`; falta revisão e confirmar no Mac)
-   - [ ] v0.38.0: empresa de agentes, com diretores, Ficha, teto e ordens pelo chat (em pull request; falta testar no Mac)
+   - [ ] v0.38.0: empresa de agentes, com diretores, Ficha, teto e ordens pelo chat (em pull request; o fundador testou no Mac)
+   - [ ] v0.38.1: página Entregas e aviso em toda tela (no mesmo pull request)
    - [ ] Edição real de vídeo no Mac (próxima fase da empresa)
    - [ ] Dados reais para Performance e Operações

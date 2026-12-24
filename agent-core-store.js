@@ -80,6 +80,13 @@ function createAgentCore(db,cleanText,company){
    if(saved.status==='running')saved.runToken=runToken;else delete saved.runToken;
    put('core_missions',saved);return {ok:true};
   }
+  // A mission whose worker broke is closed, so it never blocks the queue in silence.
+  if(action==='core-mission-close'){
+   const m=missions().find(m=>m.id===p?.id);
+   if(!m||m.status!=='running'||p.runToken!==m.runToken)return fail('state');
+   const closed={...closeMission(m),status:m.tasks.some(t=>t.result)?'partial':'failed',error:'internal'};
+   put('core_missions',closed);return {ok:true,mission:closed};
+  }
   const j=jobs().find(j=>j.id===p?.id);
   if(!j)return fail('not-found');
   if(action==='core-start'){

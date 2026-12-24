@@ -2,6 +2,17 @@
 
 Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
 
+## v0.38.1: entregas à vista (Claude, 24/12/2026)
+
+**Situação:** no mesmo pull request da v0.38.0. O fundador testou a v0.38.0 no Mac: os agentes
+funcionam, mas o resultado ficava escondido. Ao fechar a área dos agentes, o app voltava à tela
+inicial, que não mostra o chat.
+
+- `refreshDock` em `renderer/app.js` desenha o aviso e o contador a partir das missões salvas.
+  As já abertas ficam em `missionsSeen`, no armazenamento local.
+- `core-mission-close` em `agent-core-store.js` encerra a missão cujo processo quebrou.
+- Verificado no Electron em Linux com o Claude simulado. O aviso do macOS não foi testado em um Mac.
+
 ## v0.38.0: a empresa de agentes (Claude, 24/12/2026)
 
 **Situação:** em pull request. Aguarda teste no Mac, revisão do ChatGPT e autorização do fundador.

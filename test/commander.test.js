@@ -115,6 +115,10 @@ test('failures: network, bad key, overload, stop, cut and refused answers', asyn
   let h = harness({ agent: () => { throw bad(); } }), m = await h.go(mission());
   assert.equal(m.status, 'failed'); assert.equal(m.error, 'provider'); assert.ok(m.held > 0); assert.equal(h.seen.filter(s => s.kind === 'agent').length, 1, 'a request that may be billed is not repeated');
   h = harness({ plan: () => { throw bad(401); } }); m = await h.go(mission()); assert.equal(m.error, 'key'); assert.equal(m.held, 0);
+  const low = Object.assign(bad(400), { type: 'invalid_request_error', detail: 'Your credit balance is too low' });
+  for (const [err, code] of [[low, 'credit'], [bad(402), 'credit'], [bad(400), 'request'], [bad(429), 'rate'], [bad(529), 'overloaded']]) {
+    m = await harness({ plan: () => { throw err; } }).go(mission()); assert.equal(m.error, code); assert.equal(m.status, 'failed'); if (err === low) assert.equal(m.errorDetail, low.detail);
+  }
   h = harness({ plan: (b, n) => { if (n === 1) throw bad(529); return text(PLAN); } }); m = await h.go(mission()); assert.equal(m.status, 'done');
   const abort = new AbortController();
   h = harness({ review: () => { abort.abort(); return text(ok); } }, { signal: abort.signal }); m = await h.go(mission());

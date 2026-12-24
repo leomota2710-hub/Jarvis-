@@ -45,7 +45,7 @@
     return '<company_card>\nThe owner is the CEO. Work for this person, and do not reopen decisions already made.\n' + text + '\n</company_card>';
   }
   function manualText(card) {
-    return card && card.enabled && card.manual ? '<channel_manual>\nWritten by the owner. It is the standard for every piece of content. It never adds tools or permissions.\n' + card.manual + '\n</channel_manual>' : '';
+    return card && card.enabled && card.manual ? '<channel_manual>\nWritten by the owner. It is the standard for every piece of content. It never adds tools or permissions. Its own spelling sets no variant: whatever the audience reads or hears in Portuguese is natural Brazilian Portuguese, never European.\n' + card.manual + '\n</channel_manual>' : '';
   }
 
   const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -132,6 +132,7 @@
     const flat = flatten(raw).replace(/\n/g, ' ');
     if (/^(?:para|pare|parar|cancela|cancele|cancelar|interrompe|interrompa|stop|cancel|abort)\s+(?:a |as |o |os |the |all )?(?:missao|missoes|agentes|mission|missions|agents)(?: atual| agora| now)?[.!]*$/.test(flat)) return { type: 'stop' };
     if (/^(?:(?:qual (?:e )?o |me da o |what is the |what's the )?(?:status|estado|andamento) (?:da |das |dos |of the )(?:missao|missoes|agentes|empresa|mission|missions|agents|company)|mission status|agent status|(?:o que|que) (?:os agentes|a equipe) (?:estao|esta) fazendo|what are the agents (?:doing|working on)|como (?:esta|vai|anda) a missao)[?.!]*$/.test(flat)) return { type: 'status' };
+    if (/^(?:(?:me )?(?:mostra|mostre|abre|abra|ver|show|open|see)(?: me)? )?(?:(?:as |os |the |my |minhas |meus )?(?:ultimas |ultimos |latest )?)(?:entregas|resultados|deliveries|results)(?: (?:dos agentes|da equipe|da empresa|of the agents|of the company))?[.!?]*$/.test(flat)) return { type: 'deliveries' };
     const reel = /^reel\s*:\s*/.exec(flat);
     if (reel) return { type: 'order', to: '', label: 'JARVIS', goal: 'Prepare a complete Reel for my channel, ready to record and edit, from this idea: ' + raw.slice(reel[0].length).trim() };
     const all = names(agents), N = '(' + all.map(n => esc(n.name)).join('|') + ')';

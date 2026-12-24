@@ -20,6 +20,7 @@ test('orders in his own words, and ordinary chat left alone', () => {
   assert.equal(to('Scout: linha um\nlinha dois'), 'scout|linha um\nlinha dois');
   assert.match(to('Reel: o desejo e a capacidade'), /^\|Prepare a complete Reel.*o desejo e a capacidade$/);
   assert.equal(to('pare a missão'), 'stop'); assert.equal(to('stop the mission'), 'stop'); assert.equal(to('status da missão'), 'status');
+  for (const t of ['entregas', 'mostra as entregas', 'Jarvis, abre os resultados dos agentes', 'show the results']) assert.equal(to(t), 'deliveries', t);
   for (const chat of ['agents are cool: really', 'manda o email para o João', 'Training, I did legs', 'get training data', 'tell me about security', 'What is finance: a definition', 'bom dia', 'agents', 'pede ao Muse para enviar', 'stop', 'open the editor', 'usa a sugestão', 'add to inbox: buy milk', 'Scout:', ''])
     assert.equal(to(chat), null, chat);
 });
@@ -30,7 +31,7 @@ test('the work comes in the language of the order', () => {
 });
 test('card text, leaks and ceiling', () => {
   const card = { enabled: true, items: [{ kind: 'about', scope: 'all', text: 'Works in Springfield as a baker' }, { kind: 'about', scope: 'health', text: 'Slept badly' }], projects: ['Finish the long mountain race'], manual: 'Hook in three seconds always first' };
-  assert.doesNotMatch(P.cardText(card, ''), /Slept/); assert.match(P.cardText(card, 'performance'), /Slept/); assert.equal(P.cardText({ ...card, enabled: false }, ''), '');
+  assert.match(P.manualText(card), /Brazilian Portuguese, never European/); assert.doesNotMatch(P.cardText(card, ''), /Slept/); assert.match(P.cardText(card, 'performance'), /Slept/); assert.equal(P.cardText({ ...card, enabled: false }, ''), '');
   assert.equal(P.leaks('bakers of Springfield', card, 'find bakers'), true); assert.equal(P.leaks('bakers of Springfield', card, 'find bakers in Springfield'), false);
   assert.equal(P.leaks('finish the long mountain race', card, 'x'), true); assert.equal(P.leaks('mountain race training', card, 'x'), false);
   assert.deepEqual([P.meter(0, 5).state, P.meter(100, 10).state, P.meter(100, 81).state, P.meter(100, 100).state], ['off', 'ok', 'near', 'full']); assert.equal(P.meter(100, 130).left, 0);
@@ -56,4 +57,16 @@ test('the building shows who really works, and voice orders are checked', () => 
   m.step = 'review'; m.tasks[1].status = 'review'; assert.equal(HQ.live([m]).person, 'team:content'); m.step = 'team'; assert.equal(HQ.live([m]).person, 'team:content'); m.step = 'plan'; assert.equal(HQ.live([m]).person, '');
   assert.equal(HQ.live([{ status: 'done', tasks: [] }]).mission, null); assert.notEqual(HQ.errorText('ceiling', 'pt'), HQ.errorText('x', 'pt'));
   assert.deepEqual(V.checkArgs('order_agents', { to: 'Scout:', task: 'find it' }).args, { to: 'Scout', task: 'find it' }); assert.equal(V.checkArgs('order_agents', { to: '', task: 'x' }).ok, false);
+});
+test('a mission whose worker broke is closed, so the queue goes on', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'company-test-')), db = M.createStore(dir), c = (...a) => db.dispatch(...a);
+  try {
+    c('company-settings', { ceiling: 100 });
+    const order = { goal: 'write a short script', lang: 'en', to: 'writer', model: 'claude-sonnet-5-6', budget: 0.5, auto: true, queue: true };
+    const { mission } = c('core-mission-create', order), next = c('core-mission-create', order).mission;
+    assert.equal(next.status, 'queued'); assert.equal(c('core-mission-close', { id: mission.id, runToken: 'x' }).ok, false);
+    const closed = c('core-mission-close', { id: mission.id, runToken: mission.runToken }).mission;
+    assert.deepEqual([closed.status, closed.error, closed.runToken], ['failed', 'internal', undefined]); assert.ok(closed.finished);
+    assert.equal(c('core-mission-start', { id: next.id }).ok, true);
+  } finally { db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

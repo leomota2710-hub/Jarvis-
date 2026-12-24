@@ -8,6 +8,7 @@
     if(/memoria|memory|second brain|segundo cerebro/.test(t))return 'vault';
     if(/treino|training|health|saude|garmin/.test(t))return 'training';
     if(/project|projeto|channel|canal|legacy|legado/.test(t))return 'channel';
+    if(/deliver|entrega/.test(t))return 'deliveries';
     if(/agent|agente|office|escritorio/.test(t))return 'agents';
     if(/news|noticias/.test(t))return 'news';
     return null;

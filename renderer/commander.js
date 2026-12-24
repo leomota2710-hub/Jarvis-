@@ -22,7 +22,7 @@
     builder: { web: true, how: 'Write a specification another developer can build without asking: scope, behaviour, data, failure cases, acceptance tests, and what is out of scope.' },
     reviewer: { how: 'Look for what is wrong, missing or unsafe in the material. List problems by severity, each with its consequence and a concrete correction. If it is sound, say so briefly.' },
     writer: { web: true, how: 'Write the finished script, not notes. The first line must earn attention in three seconds. Short spoken sentences, one idea per beat, a clear close, and approximate timing.' },
-    roteirista: { web: true, how: 'Write the finished script in natural Brazilian Portuguese, whatever the language of the task: gancho, desenvolvimento, fechamento and legenda. A channel manual, when given, sets the format, the variant of Portuguese, the hook options, the timings and the on-screen text: follow it exactly. An unconfirmed quotation is presented as an interpretation.' },
+    roteirista: { web: true, how: 'Write the finished script in natural Brazilian Portuguese, whatever the language of the task and whichever variant the manual is written in: gancho, desenvolvimento, fechamento and legenda. A channel manual, when given, sets the format, the hook options, the timings and the on-screen text: follow it exactly. An unconfirmed quotation is presented as an interpretation.' },
     editor: { how: 'Deliver an edit decision list: order of shots, cut points or durations, captions word for word, B-roll second by second with where to find it or how to generate it, pace, music and export settings. Unless the task names another program, end with numbered steps for CapCut. Use only free-to-use or AI-made images.' },
     designer: { web: true, how: 'Deliver a brief ready to execute: concept, composition, colours in hex, type, exact text, and two or three variants with the reason for each.' },
     director: { how: 'Deliver a shooting plan: scenes in order, purpose, action, lines, duration, and what to do if a scene fails.' },
@@ -202,6 +202,14 @@
     return '';
   }
 
+  // What stopped the request, so he is told what to do about it.
+  function reasonOf(err) {
+    const s = err && err.status;
+    if (!s) return 'provider';
+    if (s === 402 || err.type === 'billing_error' || /credit balance/i.test(err.detail || '')) return 'credit';
+    if (s === 401 || s === 403) return 'key';
+    return s === 429 ? 'rate' : s >= 500 ? 'overloaded' : 'request';
+  }
   class Stop extends Error { constructor(code) { super(code); this.code = code; } }
   const textOf = d => (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
   function readJson(d) {
@@ -229,8 +237,8 @@
           // No HTTP status: it may have been billed, so its ceiling stays held.
           if (!err || !err.status) m.held += most;
           stopped();
-          if (err && (err.status === 401 || err.status === 403)) throw new Stop('key');
-          if (attempt || !(err && (err.status === 429 || err.status >= 500))) throw new Stop('provider');
+          const reason = reasonOf(err);
+          if (attempt || !['rate', 'overloaded'].includes(reason)) { m.errorDetail = flat(err && err.detail, 300); throw new Stop(reason); }
           await wait(3000); continue;
         }
         const paid = typeof r.costUsd === 'number' && r.costUsd >= 0 ? r.costUsd : null;
@@ -367,7 +375,7 @@
     const alone = !halt && !m.teams.length && m.tasks.length === 1;
     // One deliverable from one specialist is its own report.
     if (alone && delivered.length) m.report = delivered[0].result;
-    else if (delivered.length && ['', 'budget', 'provider'].includes(halt)) {
+    else if (delivered.length && ['', 'budget', 'provider', 'rate', 'overloaded'].includes(halt)) {
       try {
         m.step = 'report'; await save();
         const d = await command('report', reportPrompt(m), 'medium', null, null, attached(m).length > 0);

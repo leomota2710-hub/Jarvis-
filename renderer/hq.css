@@ -1,7 +1,7 @@
 /* The company building. Black glass, gold for command and work, ice white for people at rest. */
 body:not(.mini):not(.showcase) #centre:has(.hq){max-width:1240px}
 #panelView:has(.hq){max-width:1240px;container-type:inline-size}
-.hq,.orderChoices{--gold:#e4c185;--ice:#dfe7ec;--dim:#8f979d;--line:#24282c;--glass:rgba(223,231,236,.05);color:var(--ice);font-size:13px;line-height:1.5}
+.hq,.orderChoices,#missionDock{--gold:#e4c185;--ice:#dfe7ec;--dim:#8f979d;--line:#24282c;--glass:rgba(223,231,236,.05);color:var(--ice);font-size:13px;line-height:1.5}
 .hq *{min-width:0}
 .hq h4{margin:22px 0 8px;font-size:15px;font-weight:500;color:#fff}
 .hq h5{margin:18px 0 4px;font-size:12px;font-weight:500;color:var(--dim)}
@@ -114,11 +114,17 @@ body:not(.mini):not(.showcase) #centre:has(.hq){max-width:1240px}
 .hqCall q{color:var(--ice)}
 
 /* Missions */
-.hqMission{border-top:1px solid var(--line)}
-.hqMission>summary{display:flex;align-items:center;gap:16px;padding:14px 2px;cursor:pointer;list-style:none}
+.hqMission{margin-top:10px;border:1px solid var(--line);border-radius:12px;background:#0d0f10;padding:0 16px}
+.hqMission:has(.hqNew){border-color:var(--gold)}
+.hqMission>summary{display:flex;align-items:center;gap:14px;padding:14px 0;cursor:pointer;list-style:none}
 .hqMission>summary::-webkit-details-marker{display:none}
 .hqGoal{flex:1}.hqGoal strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:500;color:#fff}
 .hqGoal small{color:var(--dim)}
+.hqTaste{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px;color:var(--ice)}
+.hqMission[open] .hqTaste{display:none}
+.hqMission[open]>summary{border-bottom:1px solid var(--line)}
+.v-missions[data-lang=pt] .hqOpen::after{content:'Abrir'}.v-missions[data-lang=pt] [open]>summary .hqOpen::after{content:'Fechar'}
+.v-missions .hqOpen::after{content:'Open'}.v-missions [open]>summary .hqOpen::after{content:'Close'}
 .hqState{font-size:12px;color:var(--dim);white-space:nowrap}
 :is(.hqMission.done>summary,.hqStep.accepted) .hqState{color:#8fd3ad}
 :is(.hqMission:is(.running,.question)>summary,.hqStep:is(.running,.review)) .hqState{color:var(--gold)}
@@ -166,3 +172,15 @@ body:not(.mini):not(.showcase) .panelHead:has(+#panelBody .hq){margin-bottom:8px
 @keyframes hqRide{0%{transform:translateY(0);opacity:0}15%{opacity:1}85%{opacity:1}100%{transform:translateY(var(--to,0));opacity:0}}
 body:is([data-performance=eco],[data-effective-performance=eco]) .hq *,body:is([data-performance=eco],[data-effective-performance=eco]) .hq *::before,body:is([data-performance=eco],[data-effective-performance=eco]) .hq *::after{animation:none!important}
 @media(prefers-reduced-motion:reduce){.hq *,.hq *::before,.hq *::after{animation:none!important;transition:none!important}}
+
+/* Notice of a mission, on every screen until he opens the result */
+#missionDock{position:relative;z-index:6;flex:none;align-self:stretch;box-sizing:border-box;display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:7px 8px 7px 16px;background:#101214;border:1px solid var(--line);border-radius:12px}
+#missionDock.ready{padding:12px 12px 12px 18px;border-color:var(--gold)}
+#missionDock[hidden],body.mini #missionDock,body.showcase #missionDock,body:has(#panelView:not([hidden]) .hq) #missionDock:not(.ready),body:has(#panelView:not([hidden]) .v-missions) #missionDock{display:none}
+.dockText{min-width:0;flex:1;display:flex;flex-direction:column}
+.dockText strong{color:var(--gold);font-weight:600}
+#missionDock.ready .dockText strong{font-size:15px}
+.dockText span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#missionDock .hqBtn{flex:none}
+.navBadge{margin-left:auto;min-width:18px;padding:1px 5px;border-radius:9px;background:#e4c185;color:#15110a;font-size:11px;line-height:16px;font-weight:700;text-align:center}
+.hqNew{padding:1px 8px;border-radius:9px;background:var(--gold);color:#15110a;font-size:11px;font-weight:700}

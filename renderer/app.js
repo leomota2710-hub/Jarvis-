@@ -863,6 +863,7 @@ document.querySelectorAll('.navItem[data-panel]').forEach(n => n.addEventListene
 }));
 document.querySelectorAll('.navItem[data-nav="settings"]').forEach(n =>
   n.addEventListener('click', () => $('#settingsBtn').click()));
+document.querySelector('.navItem[data-nav="deliveries"]')?.addEventListener('click', () => { setDrawer(false); void openDeliveries(lastLang); });
 document.querySelector('.navItem[data-nav="conversation"]')?.addEventListener('click', () => {
   closePanel(); setCommandView('chat'); $('#input').focus();
 });
@@ -3786,7 +3787,7 @@ async function giveOrder(p){
  if(!claudeReady())return {ok:false,error:'unavailable'};
  const made=await mnemonicCall('core-mission-create',{...p,lang:JarvisCompany.orderLang(p.goal,p.lang),queue:true,auto:p.confirmed!==true});
  if(made.ok&&made.mission.status==='running')launchMission(made.mission);
- return made;
+ void refreshDock();return made;
 }
 async function startQueued(id){
  if(!claudeReady())return {ok:false,error:'unavailable'};
@@ -3801,7 +3802,7 @@ async function nextInQueue(){
 }
 async function launchMission(mission){
  const abort=missionAbort=new AbortController(),lang=mission.lang,key=JarvisBrain.normalizeKeys(settings.keys).keys.anthropic;
- let working='';
+ let working='',saved=false;
  const mark=m=>{
   const t=m.status==='running'&&m.tasks.find(x=>x.status==='running'),name=t?t.agent.name:m.status==='running'?'Chief of Staff':'';
   if(name===working)return;
@@ -3813,21 +3814,55 @@ async function launchMission(mission){
   const [list,ctx]=await Promise.all([mnemonicCall('core-list'),mnemonicCall('company-context')]);
   const m=await JarvisCommander.run({mission,agents:list.ok?list.agents:companyAgents,card:ctx.ok?ctx.card:null,signal:abort.signal,
    previous:list.ok?JarvisCommander.latestWork(list.missions.filter(x=>x.id!==mission.id),mission.to,Date.now()):'',
-   save:m=>{mark(m);return mnemonicCall('core-mission-save',{mission:m});},
+   save:async m=>{mark(m);const r=await mnemonicCall('core-mission-save',{mission:m});saved=r.ok;void refreshDock();return r;},
    request:async body=>{
     const r=await JarvisBrain.claudeMessage({apiKey:key,body,fetchImpl:(url,init)=>window.fetch(url,{...init,signal:AbortSignal.any([abort.signal,AbortSignal.timeout(180000)])})});
     recordUsage('anthropic',body.model,r.usage,r.costUsd);return r;
    },
    search:async query=>{const r=await window.jarvisAPI.researchFetch({query});return r&&r.ok?r.sources.map(s=>({title:JarvisBrain.redactSecrets(s.title||''),url:JarvisBrain.redactSecrets(s.url||''),text:JarvisBrain.redactSecrets(s.text||'')})):[];}
   });
-  if(!showcaseState.active)tellMission(m);
- }catch(err){console.error('Mission did not finish:',err);}
- finally{if(missionAbort===abort)missionAbort=null;void nextInQueue();}
+  if(!saved)await mnemonicCall('core-mission-close',{id:mission.id,runToken:mission.runToken});
+  announceMission(m);
+ }catch(err){
+  console.error('Mission did not finish:',err);mark({status:'failed',tasks:[]});
+  const closed=await mnemonicCall('core-mission-close',{id:mission.id,runToken:mission.runToken});
+  announceMission(closed.ok?closed.mission:{...mission,status:'failed',error:'internal',report:''});
+ }
+ finally{if(missionAbort===abort)missionAbort=null;void nextInQueue();void refreshDock();}
+}
+// ---- The notice of a mission, on every screen until he opens the result ----
+const unseenMission=m=>!!m.finished&&m.status!=='cancelled'&&Date.now()-Date.parse(m.finished)<7*86400000&&!store.get('missionsSeen',[]).includes(m.id);
+function seeMission(m){if(unseenMission(m))store.set('missionsSeen',[...store.get('missionsSeen',[]),m.id].slice(-200));void refreshDock();}
+const openMission=m=>runAgents(m.lang,{quiet:true,panel:true,tab:'missions',mission:m.id});
+const openDeliveries=lang=>runAgents(lang,{quiet:true,panel:true,tab:'missions'});
+const dockLater=new Set();let dockGen=0;
+async function refreshDock(){
+ const gen=++dockGen,r=coreAllowed()?await mnemonicCall('core-list'):{ok:false};if(gen!==dockGen)return;
+ const dock=$('#missionDock');
+ const list=r.ok?r.missions:[],fresh=list.filter(unseenMission),ready=fresh.find(m=>!dockLater.has(m.id)),live=list.find(m=>m.status==='running'),wait=list.filter(m=>m.status==='queued');
+ const nav=document.querySelector('.navItem[data-nav="deliveries"]');let badge=nav.querySelector('.navBadge');
+ if(!fresh.length)badge?.remove();else{if(!badge){badge=hudEl('b','navBadge');nav.append(badge);}badge.textContent=fresh.length;badge.setAttribute('aria-label',fresh.length+(lastLang==='pt'?' resultados novos':' new results'));}
+ const m=ready||live||wait.at(-1);dock.hidden=!m;dock.className=ready?'ready':'';if(!m){dock.replaceChildren();return;}
+ const pt=(ready||live?m.lang:lastLang)==='pt',who=orderedTo(m,pt?'pt':'en'),text=hudEl('div','dockText'),button=(label,fn,main)=>{const b=hudEl('button','hqBtn'+(main?' main':''),label);b.type='button';b.onclick=fn;return b;};
+ const now=live&&live.tasks.find(t=>t.status==='running');
+ const title=ready?who+': '+(m.status==='question'?(pt?'precisa da sua resposta':'needs your answer'):m.report?(pt?'resultado pronto':'result ready'):(pt?'não concluiu':'did not finish'))
+  :live?(now?now.agent.name:who)+(pt?' trabalhando':' working')+(live.tasks.length>1?' · '+live.tasks.filter(t=>t.finished).length+(pt?' de ':' of ')+live.tasks.length:''):wait.length+(pt?' na fila':' queued');
+ text.append(hudEl('strong','',title),hudEl('span','',ready&&m.error&&!m.report?JarvisHQ.errorText(m.error,m.lang):m.goal));dock.replaceChildren(text);
+ if(ready){dock.append(button(m.report?(pt?'Abrir resultado':'Open result'):(pt?'Ver':'View'),()=>openMission(m),true),button(pt?'Depois':'Later',()=>{dockLater.add(m.id);void refreshDock();}));}
+ else if(live)dock.append(button(pt?'Acompanhar':'Follow',()=>openMission(m)));
+ else dock.append(button(pt?'Começar':'Start',()=>void startQueued(m.id).then(refreshDock)));
+}
+function announceMission(m){
+ if(m.status==='cancelled')return;
+ if(!document.hasFocus())window.jarvisAPI?.notify?.(orderedTo(m,m.lang)+': '+(m.report?(m.lang==='pt'?'resultado pronto.':'result ready.'):(m.lang==='pt'?'precisa de você.':'needs you.')))?.catch(()=>{});
+ if(!showcaseState.active)tellMission(m);
 }
 const orderedTo=(m,lang)=>JarvisCompany.label(m.to,companyAgents,lang);
 // The delivery comes back to the chat, where the order was given.
 function tellMission(m){
  if(m.status==='cancelled')return;
+ // Closing the panel then lands on the delivery, not on the home screen.
+ if(document.body.classList.contains('panel-open'))document.body.dataset.view='chat';
  const pt=m.lang==='pt',who=orderedTo(m,m.lang),cost=JarvisIntelligence.formatCost(m.spent);
  if(m.status==='question'){
   openQuestion={mission:m,at:Date.now()};
@@ -3840,10 +3875,11 @@ function tellMission(m){
  }
  const text=m.report||m.tasks.filter(t=>t.result).at(-1)?.result||'',short=text.length>3500?text.slice(0,3500).replace(/\s+\S*$/,'')+'…':text;
  const head='**'+who+'** · '+(m.status==='done'?(pt?'pronto':'done'):m.status==='partial'?(pt?'pronto, com ressalvas':'done, with reservations'):(pt?'não consegui concluir':'could not finish'))+' · '+cost;
- const why=m.error?JarvisHQ.errorText(m.error,m.lang):'';
- hqView?.note(who+(m.report?(pt?': entrega pronta, no chat e em Missões.':': delivered, in the chat and under Missions.'):(pt?': não consegui concluir.':': could not finish.')));
+ const why=m.error?JarvisHQ.errorText(m.error,m.lang)+(m.errorDetail?' ('+m.errorDetail+')':''):'';
+ hqView?.note(who+(m.report?(pt?': entrega pronta, no chat e em Entregas.':': delivered, in the chat and under Deliveries.'):(pt?': não consegui concluir.':': could not finish.')));
  const before=$('#messages').children.length;
- addMsg('assistant',head+(why?'\n\n'+why:'')+(short?'\n\n'+short:'')+(short!==text?'\n\n'+(pt?'O texto completo está em Agentes, Missões.':'The full text is under Agents, Missions.'):''));
+ addMsg('assistant',head+(why?'\n\n'+why:'')+(short?'\n\n'+short:''));
+ const go=hudEl('div','orderChoices'),full=hudEl('button','hqBtn main',m.report?(pt?'Abrir a entrega completa':'Open the full delivery'):(pt?'Ver a missão':'View the mission'));full.type='button';full.onclick=()=>void openMission(m);go.append(full);$('#messages').append(go);
  $('#messages').children[before]?.scrollIntoView({block:'start'}); // a long delivery is read from its first line
  // Health and money stay out of the chat history, which goes to whichever brain he chats with.
  const guarded=['performance','business'].some(id=>m.to==='team:'+id||m.teams.some(t=>t.id===id)||m.tasks.some(t=>JarvisCompany.teamOf(t.agent)?.id===id));
@@ -3872,6 +3908,7 @@ async function runOrder(o,lang,terms={}){
   const was=!!missionAbort;missionAbort?.abort();
   return {ok:was,line:was?(pt?'Missão parada'+sir+'. O que já foi entregue está guardado.':'Mission stopped'+sir+'. What was delivered is kept.'):(pt?'Nenhuma missão em andamento'+sir+'.':'No mission is running'+sir+'.')};
  }
+ if(o.type==='deliveries'){void openDeliveries(lang);return {ok:true,line:pt?'Aqui estão as entregas'+sir+'.':'Here are the deliveries'+sir+'.'};}
  if(o.type==='answer'){void answerQuestion(o.better);return {ok:true,line:''};}
  if(o.type==='status'){
   const r=await mnemonicCall('core-list');if(!r.ok)return {ok:false,line:pt?'A memória local não abriu.':'Local memory did not open.'};
@@ -3899,11 +3936,11 @@ function mountCompany(body,lang,opts){
  if(!coreAllowed())return null;
  const section=hudEl('section','hq');body.append(section);
  return hqView=JarvisHQ.mount(section,{
-  lang:lang==='pt'?'pt':'en',order:opts&&opts.order,ready:claudeReady,model:missionModel,ceo:JarvisUser.name(),
+  lang:lang==='pt'?'pt':'en',order:opts&&opts.order,tab:opts&&opts.tab,mission:opts&&opts.mission,unseen:unseenMission,onOpen:seeMission,ready:claudeReady,model:missionModel,ceo:JarvisUser.name(),
   give:giveOrder,startQueued,stop:()=>missionAbort?.abort(),
   call:async(action,payload)=>{
    if(!coreAllowed()||(!/^(core-list|company-get)$/.test(action)&&!coreWritable()))return {ok:false};
-   const r=await mnemonicCall(action,payload);if(action.startsWith('core-agent'))void refreshCompanyAgents();return r;
+   const r=await mnemonicCall(action,payload);if(action.startsWith('core-agent'))void refreshCompanyAgents();if(action==='core-mission-remove')void refreshDock();return r;
   },
   providers:()=>JarvisBrain.connectedBrains(settings).map(provider=>({provider,model:settings.models[provider],label:JarvisBrain.BRAIN_NAMES[provider]})),
   run:async(id,choice,onStart)=>{
@@ -3933,7 +3970,7 @@ async function runAgents(lang, opts) {
   }
   const now = new Date();
   const next = JarvisRituals.nextJob(now);
-  const body = showHud(pt ? 'Agentes' : 'Agents');
+  const body = showHud(opts && opts.tab === 'missions' ? (pt ? 'Entregas' : 'Deliveries') : pt ? 'Agentes' : 'Agents');
   mountCompany(body,lang,opts);
   // The older vault team and Muse queue stay one click away.
   const legacy = hudEl('details', 'hqLegacy');
@@ -5171,6 +5208,7 @@ const runVoiceTool = JarvisVoiceTools.createDispatcher({
     return voiceOnce(intent.type, 'tool', () => runIntent(Object.assign(intent, { via: 'brain' }), { quiet: true }));
   }
 });
+void refreshDock(); // results that arrived while he was away
 (function railCardClicks() {
   const routes = [
     ['weatherCard', 'Open the full weather forecast', () => renderWeatherPanel()],

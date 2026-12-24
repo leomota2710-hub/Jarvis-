@@ -10,6 +10,11 @@
     budget: ['O limite de gasto da missão foi atingido.', 'The mission reached its spending limit.'],
     ceiling: ['O teto do mês não comporta esta missão.', 'The monthly ceiling has no room for this mission.'],
     approval: ['Falta autorizar o gasto. Defina um teto na Ficha ou confirme na tela.', 'The cost needs approval. Set a ceiling on the Card or confirm on screen.'],
+    credit: ['A conta da Anthropic está sem créditos. Adicione créditos em console.anthropic.com e dê a ordem de novo.', 'The Anthropic account is out of credits. Add credits at console.anthropic.com and give the order again.'],
+    rate: ['A Anthropic limitou os pedidos por agora. Tente de novo em alguns minutos.', 'Anthropic is limiting requests right now. Try again in a few minutes.'],
+    overloaded: ['O Claude está fora do ar ou sobrecarregado. Tente de novo em alguns minutos.', 'Claude is down or overloaded. Try again in a few minutes.'],
+    request: ['A Anthropic não aceitou o pedido do JARVIS.', 'Anthropic did not accept the request from JARVIS.'],
+    internal: ['O JARVIS teve um erro interno e fechou a missão.', 'JARVIS had an internal error and closed the mission.'],
     key: ['A chave do Claude foi recusada. Confira em Settings.', 'The Claude key was refused. Check it in Settings.'],
     provider: ['A conexão com o Claude falhou.', 'The connection to Claude failed.'], refused: ['O Claude recusou este pedido.', 'Claude declined this request.'],
     plan: ['O plano veio ilegível. Tente de novo.', 'The plan could not be read. Try again.'], 'no-tasks': ['Ninguém na empresa consegue ajudar neste objetivo.', 'Nobody in the company can help with this goal.'],
@@ -36,7 +41,7 @@
     return { mission: m, at: '', person: '' };
   }
 
-  // o: {lang, order:{to,goal,force}, ready(), model(), ceo, give(p), startQueued(id), stop(), call(action,p), providers(), run(id,choice,onStart)}
+  // o: {lang, tab, mission: id to open, unseen(id), onOpen(id), order:{to,goal,force}, ready(), model(), ceo, give(p), startQueued(id), stop(), call(action,p), providers(), run(id,choice,onStart)}
   function mount(root, o) {
     const C = global.JarvisCommander, Core = global.JarvisAgentCore, W = global.JarvisWarRoom, pt = o.lang === 'pt', l = (a, b) => (pt ? a : b);
     const e = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -50,16 +55,17 @@
     const STATUS = { queued: l('Na fila', 'Queued'), running: l('Em andamento', 'Under way'), done: l('Concluída', 'Complete'), partial: l('Com ressalvas', 'With reservations'), question: l('Precisa de você', 'Needs you'),
       failed: l('Falhou', 'Failed'), cancelled: l('Parada', 'Stopped'), interrupted: l('Interrompida', 'Interrupted') };
 
-    let data = { agents: [], jobs: [], missions: [] }, card = null, tab = 'hq', chosen = (o.order && o.order.to) || '', poll = 0, gen = 0, busy = false, stamp = '', later = false;
+    let data = { agents: [], jobs: [], missions: [] }, card = null, tab = o.tab || 'hq', chosen = (o.order && o.order.to) || '', poll = 0, gen = 0, busy = false, stamp = '', later = false;
     const drafts = {}, opened = new Set(), terms = { model: '', budget: 0 };
     if (o.order) drafts['order:' + chosen] = o.order.goal;
-    let force = !!(o.order && o.order.force);
+    let force = !!(o.order && o.order.force), reveal = o.mission || '';
+    if (reveal) { tab = 'missions'; opened.add(reveal); }
 
     const top = e('div', 'hqTop'), count = e('p', 'hqCount'), tabs = e('div', 'hqTabs'), band = e('div', 'hqBand'), status = e('p', 'hqStatus'), view = e('div', 'hqView');
     top.append(count, tabs);
     status.setAttribute('role', 'status'); tabs.setAttribute('role', 'tablist'); band.hidden = true;
     root.append(top, band, status, view);
-    const TABS = [['hq', l('Sede', 'Headquarters')], ['missions', l('Missões', 'Missions')], ['card', l('Ficha', 'Company card')], ['people', l('Equipe', 'People')]];
+    const TABS = [['hq', l('Sede', 'Headquarters')], ['missions', l('Entregas', 'Deliveries')], ['card', l('Ficha', 'Company card')], ['people', l('Equipe', 'People')]];
     const tabButtons = TABS.map(([id, text]) => { const b = button(text, () => go(id), 'tab'); b.setAttribute('role', 'tab'); tabs.append(b); return [id, b]; });
     function go(id) { tab = id; say(''); paint(); }
 
@@ -94,12 +100,15 @@
       const now = live(data.missions), specialists = data.agents.filter(a => a.id !== 'chief').length;
       count.textContent = specialists + l(' especialistas, ', ' specialists, ') + Company.TEAMS.length + l(' diretores. ', ' directors. ') + (now.mission ? l('Missão em andamento.', 'Mission under way.') : l('Todos à espera de uma ordem.', 'Everyone is waiting for an order.'));
       for (const [id, b] of tabButtons) { b.classList.toggle('on', id === tab); b.setAttribute('aria-selected', String(id === tab)); }
+      countNew();
       paintBand(now);
       if (fromPoll && typing()) { later = true; if (tab === 'hq') light(now); return; }
       const keep = view.scrollTop;
-      view.replaceChildren(); view.className = 'hqView v-' + tab;
+      view.replaceChildren(); view.className = 'hqView v-' + tab; view.dataset.lang = pt ? 'pt' : 'en';
       ({ hq: paintHQ, missions: paintMissions, card: paintCard, people: paintPeople })[tab](now);
       view.scrollTop = keep;
+      const target = reveal && tab === 'missions' && view.querySelector('[data-mission="' + reveal + '"]');
+      if (target) { reveal = ''; target.scrollIntoView({ block: 'start' }); target.querySelector('summary').focus({ preventScroll: true }); }
     }
 
     // ---- The mission under way, visible from every tab ----
@@ -228,7 +237,7 @@
         const r = await o.give({ to, goal: clean, model: model(), budget: b, lang: o.lang, force, confirmed: ask });
         if (!root.isConnected) return;
         if (r.ok) { drafts[key] = ''; goal.value = ''; force = false; goal.blur(); }
-        say(r.ok ? (r.mission.status === 'queued' ? l('Na fila. Começa quando a missão atual terminar.', 'Queued. It starts when the current mission ends.') : l('Ordem dada. Pode fechar esta tela, a entrega chega no chat.', 'Order given. You may close this screen, the delivery comes to the chat.')) : errorText(r.error, o.lang), !r.ok);
+        say(r.ok ? (r.mission.status === 'queued' ? l('Na fila. Começa quando a missão atual terminar.', 'Queued. It starts when the current mission ends.') : l('Ordem dada. Pode fechar esta tela: um aviso aparece quando o resultado estiver pronto.', 'Order given. You may close this screen: a notice appears when the result is ready.')) : errorText(r.error, o.lang), !r.ok);
         send.disabled = false; await load();
       };
       return form;
@@ -242,22 +251,30 @@
     function fold(key, summary, cls) { const d = e('details', cls || 'hqFold'); d.open = opened.has(key); d.append(e('summary', '', summary)); d.ontoggle = () => { d.open ? opened.add(key) : opened.delete(key); }; return d; }
     function paintMissions() {
       const queue = data.missions.filter(m => m.status === 'queued').reverse(), rest = data.missions.filter(m => m.status !== 'queued');
-      if (!data.missions.length) view.append(e('p', 'hqEmpty', l('Nenhuma missão ainda. Escolha alguém na Sede ou escreva no chat, por exemplo: “Scout: quem fala de filosofia no Instagram?”', 'No missions yet. Pick someone at Headquarters or write in the chat, for example: “Scout: who talks about philosophy on Instagram?”')));
+      if (!data.missions.length) view.append(e('p', 'hqEmpty', l('Nenhuma entrega ainda. Escolha alguém na Sede ou escreva no chat, por exemplo: “Scout: quem fala de filosofia no Instagram?”', 'No deliveries yet. Pick someone at Headquarters or write in the chat, for example: “Scout: who talks about philosophy on Instagram?”')));
       if (queue.length) {
         view.append(e('h4', '', l('Na fila', 'Queued')));
         for (const m of queue) { const row = e('div', 'hqQueued'); row.append(e('strong', '', Company.label(m.to, data.agents, o.lang)), e('p', '', m.goal), button(l('Começar', 'Start'), async () => { const r = await o.startQueued(m.id); say(r.ok ? '' : errorText(r.error, o.lang), !r.ok); await load(); }), button(l('Tirar da fila', 'Remove'), () => act('core-mission-remove', { id: m.id }), 'quiet')); view.append(row); }
       }
-      if (rest.length && queue.length) view.append(e('h4', '', l('Missões', 'Missions')));
+      if (rest.length && queue.length) view.append(e('h4', '', l('Entregas', 'Deliveries')));
       for (const m of rest) view.append(missionCard(m));
       view.append(singleTasks());
     }
+    const plain = t => t.replace(/[#*_`>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
+    function countNew() { const n = data.missions.filter(isNew).length; tabButtons[1][1].textContent = TABS[1][1] + (n ? ' (' + n + ')' : ''); }
+    const isNew = m => !!(o.unseen && o.unseen(m));
+    const seen = (m, d) => { if (!isNew(m)) return; o.onOpen(m); d.querySelector('.hqNew')?.remove(); countNew(); };
     function missionCard(m) {
       const d = e('details', 'hqMission ' + m.status); d.dataset.mission = m.id; d.open = opened.has(m.id);
-      d.ontoggle = () => { d.open ? opened.add(m.id) : opened.delete(m.id); if (d.open && d.children.length === 1) fill(); };
+      d.ontoggle = () => { d.open ? opened.add(m.id) : opened.delete(m.id); if (d.open && d.children.length === 1) fill(); if (d.open) seen(m, d); };
       const s = e('summary'), text = e('span', 'hqGoal'); text.append(e('strong', '', m.goal), e('small', '', Company.label(m.to, data.agents, o.lang) + ' · ' + when(m.created) + ' · ' + usd(m.spent) + (m.held ? l(' + até ', ' + up to ') + usd(m.held) + l(' sem confirmação', ' unconfirmed') : '')));
-      s.append(text, e('span', 'hqState', STATUS[m.status])); d.append(s);
+      const taste = m.report || m.objection;
+      if (taste) text.append(e('span', 'hqTaste', plain(taste)));
+      else if (m.error && m.error !== 'cancelled') text.append(e('span', 'hqTaste', errorText(m.error, o.lang)));
+      if (isNew(m)) s.append(text, e('span', 'hqNew', l('Novo', 'New')), e('span', 'hqState', STATUS[m.status])); else s.append(text, e('span', 'hqState', STATUS[m.status]));
+      s.append(e('span', 'hqBtn hqOpen')); d.append(s);
       const fill = () => {
-        if (m.error && m.error !== 'cancelled') d.append(e('p', 'hqWarn', errorText(m.error, o.lang)));
+        if (m.error && m.error !== 'cancelled') { d.append(e('p', 'hqWarn', errorText(m.error, o.lang))); if (m.errorDetail) d.append(e('p', 'hqNote', l('Resposta da Anthropic: ', 'Anthropic said: ') + m.errorDetail)); }
         if (m.approach) d.append(e('p', 'hqApproach', m.approach));
         if (m.status === 'question') {
           d.append(markdown(m.objection + (m.betterGoal ? '\n\n**' + l('Sugestão:', 'Suggestion:') + '** ' + m.betterGoal : '')));
