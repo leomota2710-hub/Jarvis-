@@ -1,17 +1,25 @@
 'use strict';
-const crypto=require('node:crypto'),Core=require('./renderer/agent-core'),Brain=require('./renderer/brain');
+const crypto=require('node:crypto'),Core=require('./renderer/agent-core'),Brain=require('./renderer/brain'),Commander=require('./renderer/commander');
 const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const MISSION_STATES=['running','done','partial','failed','cancelled'];
 function createAgentCore(db,cleanText){
- db.exec('CREATE TABLE IF NOT EXISTS core_agents(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_jobs(id TEXT PRIMARY KEY,data TEXT NOT NULL)');
+ db.exec('CREATE TABLE IF NOT EXISTS core_agents(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_jobs(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_missions(id TEXT PRIMARY KEY,data TEXT NOT NULL)');
  const read=(table)=>db.prepare('SELECT data FROM '+table+' ORDER BY rowid DESC').all().map(row=>JSON.parse(row.data));
- const agents=()=>[...Core.DEFAULTS,...read('core_agents')],jobs=()=>read('core_jobs');
+ // His own agent wins over a built-in one with the same name.
+ const agents=()=>{const own=read('core_agents'),names=new Set(own.map(a=>fold(a.name)));return [...Core.DEFAULTS.filter(a=>!names.has(fold(a.name))),...own];};
+ const jobs=()=>read('core_jobs'),missions=()=>read('core_missions');
  const put=(table,row)=>db.prepare('INSERT INTO '+table+' VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(row.id,JSON.stringify(row));
+ function closeMission(m){
+  for(const t of m.tasks)if(['queued','running'].includes(t.status)){t.status=t.result?'review':'interrupted';t.finished=now();}
+  const {runToken,...rest}=m;return {...rest,status:'interrupted',step:'',error:'interrupted',finished:now()};
+ }
  const fail=error=>({ok:false,error}),now=()=>new Date().toISOString();
  // A prior running state cannot imply a live worker after restart.
  for(const j of jobs())if(j.status==='running'){j.status='interrupted';j.finished=now();j.error='interrupted';delete j.runToken;put('core_jobs',j);}
+ for(const m of missions())if(m.status==='running')put('core_missions',closeMission(m));
  const publicJob=j=>{const {runToken,...safe}=j;return safe;};
  function dispatch(action,p={}){
-  if(action==='core-list')return {ok:true,agents:agents(),jobs:jobs().map(publicJob)};
+  if(action==='core-list')return {ok:true,agents:agents(),jobs:jobs().map(publicJob),missions:missions().map(publicJob)};
   if(action==='core-agent-create'){
    const rawName=typeof p?.name==='string'?p.name.trim():'',name=rawName.length>=2&&rawName.length<=60?cleanText('Agent '+rawName)?.slice(6):null,mission=cleanText(p?.mission),output=cleanText(p?.output);
    if(!name||name.length>60||!mission||!output)return fail('invalid');
@@ -33,11 +41,35 @@ function createAgentCore(db,cleanText){
    const j={id:crypto.randomUUID(),agent:{...a},task,parentId,lang:p.lang,status:'queued',created:now(),provider:'',model:'',result:'',cost:null};
    put('core_jobs',j);return {ok:true,job:j};
   }
+  if(action==='core-mission-create'){
+   const goal=Commander.cleanGoal(p?.goal);
+   if(!goal||!['en','pt'].includes(p.lang))return fail('invalid');
+   if(p.confirmed!==true||!Commander.MODELS.includes(p.model)||!Commander.budgetsFor(p.model).includes(p.budget))return fail('approval');
+   if([...jobs(),...missions()].some(x=>x.status==='running'))return fail('busy');
+   if(missions().length>=100)return fail('limit');
+   const m={id:crypto.randomUUID(),goal,lang:p.lang,model:p.model,budget:p.budget,status:'running',step:'plan',approach:'',tasks:[],report:'',spent:0,held:0,commandCost:0,error:'',created:now(),finished:'',runToken:crypto.randomUUID()};
+   put('core_missions',m);return {ok:true,mission:m};
+  }
+  if(action==='core-mission-save'||action==='core-mission-remove'){
+   const old=missions().find(m=>m.id===(p?.id||p?.mission?.id));
+   if(!old)return fail('not-found');
+   if(action==='core-mission-remove'){
+    if(old.status==='running')return fail('referenced-or-running');
+    db.prepare('DELETE FROM core_missions WHERE id=?').run(old.id);return {ok:true};
+   }
+   const next=p.mission;
+   if(old.status!=='running'||next.runToken!==old.runToken)return fail('state');
+   if(!MISSION_STATES.includes(next.status)||!Array.isArray(next.tasks)||next.tasks.length>Commander.LIMITS.tasks||JSON.stringify(next).length>400000)return fail('invalid');
+   // What he authorised never changes while the mission runs.
+   const {goal,lang,model,budget,created,runToken}=old,saved={...next,goal,lang,model,budget,created};
+   if(saved.status==='running')saved.runToken=runToken;else delete saved.runToken;
+   put('core_missions',saved);return {ok:true};
+  }
   const j=jobs().find(j=>j.id===p?.id);
   if(!j)return fail('not-found');
   if(action==='core-start'){
    if(j.status!=='queued')return fail('state');
-   if(jobs().some(x=>x.status==='running'))return fail('busy');
+   if([...jobs(),...missions()].some(x=>x.status==='running'))return fail('busy');
    if(p.confirmed!==true||!Core.PROVIDERS.includes(p.provider)||typeof p.model!=='string'||p.model.length>100||Brain.normalizeModel(p.provider,p.model)!==p.model)return fail('approval');
    const parent=j.parentId?jobs().find(x=>x.id===j.parentId&&x.status==='accepted'):null;
    if(j.parentId&&!parent)return fail('dependency');

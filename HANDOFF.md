@@ -2,9 +2,46 @@
 
 Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
 
+## v0.35.0: Claude no comando dos agentes (Claude, 24/12/2026)
+
+**Situação:** na `main` desde 24/12/2026, com autorização do fundador. Falta revisão do ChatGPT e confirmação do teste no Mac.
+**Base:** `claude/project-thread-nnxg8r` em `ee0e10f` (v0.34.0).
+
+### O que mudou e por quê
+
+| Mudança | Motivo | Arquivos |
+| --- | --- | --- |
+| Missões comandadas pelo Claude | Pedido do fundador | `renderer/commander.js`, `renderer/commander-ui.js`, `renderer/commander.css`, `renderer/app.js`, `renderer/agent-core-ui.js` |
+| Tabela `core_missions` no SQLite local | Guardar plano, entregas e custo | `agent-core-store.js` |
+| 16 agentes na sala de comando | Havia duas listas diferentes | `renderer/agent-core.js`, `renderer/war-room.js` |
+| Consulta ao Claude com ferramentas e formato JSON | Plano e conferência estruturados | `renderer/brain.js` |
+
+### Decisões para conhecer
+
+- A autorização é única por missão e cobre modelo e limite, que não mudam depois.
+- O Claude ocupa o posto do Chief of Staff e não delega tarefas a ele.
+- A única ferramenta dos agentes é a busca na web, só de leitura: até duas por tarefa.
+  Texto de páginas é tratado como informação, nunca como instrução.
+- Notas, memória, Garmin e e-mail não entram nas missões.
+- Uma consulta sem resposta pode ter sido cobrada. Ela não é repetida, e seu custo máximo conta no limite.
+- Uma missão ou tarefa avulsa por vez. Fechar o app interrompe a missão e guarda o que já foi entregue.
+
+### Limitações
+
+- Nenhum teste usou conta real. Qualidade do trabalho, tempo e custo precisam ser verificados no Mac.
+- A estimativa de custo é um cálculo, sem medição de uso real. O limite supõe pelo menos dois bytes de texto por token.
+- O pedido por voz ao vivo ainda não abre missões. O Training não lê o Garmin.
+- O Claude aprova as entregas; o relatório final ainda deve ser lido por uma pessoa.
+
+### O que o ChatGPT precisa revisar
+
+1. `renderer/commander.js`: cálculo do limite de gasto e o que acontece em cada falha.
+2. `PLAYBOOK`, no mesmo arquivo: instruções de cada agente.
+3. `agent-core-store.js`: estados da missão e bloqueio de execuções simultâneas.
+
 ## v0.34.0: voz que age, com notícias (Claude, 24/12/2026)
 
-**Situação:** em pull request, aguardando revisão do ChatGPT, teste no Mac e autorização do fundador.
+**Situação:** na `main` desde 24/12/2026, com autorização do fundador. Falta revisão do ChatGPT e confirmação do teste no Mac.
 **Base:** `main` em `00bbfb5` (v0.33.1).
 
 ### O que mudou e por quê

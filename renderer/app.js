@@ -2605,6 +2605,17 @@ ask = async function (text, opts) {
     addMsg('user', text, null, showcaseState.active
       ? { captionText: JarvisCouncil.showcaseUserCaption(cc.lang) } : null);
     await runCouncil(cc, opts);
+  } else if (coreAllowed() && JarvisCommander.detectCommand(text)) {
+    // Opens the War Room with the goal filled in. He still authorises the cost there.
+    const mc = inReplyLanguage(JarvisCommander.detectCommand(text));
+    addMsg('user', text);
+    await runAgents(mc.lang, { quiet: true, panel: true, missionGoal: mc.goal });
+    const line = mc.lang === 'pt' ? 'O objetivo está na sala de comando, senhor. Confira o limite de gasto e autorize a missão.'
+      : 'The goal is in the War Room, Sir. Check the spending limit and authorise the mission.';
+    addMsg('assistant', line);
+    history.push({ role: 'user', content: JarvisBrain.redactSecrets(text) }, { role: 'assistant', content: line });
+    history = history.slice(-60); store.set('history', history);
+    if (opts && opts.voice) await speak(line, true);
   } else if (typeof JarvisOffice !== 'undefined' && inReplyLanguage(JarvisOffice.detectCommand(text))) {
     const oc = inReplyLanguage(JarvisOffice.detectCommand(text));
     lastLang = oc.lang;
@@ -3515,14 +3526,49 @@ function addMultiBrainReview(body, pt) {
   });
   area.append(status, input, button, results); body.append(area);
 }
-// Agent Core is separate from the legacy Muse vault queue. No tools or auto-dispatch.
+// Agent Core is separate from the legacy Muse vault queue. Single jobs have no tools;
+// a mission he authorised lets Claude dispatch agents, whose only tool is web search.
 function coreAllowed(){return !showcaseState.active&&settings.useVault!==false;}
 function coreWritable(){return coreAllowed()&&settings.writeMemory!==false;}
-function mountAgentCore(body,lang){
+// A mission outlives the panel: it runs here and the War Room reads its saved state.
+let missionAbort=null;
+async function startMission({goal,model,budget,lang}){
+ const key=JarvisBrain.normalizeKeys(settings.keys).keys.anthropic;
+ if(!key||!coreWritable()||missionAbort)return {ok:false,error:missionAbort?'busy':'unavailable'};
+ const abort=missionAbort=new AbortController(),release=()=>{if(missionAbort===abort)missionAbort=null;};
+ const [list,made]=[await mnemonicCall('core-list'),await mnemonicCall('core-mission-create',{goal,model,budget,lang,confirmed:true})];
+ if(!list.ok||!made.ok){release();return made.ok?{ok:false,error:'unavailable'}:made;}
+ let working='';
+ const mark=m=>{
+  const t=m.status==='running'&&m.tasks.find(x=>x.status==='running'),name=t?t.agent.name:m.status==='running'?'Chief of Staff':'';
+  if(name===working)return;
+  if(working)delete liveAgentTasks[working];
+  if(name)liveAgentTasks[name]={task:t?t.task.slice(0,120):(lang==='pt'?'Claude no comando':'Claude in command'),at:Date.now()};
+  working=name;renderRailAgents();
+ };
+ JarvisCommander.run({mission:made.mission,agents:list.agents,signal:abort.signal,
+  save:m=>{mark(m);return mnemonicCall('core-mission-save',{mission:m});},
+  request:async body=>{
+   const r=await JarvisBrain.claudeMessage({apiKey:key,body,fetchImpl:(url,init)=>window.fetch(url,{...init,signal:AbortSignal.any([abort.signal,AbortSignal.timeout(180000)])})});
+   recordUsage('anthropic',body.model,r.usage,r.costUsd);return r;
+  },
+  search:async query=>{const r=await window.jarvisAPI.researchFetch({query});return r&&r.ok?r.sources.map(s=>({title:JarvisBrain.redactSecrets(s.title||''),url:JarvisBrain.redactSecrets(s.url||''),text:JarvisBrain.redactSecrets(s.text||'')})):[];}
+ }).then(m=>{
+  if(m.status==='cancelled'||showcaseState.active)return;
+  const pt=lang==='pt',cost=' ('+JarvisIntelligence.formatCost(m.spent)+')';
+  addMsg('assistant',m.status==='done'?(pt?'Missão concluída, senhor. O relatório está no painel Agentes':'Mission complete, Sir. The report is in the Agents panel')+cost+'.'
+   :m.status==='partial'?(pt?'A missão terminou com ressalvas, senhor. Confira o painel Agentes':'The mission finished with reservations, Sir. See the Agents panel')+cost+'.'
+   :(pt?'A missão falhou, senhor. O motivo está no painel Agentes':'The mission failed, Sir. The reason is in the Agents panel')+cost+'.');
+ }).finally(release);
+ return {ok:true};
+}
+function mountAgentCore(body,lang,goal){
  if(!coreAllowed())return;
  const section=hudEl('section','dashCard coreCard');body.append(section);
  JarvisAgentCoreUI.mount(section,{
-  lang:lang==='pt'?'pt':'en',
+  lang:lang==='pt'?'pt':'en',goal,
+  mission:{ready:()=>coreWritable()&&JarvisBrain.connectedBrains(settings).includes('anthropic'),
+   model:JarvisBrain.normalizeModel('anthropic',settings.models.anthropic),start:startMission,stop:()=>missionAbort?.abort()},
   call:(action,payload)=>!coreAllowed()||(action!=='core-list'&&!coreWritable())?Promise.resolve({ok:false}):mnemonicCall(action,payload),
   providers:()=>JarvisBrain.connectedBrains(settings).map(provider=>({provider,model:settings.models[provider],label:JarvisBrain.BRAIN_NAMES[provider]})),
   run:async(id,choice,onStart)=>{
@@ -3552,7 +3598,7 @@ async function runAgents(lang, opts) {
   const now = new Date();
   const next = JarvisRituals.nextJob(now);
   const body = showHud(pt ? 'Agentes' : 'Agents');
-  mountAgentCore(body,lang);
+  mountAgentCore(body,lang,opts&&opts.missionGoal);
   const working = roster.filter(a => a.status === 'working').length;
   const head = hudEl('div', 'agentsHead');
   head.append(hudEl('div', 'agentsTitle', pt ? 'EQUIPE DO COFRE (MUSE)' : 'VAULT TEAM (MUSE)'),

@@ -20,6 +20,7 @@ ficam no Mac do fundador e em um repositório privado separado.
 | Interface | `renderer/app.js`, `renderer/index.html` | Chat, painéis e orquestração |
 | Provedores de IA | `renderer/brain.js`, `renderer/intelligence.js` | Modelos, roteamento, contexto e custos |
 | Personalidade | `renderer/personality.js`, `renderer/username.js` | Tom, idioma e nome do usuário |
+| Agentes | `renderer/commander.js`, `renderer/agent-core.js`, `renderer/war-room.js` | Missões comandadas pelo Claude, tarefas avulsas e sala de comando |
 | Voz | `renderer/realtime.js`, `renderer/voice.js`, `renderer/readaloud.js` | Conversa ao vivo, transcrição e leitura de respostas |
 | Memória local | `mnemonic-store.js`, `memory-backup.js`, `strategy-store.js`, `agent-core-store.js` | SQLite: memórias aprovadas, objetivos, reflexões e tarefas |
 | Cofre Obsidian | `vault-read.js`, `vaultappend.js`, `sync.js` | Leitura, escrita só por acréscimo e sincronização privada |

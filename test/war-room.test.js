@@ -10,13 +10,13 @@ const jobs=[
  {id:'d',agent:agent('writer'),status:'review',created:'2026-12-21',cost:.003},
  {id:'e',agent:agent('scout'),status:'failed',created:'2026-12-23',started:'2026-12-23',cost:null}
 ];
-const m=W.model({agents,jobs});assert.equal(m.roster.length,9);assert.equal(m.counts.running,1);assert.equal(m.counts.queued,1);assert.equal(m.counts.review,1);assert.equal(m.unknown,2);assert.equal(m.cost,.007);
+const m=W.model({agents,jobs});assert.equal(m.roster.length,17);assert.equal(m.counts.running,1);assert.equal(m.counts.queued,1);assert.equal(m.counts.review,1);assert.equal(m.unknown,2);assert.equal(m.cost,.007);
 assert.equal(m.roster.find(a=>a.agent.id==='writer').state,'running');assert.equal(m.roster.find(a=>a.agent.id==='chief').state,'idle');
 assert.deepEqual(m.edges.map(x=>[x.from,x.to]),[['custom-1','writer'],['custom-1','editor']]);
 assert.equal(W.identity(custom).mark,'CS');assert.equal(W.identity(agent('chief')).mark,'✦');assert.equal(W.identity(agent('reviewer')).badge,'dev');assert.equal(W.identity(agent('reviewer')).mark,'{ }');assert.notEqual(W.identity(agent('editor')).mark,W.identity(agent('writer')).mark);
-assert.equal(W.positions(m.roster,0).length,9);assert.equal(W.positions(m.roster,1).length,0);assert.equal(W.positions(m.roster,1,8)[0].agent.id,'custom-1');assert.equal(W.model({agents:[],jobs:[]}).edges.length,0);
+assert.equal(W.positions(m.roster,0).length,10);assert.equal(W.positions(m.roster,1).length,7);assert.equal(W.positions(m.roster,2).length,0);assert.equal(W.positions(m.roster,1,16)[0].agent.id,'custom-1');assert.equal(W.model({agents:[],jobs:[]}).edges.length,0);
 const src=fs.readFileSync(path.join(__dirname,'../renderer/agent-core-ui.js'),'utf8'),html=fs.readFileSync(path.join(__dirname,'../renderer/index.html'),'utf8');
-assert.ok(html.indexOf('src="war-room.js"')<html.indexOf('src="agent-core-ui.js"'));assert.ok(src.includes('global.JarvisWarRoom.mount(view,data'));assert.ok(src.includes("confirm((pt?'Autorizar uma consulta paga"));assert.ok(src.includes("opts.run(j.id,chosen"));assert.ok(src.includes("core-review"));
+assert.ok(html.indexOf('src="war-room.js"')<html.indexOf('src="agent-core-ui.js"'));assert.ok(src.includes('global.JarvisWarRoom.mount(view,{agents:data.agents'));assert.ok(src.includes("confirm((pt?'Autorizar uma consulta paga"));assert.ok(src.includes("opts.run(j.id,chosen"));assert.ok(src.includes("core-review"));
 console.log('war-room.test.js PASS: identities, state priority, handoffs, costs, pagination, approval integration');
 // Exercise mounted controls with a tiny DOM/canvas stub (no Electron or provider calls).
 class Element{

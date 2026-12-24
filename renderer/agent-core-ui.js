@@ -9,16 +9,17 @@ function mount(root,opts){
  const status=e('p','dashMeta'),view=e('div','coreContent');status.setAttribute('role','status');
  const title=e('div','coreHeading');title.append(e('div','dashEyebrow','AGENT CORE'),e('p','dashMeta',l('Tarefas de texto sob sua autorização.','Text tasks under your authorization.')));
  root.append(title,status,view);
- let data={agents:[],jobs:[]},busy=false,gen=0,mode='',filter='all',agentSelected='',warSelected='',agentFilter='',poll=0;
+ let data={agents:[],jobs:[],missions:[]},busy=false,gen=0,mode='',filter='all',agentSelected='',warSelected='',agentFilter='',poll=0;
+ const draft={goal:opts.goal||'',model:'',budget:0};
  const statuses={queued:l('Na fila','Queued'),running:l('Executando','Running'),review:l('A revisar','Review'),accepted:l('Aprovado','Accepted'),failed:l('Falhou','Failed'),interrupted:l('Interrompido','Interrupted'),cancelled:l('Cancelado','Cancelled'),rejected:l('Rejeitado','Rejected')};
  const errors={invalid:l('Confira os campos; não inclua credenciais.','Check fields; do not include credentials.'),duplicate:l('Já existe um agente com esse nome.','An agent with that name already exists.'),busy:l('Aguarde a tarefa atual.','Wait for the current task.'),'active-jobs':l('Cancele ou finalize as tarefas antes de excluir.','Cancel or finish tasks before deleting.'),'referenced-or-running':l('Tarefa em execução ou usada por outra tarefa.','Running or referenced by another task.'),dependency:l('A entrega anterior precisa estar aprovada.','The preceding deliverable must be accepted.')};
  function report(r,success){status.textContent=r.ok?(success||l('Salvo.','Saved.')):(errors[r.error]||l('Operação indisponível. Verifique as configurações.','Operation unavailable. Check settings.'));}
  async function load(){
   clearTimeout(poll);const n=++gen,r=await opts.call('core-list');
   if(!root.isConnected||n!==gen)return;
-  if(!r.ok){data={agents:[],jobs:[]};view.replaceChildren(e('p','dashEmpty',l('Agent Core indisponível.','Agent Core unavailable.')),button(l('Tentar novamente','Try again'),load));return;}
-  const stamp=x=>JSON.stringify([x.agents.map(a=>[a.id,a.name,a.mission,a.output]),x.jobs.map(j=>[j.id,j.status,j.cost,j.finished,j.error,j.provider,j.model])]);const changed=stamp(data)!==stamp(r);data=r;if(changed||!view.children.length)paint();
-  if(data.jobs.some(j=>j.status==='running'))poll=setTimeout(function tick(){if(!root.isConnected||root.closest('#panelView')?.hidden)return;if(mode||document.hidden){poll=setTimeout(tick,2500);return;}void load();},2500);
+  if(!r.ok){data={agents:[],jobs:[],missions:[]};view.replaceChildren(e('p','dashEmpty',l('Agent Core indisponível.','Agent Core unavailable.')),button(l('Tentar novamente','Try again'),load));return;}
+  const stamp=x=>JSON.stringify([x.agents.map(a=>[a.id,a.name,a.mission,a.output]),x.jobs.map(j=>[j.id,j.status,j.cost,j.finished,j.error,j.provider,j.model]),x.missions.map(m=>[m.id,m.status,m.step,m.spent,m.held,m.tasks.map(t=>[t.status,t.revised])])]);const changed=stamp(data)!==stamp(r);data=r;if(changed||!view.children.length)paint();
+  if([...data.jobs,...data.missions].some(j=>j.status==='running'))poll=setTimeout(function tick(){if(!root.isConnected||root.closest('#panelView')?.hidden)return;if(mode||document.hidden){poll=setTimeout(tick,2500);return;}void load();},2500);
  }
  async function mutate(action,p,success){
   if(busy)return;busy=true;
@@ -28,9 +29,16 @@ function mount(root,opts){
  function beginTask(id=''){agentSelected=id;warSelected=id||warSelected;mode='task';paint();root.querySelector('.coreForm')?.scrollIntoView({block:'nearest'});}
  function paint(){
   view.replaceChildren();
-  const c=C.counts(data.jobs);
+  // Mission steps appear on the map and in the queue, but only the commander runs them.
+  const K=global.JarvisCommander,mission=data.missions.find(m=>m.status==='running'),everything=[...data.missions.flatMap(K.asJobs),...data.jobs];
+  const c=C.counts(everything);
+  if(opts.mission)global.JarvisCommanderUI.mount(view,{lang:opts.lang,missions:data.missions,busy:c.running>0,draft,...opts.mission,
+   notify:t=>{status.textContent=t;},
+   start:async p=>{const r=await opts.mission.start(p);if(r.ok)draft.goal='';if(root.isConnected){report(r,l('Missão em andamento. Você pode fechar este painel.','Mission under way. You may close this panel.'));await load();}},
+   stop:()=>{opts.mission.stop();status.textContent=l('Parando a missão…','Stopping the mission…');},
+   remove:id=>mutate('core-mission-remove',{id})});
   const scrollQueue=()=>root.querySelector('.coreQueueHead')?.scrollIntoView({block:'start'});
-  global.JarvisWarRoom.mount(view,data,{lang:opts.lang,selected:warSelected,
+  global.JarvisWarRoom.mount(view,{agents:data.agents,jobs:everything,focus:mission?['chief',...mission.tasks.map(t=>t.agent.id)]:[]},{lang:opts.lang,selected:warSelected,
    select:id=>{warSelected=id;},delegate:beginTask,
    filter:f=>{filter=f;agentFilter='';mode='';paint();scrollQueue();},
    agentJobs:id=>{agentFilter=id;warSelected=id;filter='all';mode='';paint();scrollQueue();}});
@@ -62,20 +70,21 @@ function mount(root,opts){
    card.append(b);roster.append(card);
   }
   const rosterDetails=e('details','dashDetails');rosterDetails.append(e('summary','',l('Gerenciar equipe','Manage team')+' · '+data.agents.length),roster);view.append(rosterDetails);
-  const total=data.jobs.reduce((n,j)=>n+(typeof j.cost==='number'?j.cost:0),0),unknown=data.jobs.filter(j=>j.started&&j.cost===null).length;
+  const total=everything.reduce((n,j)=>n+(typeof j.cost==='number'?j.cost:0),0),unknown=everything.filter(j=>j.started&&j.cost===null).length;
   const header=e('div','coreQueueHead');header.append(e('h3','',l('Fila e entregas','Queue & deliverables')),e('span','dashMeta',l('Custo registrado (estimativa): ','Recorded cost (estimate): ')+'$'+total.toFixed(5)+(unknown?' · '+unknown+l(' sem custo confirmado',' without confirmed cost'):'')));
   if(agentFilter){const agent=data.agents.find(a=>a.id===agentFilter);header.append(e('span','dashMeta',agent?.name||l('Agente removido','Removed agent')),button(l('Limpar filtro','Clear filter'),()=>{agentFilter='';paint();}));}
   view.append(header);
   const filters=e('div','dashActions');for(const [k,t] of [['all',l('Todas','All')],['queued',statuses.queued],['running',statuses.running],['review',statuses.review],['accepted',statuses.accepted],['failed',statuses.failed],['interrupted',statuses.interrupted],['rejected',statuses.rejected],['cancelled',statuses.cancelled]])filters.append(button(t,()=>{filter=k;paint();},'dashButton'+(filter===k?' selected':'')));view.append(filters);
-  const jobs=data.jobs.filter(j=>(filter==='all'||j.status===filter)&&(!agentFilter||j.agent.id===agentFilter));
+  const jobs=everything.filter(j=>(filter==='all'||j.status===filter)&&(!agentFilter||j.agent.id===agentFilter));
   if(!jobs.length)view.append(e('p','dashEmpty',l('Nenhuma tarefa nesta visão.','No tasks in this view.')));
   for(const j of jobs){
    const a=e('article','coreJob'),h=e('div','dashCardHead');h.append(e('strong','',j.agent.name),e('span','coreState '+j.status,statuses[j.status]||j.status));a.append(h,e('p','coreJobTask',j.task),e('p','dashMeta',new Date(j.created).toLocaleString()));
    const parent=data.jobs.find(x=>x.id===j.parentId);
    if(parent){const d=e('details','dashDetails');d.append(e('summary','',l('Entrada da entrega anterior','Prior deliverable input')+' · '+parent.agent.name),e('pre','coreResult',C.dependencyText(parent)));a.append(d);}
    if(j.provider)a.append(e('p','dashMeta',j.provider+' · '+j.model+(typeof j.cost==='number'?' · $'+j.cost.toFixed(5)+' est.':' · '+l('custo não confirmado','cost unconfirmed'))));
-   if(j.result){const d=e('details','dashDetails');d.open=j.status==='review';d.append(e('summary','',l('Entrega de texto','Text deliverable')),e('pre','coreResult',j.result));a.append(d);}
+   if(j.result){const d=e('details','dashDetails');d.open=j.status==='review'&&!j.mission;d.append(e('summary','',l('Entrega de texto','Text deliverable')),e('pre','coreResult',j.result));a.append(d);}
    if(j.error)a.append(e('p','dashMeta',l('Execução não concluída: ','Execution not completed: ')+j.error));
+   if(j.mission){a.append(e('p','dashMeta',l('Etapa de uma missão comandada pelo Claude.','Step of a mission commanded by Claude.')));view.append(a);continue;}
    const bar=e('div','dashActions');
    if(j.status==='queued'){
     const providers=opts.providers(),p=select(l('Modelo para esta execução','Model for this run'),providers.map(v=>[v.provider,v.label+' · '+v.model]));
@@ -99,7 +108,7 @@ function mount(root,opts){
    if(j.status!=='running')bar.append(button(l('Excluir registro','Delete record'),()=>{if(confirm(l('Excluir este registro local?','Delete this local record?')))mutate('core-remove',{id:j.id});}));
    a.append(bar);view.append(a);
   }
-  view.append(e('p','dashMeta',l('Uma tarefa por vez. Aprovação libera apenas a entrega de texto para outras tarefas. Não dá permissão para publicar, editar vídeo, gastar em compras ou executar comandos.','One job at a time. Acceptance only releases the text deliverable to other tasks. It does not grant publishing, video editing, purchase or command execution permissions.')));
+  view.append(e('p','dashMeta',l('Fora das missões, uma tarefa por vez. Aprovação libera apenas a entrega de texto para outras tarefas. Não dá permissão para publicar, editar vídeo, gastar em compras ou executar comandos.','Outside missions, one job at a time. Acceptance only releases the text deliverable to other tasks. It does not grant publishing, video editing, purchase or command execution permissions.')));
  }
  load();
 }

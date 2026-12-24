@@ -1,5 +1,17 @@
 # Histórico de versões
 
+## v0.35.0 — 24/12/2026
+
+- **Claude no comando:** no painel Agentes, você descreve um objetivo e autoriza uma
+  vez. O Claude divide o trabalho, passa as tarefas aos agentes, confere cada entrega,
+  pede uma correção quando preciso e escreve o relatório final.
+- **Agentes:** a sala de comando passa de 8 para 16 agentes e inclui todos os da barra
+  lateral. Cada um tem instruções próprias nas missões. Sete podem pesquisar na web.
+- **Limite de gasto:** cada missão tem estimativa e limite. O app só faz uma consulta
+  se o custo máximo calculado dela couber no que resta.
+- **Atalho:** escrever "Comandante: ..." ou "Commander: ..." abre o painel com o objetivo preenchido.
+- Tarefas avulsas, agentes criados por você e a fila do cofre continuam como antes.
+
 ## v0.34.0 — 24/12/2026
 
 - **Voz que age:** a voz em tempo real ganhou ferramentas para abrir painéis, ler

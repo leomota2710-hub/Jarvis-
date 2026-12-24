@@ -8,7 +8,15 @@ const DEFAULTS=[
  ['analyst','Analyst','Analisar os dados fornecidos sem inventar métricas.','Análise, limitações e recomendações.'],
  ['builder','Builder','Planejar funcionalidades de software; não executar código.','Especificação, riscos e testes de aceitação.'],
  ['strategist','Strategist','Transformar objetivos fornecidos em ações concretas.','Plano priorizado com etapas verificáveis.'],
- ['reviewer','Senior Dev','Revisar criticamente o material fornecido; não executar código.','Problemas encontrados, riscos e correções sugeridas.']
+ ['reviewer','Senior Dev','Revisar criticamente o material fornecido; não executar código.','Problemas encontrados, riscos e correções sugeridas.'],
+ ['designer','Designer','Definir a direção visual de marca, thumbnails e telas.','Brief de design com conceito, cores, texto exato e variações.'],
+ ['director','Director','Planejar a direção de vídeos e demonstrações.','Plano de gravação com cenas, falas e tempos.'],
+ ['cinematographer','Cinematographer','Planejar câmera, enquadramento e luz.','Plano de câmera por cena.'],
+ ['sound-designer','Sound Designer','Planejar voz, música e efeitos.','Plano de som por momento, com níveis.'],
+ ['roteirista','Roteirista','Escrever roteiros em português brasileiro.','Roteiro com gancho, desenvolvimento, fechamento e legenda.'],
+ ['publisher','Publisher','Preparar publicações para aprovação; nunca publicar.','Rascunho de título, legenda e lista de verificação.'],
+ ['inbox','Inbox','Organizar mensagens fornecidas na tarefa; não acessa o e-mail.','Prioridades e rascunhos de resposta.'],
+ ['training','Training','Analisar dados de treino e recuperação fornecidos; o treinador decide.','Nota de treino com sugestão e dados que faltam.']
 ].map(([id,name,mission,output])=>({id,name,mission,output,builtin:true}));
 const PROVIDERS=['openai','anthropic','meta'];
 const MAX_OUTPUT=700,MAX_DEPENDENCY=3500;

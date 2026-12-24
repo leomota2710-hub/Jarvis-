@@ -1,0 +1,11 @@
+.cmdCard{border:1px solid #4a3f2a;border-radius:15px;background:linear-gradient(160deg,#15130e,#0b0d10 55%);padding:18px;margin:0 0 16px}
+.cmdHead{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.cmdMark{width:42px;height:42px;display:grid;place-items:center;border:1px solid #e4c185;border-radius:50%;color:#e4c185;font:500 20px system-ui;flex-shrink:0}
+.coreContent .cmdHead h3{margin:0;font-size:18px;font-weight:500;color:#eee}.cmdHead small{color:#a8a9ab;font-size:11px}
+.cmdRow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;margin:10px 0}
+.cmdSteps{list-style:none;margin:12px 0;padding:0;display:grid;gap:8px}
+.cmdStep{border:1px solid #2d302f;border-left:3px solid var(--state);border-radius:9px;background:#111418;padding:10px 12px;min-width:0}
+.cmdStepHead{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:#e8e8e8}.cmdStepHead span{color:var(--state);font-size:11px;white-space:nowrap}
+.cmdReport{border-top:1px solid #353128;margin-top:12px;padding-top:6px;color:#e6e5e3;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.coreContent .cmdReport p,.cmdReport li{font-size:13px;line-height:1.6}
+.coreContent .cmdWarn{color:#ebc07e}
