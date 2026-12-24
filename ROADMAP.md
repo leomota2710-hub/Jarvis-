@@ -11,7 +11,8 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 - [ ] Trocar os modelos de transcrição de reserva, que saem do ar em 26 de fevereiro de 2027
 - [ ] Restaurar cópias da memória pelo próprio app
 
-- [ ] v0.36.0: briefing do dia e lembretes (em pull request; falta testar no Mac)
+- [ ] v0.36.0: briefing do dia e lembretes (na `main`; falta confirmar cada item no Mac)
+- [ ] v0.37.0: briefing personalizado, Gmail, projetos e treinos (em pull request; falta testar no Mac)
 
 ## Próximas fases
 

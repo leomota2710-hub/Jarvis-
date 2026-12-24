@@ -714,6 +714,14 @@ function mnemonicSuggest(text) {
   if(settings.writeMemory===false || showcaseState.active) return;
   void mnemonicCall('suggest',{text});
 }
+// His projects and training, known in every conversation. Kept on this Mac and
+// sent only to the brain or voice that answers him, like the other local notes.
+let aboutNotes = [];
+async function aboutContext() {
+  const r = reflectionAllowed() ? await mnemonicCall('about-context') : null;
+  aboutNotes = r && r.ok && reflectionAllowed() ? r.notes : [];
+  return aboutNotes;
+}
 async function ask(text, opts) {
   text = String(text || '').trim(); if (!text) return;
   voidTopic(text); voidFlow('Request received');
@@ -728,6 +736,7 @@ async function ask(text, opts) {
     if (reflectionAllowed()) {
       const strategyNotes=await mnemonicCall('strategy-context',{query:text});
       if(reflectionAllowed()&&strategyNotes.ok) localNotes.push(...strategyNotes.notes);
+      localNotes.push(...await aboutContext());
     }
     const localChars=localNotes.reduce((n,v)=>n+v.text.length,0);
     const ctx = (settings.useVault && typeof JarvisIntelligence !== 'undefined')
@@ -1058,7 +1067,7 @@ function realtimeInstructions() {
         traits: settings.personality, formalPersona: settings.formalPersona,
         replyLanguage: settings.replyLanguage, greatMen: settings.greatMen, feminine: feminineVoice() })
     : JarvisBrain.systemPromptFor(settings);
-  const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, 'profile decisions briefing', 9000) : [];
+  const notes = settings.useVault ? [...(reflectionAllowed() ? aboutNotes : []), ...JarvisBrain.memoryContext(vaultNotes, 'profile decisions briefing', 9000)] : [];
   const rules = (typeof JarvisIntelligence !== 'undefined')
     ? '\n\n' + JarvisIntelligence.nowLine() + '\n\n' + JarvisIntelligence.STANDING_RULES : '';
   return base + '\n\n' + JarvisUser.promptLine(settings.formalPersona) + '\n\n' + JarvisIdentity.realtimePrompt(settings.formalPersona!==false, feminineVoice()) + '\nDelivery: ' + (feminineVoice()
@@ -1088,6 +1097,7 @@ async function startRealtime() {
       }
     }
     await loadVault();
+    await aboutContext();
     if (gen !== realtimeGen) return true;
     if (settings.realtimeVoice === false ||
         JarvisBrain.normalizeKeys(settings.keys).keys.openai !== key) {
@@ -1469,6 +1479,7 @@ $('#settings')?.addEventListener('close', stopWakeMusicPreview);
 $('#settingsBtn').addEventListener('click', async () => {
   await credentialsReady;
   fillModels();
+  void paintMailStatus();
   $('#performanceMode').value = settings.performanceMode;
   $('#proactiveEnabled').checked = settings.proactiveEnabled;
   fillPersonalitySliders(settings.personality);
@@ -1498,6 +1509,33 @@ $('#pickVault').addEventListener('click', async () => {
   if (!window.jarvisAPI) { $('#vaultStatus').textContent = 'Folder picker needs the Electron app (npm start).'; return; }
   const p = await window.jarvisAPI.pickVault(); if (p) $('#vaultPath').value = p;
 });
+// ---------- Gmail, read-only (mail-reader.js runs in the main process) ----------
+const MAIL_MESSAGES = {
+  invalid: 'Not saved. Check the address, and use the 16-letter app password from Google, not your normal password.',
+  login: 'Gmail refused the sign-in. Create a new app password and try again.',
+  timeout: 'Gmail took too long to answer. Nothing was saved.', offline: 'Could not reach Gmail. Nothing was saved.',
+  storage: 'Secure storage is unavailable. Nothing was saved.', protocol: 'Gmail gave an answer I could not read. Nothing was saved.'
+};
+async function paintMailStatus(message) {
+  const s = await window.jarvisAPI?.mail?.status().catch(() => null);
+  $('#mailStatus').textContent = message || (s?.connected ? 'Connected: ' + s.user + '. Read-only.' : 'Not connected.');
+  $('#mailUser').value = s?.user || $('#mailUser').value; $('#mailPassword').value = '';
+  $('#mailDisconnect').hidden = !s?.connected;
+}
+$('#mailConnect').addEventListener('click', async () => {
+  const button = $('#mailConnect'), password = $('#mailPassword').value;
+  button.disabled = true; $('#mailStatus').textContent = 'Checking with Gmail…';
+  try {
+    const r = await window.jarvisAPI?.mail?.connect({ user: $('#mailUser').value, password }).catch(() => null);
+    dayMailCache = null;
+    await paintMailStatus(r?.ok ? '' : MAIL_MESSAGES[r?.error] || MAIL_MESSAGES.protocol);
+  } finally { button.disabled = false; }
+});
+$('#mailDisconnect').addEventListener('click', async () => {
+  const r = await window.jarvisAPI?.mail?.disconnect().catch(() => null);
+  dayMailCache = null; if (r?.ok) $('#mailUser').value = '';
+  await paintMailStatus(r?.ok ? 'Disconnected. The app password was removed from this Mac; also delete it in your Google Account.' : 'Could not disconnect.');
+});
 $('#syncVault').addEventListener('click', async () => {
   const st = $('#vaultStatus');
   if (!window.jarvisAPI || !window.jarvisAPI.syncVault) { st.textContent = 'Sync needs the Electron app (npm start).'; return; }
@@ -1513,7 +1551,7 @@ $('#resetCosts')?.addEventListener('click', () => {
   const meter = $('#costMeter');
   if (meter) meter.textContent = 'Cost meter reset. Estimates from token counts and list prices; your provider balance is the truth.';
 });
-$('#clearKey').addEventListener('click', () => { for (const p of ['meta','anthropic','openai']) $('#key-' + p).value = ''; const gk = $('#key-garmin'); if (gk) gk.value = ''; });
+$('#clearKey').addEventListener('click', () => { for (const p of ['meta','anthropic','openai']) $('#key-' + p).value = ''; const gk = $('#key-garmin'); if (gk) gk.value = ''; if (!$('#mailDisconnect').hidden) $('#mailDisconnect').click(); });
 
 $('#memoryBtn')?.addEventListener('click', () => {
   if (settings.vaultPath && vaultVerified) { renderMemoryPanel(lastLang); return; }
@@ -3011,6 +3049,27 @@ async function mountStrategy(body,lang){
  JarvisStrategyUI.mount(section,{lang,memories:mem.ok?mem.rows.filter(r=>r.kind==='strategic'&&r.status==='approved'):[],
  call:(action,payload)=>!reflectionAllowed()||(['strategy-save','strategy-remove'].includes(action)&&!reflectionWriteAllowed())?Promise.resolve({ok:false}):mnemonicCall(action,payload)});
 }
+// What JARVIS knows about him besides the projects: one line per item.
+async function mountAbout(body,lang){
+ if(!reflectionAllowed())return;
+ const pt=lang==='pt',gen=panelGen,r=await mnemonicCall('about-get');
+ if(!r.ok||gen!==panelGen||!reflectionAllowed()||panelStale(body))return;
+ const card=hudEl('section','dashCard aboutCard'),fields={},status=hudEl('p','dashMeta');status.setAttribute('role','status');
+ card.append(hudEl('h3','',pt?'O que o JARVIS sabe sobre você':'What JARVIS knows about you'),
+  hudEl('p','dashMeta',pt?'Um item por linha. Fica só neste Mac e acompanha as perguntas enviadas à IA que você escolheu.':'One item per line. Kept only on this Mac, and sent along with questions to the AI you chose.'));
+ for(const [key,label] of [['training',pt?'Treinos':'Training'],['notes',pt?'Outras informações':'Other facts']]){
+  const wrap=hudEl('label','aboutField',label),area=hudEl('textarea','dashInput');
+  area.rows=key==='training'?3:4;area.maxLength=4000;area.value=r.about[key].join('\n');fields[key]=area;wrap.append(area);card.append(wrap);
+ }
+ const save=hudEl('button','dashButton',pt?'Salvar':'Save');save.type='button';
+ save.onclick=async()=>{
+  if(!reflectionWriteAllowed()){status.textContent=pt?'A gravação de memória está desligada em Settings.':'Memory writing is off in Settings.';return;}
+  const lines=k=>fields[k].value.split('\n').map(x=>x.trim()).filter(Boolean),saved=await mnemonicCall('about-save',{training:lines('training'),notes:lines('notes')});
+  status.textContent=saved.ok?(pt?'Salvo neste Mac.':'Saved on this Mac.'):(pt?'Não salvo. Use linhas de 4 a 200 letras, até 10 treinos e 20 informações, sem senhas.':'Not saved. Use lines of 4 to 200 characters, up to 10 training items and 20 facts, and no passwords.');
+  if(saved.ok)void aboutContext();
+ };
+ card.append(save,status);body.append(card);
+}
 async function renderProjectsPanel(lang) {
   const pt = lang === 'pt';
   const body = openPanel(pt ? 'Legado e projetos' : 'Legacy & projects');
@@ -3030,6 +3089,8 @@ async function renderProjectsPanel(lang) {
   }
   if(!showcaseState.active){
     await mountStrategy(body,lang);
+    if(gen!==panelGen||panelStale(body))return;
+    await mountAbout(body,lang);
     if(gen!==panelGen||panelStale(body))return;
     const legacy=hudEl('details','dashCard dashDetails');legacy.append(hudEl('summary','',pt?'Ações antigas · preservadas':'Previous next actions · preserved'),goals);body.append(legacy);
   }
@@ -3150,25 +3211,37 @@ async function dayHealth(lang, briefingText) {
   if (!settings.garminKey) return { connected: false };
   let data = dayHealthCache && dayHealthCache.key === settings.garminKey && Date.now() - dayHealthCache.at < 10 * 60000 ? dayHealthCache.data : null;
   if (!data) {
-    try { data = await JarvisGarmin.fetchHealth(settings.garminKey); }
+    try { data = await JarvisGarmin.fetchHealth(settings.garminKey, { performance: true }); }
     catch (err) { return { connected: true, error: JarvisBrain.redactSecrets(String((err && err.message) || err)).slice(0, 160) }; }
     dayHealthCache = { at: Date.now(), key: settings.garminKey, data };
   }
   const coach = settings.useVault !== false ? JarvisTraining.findTrainingNote(vaultNotes) : null;
   const v = JarvisTraining.verdict({ summary: data.summary, series: data.series, coachText: coach ? coach.text : '',
     briefingText, now: new Date(), lang });
-  return { connected: true, summary: data.summary, series: data.series, verdict: v.verdict === 'unknown' ? '' : v.headline };
+  return { connected: true, summary: data.summary, series: data.series, performance: data.performance, pain: v.pain, call: v.verdict, verdict: v.verdict === 'unknown' ? '' : v.headline };
 }
-async function buildDay(lang) {
+let dayMailCache = null; // {at, data}: opening the report twice asks Gmail once
+async function dayMail() {
+  if (dayMailCache && Date.now() - dayMailCache.at < 5 * 60000) return dayMailCache.data;
+  const data = await window.jarvisAPI?.mail?.check() || { connected: false };
+  dayMailCache = data.ok && data.connected ? { at: Date.now(), data } : null;
+  return data;
+}
+// first: this is his first briefing of the day (runBriefing and the live voice
+// know; otherwise it depends on whether today was already briefed).
+async function buildDay(lang, first) {
   const publicOnly = showcaseState.active;
   await credentialsReady;
   const text = await briefingNoteText();
   const rail = within(12000, refreshRail(false)); // current weather and headlines
-  const [weather, health, goals, reminders] = await Promise.all([
+  const [weather, health, goals, reminders, inbox, core, about] = await Promise.all([
     within(14000, rail.then(dayWeather)),
     publicOnly ? null : within(14000, dayHealth(lang, text)),
     reflectionAllowed() ? mnemonicCall('strategy-list') : null,
-    publicOnly ? null : mnemonicCall('reminder-list')
+    publicOnly ? null : mnemonicCall('reminder-list'),
+    publicOnly ? { connected: false } : within(18000, dayMail()),
+    coreAllowed() ? mnemonicCall('core-list') : null,
+    reflectionAllowed() ? mnemonicCall('about-get') : null
   ]);
   const news = (store.get('railCache', {}) || {}).news;
   const note = JarvisRituals.parseBriefingNote(publicOnly || settings.useVault === false ? '' : text);
@@ -3176,9 +3249,11 @@ async function buildDay(lang) {
     note, watchtower: JarvisWatchtower, events: store.get('calendarEvents', []),
     weather: weather || { configured: !!JarvisRail.WEATHER_FULL_URL },
     health: health || { connected: !!settings.garminKey, error: lang === 'pt' ? 'tempo esgotado' : 'timed out' },
+    first: first ?? store.get('dailyBriefingLast', '') !== JarvisDayBrief.dayKey(Date.now()), turn: store.get('briefingTurn', 0), sarcasm: JarvisPersonality.normalizeTraits(settings.personality).sarcasm,
+    mail: inbox || { ok: false, error: 'timeout' }, core: core && core.ok ? core : null, about: about && about.ok ? about.about : null,
     goals: goals && goals.ok ? goals.goals : null, reminders: reminders && reminders.ok ? reminders : null,
     news: { items: newsItems(), fetchedAt: news && news.fetchedAt } });
-  day.text = JarvisBrain.redactSecrets(day.text);
+  for (const k of ['text', 'body', 'intro', 'closing']) day[k] = JarvisBrain.redactSecrets(day[k]);
   return { day, noteText: publicOnly ? '' : text };
 }
 function paintDay(body, built, lang) {
@@ -3193,7 +3268,7 @@ function paintDay(body, built, lang) {
   JarvisDashboardUI.briefing(body, saved, { lang, day: built.day, story: item => explainStory(item),
     calendar: () => renderCalendarPanel(lang), news: renderNewsPanel,
     go: { reminders: () => renderCalendarPanel(lang), agenda: () => renderCalendarPanel(lang), weather: () => renderWeatherPanel(),
-      goals: () => renderProjectsPanel(lang), health: () => renderTopicPanel('training', lang), news: renderNewsPanel } });
+      projects: () => renderProjectsPanel(lang), agents: () => runAgents(lang, { quiet: true, panel: true }), inbox: () => $('#settingsBtn').click(), health: () => renderTopicPanel('training', lang), news: renderNewsPanel } });
   void refreshRinging();
   mountReflection(body, lang);
   const auto = hudEl('label', 'check dailyBriefToggle'), box = hudEl('input');
@@ -3203,13 +3278,13 @@ function paintDay(body, built, lang) {
     : ' Open and speak this briefing the first time I use JARVIS each day'));
   body.append(auto);
 }
-async function renderBriefingPanel(lang) {
+async function renderBriefingPanel(lang, first) {
   const pt = lang === 'pt';
   const body = openPanel('Briefing');
   const gen = body.dataset.gen;
-  const wait = hudEl('p', 'hudNote', pt ? 'Reunindo clima, notícias, agenda, metas e Garmin…' : 'Gathering weather, news, calendar, goals and Garmin…');
+  const wait = hudEl('p', 'hudNote', pt ? 'Reunindo e-mail, Garmin, notícias, clima, projetos e agentes…' : 'Gathering email, Garmin, news, weather, projects and agents…');
   body.append(wait);
-  const built = await buildDay(lang);
+  const built = await buildDay(lang, first);
   if (panelStale(body) || body.dataset.gen !== gen) return built;
   wait.remove();
   paintDay(body, built, lang);
@@ -3219,11 +3294,11 @@ async function renderBriefingPanel(lang) {
 }
 // Live voice: the same report, handed over as text to speak from.
 async function briefingForVoice() {
-  markBriefed();
-  const built = await renderBriefingPanel(lastLang);
+  const first = markBriefed();
+  const built = await renderBriefingPanel(lastLang, first);
   voiceRead = voiceRead || 'headlines';
   voiceStories = built.day.stories;
-  return { ok: true, opened: 'briefing panel', greeting: built.day.intro,
+  return { ok: true, opened: 'briefing panel', opening: built.day.intro, closing: built.day.closing, small_hours: built.day.night,
     report: built.day.sections.map(s => ({ part: s.title, status: s.state, source: s.source,
       details: s.lines.slice(0, 6).map(x => JarvisBrain.redactSecrets(x)) })) };
 }
@@ -3363,7 +3438,7 @@ $('#panelClose')?.addEventListener('click', () => { closePanel(); $('#input').fo
 $('#panelBack')?.addEventListener('click', () => { closePanel(); $('#input').focus(); });
 
 async function runBriefing(lang, opts) {
-  markBriefed();
+  const first = markBriefed();
   // Identity ritual first (honest, non-biometric): brief checking
   // state, then confirmed local session. No camera is ever opened.
   const pt = lang === 'pt', title = pt ? 'Briefing do dia' : 'Daily briefing';
@@ -3371,7 +3446,7 @@ async function runBriefing(lang, opts) {
   setOrb('thinking', ident.labelChecking);
   const idBody = showHud(title), idGen = idBody.dataset.gen;
   hudSection(idBody, ident.labelChecking, [ident.checking]);
-  const [built] = await Promise.all([buildDay(lang), new Promise(r => setTimeout(r, 650))]);
+  const [built] = await Promise.all([buildDay(lang, first), new Promise(r => setTimeout(r, 650))]);
   setOrb('idle', ident.labelConfirmed);
   // He may have moved to another panel meanwhile: the words still come.
   if (!panelStale(idBody) && idBody.dataset.gen === idGen) {
@@ -3379,8 +3454,8 @@ async function runBriefing(lang, opts) {
     if (!showcaseState.active) hudSection(body, ident.labelConfirmed, [ident.confirmed]);
     paintDay(body, built, lang);
   }
-  let spokenBriefing = built.day.text;
-  if(reflectionAllowed()){
+  let spokenBriefing = built.day.body;
+  if(reflectionAllowed()&&!built.day.night){
     try{
       const review=await reflectionModel(JarvisReflection.yesterday());
       const priority=review&&reflectionAllowed()?JarvisReflection.label(review.snapshot.priorities[0],lang):'';
@@ -3390,6 +3465,7 @@ async function runBriefing(lang, opts) {
       if(prior?.nextStep&&reflectionAllowed())spokenBriefing+='\n'+(pt?'Na revisão de ontem, você registrou este próximo passo: ':'Yesterday’s saved next step: ')+JarvisBrain.redactSecrets(prior.nextStep);
     }catch{}
   }
+  spokenBriefing += '\n' + built.day.closing;
   addMsg('assistant', spokenBriefing);
   if (realtimeActive) return; // the live voice speaks from its own tool
   setOrb('speaking', ident.labelSpeaking);
@@ -3401,7 +3477,14 @@ async function runBriefing(lang, opts) {
 // Opens and speaks the briefing by itself once a day: when JARVIS starts, or
 // when he comes back to a window left open overnight.
 function dailyBriefingOn() { return store.get('dailyBriefing', true) !== false; }
-function markBriefed() { store.set('dailyBriefingLast', JarvisDayBrief.dayKey(Date.now())); }
+// Returns whether this is the first briefing of the day. The turn moves the
+// opening and closing lines on, so a second briefing sounds different.
+function markBriefed() {
+  const today = JarvisDayBrief.dayKey(Date.now()), first = store.get('dailyBriefingLast', '') !== today;
+  store.set('dailyBriefingLast', today);
+  store.set('briefingTurn', first ? 0 : (Number(store.get('briefingTurn', 0)) || 0) + 1);
+  return first;
+}
 let dailyBriefingBusy = false;
 async function firstUseOfDay() {
   const due = () => dailyBriefingOn() && store.get('dailyBriefingLast', '') !== JarvisDayBrief.dayKey(Date.now());
@@ -3482,6 +3565,7 @@ async function runConnections(lang, opts) {
   const model = JarvisFloating.connectionsModel({
     brains: { meta: !!keys.meta, anthropic: !!keys.anthropic, openai: !!keys.openai },
     vaultSet: !!settings.vaultPath,
+    gmail: (await window.jarvisAPI?.mail?.status().catch(() => null))?.connected === true,
     localVoiceEnabled: localVoiceSettings().enabled === true,
     electron: !!window.jarvisAPI
   }, lang);

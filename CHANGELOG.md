@@ -1,5 +1,21 @@
 # Histórico de versões
 
+## v0.37.0 — 24/12/2026
+
+- **Briefing com personalidade:** abre com uma frase que depende da hora, com um pouco de
+  sarcasmo, e termina com uma mensagem ligada aos seus projetos ou treinos. As frases se
+  revezam por dia. De madrugada ele manda dormir e fala só o essencial. Com o sarcasmo em
+  zero nas Settings, ou com dor ou doença nas notas, não há piada.
+- **Nova ordem:** e-mail, lembretes e agenda, Garmin e treinos, notícias, clima, projetos,
+  agentes e pendências.
+- **E-mail:** o Gmail pode ser conectado em Settings, só para leitura. Entram remetente e
+  assunto do que o próprio Gmail marcou como importante. Vem desligado.
+- **Treinos:** quilômetros corridos, musculação da semana e último treino, lidos do Garmin.
+- **Projetos e agentes:** próximo passo, prazo e impedimento de cada projeto; o que os
+  agentes fazem, concluíram ou deixaram para revisão.
+- **JARVIS a par de você:** projetos ativos e treinos acompanham toda conversa por texto e
+  voz. Ficam no banco local, em um novo cartão no painel Projetos.
+
 ## v0.36.0 — 24/12/2026
 
 - **Briefing do dia:** lembretes, agenda, clima, metas, Garmin e notícias em um só

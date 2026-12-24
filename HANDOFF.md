@@ -2,9 +2,48 @@
 
 Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
 
-## v0.36.0: briefing do dia e lembretes (Claude, 24/12/2026)
+## v0.37.0: briefing personalizado (Claude, 24/12/2026)
 
 **Situação:** em pull request. Aguarda teste no Mac, revisão do ChatGPT e autorização do fundador.
+**Base:** `main` em `76aaf6b` (v0.36.0).
+
+### O que mudou e por quê
+
+| Mudança | Motivo | Arquivos |
+| --- | --- | --- |
+| Abertura, comentários e fechamento conforme hora, treino e projetos | Pedido do fundador | `renderer/briefvoice.js`, `renderer/daybrief.js` |
+| Nova ordem, com projetos e agentes | Pedido do fundador | `renderer/daybrief.js`, `renderer/app.js`, `renderer/dashboard-ui.js` |
+| Gmail importante, só leitura | Pedido do fundador | `mail-reader.js`, `credentials.js`, `main.js`, `preload.js`, `renderer/index.html` |
+| Projetos e treinos em toda conversa | Pedido do fundador | `about-store.js`, `mnemonic-store.js`, `renderer/app.js` |
+
+### Decisões para conhecer
+
+- As frases são fixas e locais, em inglês e português. Nenhum modelo de IA escreve o briefing.
+- O Gmail é lido por IMAP com senha de app, em modo `EXAMINE`. O corpo das mensagens nunca
+  é pedido, e códigos de verificação no assunto são ocultados. O critério de importante é o
+  do Gmail. A senha fica cifrada e não chega à janela.
+- `about_me` e `about_imports` são tabelas novas. Nenhuma tabela existente mudou.
+- `~/.config/jarvis/about.json`, fora do repositório, só acrescenta projetos e treinos que
+  ainda não existem, uma vez por arquivo.
+- Projetos e treinos seguem a mesma chave de contexto da memória local (painel Memória).
+
+### Limitações
+
+- Testado no Electron em Linux, com Garmin, clima, notícias e e-mail simulados. O leitor de
+  e-mail foi testado contra um servidor simulado, nunca contra o Gmail real.
+- Mensagens (WhatsApp, iMessage ou outras) ainda não entram.
+- Uma versão anterior aberta depois desta, ao salvar as chaves, remove a conexão do Gmail.
+- No briefing falado, remetente e assunto dos e-mails vão para a OpenAI junto com o texto.
+
+### O que o ChatGPT precisa revisar
+
+1. `renderer/briefvoice.js`: tom das frases nos dois idiomas.
+2. `mail-reader.js`: leitura das respostas IMAP e o que é ocultado no assunto.
+3. `renderer/daybrief.js`: tamanho do texto falado.
+
+## v0.36.0: briefing do dia e lembretes (Claude, 24/12/2026)
+
+**Situação:** na `main` desde 24/12/2026 (`76aaf6b`), com autorização do fundador. Falta revisão do ChatGPT e confirmação do teste no Mac.
 **Base:** `main` em `3b5ed11` (v0.35.0).
 
 ### O que mudou e por quê
