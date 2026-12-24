@@ -110,7 +110,8 @@ assert.ok(Object.isFrozen(SB.TEMPLATES) && SB.TEMPLATES.every(Object.isFrozen));
 // The vault:read cap is labelled, never silently truncated.
 const many = Array.from({ length: 200 }, (_, i) =>
   ({ path: 'Wiki/note-' + i + '.md', text: '' }));
-assert.strictEqual(SB.countVault(many).capped, true);
+assert.strictEqual(SB.countVault(many).capped, false); // 200 notes is no longer a limit
+assert.strictEqual(SB.countVault(many, 7).capped, true);
 // Wiki README is guidance (not a wiki note); Templates/ links are
 // boilerplate and never inflate the link count.
 const honest = SB.countVault([
@@ -122,9 +123,9 @@ assert.strictEqual(honest.wiki, 1);
 assert.strictEqual(honest.links, 3); // wiki readme+index count, template does not
 // Capped read: an unseen template is "not seen", never "missing".
 const cappedView = SB.composeSecondBrain({
-  notes: many, vaultState: 'connected', captureReady: true,
+  notes: many, skipped: 7, vaultState: 'connected', captureReady: true,
   lang: 'en', formal: true });
-assert.ok(/not seen in the first 200/.test(
+assert.ok(/not seen in the 200 notes read/.test(
   cappedView.sections.flatMap(x => x.lines).join('\n')));
 assert.ok(!/missing from vault/.test(
   cappedView.sections.flatMap(x => x.lines).join('\n')));
@@ -368,44 +369,45 @@ assert.ok(personality.includes('without repeating the captured thought'));
 
 // Version, test chain, README, changelog.
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.33.0');
-assert.ok(pkg.scripts.test.includes('test/secondbrain.test.js'));
+assert.strictEqual(pkg.version, '0.33.1');
+assert.ok(pkg.scripts.test.includes('test/*.test.js'));
 const readme = read('README.md');
 assert.ok(/Second brain — Obsidian vault upgrade \(v0\.10\.0\)/.test(readme));
 assert.ok(/no third-party code, skills or template text is\s+installed or copied/.test(readme));
 assert.ok(/previous local v0\.32 installation/.test(readme),
   'rollback must name the previous local v0.32 installation');
 const changelog = require('../renderer/changelog.js').CHANGELOG;
-assert.ok(/v0\.33\.0/.test(changelog[0].title));
-assert.ok(/v0\.32\.0/.test(changelog[1].title));
-assert.ok(/v0\.31\.0/.test(changelog[2].title));
-assert.ok(/v0\.30\.0/.test(changelog[3].title));
-assert.ok(/v0\.29\.2/.test(changelog[4].title));
-assert.ok(/v0\.29\.1/.test(changelog[5].title));
-assert.ok(/v0\.29\.0/.test(changelog[6].title));
-assert.ok(/v0\.28\.5/.test(changelog[7].title));
-assert.ok(/v0\.28\.4/.test(changelog[8].title));
-assert.ok(/v0\.28\.3/.test(changelog[9].title));
-assert.ok(/v0\.28\.2/.test(changelog[10].title));
-assert.ok(/v0\.28\.1/.test(changelog[11].title));
-assert.ok(/v0\.28\.0/.test(changelog[12].title));
-assert.ok(/v0\.27\.0/.test(changelog[13].title));
-assert.ok(/Jarvis → Muse bridge \(v0\.26\.0/.test(changelog[14].title));
-assert.ok(/Agent dispatch/.test(changelog[15].title) && /BBC\/CNN\/Fox/.test(changelog[15].title));
-assert.ok(/Answer like Jarvis \(v0\.24\.2/.test(changelog[16].title));
-assert.ok(/Boot hotfix \(v0\.24\.1/.test(changelog[17].title) && /scoutTask/.test(changelog[17].title));
-assert.ok(/Eyes \+ research \+ power/.test(changelog[18].title) && /v0\.24\.0/.test(changelog[18].title));
-assert.ok(/v0\.21\.0 Garmin live graphics/.test(changelog[21].title));
-assert.ok(/Gargantua reference black hole \(v0\.20\.0/.test(changelog[22].title));
-assert.ok(/Event Horizon black hole \(v0\.19\.0/.test(changelog[23].title));
-assert.ok(/Actually smart \+ ancient black hole \(v0\.18\.0/.test(changelog[24].title));
-assert.ok(/Black hole \+ clean shot \+ real charts \(v0\.17\.0/.test(changelog[25].title));
-assert.ok(/Living orb \(v0\.16\.0/.test(changelog[26].title));
-assert.ok(/Clean front end \+ right rail \(v0\.15\.0/.test(changelog[27].title));
-assert.ok(/Morning identity \+ verdict ritual \(v0\.14\.0/.test(changelog[28].title));
-assert.ok(/Clean remake from zero \(v0\.13\.0/.test(changelog[29].title));
-assert.ok(/Light mountain-god design \(v0\.12\.0/.test(changelog[30].title));
-assert.ok(/Mountain-temple scene \(v0\.11\.0/.test(changelog[31].title));
-assert.ok(/Fetch binding hotfix \(v0\.10\.1\)/.test(changelog[32].title));
-assert.ok(/Second brain vault upgrade \+ HUD \(v0\.10\.0/.test(changelog[33].title));
+assert.ok(/v0\.33\.1/.test(changelog[0].title));
+assert.ok(/v0\.33\.0/.test(changelog[1].title));
+assert.ok(/v0\.32\.0/.test(changelog[2].title));
+assert.ok(/v0\.31\.0/.test(changelog[3].title));
+assert.ok(/v0\.30\.0/.test(changelog[4].title));
+assert.ok(/v0\.29\.2/.test(changelog[5].title));
+assert.ok(/v0\.29\.1/.test(changelog[6].title));
+assert.ok(/v0\.29\.0/.test(changelog[7].title));
+assert.ok(/v0\.28\.5/.test(changelog[8].title));
+assert.ok(/v0\.28\.4/.test(changelog[9].title));
+assert.ok(/v0\.28\.3/.test(changelog[10].title));
+assert.ok(/v0\.28\.2/.test(changelog[11].title));
+assert.ok(/v0\.28\.1/.test(changelog[12].title));
+assert.ok(/v0\.28\.0/.test(changelog[13].title));
+assert.ok(/v0\.27\.0/.test(changelog[14].title));
+assert.ok(/Jarvis → Muse bridge \(v0\.26\.0/.test(changelog[15].title));
+assert.ok(/Agent dispatch/.test(changelog[16].title) && /BBC\/CNN\/Fox/.test(changelog[16].title));
+assert.ok(/Answer like Jarvis \(v0\.24\.2/.test(changelog[17].title));
+assert.ok(/Boot hotfix \(v0\.24\.1/.test(changelog[18].title) && /scoutTask/.test(changelog[18].title));
+assert.ok(/Eyes \+ research \+ power/.test(changelog[19].title) && /v0\.24\.0/.test(changelog[19].title));
+assert.ok(/v0\.21\.0 Garmin live graphics/.test(changelog[22].title));
+assert.ok(/Gargantua reference black hole \(v0\.20\.0/.test(changelog[23].title));
+assert.ok(/Event Horizon black hole \(v0\.19\.0/.test(changelog[24].title));
+assert.ok(/Actually smart \+ ancient black hole \(v0\.18\.0/.test(changelog[25].title));
+assert.ok(/Black hole \+ clean shot \+ real charts \(v0\.17\.0/.test(changelog[26].title));
+assert.ok(/Living orb \(v0\.16\.0/.test(changelog[27].title));
+assert.ok(/Clean front end \+ right rail \(v0\.15\.0/.test(changelog[28].title));
+assert.ok(/Morning identity \+ verdict ritual \(v0\.14\.0/.test(changelog[29].title));
+assert.ok(/Clean remake from zero \(v0\.13\.0/.test(changelog[30].title));
+assert.ok(/Light mountain-god design \(v0\.12\.0/.test(changelog[31].title));
+assert.ok(/Mountain-temple scene \(v0\.11\.0/.test(changelog[32].title));
+assert.ok(/Fetch binding hotfix \(v0\.10\.1\)/.test(changelog[33].title));
+assert.ok(/Second brain vault upgrade \+ HUD \(v0\.10\.0/.test(changelog[34].title));
 

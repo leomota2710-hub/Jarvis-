@@ -6,6 +6,7 @@
 // Works in renderer and Node (tests).
 (function (global) {
   'use strict';
+  const userName = () => (global.JarvisUser || (typeof require === 'function' ? require('./username.js') : null))?.name() || 'User';
 
   // ---------- avatar colours ----------
   // Presets recolour the orb/humanoid accent. A custom hex (Settings
@@ -167,7 +168,7 @@
   function connectionsSummary(model, lang, formal) {
     const c = (model && model.counts) || {};
     const n = (v) => Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) : 0;
-    const who = formal === false ? 'User' : (lang === 'pt' ? 'senhor' : 'Sir');
+    const who = formal === false ? userName() : (lang === 'pt' ? 'senhor' : 'Sir');
     return lang === 'pt'
       ? 'Ligações: ' + n(c.configured) + ' configuradas nesta app, ' + n(c.viaMuse) +
         ' via chat do Muse (não ligadas aqui dentro). Sem fingir, ' + who + '.'

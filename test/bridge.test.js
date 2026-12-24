@@ -124,8 +124,8 @@ assert.ok(/announceBridgeResults\(\)/.test(app), 'result notice after vault load
 const index = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'index.html'), 'utf8');
 assert.ok(/<script src="bridge\.js"><\/script>/.test(index), 'bridge.js loaded');
 const pkg = require('../package.json');
-assert.strictEqual(pkg.version, '0.33.0');
-assert.ok(/bridge\.test\.js/.test(pkg.scripts.test), 'bridge tests in npm test');
+assert.strictEqual(pkg.version, '0.33.1');
+assert.ok(/test\/\*\.test\.js/.test(pkg.scripts.test), 'npm test runs every suite');
 const changelog = fs.readFileSync(
   path.join(__dirname, '..', 'renderer', 'changelog.js'), 'utf8');
 assert.ok(/v0\.26\.0/.test(changelog) && /2026-12-22/.test(changelog));
@@ -162,7 +162,7 @@ assert.ok(!/'SENT'|'ENVIADO'/.test(app), 'handoff never labelled sent in UI');
 assert.ok(/runVaultSync\(settings\.vaultPath\)/.test(app), 'auto-send captures vault');
 assert.ok(/queueFail/.test(app), 'failed handoff append reported honestly');
 const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-assert.ok(/text\.slice\(-20000\)/.test(main), 'tasks.md tail-read');
+// tasks.md tail-read: covered by behaviour in vault-read.test.js
 const sync = fs.readFileSync(path.join(__dirname, '..', 'sync.js'), 'utf8');
 assert.ok(/secret-shaped|looks like a secret/.test(sync), 'sync refuses secret files');
 

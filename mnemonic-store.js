@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const B=require('./renderer/brain'),I=require('./renderer/intelligence'),R=require('./renderer/reflection');
+const Backup=require('./memory-backup');
 const TYPES=['personal','episodic','strategic','operational','reflective'];
 const MAX=600;
 function cleanText(value){
@@ -24,7 +25,7 @@ function candidate(text){
  ];
  const hit=rules.find(([_,re])=>re.test(plain));return hit?{kind:hit[0],text:s}:null;
 }
-function createStore(dir){
+function createStore(dir,now=()=>new Date()){
  // Electron bundles Node 22+. Lazy require, so unsupported installs keep the
  // previous vault functionality; never fall back to writing unprotected files.
  const {DatabaseSync}=require('node:sqlite');
@@ -37,6 +38,21 @@ function createStore(dir){
  if(!fs.existsSync(file)){const fd=fs.openSync(file,'wx',0o600);fs.closeSync(fd);}
  fs.chmodSync(file,0o600);
  const db=new DatabaseSync(file);
+ // Safety copy before any schema statement or write of this session, then one
+ // per day while the app stays open. A failed copy never blocks the memory.
+ const backupFolder=path.join(folder,'backups');
+ let backupDay='',backupError=false;
+ function safetyCopy(){
+  const at=now(),day=Backup.dayKey(at);
+  if(day===backupDay)return;
+  backupDay=day;
+  try{Backup.backupDaily(db,backupFolder,at);backupError=false;}catch{backupError=true;}
+ }
+ function backupStatus(){
+  const all=Backup.listBackups(backupFolder),last=all.at(-1);
+  return {ok:true,count:all.length,last:last?last.slice(7,17):null,failed:backupError};
+ }
+ safetyCopy();
  db.exec(`PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON;
  CREATE TABLE IF NOT EXISTS memories(id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL,
  hash TEXT UNIQUE NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','approved')), source TEXT NOT NULL,
@@ -86,6 +102,8 @@ function createStore(dir){
   return out;
  }
  function dispatch(action,payload){
+  safetyCopy();
+  if(action==='backup-status')return backupStatus();
   if(typeof action==='string'&&action.startsWith('core-'))return core(action,payload);
   if(typeof action==='string'&&action.startsWith('strategy-')){
    if(action==='strategy-context'&&!prefs().context)return {ok:true,notes:[]};
@@ -113,6 +131,6 @@ function createStore(dir){
   if(action==='retrieve')return {ok:true,notes:retrieve(payload?.query,payload?.maxChars)};
   return fail('invalid');
  }
- return {dispatch,close:()=>db.close()};
+ return {dispatch,exportData:()=>Backup.exportData(db,now()),close:()=>db.close()};
 }
 module.exports={createStore,candidate,cleanText,TYPES};

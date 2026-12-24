@@ -1,5 +1,7 @@
 (function (global) {
   'use strict';
+  // Optional like the other helpers: the placeholder survives a load failure.
+  const you = () => (global.JarvisUser || (typeof require === 'function' ? require('./username.js') : null))?.you() ?? '';
 
   function bindFetch(fetchImpl) {
     return typeof fetchImpl === 'function' ? fetchImpl.bind(global) : fetchImpl;
@@ -239,7 +241,7 @@
     async connect() {
       if (this._connecting || this.connected) return;
       if (!String(this.opts.apiKey || '').trim()) {
-        const e = new Error('Realtime voice needs your ChatGPT (OpenAI) key, User. Add it in Settings — typing works without it.');
+        const e = new Error('Realtime voice needs your ChatGPT (OpenAI) key' + you() + '. Add it in Settings — typing works without it.');
         e.fatal = true; this._setState('error'); this._fail(e, true);
         this._fallback(e, 'no-api-key', 0); throw e;
       }
@@ -311,8 +313,8 @@
     }
 
     async _connectOnce() {
-      if (!this._PC) { const e = new Error('WebRTC is not available here, User.'); e.fatal = true; throw e; }
-      if (!this._gum) { const e = new Error('No microphone access here, User.'); e.fatal = true; throw e; }
+      if (!this._PC) { const e = new Error('WebRTC is not available here' + you() + '.'); e.fatal = true; throw e; }
+      if (!this._gum) { const e = new Error('No microphone access here' + you() + '.'); e.fatal = true; throw e; }
       const ephemeral = await this._mintClientSecret();
       if (this._closed) throw new Error('Realtime voice stopped.');
 
@@ -378,8 +380,8 @@
             echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
         } catch (err) {
           const e = new Error(err && err.name === 'NotAllowedError'
-            ? 'Microphone is blocked for Jarvis, User. Allow it in System Settings > Privacy & Security > Microphone.'
-            : 'Could not open the microphone, User: ' + ((err && err.message) || err));
+            ? 'Microphone is blocked for Jarvis' + you() + '. Allow it in System Settings > Privacy & Security > Microphone.'
+            : 'Could not open the microphone' + you() + ': ' + ((err && err.message) || err));
           e.fatal = true; e.cause = err; throw e;
         }
       }

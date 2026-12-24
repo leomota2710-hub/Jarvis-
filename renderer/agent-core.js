@@ -31,6 +31,7 @@ async function execute(opts){
   const result=await opts.request(start.prompt);
   if(result&&!result.demo){try{opts.record?.(result);}catch{}}
   if(result?.truncated)return await finish({ok:false,error:'truncated',cost:result.costUsd});
+  if(result?.refused)return await finish({ok:false,error:'provider',cost:result.costUsd});
   if(!result||result.demo||!String(result.text||'').trim()||result.text==='(empty reply)')return await finish({ok:false,error:'empty'});
   const saved=await finish({ok:true,result:result.text,cost:result.costUsd});
   if(!saved.ok)await finish({ok:false,error:'unavailable'});

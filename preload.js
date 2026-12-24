@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   loadCredentials: () => ipcRenderer.invoke('credentials:load'),
   saveCredentials: (values) => ipcRenderer.invoke('credentials:save', values),
   mnemonic: (action, payload) => ipcRenderer.invoke('mnemosyne:action', action, payload),
+  exportMemory: (lang) => ipcRenderer.invoke('mnemosyne:export', lang === 'pt' ? 'pt' : 'en'),
   pickVault: () => ipcRenderer.invoke('vault:pick'),
   readVault: (vaultPath) => ipcRenderer.invoke('vault:read', vaultPath),
   appendJournal: (payload) => ipcRenderer.invoke('vault:appendJournal', payload),

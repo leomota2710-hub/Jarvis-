@@ -1,6 +1,7 @@
 'use strict';
 const assert = require('assert');
 const V = require('../renderer/voice.js');
+const { fakeVoice } = require('./helpers/fake-voice');
 
 class FakeFormData {
   constructor() { this.fields = {}; }
@@ -67,31 +68,42 @@ const blob = (type) => ({ size: 1234, type });
   assert.strictEqual(V.cleanForSpeech('**Hey** User [link](https://x.com) `code`'), 'Hey User link code');
   assert.deepStrictEqual(V.chunkForSpeech('One. Two.'), ['One. Two.']);
   assert.ok(V.chunkForSpeech('word '.repeat(400)).every(c => c.length <= 901));
-  let ttsSeen;
-  const ttsOk = async (url, opts) => {
-    ttsSeen = { url, auth: opts.headers.authorization, body: JSON.parse(opts.body) };
-    return { ok: true, status: 200, headers: { get: () => 'audio/mpeg' },
-             arrayBuffer: async () => new Uint8Array([1,2,3]).buffer };
-  };
-  const sp = await V.synthesizeSpeech({ text: 'Hello User', apiKey: 'sk-test', fetchImpl: ttsOk });
-  assert.strictEqual(ttsSeen.url, 'https://api.openai.com/v1/audio/speech');
-  assert.strictEqual(ttsSeen.body.model, 'gpt-4o-mini-tts');
-  assert.strictEqual(ttsSeen.body.voice, 'cedar');
-  assert.ok(/British/.test(ttsSeen.body.instructions));
-  assert.strictEqual(sp.audio.byteLength, 3);
-  // model gone -> tts-1 fallback (no instructions field); 429 no retry
-  const ttsModels = [];
-  const ttsGone = async (url, opts) => {
-    const b = JSON.parse(opts.body); ttsModels.push(b);
-    if (ttsModels.length === 1)
-      return { ok: false, status: 404, json: async () => ({ error: { code: 'model_not_found', message: 'deprecated' } }) };
-    return { ok: true, status: 200, headers: { get: () => 'audio/mpeg' },
-             arrayBuffer: async () => new Uint8Array([9]).buffer };
-  };
-  await V.synthesizeSpeech({ text: 'Hi', apiKey: 'k', fetchImpl: ttsGone });
-  assert.deepStrictEqual(ttsModels.map(b => b.model), ['gpt-4o-mini-tts', 'tts-1']);
-  assert.strictEqual(ttsModels[1].instructions, undefined);
-  assert.strictEqual(ttsModels[1].voice, 'onyx');
+  // Replies are read over the Realtime API; both ends are faked here.
+  const T = {};
+  T.ok = fakeVoice();
+  const sp = await V.synthesizeSpeech({ text: 'Hello User, what time is it?', apiKey: 'sk-test', ...T.ok });
+  assert.strictEqual(T.ok.seen.mintUrl, 'https://api.openai.com/v1/realtime/client_secrets');
+  assert.strictEqual(T.ok.seen.auth, 'Bearer sk-test');
+  assert.strictEqual(T.ok.seen.url, 'wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1-mini');
+  assert.deepStrictEqual(T.ok.seen.protocols, ['realtime', 'openai-insecure-api-key.ek_test'], 'the real key never reaches the socket');
+  assert.strictEqual(T.ok.seen.session.audio.output.voice, 'cedar');
+  assert.strictEqual(T.ok.seen.session.audio.input.turn_detection, null);
+  assert.match(T.ok.seen.session.instructions, /word for word/);
+  assert.match(T.ok.seen.session.instructions, /British/);
+  assert.match(T.ok.seen.event.response.input[0].content[0].text, /<read_aloud>Hello User, what time is it\?<\/read_aloud>/);
+  assert.strictEqual(sp.contentType, 'audio/wav');
+  assert.strictEqual(sp.modelUsed, 'gpt-realtime-2.1-mini');
+  const wav = Buffer.from(sp.audio);
+  assert.strictEqual(wav.toString('ascii', 0, 4) + wav.toString('ascii', 8, 12), 'RIFFWAVE');
+  assert.strictEqual(wav.readUInt32LE(24), 24000);
+  assert.deepStrictEqual([...wav.subarray(44)], [0, 1, 2, 3, 4, 5]);
+  assert.strictEqual(T.ok.seen.closed, 1);
+  // The retired Speech API models are gone, and nothing pricier replaces them.
+  assert.deepStrictEqual(V.TTS_MODELS, ['gpt-realtime-2.1-mini']);
+  // Answering the text instead of reading it is rejected, so the app falls back.
+  await assert.rejects(V.synthesizeSpeech({ text: 'Qual é a capital da França, senhor?', apiKey: 'k',
+    ...fakeVoice({ transcript: 'Paris is lovely in spring.' }) }), e => e.code === 'unfaithful');
+  const RA = require('../renderer/readaloud.js');
+  assert.ok(RA.isFaithful('Você correu 10 km em 52 minutos.', 'Você correu dez quilômetros em cinquenta e dois minutos.'));
+  assert.ok(!RA.isFaithful('Sim, senhor.', 'Sim, senhor. ' + 'E aproveito para acrescentar outra história longa. '.repeat(3)));
+  await assert.rejects(V.synthesizeSpeech({ text: 'Hi', apiKey: 'k', timeoutMs: 30, ...fakeVoice({ silent: true }) }), /timed out/);
+  await assert.rejects(V.synthesizeSpeech({ text: 'Hi', apiKey: 'k',
+    ...fakeVoice({ response: { status: 'failed', status_details: { error: { code: 'insufficient_quota', message: 'x' } } } }) }), /429/);
+  const stop = new AbortController(), stopped = fakeVoice({ silent: true });
+  const pending = V.synthesizeSpeech({ text: 'Hi', apiKey: 'k', signal: stop.signal, ...stopped });
+  setTimeout(() => stop.abort(), 10);
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.strictEqual(stopped.seen.closed, 1, 'stopping closes the paid request');
   const oldSettings={realtimeVoiceName:'echo',vaultPath:'/unchanged'};
   V.migrateVoiceSettings(oldSettings);
   assert.equal(oldSettings.realtimeVoiceName,'cedar');
@@ -99,13 +111,14 @@ const blob = (type) => ({ size: 1234, type });
   oldSettings.realtimeVoiceName='echo'; V.migrateVoiceSettings(oldSettings);
   assert.equal(oldSettings.realtimeVoiceName,'echo');
   assert.equal(V.normalizeVoiceProfile('unknown'),'cedar');
-  assert.equal(V.voiceForModel('gpt-4o-mini-tts','echo'),'echo');
-  await V.synthesizeSpeech({text:'Hello again',apiKey:'k',voice:'echo',fetchImpl:ttsOk});
-  assert.equal(ttsSeen.body.voice,'echo');
-  let ttsCalls = 0;
-  await assert.rejects(V.synthesizeSpeech({ text: 'Hi', apiKey: 'k',
-    fetchImpl: async () => { ttsCalls++; return { ok: false, status: 429, json: async () => ({ error: { message: 'x' } }) }; } }), /429/);
-  assert.strictEqual(ttsCalls, 1);
+  T.echo = fakeVoice();
+  await V.synthesizeSpeech({ text: 'Hello again', apiKey: 'k', voice: 'echo', ...T.echo });
+  assert.equal(T.echo.seen.session.audio.output.voice, 'echo');
+  for (const status of [401, 429]) {
+    const bad = fakeVoice({ status });
+    await assert.rejects(V.synthesizeSpeech({ text: 'Hi', apiKey: 'k', ...bad }), new RegExp(String(status)));
+    assert.deepStrictEqual([bad.seen.fetches, bad.seen.sockets], [1, 0]);
+  }
   await assert.rejects(V.synthesizeSpeech({ text: 'Hi', apiKey: '' }), /key/);
 
   // --- hands-free loop state machine ---
@@ -134,7 +147,7 @@ const blob = (type) => ({ size: 1234, type });
     blob: { size: 26 * 1024 * 1024, type: 'audio/webm' }, apiKey: 'k',
     FormDataImpl: FakeFormData, fetchImpl: ok }), /too long/);
   await assert.rejects(V.synthesizeSpeech({
-    text: 'word '.repeat(1000), apiKey: 'k', fetchImpl: ttsOk }), /too long/);
+    text: 'word '.repeat(1000), apiKey: 'k', ...fakeVoice() }), /too long/);
   assert.strictEqual(typeof V.ttsInstructions, 'function');
   assert.ok(/British/.test(V.ttsInstructions()));
 
@@ -145,23 +158,15 @@ const blob = (type) => ({ size: 1234, type });
   assert.match(V.ttsInstructions({ personality: { sarcasm: 10 } }), /Sarcasm 10\/10/);
   assert.match(V.ttsInstructions(), /refined British accent/i);
   assert.match(V.ttsInstructions(), /controlled pacing/i);
-  let ttsPersonality;
-  await V.synthesizeSpeech({ text: 'Very good, Sir.', apiKey: 'k',
-    personality: { sarcasm: 0, humour: 0, confidence: 3 },
-    fetchImpl: async (url, opts) => { ttsPersonality = JSON.parse(opts.body);
-      return { ok: true, status: 200, headers: { get: () => 'audio/mpeg' },
-               arrayBuffer: async () => new Uint8Array([1]).buffer }; } });
-  assert.match(ttsPersonality.instructions, /Sarcasm 0\/10/);
-  assert.match(ttsPersonality.instructions, /Confidence 3\/10/);
-  assert.match(ttsPersonality.instructions, /Do not add, omit or reword/);
+  T.traits = fakeVoice();
+  await V.synthesizeSpeech({ text: 'Very good, Sir.', apiKey: 'k', personality: { sarcasm: 0, humour: 0, confidence: 3 }, ...T.traits });
+  assert.match(T.traits.seen.session.instructions, /Sarcasm 0\/10/);
+  assert.match(T.traits.seen.session.instructions, /Confidence 3\/10/);
+  assert.match(T.traits.seen.session.instructions, /Do not add, omit or reword/);
   // Explicit instructions still win over personality-derived ones
-  let ttsExplicit;
-  await V.synthesizeSpeech({ text: 'Hi', apiKey: 'k', instructions: 'Whisper it.',
-    personality: { sarcasm: 10 },
-    fetchImpl: async (url, opts) => { ttsExplicit = JSON.parse(opts.body);
-      return { ok: true, status: 200, headers: { get: () => 'audio/mpeg' },
-               arrayBuffer: async () => new Uint8Array([1]).buffer }; } });
-  assert.strictEqual(ttsExplicit.instructions, 'Whisper it.');
+  T.explicit = fakeVoice();
+  await V.synthesizeSpeech({ text: 'Hi', apiKey: 'k', instructions: 'Whisper it.', personality: { sarcasm: 10 }, ...T.explicit });
+  assert.ok(T.explicit.seen.session.instructions.endsWith('\nWhisper it.'));
 
   // TTS fallback is delivery-only, never the generative voice prompt
   assert.match(V.TTS_FALLBACK_INSTRUCTIONS, /do not add words/i);

@@ -561,12 +561,10 @@ const { DEFAULTS, TRAIT_DEFS, TRAIT_KEYS, DEFAULT_TRAITS, CORE_PROMPT,
 
   // --- TTS wiring through voice.js (mock fetch, no paid call) ---
   const voice = require('../renderer/voice.js');
-  let ttsBody;
+  const voiceEnd = require('./helpers/fake-voice').fakeVoice();
   await voice.synthesizeSpeech({ text: 'Estou aqui, senhor.', apiKey: 'k',
-    personality: { sarcasm: 10, humour: 10 }, replyLanguage: 'pt-BR', serious: true,
-    fetchImpl: async (url, opts) => { ttsBody = JSON.parse(opts.body);
-      return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(4),
-        headers: { get: () => 'audio/mpeg' } }; } });
+    personality: { sarcasm: 10, humour: 10 }, replyLanguage: 'pt-BR', serious: true, ...voiceEnd });
+  const ttsBody = voiceEnd.seen.session;
   assert.match(ttsBody.instructions, /Brazilian Portuguese/);
   assert.match(ttsBody.instructions, /Sarcasm 0\/10/);
 

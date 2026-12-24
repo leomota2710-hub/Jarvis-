@@ -109,11 +109,11 @@
   // notes: [{path, text}] exactly as vault:read returns them.
   // Paths only for folder counts; text only to count [[wikilinks]].
   // No title or body text ever leaves this function.
-  const VAULT_READ_CAP = 200; // main.js vault:read bound
   function normPath(p) {
     return String(p || '').replace(/\\/g, '/').replace(/^\.\//, '').trim();
   }
-  function countVault(notes) {
+  // skipped: notes the vault read left out, as reported by vault-read.js.
+  function countVault(notes, skipped) {
     const list = (Array.isArray(notes) ? notes : [])
       .filter(n => n && typeof n.path === 'string' && normPath(n.path));
     const paths = list.map(n => normPath(n.path));
@@ -129,7 +129,8 @@
     }
     return {
       total: list.length,
-      capped: list.length >= VAULT_READ_CAP,
+      capped: Number(skipped) > 0,
+      skipped: Math.max(0, Number(skipped) || 0),
       inbox: inFolder('inbox'),
       // Daily capture files only (Inbox/README.md is guidance).
       inboxCaptures: lower.filter(p =>
@@ -217,14 +218,12 @@
     const pt = o.lang === 'pt';
     const who = address(o.lang, o.formal);
     const connected = o.vaultState === 'connected';
-    const counts = connected ? countVault(o.notes) : null;
+    const counts = connected ? countVault(o.notes, o.skipped) : null;
     const templates = connected ? templateStates(o.notes)
       : TEMPLATES.map(t => Object.assign({}, t, { present: null }));
     const honesty = pt
-      ? 'Contagens só de ficheiros reais do cofre lidos pela app (primeiras ' +
-        VAULT_READ_CAP + ' notas); títulos e texto das notas nunca aparecem aqui. A wiki é proposta pela IA e aprovada por ti — nada é criado, reescrito ou apagado sem o teu OK.'
-      : 'Counts only from real vault files the app read (first ' +
-        VAULT_READ_CAP + ' notes); note titles and text never appear here. The wiki is AI-proposed and approved by you — nothing is created, rewritten or deleted without your OK.';
+      ? 'Contagens só de ficheiros reais do cofre lidos pela app; títulos e texto das notas nunca aparecem aqui. A wiki é proposta pela IA e aprovada por ti — nada é criado, reescrito ou apagado sem o teu OK.'
+      : 'Counts only from real vault files the app read; note titles and text never appear here. The wiki is AI-proposed and approved by you — nothing is created, rewritten or deleted without your OK.';
     let summary;
     if (!connected) {
       summary = pt
@@ -257,7 +256,7 @@
     } else {
       summary = pt
         ? 'Segundo cérebro ligado, ' + who + ': ' + counts.total + ' notas lidas' +
-          (counts.capped ? ' (limite da app: primeiras ' + VAULT_READ_CAP + ')' : '') +
+          (counts.capped ? ' (limite da app: ' + counts.skipped + ' ficaram de fora)' : '') +
           ', ' + counts.inboxCaptures + ' dias de captura na inbox, ' +
           counts.templatesPresent + ' de ' + counts.templatesTotal + ' modelos presentes, ' +
           counts.wiki + ' notas wiki e ' + counts.links + ' ligações entre notas. ' +
@@ -265,7 +264,7 @@
             ? 'Diz "captura: <pensamento>" e eu guardo-o na inbox.'
             : 'A captura está desligada (escrita no cofre off ou sem app Mac).')
         : 'Second brain connected, ' + who + ': ' + counts.total + ' notes read' +
-          (counts.capped ? ' (app cap: first ' + VAULT_READ_CAP + ')' : '') +
+          (counts.capped ? ' (app limit: ' + counts.skipped + ' left out)' : '') +
           ', ' + counts.inboxCaptures + ' inbox capture days, ' +
           counts.templatesPresent + ' of ' + counts.templatesTotal + ' templates present, ' +
           counts.wiki + ' wiki notes and ' + counts.links + ' links between notes. ' +
@@ -282,7 +281,7 @@
         title: pt ? 'Segundo cérebro' : 'Second brain',
         lines: connected ? [
           counts.total + (pt ? ' notas' : ' notes') +
-            (counts.capped ? (pt ? ' (primeiras ' + VAULT_READ_CAP + ')' : ' (first ' + VAULT_READ_CAP + ')') : ''),
+            (counts.capped ? (pt ? ' (' + counts.skipped + ' de fora)' : ' (' + counts.skipped + ' left out)') : ''),
           counts.inboxCaptures + (pt ? ' dias de captura na inbox' : ' inbox capture days'),
           counts.templatesPresent + '/' + counts.templatesTotal + (pt ? ' modelos' : ' templates'),
           counts.wiki + (pt ? ' notas wiki' : ' wiki notes'),
@@ -305,8 +304,8 @@
            : 'Connected — counts from real files read just now.',
         counts.total + (pt ? ' notas lidas' : ' notes read') +
           (counts.capped
-            ? (pt ? ' (limite da app: primeiras ' + VAULT_READ_CAP + '; pode haver mais)'
-                  : ' (app cap: first ' + VAULT_READ_CAP + '; there may be more)')
+            ? (pt ? ' (limite da app: ' + counts.skipped + ' ficaram de fora)'
+                  : ' (app limit: ' + counts.skipped + ' left out)')
             : ''),
         counts.links + (pt ? ' ligações [[wikilinks]] entre notas'
                            : ' [[wikilinks]] between notes')
@@ -341,9 +340,9 @@
           ? (pt ? 'pronto no vault-template' : 'ready in vault-template')
           : t.present ? (pt ? 'presente no cofre' : 'present in vault')
           : (counts && counts.capped)
-            // Beyond the first-200 read it may exist unseen: say so.
-            ? (pt ? 'não visto nas primeiras ' + VAULT_READ_CAP + ' notas lidas'
-                  : 'not seen in the first ' + VAULT_READ_CAP + ' notes read')
+            // Among the notes left out it may exist unseen: say so.
+            ? (pt ? 'não visto nas ' + counts.total + ' notas lidas'
+                  : 'not seen in the ' + counts.total + ' notes read')
             : (pt ? 'em falta no cofre — copia de vault-template/'
                   : 'missing from vault — copy from vault-template/')))
     });
@@ -383,7 +382,7 @@
   Object.freeze(TEMPLATES);
 
   const api = {
-    TEMPLATES, VAULT_READ_CAP, MAX_THOUGHT_CHARS, detectCommand, captureCaptionLang,
+    TEMPLATES, MAX_THOUGHT_CHARS, detectCommand, captureCaptionLang,
     showcaseUserCaption, showcaseAckCaption, countVault,
     templateStates, askThoughtLine, captureSavedLine,
     captureRefusedLine, captureEntry, composeSecondBrain

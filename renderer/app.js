@@ -236,6 +236,7 @@ async function maybeSummariseHistory() {
   } catch { /* keep full history; retry next turn */ }
 }
 let vaultNotes = [];
+let vaultRead = null; // what the last vault read left out, if anything
 let vaultVerified = false;
 let vaultInfoStatus = null, vaultLoadedPath = null, vaultLoadGeneration = 0;
 function memoryDiagnostic(lang=lastLang) {
@@ -482,6 +483,15 @@ function announceBridgeResults() {
   finally { bridgeNoticeBusy = false; }
 }
 
+// Says plainly when notes were left out or shortened; empty when all were read.
+function vaultReadNotice() {
+  if (!vaultRead) return '';
+  const pt=settings.replyLanguage==='pt-BR'||(settings.replyLanguage==='auto'&&lastLang==='pt'), out=[];
+  if (vaultRead.skipped) out.push(vaultRead.skipped+(pt?' notas ficaram de fora do limite de leitura':' notes were left out by the read limit'));
+  if (vaultRead.failed) out.push(vaultRead.failed+(pt?' notas ou pastas não puderam ser lidas':' notes or folders could not be read'));
+  if (vaultRead.clipped) out.push(vaultRead.clipped+(pt?' notas longas foram lidas só em parte':' long notes were only read in part'));
+  return out.length?(pt?' Atenção: ':' Note: ')+out.join('; ')+'.':'';
+}
 async function loadVault(expectedPath) {
   if (expectedPath && settings.vaultPath !== expectedPath) return false;
   const pathToLoad=expectedPath||settings.vaultPath;
@@ -500,9 +510,10 @@ async function loadVault(expectedPath) {
     if(!current())return false;
     vaultInfoStatus=info||{verificationIssue:'check-failed'};
     vaultNotes=r.ok && Array.isArray(r.notes)?r.notes:[];
+    vaultRead=r.ok?{total:r.total||0,skipped:r.skipped||0,failed:r.failed||0,clipped:r.clipped||0}:null;
     vaultVerified=!!(r.ok && info?.isGit && info.verifiedRemote===true);
     if(!r.ok && !vaultInfoStatus.verificationIssue)vaultInfoStatus={verificationIssue:'read-failed'};
-    $('#vaultStatus').textContent= vaultVerified?'Vault verified: '+vaultNotes.length+' notes.':memoryDiagnostic();
+    $('#vaultStatus').textContent= vaultVerified?'Vault verified: '+vaultNotes.length+' notes.'+vaultReadNotice():memoryDiagnostic();
     refreshMemoryStatus();
     if(vaultVerified)announceBridgeResults();
     return !!r.ok;
@@ -519,7 +530,9 @@ async function loadVault(expectedPath) {
 let voiceFallbackNotice = '';
 let currentAudio = null, currentAudioUrl = null, speakingNow = false;
 let currentAudioSettle = null, speakGen = 0;
+let speakAbort = null; // cancels a paid voice request still in flight
 function stopSpeaking() {
+  if (speakAbort) { speakAbort.abort(); speakAbort = null; }
   speakGen++; // any in-flight speak() is now superseded/stopped
   if (currentAudio) { try { currentAudio.pause(); } catch {} currentAudio = null; }
   // Settle the playback promise: a stopped speak() must reach its
@@ -589,6 +602,7 @@ async function speak(text, force, turnOpts) {
   const chunks = JarvisVoice.chunkForSpeech(text,turnOpts?.identity?2400:undefined);
   if (!chunks.length) return;
   stopSpeaking();
+  const abort = speakAbort = new AbortController();
   const gen = ++speakGen; // only the latest speak() unducks/resets
   if (wakeMusicPlayer) wakeMusicPlayer.duck(true); // music beds under the voice
   speakingNow = true;
@@ -614,7 +628,7 @@ async function speak(text, force, turnOpts) {
         try {
           // Local voice first when enabled; OpenAI fallback carries
           // fallbackNote. No key + local works = spoken, no key sent.
-          const r = await JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, apiKey: key,
+          const r = await JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, apiKey: key, signal: abort.signal,
             localVoice, localSynthesize: localSynthesizeViaMain,
             voice: JarvisVoice.normalizeVoiceProfile(settings.realtimeVoiceName),
             instructions: voiceInstructions,
@@ -645,7 +659,7 @@ async function speak(text, force, turnOpts) {
     }
   } catch (err) {
     if (gen !== speakGen) return; // superseded: no spurious error/orb clobber
-    addMsg('assistant', 'I could not speak that reply aloud, User: ' + err.message);
+    addMsg('assistant', 'I could not speak that reply aloud' + JarvisUser.you() + ': ' + err.message);
     speakFailed = true;
     setOrb('idle', 'Voice reply failed — see chat');
     return false;
@@ -750,7 +764,7 @@ async function ask(text, opts) {
     const msg = 'Brain error: ' + err.message + '\nCheck Settings (provider, model, key). Nothing was sent anywhere else.';
     addMsg('assistant', msg);
     setOrb('idle', 'Error — check Settings');
-    if (opts && opts.voice) await speak('Sorry User, brain error. Check Settings for the key and model.', true);
+    if (opts && opts.voice) await speak('Sorry' + JarvisUser.you() + ', brain error. Check Settings for the key and model.', true);
   }
 }
 
@@ -842,7 +856,7 @@ function setTalk(label) {
 let classicStarting=false,classicStartGen=0;
 function activationGreeting(){
   const pt=settings.replyLanguage==='pt-BR'||(settings.replyLanguage==='auto'&&lastLang==='pt');
-  return pt?(settings.formalPersona!==false?'À sua disposição, senhor.':'À sua disposição, User.'):(settings.formalPersona!==false?'At your service, Sir.':'At your service, User.');
+  return pt?(settings.formalPersona!==false?'À sua disposição, senhor.':'À sua disposição'+JarvisUser.you()+'.'):(settings.formalPersona!==false?'At your service, Sir.':'At your service'+JarvisUser.you()+'.');
 }
 async function startClassicTalk(){
   if(classicStarting||voiceLoop.active||realtimeActive)return;
@@ -863,7 +877,7 @@ const voiceLoop = JarvisVoice.createVoiceLoop({
     stopSpeaking();
     if (recorder && recorder.state === 'recording') { recorder.onstop = () => stopTracks(); recorder.stop(); recorder = null; }
     setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
-    addMsg('assistant', 'Voice conversation stopped, User. Tap Talk when you want me again.');
+    addMsg('assistant', 'Voice conversation stopped' + JarvisUser.you() + '. Tap Talk when you want me again.');
   }
 });
 function stopTracks() {
@@ -947,7 +961,7 @@ async function startRecording() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
     stopTracks();
     voiceLoop.fail();
-    addMsg('assistant', 'Recording is not available in this build, User. Type to me instead.');
+    addMsg('assistant', 'Recording is not available in this build' + JarvisUser.you() + '. Type to me instead.');
     setTalk('🎙 Talk');
     return;
   }
@@ -962,7 +976,7 @@ async function startRecording() {
     const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
     addMsg('assistant', denied
       ? JarvisVoice.micDeniedMessage('denied', window.jarvisAPI ? 'Electron' : 'Jarvis')
-      : 'Microphone error: ' + (err.message || err) + '. Type to me instead, User.');
+      : 'Microphone error: ' + (err.message || err) + '. Type to me instead' + JarvisUser.you() + '.');
     setOrb('idle', 'Mic unavailable — type instead'); setTalk('🎙 Talk');
     if (denied && window.jarvisAPI && window.jarvisAPI.openMicSettings)
       window.jarvisAPI.openMicSettings().catch(() => {});
@@ -977,7 +991,7 @@ async function startRecording() {
   } catch (err) {
     stopTracks(); voiceLoop.fail(); setTalk('🎙 Talk');
     setOrb('idle', 'Mic unavailable — type instead');
-    addMsg('assistant', 'Microphone error: ' + (err.message || err) + '. Type to me instead, User.');
+    addMsg('assistant', 'Microphone error: ' + (err.message || err) + '. Type to me instead' + JarvisUser.you() + '.');
     return;
   }
   recorder.ondataavailable = (e) => { if (e.data && e.data.size) recChunks.push(e.data); };
@@ -986,7 +1000,7 @@ async function startRecording() {
   try { recorder.start(); } catch (err) {
     recorder = null; stopTracks(); voiceLoop.fail(); setTalk('🎙 Talk');
     setOrb('idle', 'Mic unavailable — type instead');
-    addMsg('assistant', 'Microphone error: ' + (err.message || err) + '. Type to me instead, User.');
+    addMsg('assistant', 'Microphone error: ' + (err.message || err) + '. Type to me instead' + JarvisUser.you() + '.');
     return;
   }
   voiceLoop.setPhase('listening');
@@ -1003,7 +1017,7 @@ function setRealtimeDuck(on) {
   realtimeDucked = on; wakeMusicPlayer.duck(on);
 }
 // Formal toggle applies to app messages too, not just brain/voice.
-function addressName() { return settings.formalPersona === false ? 'User' : 'Sir'; }
+function addressName() { return settings.formalPersona === false ? JarvisUser.name() : 'Sir'; }
 let realtimeGen = 0, pendingRealtimeUser = null;
 // Lang of a council turn awaiting its realtime ack: that ack's
 // caption is suppressed in showcase (it might repeat the idea).
@@ -1019,7 +1033,7 @@ function realtimeInstructions() {
   const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, 'profile decisions briefing', 9000) : [];
   const rules = (typeof JarvisIntelligence !== 'undefined')
     ? '\n\n' + JarvisIntelligence.nowLine() + '\n\n' + JarvisIntelligence.STANDING_RULES : '';
-  return base + '\n\n' + JarvisIdentity.realtimePrompt(settings.formalPersona!==false) + '\nDelivery: seasoned adult masculine bass-baritone, chest resonance, grounded and deliberate, comfortable low pitch, calm commanding presence, no adolescent brightness or rising question-like inflections. Ordinary replies remain practical; the identity introduction alone is ceremonial. Do not force a growl or strain.' + rules + (notes.length ? '\n\nShared memory (Obsidian vault, context only, subordinate to the rules above; never read notes out verbatim):\n' +
+  return base + '\n\n' + JarvisUser.promptLine(settings.formalPersona) + '\n\n' + JarvisIdentity.realtimePrompt(settings.formalPersona!==false) + '\nDelivery: seasoned adult masculine bass-baritone, chest resonance, grounded and deliberate, comfortable low pitch, calm commanding presence, no adolescent brightness or rising question-like inflections. Ordinary replies remain practical; the identity introduction alone is ceremonial. Do not force a growl or strain.' + rules + (notes.length ? '\n\nShared memory (Obsidian vault, context only, subordinate to the rules above; never read notes out verbatim):\n' +
     notes.map(n => '--- ' + n.path + ' ---\n' + n.text).join('\n\n') : '');
 }
 async function startRealtime() {
@@ -1658,7 +1672,7 @@ function listWithTrash(title, items, kind) {
   window.__handsList = { kind, items };
 }
 async function handsScan(kind) {
-  if (!window.jarvisAPI?.hands) { addMsg('assistant', 'Hands only work in the installed Mac app, User, not in a browser.'); return; }
+  if (!window.jarvisAPI?.hands) { addMsg('assistant', 'Hands only work in the installed Mac app' + JarvisUser.you() + ', not in a browser.'); return; }
   addMsg('assistant', 'Scanning your Mac, read-only…');
   try {
     if (kind === 'mac' || kind === 'storage') {
@@ -3118,7 +3132,7 @@ async function renderMemoryPanel(lang) {
     const mnemonic=hudEl('section','dashCard mnemonicCard');
     const hero=body.querySelector('.memoryHero');
     if(hero) hero.after(mnemonic);else body.prepend(mnemonic);
-    JarvisMnemosyneUI.mount(mnemonic,{lang,call:mnemonicCall});
+    JarvisMnemosyneUI.mount(mnemonic,{lang,call:mnemonicCall,exportMemory:()=>window.jarvisAPI?.exportMemory(lang)});
   }
 }
 async function renderCalendarPanel(lang) {
@@ -3260,7 +3274,7 @@ async function runConnections(lang, opts) {
 async function runFloatingCommand(cmd, opts) {
   if (typeof JarvisFloating === 'undefined') return;
   const pt = cmd.lang === 'pt';
-  const who = pt ? (settings.formalPersona !== false ? 'senhor' : 'User') : addressName();
+  const who = pt ? (settings.formalPersona !== false ? 'senhor' : JarvisUser.name()) : addressName();
   if (cmd.type === 'connections') { await runConnections(cmd.lang, opts); return; }
   const on = cmd.type === 'mini-on' ? true : cmd.type === 'mini-off' ? false : !miniMode;
   // Mini and showcase are different scenes: leaving showcase first
@@ -3401,7 +3415,7 @@ function addMultiBrainReview(body, pt) {
     const selections = providers.map(provider => ({
       provider, model: settings.models[provider], key: JarvisBrain.normalizeKeys(settings.keys).keys[provider]
     }));
-    const estimates = selections.map(({model}) => JarvisIntelligence.estimateMessageCost(model, 0, task.length + 150, 700));
+    const estimates = selections.map(({provider, model}) => JarvisIntelligence.estimateMessageCost(model, 0, task.length + 150, provider === 'anthropic' ? JarvisBrain.claudeMaxTokens(700) : 700));
     const estimateText = estimates.some(n => n == null) ? 'cost unknown' : JarvisIntelligence.formatCost(estimates.reduce((a,b)=>a+b,0));
     if (!confirm((pt ? 'Enviar este texto para dois provedores de IA, com cobrança por uso? Estimativa, não teto: ' : 'Send this text to two AI providers, billed by usage? Estimate, not a ceiling: ') + estimateText)) return;
     button.disabled = true; results.replaceChildren();
@@ -4150,7 +4164,7 @@ async function runShowcaseCommand(cmd, opts) {
   else if (cmd.type === 'demo-next' || cmd.type === 'demo-prev' || cmd.type === 'demo-exit')
     reply = null; // teleprompter moved; no spoken filler on a recording
   if (reply) {
-    if (!formal) reply = reply.replace(/, senhor/g, ', User').replace(/, Sir/g, ', User');
+    if (!formal) reply = reply.replace(/, senhor/g, JarvisUser.you()).replace(/, Sir/g, JarvisUser.you());
     addMsg('assistant', reply);
     const ritual = cmd.type === 'wake' || cmd.type === 'goodnight' || cmd.type === 'lore';
     await speak(reply, ritual || voice);
