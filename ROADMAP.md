@@ -19,3 +19,4 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 4. **Aplicativo nativo para Mac:** ícone, abertura sem Terminal e atualizações simples.
 5. **Estúdio de conteúdo:** agentes de pesquisa, roteiro, edição e análise.
 6. **Autonomia avançada:** agentes coordenados, com supervisão humana.
+   - [ ] v0.35.0: Claude no comando dos agentes (aguarda revisão e teste no Mac)

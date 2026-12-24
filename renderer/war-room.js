@@ -9,7 +9,15 @@ const IDENTITIES={
  analyst:{mark:'⌁',color:'#80c9a7',pt:'Análise',en:'Analysis'},
  builder:{mark:'◇',color:'#d2ad83',pt:'Engenharia',en:'Engineering'},
  strategist:{mark:'◎',color:'#e5b97c',pt:'Estratégia',en:'Strategy'},
- reviewer:{mark:'{ }',color:'#57c785',badge:'dev',pt:'Revisão',en:'Review'}
+ reviewer:{mark:'{ }',color:'#57c785',badge:'dev',pt:'Revisão',en:'Review'},
+ designer:{mark:'◐',color:'#e0a3b8',pt:'Design',en:'Design'},
+ director:{mark:'▷',color:'#d8a878',pt:'Direção',en:'Direction'},
+ cinematographer:{mark:'◉',color:'#9fb6d9',pt:'Câmera',en:'Camera'},
+ 'sound-designer':{mark:'♪',color:'#a8c98b',pt:'Som',en:'Sound'},
+ roteirista:{mark:'¶',color:'#b7b0ea',pt:'Roteiro',en:'Script'},
+ publisher:{mark:'↗',color:'#7fc4c9',pt:'Publicação',en:'Publishing'},
+ inbox:{mark:'✉',color:'#c9b48a',pt:'Mensagens',en:'Messages'},
+ training:{mark:'△',color:'#8fcf9f',pt:'Treino',en:'Training'}
 };
 const COLORS=['#d9b783','#86c1d0','#b9a2dd','#8ec6aa','#c9a391'];
 const STATES={running:['#80e3bb','Executando','Running'],review:['#c9b0f2','A revisar','Review'],queued:['#ebc07e','Na fila','Queued'],accepted:['#8bcba9','Aprovado','Accepted'],failed:['#df8b83','Falhou','Failed'],interrupted:['#df8b83','Interrompido','Interrupted'],rejected:['#d99689','Rejeitado','Rejected'],cancelled:['#8e949a','Cancelado','Cancelled'],idle:['#8d969f','Em espera','Standby']};
@@ -21,7 +29,8 @@ function identity(agent){
  return {mark:String(agent?.name||'A').trim().split(/\s+/).slice(0,2).map(s=>s[0]||'').join('').toUpperCase().slice(0,3)||'A',color:COLORS[hash%COLORS.length],pt:'Personalizado',en:'Custom'};
 }
 function model(data){
- const agents=Array.isArray(data?.agents)?data.agents:[],jobs=Array.isArray(data?.jobs)?data.jobs:[],counts={running:0,queued:0,review:0,accepted:0,failed:0,interrupted:0,rejected:0,cancelled:0},jobById=new Map(),byAgent=new Map();
+ // focus: agents of the current mission, so the first page shows them all.
+ const focus=new Set(data?.focus||[]),all=Array.isArray(data?.agents)?data.agents:[],agents=[...all.filter(a=>focus.has(a.id)),...all.filter(a=>!focus.has(a.id))],jobs=Array.isArray(data?.jobs)?data.jobs:[],counts={running:0,queued:0,review:0,accepted:0,failed:0,interrupted:0,rejected:0,cancelled:0},jobById=new Map(),byAgent=new Map();
  let cost=0,unknown=0;
  for(const j of jobs){if(!j||!j.id)continue;jobById.set(j.id,j);if(Object.hasOwn(counts,j.status))counts[j.status]++;if(typeof j.cost==='number'&&Number.isFinite(j.cost)&&j.cost>=0)cost+=j.cost;else if(j.started)unknown++;
  const k=key(j.agent);if(!byAgent.has(k))byAgent.set(k,[]);byAgent.get(k).push(j);}
@@ -29,7 +38,7 @@ function model(data){
  const roster=agents.map(agent=>{const tasks=(byAgent.get(key(agent))||[]).slice().sort((a,b)=>String(b.created||'').localeCompare(String(a.created||'')));
  const state=priority.find(s=>tasks.some(j=>j.status===s))||tasks[0]?.status||'idle';
  return {agent,identity:identity(agent),state:Object.hasOwn(STATES,state)?state:'idle',tasks,active:tasks.find(j=>j.status===state)||null};});
- const edges=jobs.filter(j=>j?.parentId&&jobById.has(j.parentId)).map(j=>{const p=jobById.get(j.parentId);return {from:key(p.agent),to:key(j.agent),parent:p,child:j,accepted:p.status==='accepted'};});
+ const edges=jobs.flatMap(j=>(j?.parentIds||[j?.parentId]).filter(id=>id&&jobById.has(id)).map(id=>{const p=jobById.get(id);return {from:key(p.agent),to:key(j.agent),parent:p,child:j,accepted:p.status==='accepted'};}));
  return {roster,jobs,counts,cost,unknown,edges};
 }
 function positions(roster,page=0,size=10){
@@ -48,7 +57,7 @@ function mount(root,data,opts){
  wrap.append(stats);
  const desk=create('div','warDesk'),map=create('div','warMap'),canvas=create('canvas','warLines'),nodes=create('div','warNodes'),center=create('div','warCenter'),inspect=create('aside','warInspect'),legend=create('div','warLegend'),nav=create('div','warNav');
  canvas.setAttribute('aria-hidden','true');canvas.width=800;canvas.height=560;
- center.append(create('span','warCenterName','JARVIS'),create('span','warCenterState',m.counts.running?l('1 EXECUÇÃO ATIVA','1 ACTIVE RUN'):l('EM ESPERA','STANDBY')),create('span','warCenterLimit',l('1 tarefa por vez','1 job at a time')));
+ center.append(create('span','warCenterName','JARVIS'),create('span','warCenterState',m.counts.running?data.focus?.length?l('MISSÃO EM CURSO','MISSION UNDER WAY'):l('1 EXECUÇÃO ATIVA','1 ACTIVE RUN'):l('EM ESPERA','STANDBY')),create('span','warCenterLimit',l('1 tarefa por vez','1 job at a time')));
  map.append(canvas,center,nodes);desk.append(map,inspect);wrap.append(desk,nav,legend);
  legend.append(create('span','',l('Linha dourada: entrega anterior selecionada','Gold line: selected prior deliverable')),create('span','',l('Pulso verde: execução real','Green pulse: actual run')));
  let animation=0,page=0,selected=opts.selected||m.roster.find(a=>a.state==='running')?.agent.id||m.roster.find(a=>a.state==='review')?.agent.id||m.roster[0]?.agent.id||'';

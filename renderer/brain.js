@@ -280,6 +280,21 @@
       costUsd: intelligence ? intelligence.costFor(opts.model, usage) : null };
   }
 
+  // One raw Claude request with tools or a JSON schema (commander.js). The
+  // caller reads stop_reason. A provider error carries .status; a network
+  // failure or timeout does not, because the request may have been billed.
+  async function claudeMessage({ apiKey, body, fetchImpl }) {
+    const res = await bindFetch(fetchImpl || global.fetch)('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) { const e = new Error('Anthropic error ' + res.status); e.status = res.status; throw e; }
+    const data = await res.json(), usage = intelligence.parseUsage('anthropic', data);
+    return { data, usage, costUsd: intelligence.costFor(body.model, usage) };
+  }
+
   // On a 404 / deprecated-model error, retry the next current model for
   // that provider and report modelUsed so the caller can save it.
   async function callBrain(opts) {
@@ -610,7 +625,7 @@
     return md;
   }
 
-  const api = { intelligence, SYSTEM_PROMPT, FALLBACK_SYSTEM_PROMPT, systemPromptFor, personality, PROVIDERS, BRAIN_NAMES, ROUTES, DEPRECATED_MODELS, normalizeModel, modelFallbacks, claudeMaxTokens, isModelGoneError, connectedBrains, detectKeyProvider, normalizeKeys, demoReply, relevantNotes, memoryContext, extractFacts, redactSecrets, journalEntry, callBrain, chooseBrain, callBrainRouted, chooseVisionBrain, callVision, VISION_SYSTEM_PROMPT, VISION_MEDIA_TYPES, VISION_MAX_BASE64_CHARS };
+  const api = { intelligence, SYSTEM_PROMPT, FALLBACK_SYSTEM_PROMPT, systemPromptFor, personality, PROVIDERS, BRAIN_NAMES, ROUTES, DEPRECATED_MODELS, normalizeModel, modelFallbacks, claudeMaxTokens, isModelGoneError, connectedBrains, detectKeyProvider, normalizeKeys, demoReply, relevantNotes, memoryContext, extractFacts, redactSecrets, journalEntry, claudeMessage, callBrain, chooseBrain, callBrainRouted, chooseVisionBrain, callVision, VISION_SYSTEM_PROMPT, VISION_MEDIA_TYPES, VISION_MAX_BASE64_CHARS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisBrain = api;
 })(typeof window !== 'undefined' ? window : globalThis);
