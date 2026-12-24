@@ -147,7 +147,7 @@
           'app Electron: scans só de leitura, Lixo só após confirmação exata'),
         L('needs the Electron app (npm start)', 'precisa da app Electron (npm start)')),
       viaMuse('whatsapp', 'WhatsApp'),
-      viaMuse('gmail', 'Gmail'),
+      i.gmail === true ? row('gmail', 'Gmail', 'configured', L('read-only, for the briefing', 'só leitura, para o briefing')) : viaMuse('gmail', 'Gmail'),
       viaMuse('calendar', L('Google Calendar', 'Google Calendar')),
       viaMuse('notion', 'Notion'),
       viaMuse('zapier', 'Zapier'),

@@ -1,6 +1,6 @@
 # JARVIS — personal desktop assistant
 
-## v0.36.0 — Daily briefing and reminders
+## v0.37.0 — Personal briefing
 
 Full source distribution for macOS. This release combines the Claude model
 migration, encrypted credential storage, Agent Core, Observatory and War Room.
@@ -40,6 +40,20 @@ unavailable. The local vault can still be read. The app validates both fetch and
 push destinations against the authorized remote. See MEMORY-BRIDGE.md.
 API keys are stored in encrypted machine-local credential storage, not this file.
 
+Projects and training can be typed in Projects, or added once from an optional
+`~/.config/jarvis/about.json`, also private: `{"projects": [{"title": "...", "next":
+"...", "due": "YYYY-MM-DD"}], "training": ["..."], "notes": ["..."]}`. The file only
+adds what is missing; it never changes or removes anything, and the same file is
+read only once. These facts go with questions to the AI provider you chose.
+
+### Gmail in the briefing
+
+Off until connected in Settings with a Google app password. `mail-reader.js` opens
+the inbox read-only and fetches sender, subject and date of unread messages that
+Gmail marked as important. Message bodies are never requested. The app password is
+stored encrypted and is not given to the window. A spoken briefing sends those
+senders and subjects to the voice provider.
+
 ### Local memory: backup, export and restore
 
 Approved memories, goals, reflections, reminders and agent tasks live in one SQLite file:
@@ -56,8 +70,8 @@ restore button yet.
 
 ### Features
 
-- Daily briefing: reminders, calendar, weather, goals, Garmin and headlines in one live
-  report, spoken on "good morning" and on the first use of the day (can be turned off in
+- Daily briefing: opening line for the hour, important Gmail, reminders, calendar, Garmin
+  and training, headlines, weather, projects, agents and a closing line, in one live report, spoken on "good morning" and on the first use of the day (can be turned off in
   the panel). Reading the sources uses no AI model; speaking uses the configured voice.
 - Reminders: "remind me every weekday at 8:00 to stretch". They ring with a macOS
   notification while JARVIS is open, even with its window closed; anything due while it

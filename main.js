@@ -5,7 +5,7 @@ const { createCredentialStore } = require('./credentials');
 const { acquireSingleInstance, focusOrCreate } = require('./single-instance');
 // Quit a duplicate process before it registers IPC or touches local state.
 if (!acquireSingleInstance(app, () => focusOrCreate(() => mainWin, createWindow))) return;
-const { readLocalProfile, macFirstName } = require('./local-profile');
+const { PROFILE_PATH, readLocalProfile, macFirstName } = require('./local-profile');
 const localProfile = readLocalProfile();
 let cachedName;
 const userName = () => cachedName ??= localProfile.userName || macFirstName() || '';
@@ -16,11 +16,50 @@ let credentialStore;
 function credentials() { return credentialStore || (credentialStore = createCredentialStore(safeStorage, app.getPath('userData'))); }
 ipcMain.handle('credentials:load', async e => {
   if (!isOurSender(e)) return { ok: false };
-  try { return { ok: true, ...await credentials().load() }; } catch { return { ok: false }; }
+  try {
+    const { exists, values: { mailUser, mailPassword, ...values } } = await credentials().load();
+    return { ok: true, exists, values };
+  } catch { return { ok: false }; }
 });
 ipcMain.handle('credentials:save', async (e, values) => {
   if (!isOurSender(e)) return { ok: false };
-  try { await credentials().save(values); return { ok: true }; } catch { return { ok: false }; }
+  // The window never holds the mail password, so it is put back here.
+  try {
+    const { mailUser, mailPassword } = (await credentials().load()).values;
+    await credentials().save({ ...values, mailUser, mailPassword }); return { ok: true };
+  } catch { return { ok: false }; }
+});
+// Gmail, read-only (mail-reader.js). Off until he connects it in Settings.
+const mail = require('./mail-reader');
+ipcMain.handle('mail:status', async e => {
+  if (!isOurSender(e)) return { ok: false };
+  try { const v = (await credentials().load()).values; return { ok: true, connected: !!(v.mailUser && v.mailPassword), user: v.mailUser }; }
+  catch { return { ok: false }; }
+});
+ipcMain.handle('mail:connect', async (e, input) => {
+  if (!isOurSender(e)) return { ok: false };
+  const user = String(input?.user || '').trim(), password = mail.cleanPassword(input?.password);
+  if (!mail.validUser(user) || !password) return { ok: false, error: 'invalid' };
+  try {
+    const { values } = await credentials().load(); // secure storage first: no login that could not be kept
+    const test = await mail.readInbox({ user, password }, { loginOnly: true });
+    if (!test.ok) return test;
+    await credentials().save({ ...values, mailUser: user, mailPassword: password });
+    return { ok: true, user };
+  } catch { return { ok: false, error: 'storage' }; }
+});
+ipcMain.handle('mail:disconnect', async e => {
+  if (!isOurSender(e)) return { ok: false };
+  try { await credentials().save({ ...(await credentials().load()).values, mailUser: '', mailPassword: '' }); return { ok: true }; }
+  catch { return { ok: false, error: 'storage' }; }
+});
+ipcMain.handle('mail:check', async e => {
+  if (!isOurSender(e)) return { ok: false };
+  try {
+    const v = (await credentials().load()).values;
+    if (!v.mailUser || !v.mailPassword) return { ok: true, connected: false };
+    return { connected: true, ...await mail.readInbox({ user: v.mailUser, password: v.mailPassword }) };
+  } catch { return { ok: false, error: 'storage' }; }
 });
 
 let mainWin = null, miniMode = false, fullBounds = null;
@@ -253,7 +292,14 @@ function isOurSender(e) {
     e.sender === mainWin.webContents);
 }
 let mnemonicStore;
-const memoryStore = () => mnemonicStore ||= require('./mnemonic-store').createStore(app.getPath('userData'));
+function memoryStore() {
+  if (!mnemonicStore) {
+    mnemonicStore = require('./mnemonic-store').createStore(app.getPath('userData'));
+    // His own projects and training, from a private file that is not in this folder.
+    try { mnemonicStore.about.importFile(path.join(path.dirname(PROFILE_PATH), 'about.json')); } catch {}
+  }
+  return mnemonicStore;
+}
 ipcMain.handle('mnemosyne:action', (e, action, payload) => {
   if (!isOurSender(e)) return {ok:false,error:'refused'};
   try {

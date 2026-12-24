@@ -840,3 +840,5 @@ body:not(.mini):not(.showcase) #orbWrap[data-state="listening"] #orbState{color:
 .storyWait{color:var(--muted);font-size:14px}
 .storyWarn{font-size:13px;line-height:1.55;color:#e2c58c;margin:16px 0}
 .storyActions{margin-top:22px}
+.briefClosing{margin:16px 2px;font-size:15px;line-height:1.6;color:#d8b46a}
+.aboutCard{display:grid;gap:10px}.aboutField{display:grid;gap:6px;font-size:13px}.aboutField textarea{resize:vertical}.aboutCard .dashButton{justify-self:start}

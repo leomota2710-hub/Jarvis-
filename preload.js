@@ -4,6 +4,12 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   loadCredentials: () => ipcRenderer.invoke('credentials:load'),
   saveCredentials: (values) => ipcRenderer.invoke('credentials:save', values),
   mnemonic: (action, payload) => ipcRenderer.invoke('mnemosyne:action', action, payload),
+  mail: {
+    status: () => ipcRenderer.invoke('mail:status'),
+    connect: (values) => ipcRenderer.invoke('mail:connect', values),
+    disconnect: () => ipcRenderer.invoke('mail:disconnect'),
+    check: () => ipcRenderer.invoke('mail:check')
+  },
   notify: (body) => ipcRenderer.invoke('mac:notify', body),
   onReminder: (fn) => { ipcRenderer.on('reminder:rang', (_e, rang) => fn(rang)); },
   exportMemory: (lang) => ipcRenderer.invoke('mnemosyne:export', lang === 'pt' ? 'pt' : 'en'),

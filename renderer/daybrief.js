@@ -1,4 +1,5 @@
-// The day in one report: reminders, calendar, weather, goals, Garmin and news.
+// The day in one report: email, reminders, calendar, Garmin, news, weather,
+// projects and agents, between an opening and a closing line (briefvoice.js).
 // Pure logic: app.js gathers the data, this decides what each part says on
 // screen and aloud. A part without data says why; nothing is ever filled in.
 (function (global) {
@@ -6,7 +7,8 @@
   const load = (name, file) => global[name] || (typeof require === 'function' ? require(file) : null);
   const D = load('JarvisDashboard', './dashboard'), R = load('JarvisReminders', './reminders');
   const S = load('JarvisStrategy', './strategy'), Rituals = load('JarvisRituals', './rituals');
-  const HOUR = 3600000;
+  const Voice = load('JarvisBriefVoice', './briefvoice');
+  const HOUR = 3600000, DAY = 24 * HOUR;
 
   // His day starts at four in the morning: opening JARVIS at 00:30 still
   // belongs to the evening before.
@@ -85,17 +87,66 @@
     return { lines, say: say.join(' '), state: 'live', source };
   }
 
-  function goals(rows, c) {
-    const source = c.t('Suas metas em Projetos', 'Your goals in Projects');
-    if (!rows) return { lines: [c.t('Metas indisponíveis: a memória está desligada ou não abriu.', 'Goals unavailable: memory is off or did not open.')], state: 'missing' };
-    const sum = S.summarize(rows, new Date(c.now));
-    if (!sum.active) return { lines: [c.t('Nenhuma meta ativa. Crie uma em Projetos.', 'No active goals. Add one in Projects.')], state: 'live', source };
-    const lines = sum.rows.slice(0, 4).map(r => r.g.title +
-      (r.g.blocker ? c.t(' · impedida: ', ' · blocked: ') + r.g.blocker : r.next ? c.t(' · próximo passo: ', ' · next step: ') + r.next.text : '') +
-      (r.late || r.overdue.length ? c.t(' · prazo vencido', ' · overdue') : ''));
-    return { lines, say: S.briefing(rows, c.pt ? 'pt' : 'en', new Date(c.now)), state: 'live', source };
+  // Only what the mail reader returns: sender, subject and Gmail's own marking.
+  const MAIL_ERRORS = { login: ['O Gmail recusou o acesso. Crie outra senha de app e conecte de novo em Settings.', 'Gmail refused the sign-in. Create a new app password and connect again in Settings.'],
+    timeout: ['O Gmail demorou demais para responder.', 'Gmail took too long to answer.'], offline: ['Não consegui chegar ao Gmail agora.', 'Could not reach Gmail right now.'] };
+  function inbox(m, c) {
+    if (!m || m.connected === false) return { lines: [c.t('E-mail não conectado. Conecte o Gmail em Settings.', 'Email not connected. Connect Gmail in Settings.')], state: 'missing' };
+    if (!m.ok) { const e = MAIL_ERRORS[m.error] || ['O e-mail não pôde ser lido agora.', 'Email could not be read right now.']; return { lines: [c.t(e[0], e[1])], state: 'missing' }; }
+    const n = m.importantCount || 0, source = c.t('Gmail, só leitura', 'Gmail, read-only');
+    const others = Math.max(0, (m.unread || 0) - n), rest = others ? others + c.t(others === 1 ? ' outro não lido' : ' outros não lidos', ' other unread') : '';
+    if (!n) return { state: 'live', source, lines: [c.t('Nada marcado como importante.', 'Nothing marked important.'), ...(rest ? [rest] : [])],
+      say: c.t('Nada importante no e-mail', 'Nothing important in your email') + (rest ? c.t('; ', '; ') + rest + c.t(', que podem esperar.', ', all of which can wait.') : '.') };
+    const row = x => (x.from || c.t('remetente desconhecido', 'unknown sender')) + ': ' + (x.subject || c.t('sem assunto', 'no subject'));
+    return { state: 'live', source, lines: [...m.important.map(row), ...(rest ? [rest] : [])],
+      say: sentence((n === 1 ? c.t('Um e-mail importante. ', 'One important email. ') : n + c.t(' e-mails importantes. ', ' important emails. ')) +
+        m.important.slice(0, 3).map(x => c.t('De ', 'From ') + row(x)).join('. ')) };
   }
 
+  function projects(rows, c) {
+    const source = c.t('Seus projetos em Projetos', 'Your projects in Projects');
+    if (!rows) return { lines: [c.t('Projetos indisponíveis: a memória está desligada ou não abriu.', 'Projects unavailable: memory is off or did not open.')], state: 'missing' };
+    const sum = S.summarize(rows, new Date(c.now)), today = D.parseKey(sum.today);
+    if (!sum.active) return { lines: [c.t('Nenhum projeto ativo. Crie um em Projetos.', 'No active projects. Add one in Projects.')], state: 'live', source };
+    const days = key => Math.round((D.parseKey(key) - today) / DAY);
+    const left = r => !r.g.due ? '' : days(r.g.due) < 0 ? c.t('prazo vencido', 'overdue') : days(r.g.due) === 0 ? c.t('é hoje', 'due today') :
+      days(r.g.due) === 1 ? c.t('falta 1 dia', '1 day to go') : c.t('faltam ', '') + days(r.g.due) + c.t(' dias', ' days to go');
+    const detail = r => [left(r), r.g.blocker ? c.t('impedido: ', 'blocked: ') + r.g.blocker : r.next ? c.t('próximo passo: ', 'next step: ') + r.next.text + (r.next.due && r.next.due < sum.today ? c.t(' (atrasado)', ' (overdue)') : '') : '',
+      r.total ? r.completed + '/' + r.total + c.t(' etapas', ' steps') : ''].filter(Boolean);
+    const lines = sum.rows.map(r => [r.g.title, ...(r.total || r.g.blocker || r.g.due ? detail(r) : [c.t('sem próximo passo', 'no next step yet')])].join(' · '));
+    const known = sum.rows.filter(r => r.g.blocker || r.next || r.g.due), bare = sum.rows.filter(r => !known.includes(r));
+    const say = [sum.active === 1 ? c.t('Um projeto em andamento.', 'One project under way.') : sum.active + c.t(' projetos em andamento.', ' projects under way.')];
+    for (const r of known.slice(0, 4)) say.push(sentence(r.g.title + ': ' + detail(r).filter(x => !/^\d+\/\d+ /.test(x)).join(', ')));
+    if (known.length > 4) say.push(sentence(c.t('Também: ', 'Also: ') + Voice.join(known.slice(4).map(r => r.g.title), c.lang)));
+    if (bare.length) say.push(sentence(Voice.join(bare.slice(0, 5).map(r => r.g.title), c.lang) + (bare.length === 1 ? c.t(' ainda não tem próximo passo', ' has no next step yet') : c.t(' ainda não têm próximo passo', ' have no next step yet'))) +
+      (c.dry ? '' : c.t(' Lembro de muita coisa, mas não de decisões que ninguém tomou.', ' I remember a great deal, but not decisions nobody has made.')));
+    return { lines, say: say.join(' '), state: 'live', source };
+  }
+
+  // What the War Room really recorded; an idle team is reported as idle.
+  function agents(core, c) {
+    const source = c.t('Sala de comando', 'War Room');
+    if (!core) return { lines: [c.t('Agentes indisponíveis: a memória está desligada ou não abriu.', 'Agents unavailable: memory is off or did not open.')], state: 'missing' };
+    const short = s => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > 90 ? t.slice(0, 89) + '…' : t; };
+    const recent = x => x.finished && c.now - Date.parse(x.finished) < DAY;
+    const all = [...(core.missions || []).map(m => ({ x: m, kind: 'mission', name: c.t('Missão', 'Mission'), what: short(m.goal) })),
+      ...(core.jobs || []).map(j => ({ x: j, kind: 'job', name: j.agent && j.agent.name || c.t('Agente', 'Agent'), what: short(j.task) }))];
+    const by = test => all.filter(a => test(a.x, a.kind));
+    const groups = [
+      [by(x => x.status === 'running'), 'Em andamento', 'Working now'],
+      [by(x => x.status === 'review'), 'À espera da sua revisão', 'Waiting for your review'],
+      [by((x, k) => k === 'mission' ? ['done', 'partial'].includes(x.status) && recent(x) : x.status === 'accepted' && recent(x)), 'Concluído nas últimas 24 horas', 'Finished in the last 24 hours'],
+      [by(x => ['failed', 'interrupted'].includes(x.status) && recent(x)), 'Falhou ou foi interrompido', 'Failed or was interrupted'],
+      [by(x => x.status === 'queued'), 'Na fila', 'Queued']
+    ].filter(([rows]) => rows.length);
+    const total = (core.agents || []).length;
+    if (!groups.length) return { state: 'live', source, lines: [total + c.t(' agentes disponíveis, nenhum trabalho nas últimas 24 horas.', ' agents available, no work in the last 24 hours.')],
+      say: c.t('Os agentes não receberam trabalho nas últimas 24 horas', 'The agents were given no work in the last 24 hours') + (c.dry ? '.' : c.t('. ' + total + ' especialistas de braços cruzados, à espera de uma ordem sua.', '. ' + total + ' specialists, arms folded, waiting for an order from you.')) };
+    return { state: 'live', source, lines: groups.flatMap(([rows, p, e]) => rows.slice(0, 3).map(a => c.t(p, e) + ' · ' + a.name + ': ' + a.what)),
+      say: groups.map(([rows, p, e]) => sentence(c.t(p, e) + ', ' + (rows.length === 1 ? rows[0].name + ': ' + rows[0].what : rows.length + ': ' + list(rows.map(a => a.name + ', ' + a.what), 2, c)))).join(' ') };
+  }
+
+  const VERDICTS = { train: ['A recuperação permite treinar hoje.', 'Recovery supports training today.'], modify: ['Hoje, alivie a sessão.', 'Ease off today\u2019s session.'], rest: ['Hoje é dia de descanso.', 'Today is for rest.'] };
   // Garmin's latest rows carry a date, so yesterday's sleep is never
   // presented as today's.
   function health(h, c) {
@@ -115,8 +166,28 @@
     if (known(s.hrvMs)) lines.push('HRV ' + Math.round(s.hrvMs) + ' ms' + dated(hrv));
     if (known(s.restingHr)) lines.push(c.t('FC em repouso ', 'Resting HR ') + Math.round(s.restingHr) + ' bpm');
     if (!lines.length) return { lines: [c.t('O Garmin respondeu sem dados legíveis.', 'Garmin answered without readable data.')], state: 'missing' };
-    if (h.verdict) { lines.push(c.t('Treino: ', 'Training: ') + h.verdict); say.push(c.t('treino: ', 'training: ') + h.verdict); }
-    return { lines, say: say.length ? sentence('Garmin: ' + say.join(', ')) : '', state: 'live', source: 'Garmin' };
+    // Runs and gym sessions of this week, as the watch recorded them.
+    const p = h.performance, extra = [];
+    if (p) {
+      const km = known(p.runKm) ? Math.round(p.runKm * 10) / 10 : null, gym = known(p.strengthSessions) ? p.strengthSessions : null;
+      const run = km === null ? '' : c.pt ? String(km).replace('.', ',') + ' km de corrida' : km + ' km of running';
+      const lift = gym === null ? '' : c.pt ? gym + (gym === 1 ? ' treino de musculação' : ' treinos de musculação') : gym + (gym === 1 ? ' strength session' : ' strength sessions');
+      const week = [run, lift].filter(Boolean);
+      if (week.length) { const text = c.t('Esta semana: ', 'This week: ') + Voice.join(week, c.lang); lines.push(text); if (km || gym) extra.push(sentence(text)); }
+      const a = p.latest, day = a && D.parseKey(String(a.startTimeLocal).slice(0, 10));
+      if (day) {
+        c.idleDays = Math.max(0, Math.round((D.parseKey(today) - day) / DAY));
+        const when = c.idleDays === 0 ? c.t('hoje', 'today') : c.idleDays === 1 ? c.t('ontem', 'yesterday') : c.t('há ' + c.idleDays + ' dias', c.idleDays + ' days ago');
+        const key = String(a.activityType && a.activityType.typeKey || ''), kind = /running|^run$/.test(key) ? c.t('corrida', 'a run') : /strength/.test(key) ? c.t('musculação', 'strength training') : key.replace(/_/g, ' ') || c.t('atividade', 'an activity');
+        const dist = known(a.distance) && a.distance >= 100 ? c.t(' de ', ' of ') + (c.pt ? (a.distance / 1000).toFixed(1).replace('.', ',') : (a.distance / 1000).toFixed(1)) + ' km' : '';
+        const text = c.t('Último treino: ', 'Last session: ') + kind + dist + ', ' + when;
+        lines.push(text); extra.push(sentence(text));
+      }
+    }
+    if (h.verdict) { lines.push(c.t('Treino: ', 'Training: ') + h.verdict); const plan = VERDICTS[h.call]; if (plan) extra.push(c.t(plan[0], plan[1])); }
+    const slept = known(s.sleepSeconds) && !dated(sleep) ? s.sleepSeconds / 3600 : 0;
+    const remark = Voice.trainingRemark({ lang: c.lang, who: c.who, now: c.now, turn: c.turn, sleepHours: slept, idleDays: c.idleDays, dry: c.dry });
+    return { lines, say: [say.length ? sentence('Garmin: ' + say.join(', ')) : '', ...extra, remark].filter(Boolean).join(' '), state: 'live', source: 'Garmin' };
   }
 
   // Repeats of one event across outlets are left for the News panel.
@@ -141,19 +212,25 @@
   }
 
   const TITLES = { reminders: ['Lembretes', 'Reminders'], agenda: ['Agenda', 'Calendar'], weather: ['Clima', 'Weather'],
-    goals: ['Metas', 'Goals'], health: ['Saúde e treino', 'Health and training'], news: ['Notícias', 'News'],
-    commitments: ['Pendências', 'Commitments'], inbox: ['E-mails', 'Inbox'] };
+    projects: ['Seus projetos', 'Your projects'], agents: ['Agentes', 'Agents'], health: ['Saúde e treino', 'Health and training'], news: ['Notícias', 'News'],
+    commitments: ['Pendências', 'Commitments'], inbox: ['E-mail', 'Email'] };
   // input: {now, lang, formal, note, watchtower, events, reminders, weather,
-  //         goals, health, news, publicOnly}
+  //         goals, health, news, mail, core, about, first, turn, sarcasm,
+  //         publicOnly}
   function compose(input) {
-    const pt = input.lang === 'pt', now = Number(input.now), c = { pt, now, t: (a, b) => pt ? a : b };
+    const pt = input.lang === 'pt', now = Number(input.now), d = new Date(now), address = Rituals.address(input.lang, input.formal);
+    const who = address === 'sir' ? 'Sir' : address, about = !input.publicOnly && input.about || {};
+    // No jokes when he set sarcasm to zero, or when his notes mention pain or illness.
+    const dry = input.sarcasm === 0 || !!(input.health && input.health.pain), night = d.getHours() < DAY_START;
+    const c = { pt, now, lang: pt ? 'pt' : 'en', who, dry, turn: input.turn || 0, idleDays: -1, t: (a, b) => pt ? a : b };
     const note = input.note || {};
     const parts = {
-      reminders: () => reminders(input.reminders, c), agenda: () => agenda(agendaToday(input.note, input.events, input.watchtower, new Date(now)), c),
-      weather: () => weather(input.weather, c), goals: () => goals(input.goals, c), health: () => health(input.health, c), news: () => news(input.news, c)
+      inbox: () => inbox(input.mail, c), reminders: () => reminders(input.reminders, c), agenda: () => agenda(agendaToday(input.note, input.events, input.watchtower, d), c),
+      health: () => health(input.health, c), news: () => news(input.news, c), weather: () => weather(input.weather, c),
+      projects: () => projects(input.goals, c), agents: () => agents(input.core, c)
     };
     // On camera only what is public is shown or said.
-    const ids = input.publicOnly ? ['weather', 'news'] : Object.keys(parts);
+    const ids = input.publicOnly ? ['news', 'weather'] : Object.keys(parts);
     const title = id => TITLES[id][pt ? 0 : 1];
     // Vault lines always carry the date of the note they come from.
     const updated = /^\d{4}-\d{2}-\d{2}/.exec(String(note.updated || ''));
@@ -171,11 +248,16 @@
       return part.state === 'missing' && !input.publicOnly && (note[id] || []).length
         ? Object.assign(fromNote(id), { why: part.lines[0] }) : Object.assign({ id, title: title(id), say: '' }, part);
     });
-    if (!input.publicOnly) for (const id of ['commitments', 'inbox']) if ((note[id] || []).length) sections.push(fromNote(id));
-    const d = new Date(now), who = Rituals.address(input.lang, input.formal);
+    if (!input.publicOnly) if ((note.commitments || []).length) sections.push(fromNote('commitments'));
     const date = new Intl.DateTimeFormat(pt ? 'pt-BR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
-    const intro = Rituals.greetingFor(d, input.lang) + ', ' + (who === 'sir' ? 'Sir' : who) + '. ' + c.t('Hoje é ', 'It is ') + date + '.';
-    return { sections, intro, text: [intro, ...sections.map(s => s.say).filter(Boolean)].join('\n'), stories: sections.find(s => s.id === 'news')?.stories || [] };
+    const intro = Voice.opening({ now, lang: c.lang, who, first: input.first, turn: c.turn, dry, greeting: Rituals.greetingFor(d, input.lang) }) + ' ' + c.t('Hoje é ', 'Today is ') + date + '.';
+    const active = input.publicOnly || !input.goals ? [] : S.summarize(input.goals, d).rows.filter(x => !x.g.blocker);
+    const closing = Voice.closing({ now, lang: c.lang, who, turn: c.turn, dry, training: about.training,
+      project: active.length ? active[(d.getDate() + c.turn) % active.length].g.title : '' });
+    // In the small hours only what cannot wait is spoken; the rest is on screen.
+    const spoken = night ? sections.filter(s => ['inbox', 'reminders'].includes(s.id)) : sections;
+    const body = [intro, ...spoken.map(s => s.say).filter(Boolean)].join('\n');
+    return { sections, intro, closing, night, body, text: body + '\n' + closing, stories: sections.find(s => s.id === 'news')?.stories || [] };
   }
 
   const api = { dayKey, compose, headlines, agendaToday };

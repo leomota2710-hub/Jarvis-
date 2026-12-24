@@ -6,8 +6,8 @@
       title: 'Foundation',
       detail: 'Brains (Muse, Claude, ChatGPT), voice, shared memory bridge, agent roster — shipped through v0.16.' },
     { id: 'clean-front-end', status: 'current',
-      title: 'Daily briefing and reminders',
-      detail: 'v0.36.0: one live report of the day, opened on the first use, and reminders that ring on the Mac; verify alerts, sound and Garmin on the Mac.' },
+      title: 'Personal briefing',
+      detail: 'v0.37.0: a briefing with its own opening and closing, important email, training, projects and agents; verify Gmail, Garmin and voice on the Mac.' },
     { id: 'packaged-app', status: 'next',
       title: 'Packaged app + auto-open',
       detail: 'A proper Mac app that opens itself when the Mac starts — no Terminal, keys stored safely.' },
@@ -25,7 +25,7 @@
       detail: 'Cinematic mode polished for recording Jarvis for the channel.' }
   ];
   const JARVIS_NEXT_STEPS = [
-    { who: 'Owner', text: 'Test v0.36.0 on the MacBook: open JARVIS, hear the briefing, and set a reminder two minutes ahead with the window closed.' },
+    { who: 'Owner', text: 'Test v0.37.0 on the MacBook: say good morning, hear the new briefing, and connect Gmail in Settings if wanted.' },
     { who: 'Owner', text: 'Approve the GitHub push when the test looks right.' },
     { who: 'Muse', text: 'Keep the vault briefing (Memory/briefing.md) fresh daily so panels show real data.' },
     { who: 'Muse', text: 'Package Jarvis as a Mac app with "open when my Mac starts".' }

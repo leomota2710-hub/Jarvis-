@@ -15,7 +15,7 @@
     const pt=opts.lang==='pt', l=(a,z)=>pt?a:z;
     const note=b.note, hero=e('section','briefHero');
     const date=new Intl.DateTimeFormat(pt?'pt-BR':'en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date());
-    hero.append(e('span','dashEyebrow',date),e('h2','',l('Seu dia, em perspectiva.','Your day at a glance.')),e('p','',l('Lembretes, agenda, clima, metas, Garmin e notícias, consultados agora.','Reminders, calendar, weather, goals, Garmin and news, read just now.')));
+    hero.append(e('span','dashEyebrow',date),e('h2','',l('Seu dia, em perspectiva.','Your day at a glance.')),e('p','',textSafe(opts.day.intro)));
     hero.append(e('div','dashMeta',note.updated?l('Memória atualizada: ','Vault updated: ')+textSafe(note.updated):l('Data de atualização indisponível','Vault update date unavailable')));
     const links=e('div','dashActions');links.append(button(l('Calendário','Calendar'),opts.calendar),button(l('Notícias ao vivo','Live news'),opts.news));hero.append(links);body.append(hero,e('div','briefRinging'));
     const grid=e('div','briefGrid');
@@ -29,13 +29,13 @@
       if(part.source&&part.state!=='missing')card.append(e('p','dashMeta',l('Fonte: ','Source: ')+textSafe(part.source)));
       grid.append(card);
     }
-    body.append(grid);
+    body.append(grid,e('p','briefClosing',textSafe(opts.day.closing)));
     // The full vault note stays one click away.
     const saved=[['agenda',l('Agenda da nota','Vault agenda')],['health',l('Saúde e treino','Health and training')],['weather',l('Clima','Weather')],['news',l('Notícias','News')]].filter(([id])=>note[id]?.length);
     if(saved.length){const d=e('details','dashCard dashDetails');d.append(e('summary','',l('Nota do cofre completa','Full vault note')));for(const [id,title] of saved)d.append(e('h3','',title),detailsList(note[id]));body.append(d);}
     const imp=b.sections.find(s=>s.id==='improvements');
     if(imp?.lines.length){const d=e('details','dashCard dashDetails');d.append(e('summary','',l('Melhorias do JARVIS','JARVIS improvements')+' · '+imp.lines.length));d.append(detailsList(imp.lines,2));body.append(d);}
-    body.append(e('p','dashMeta',l('Clima, notícias e Garmin são consultados na hora, sem IA e sem custo. Pendências e e-mails vêm de Memory/briefing.md.','Weather, news and Garmin are read live, with no AI and no cost. Commitments and inbox come from Memory/briefing.md.')));
+    body.append(e('p','dashMeta',l('Tudo é consultado na hora, sem IA. Do e-mail, só remetente e assunto. Pendências vêm de Memory/briefing.md.','Everything is read live, with no AI. From email, only sender and subject. Commitments come from Memory/briefing.md.')));
   }
   function memory(body,opts) {
     const pt=opts.lang==='pt',l=(a,z)=>pt?a:z;

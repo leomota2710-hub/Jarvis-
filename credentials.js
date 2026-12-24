@@ -2,7 +2,7 @@
 const fs = require('fs/promises');
 const path = require('path');
 const crypto = require('crypto');
-const FIELDS = ['meta', 'anthropic', 'openai', 'garmin'];
+const FIELDS = ['meta', 'anthropic', 'openai', 'garmin', 'mailUser', 'mailPassword'];
 function normalize(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Invalid credentials');
   const out = {};

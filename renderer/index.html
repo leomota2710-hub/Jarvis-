@@ -16,7 +16,7 @@
 <div id="starfield" aria-hidden="true"></div>
 <div id="vignette" aria-hidden="true"></div>
 <header>
-  <div class="brand"><span class="dot" aria-hidden="true"></span><span class="brandWord">JARVIS</span><span class="buildVersion">v0.36.0</span></div>
+  <div class="brand"><span class="dot" aria-hidden="true"></span><span class="brandWord">JARVIS</span><span class="buildVersion">v0.37.0</span></div>
   <div class="headerStatus"><span id="onlinePill" title="Jarvis status"><i aria-hidden="true"></i>ONLINE</span> <span id="modeBadge" class="badge">demo mode</span> <span id="contextBadge" class="badge" title="Vault context sent with your last message">context: —</span> <span id="costBadge" class="badge" title="Estimated chat API cost, all time / last reply">cost: —</span></div>
   <div class="headerSpacer"></div>
   <button class="chip" id="memoryBtn" title="Shared memory status" aria-expanded="false" aria-controls="memoryPanel">Memory: not connected</button>
@@ -282,6 +282,17 @@
       <label>Garmin Personal API key <input id="key-garmin" type="password" placeholder="paste your Garmin key here" autocomplete="off" spellcheck="false"></label>
       <p class="hint" id="garminStatus" aria-live="polite"></p>
     </fieldset>
+    <fieldset id="mailSettings">
+      <legend>Gmail in the briefing (read-only)</legend>
+      <p class="hint">Off until you connect it. JARVIS looks only at the sender, subject and date of unread emails that Gmail marked as important;
+      it never opens the message, marks it as read, sends or deletes. When the briefing is spoken, those senders and subjects go to OpenAI with the rest of the text.</p>
+      <p class="hint">Create an app password at myaccount.google.com/apppasswords (your Google Account needs 2-Step Verification) and paste it here yourself, never in chat.
+      Google gives an app password access to the whole mailbox; the read-only limit is kept by JARVIS. It is stored encrypted on this Mac, and you can delete it at Google at any time.</p>
+      <label>Gmail address <input id="mailUser" type="text" inputmode="email" placeholder="you@gmail.com" autocomplete="off" spellcheck="false"></label>
+      <label>App password <input id="mailPassword" type="password" placeholder="16 letters" autocomplete="off" spellcheck="false"></label>
+      <span class="row"><button type="button" id="mailConnect">Connect Gmail</button><button type="button" id="mailDisconnect" hidden>Disconnect</button></span>
+      <p class="hint" id="mailStatus" aria-live="polite"></p>
+    </fieldset>
     <fieldset id="costSettings">
       <legend>Brain cost meter (estimates)</legend>
       <p class="hint" id="costMeter">No API replies yet this install. Costs are estimates from token counts and list prices — your provider balance is the truth. Auto routing uses the cheapest brain for quick/personal messages and Claude only for reasoning, writing and code, to protect small credits.</p>
@@ -348,6 +359,7 @@
 <script src="strategy.js"></script>
 <script src="strategy-ui.js"></script>
 <script src="reminders-ui.js"></script>
+<script src="briefvoice.js"></script>
 <script src="daybrief.js"></script>
 <script src="agent-core.js"></script>
 <script src="commander.js"></script>
