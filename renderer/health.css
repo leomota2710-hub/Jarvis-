@@ -1,0 +1,112 @@
+/* Health · Garmin. The mountain at the top is lit up to the Body Battery. */
+.healthHero{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);align-items:center;min-height:400px;margin-bottom:34px;border-radius:22px;background:var(--surface);overflow:hidden}
+.healthCall{position:relative;z-index:1;padding:32px 0 28px 34px}
+.healthVerdict{margin:0 0 12px;font-size:clamp(34px,4.4vw,60px);line-height:1;font-weight:600;font-stretch:120%;letter-spacing:-.035em;color:var(--text)}
+.healthLead{margin:0 0 16px;max-width:46ch;font-size:15px;line-height:1.55;color:var(--soft)}
+.healthWhy{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 20px;padding:0;list-style:none;font-size:14px;color:var(--text)}
+.healthWhy .long{flex-basis:100%;max-width:56ch;font-size:13px;line-height:1.5;color:var(--muted)}
+.healthPeak{position:relative;align-self:end;margin-left:-40px}
+.healthPeak::before{content:"";position:absolute;inset:-60px 0 0;background:radial-gradient(closest-side,color-mix(in srgb,var(--glacier) 13%,transparent),transparent)}
+.healthPeak canvas{position:relative;display:block;width:100%;height:auto}
+.healthLevel{position:absolute;right:28px;transform:translateY(-50%);display:flex;flex-direction:column;align-items:flex-end}
+.healthLevel::before{content:"";position:absolute;right:calc(100% + 12px);top:50%;width:min(11vw,170px);border-top:1px solid var(--gold);opacity:.6}
+.healthLevel strong{font-size:64px;line-height:.95;font-weight:300;font-stretch:118%;letter-spacing:-.05em;color:var(--gold);font-variant-numeric:tabular-nums}
+.healthLevel span{font-size:13px;color:var(--soft)}
+.healthLevel.none{top:50%}.healthLevel.none::before{display:none}.healthLevel.none strong{color:var(--muted)}
+.healthLevel small{max-width:20ch;margin-top:6px;font-size:12px;text-align:right;color:var(--muted)}
+.healthDetails{margin:14px 0 0;font-size:13px;color:var(--muted)}
+.healthDetails.source{margin:22px 0 8px}
+.healthDetails ul{padding-left:18px;line-height:1.7}
+.healthWarn{color:var(--ember)}
+.healthConnect{margin-bottom:30px}.healthConnect p{max-width:64ch;color:var(--soft)}
+
+.hcTitle{margin:34px 0 14px;font-size:22px;font-weight:580;font-stretch:115%;letter-spacing:-.02em;color:var(--text)}
+.hcGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.hcGrid.recovery{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+.hcGrid.recovery .sleep{grid-row:span 2}
+.hcGrid.train{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+.hc{display:flex;flex-direction:column;min-width:0;padding:18px 20px 16px;border-radius:16px;background:var(--surface)}
+.hc .hcHead{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px 12px;margin-bottom:14px}
+.hc h4{margin:0;font-size:14px;font-weight:600;color:var(--text)}
+.hc .hcHead strong{grid-row:span 2;align-self:center;font-size:32px;line-height:1;font-weight:380;font-stretch:115%;letter-spacing:-.035em;color:var(--text);white-space:nowrap}
+.hc .hcHead small{margin-left:1px;font-size:13px;font-stretch:100%;letter-spacing:0;color:var(--muted)}
+.hc .hcHead p{margin:0;font-size:12.5px;color:var(--muted)}
+.hcEmpty{margin:0;font-size:13px;color:var(--muted)}
+.hcPlot{position:relative;flex:1;min-height:92px}
+.hcPlot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.hcPlot polygon{fill:var(--glacier);opacity:.12}
+.hcPlot polyline{fill:none;stroke:var(--glacier);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.hcNow{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 3px var(--surface)}
+.hcZone{position:absolute;top:0;bottom:0}
+.hcZone:hover::before{content:"";position:absolute;left:var(--x);top:0;bottom:0;border-left:1px solid var(--edge)}
+.hcAxis{display:flex;justify-content:space-between;margin-top:8px;font-size:12px;color:var(--muted)}
+.hcBars{flex:1;display:flex;align-items:stretch;gap:4px;min-height:120px}
+.hcCol{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.hcCol>i{display:flex;flex-direction:column;gap:2px;width:min(100%,34px);min-height:2px;border-radius:4px 4px 0 0;background:color-mix(in srgb,var(--glacier) 62%,var(--surface));overflow:hidden}
+.hcCol.now>i{background:var(--gold)}
+.hcCol.high>i{background:var(--ember)}
+.hcCol.none>i{height:2px;background:var(--line)}
+.hcCol b{flex:none;margin-top:8px;font-size:12px;font-weight:400;color:var(--muted)}
+.hcCol.now b{color:var(--text)}
+.hcCol:hover>i{filter:brightness(1.15)}
+[data-tip]:hover::after{content:attr(data-tip);position:absolute;z-index:5;left:50%;bottom:100%;transform:translateX(-50%);width:max-content;max-width:210px;padding:6px 10px;border-radius:8px;background:var(--text);color:var(--gold-ink);font-size:12px;line-height:1.4;pointer-events:none}
+:is(.hcCol,.hcZone):nth-last-child(-n+2)[data-tip]:hover::after{left:auto;right:0;transform:none}
+.hcZone[data-tip]:hover::after{bottom:calc(100% - var(--y) + 10px)}
+.hcBand{display:flex;gap:2px;margin-bottom:12px}
+.hcBand i{display:block;height:26px}.hcBand div:first-child i{border-radius:7px 0 0 7px}.hcBand div:last-child i{border-radius:0 7px 7px 0}
+.hcKey{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:8px;margin-bottom:22px;font-size:13px;color:var(--soft)}
+.hcKey i{display:inline-block;width:9px;height:9px;margin-right:7px;border-radius:3px}
+.hcKey b{display:block;margin-left:16px;font-size:17px;font-weight:480;color:var(--text)}
+.nights{min-height:150px}
+.hcCol.night>i{height:auto;width:min(100%,38px);background:none!important}
+.hcCol.night:not(.now)>i{opacity:.55}.hcCol.night u{display:block}
+.hcCol.night em{margin-bottom:5px;font-size:12px;font-style:normal;color:var(--muted)}.hcCol.night.now em{color:var(--gold)}
+.hcFoot{margin:10px 0 0;font-size:12px;color:var(--muted)}
+.hcName{display:block;font-size:19px;font-weight:540;letter-spacing:-.01em;white-space:normal}
+.hc.activity .hcHead{grid-template-columns:1fr auto}.hc.activity .hcHead strong{grid-column:1/-1;grid-row:2;justify-self:start}.hc.activity .hcHead p{grid-column:2;grid-row:1}
+.hcFacts{display:grid;gap:0;margin:0}
+.hcFacts div{display:flex;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line)}
+.hcFacts dt{color:var(--muted);font-size:13px}.hcFacts dd{margin:0;font-weight:540;font-variant-numeric:tabular-nums}
+.hc.strength{justify-content:center}.hc.strength .hcHead{margin:0}
+.hcMeter{height:6px;border-radius:3px;background:var(--line)}.hcMeter i{display:block;height:100%;border-radius:3px;background:var(--gold)}
+.hcScroll{overflow-x:auto}
+.hcTable{width:100%;margin:12px 0;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;color:var(--soft)}
+.hcTable :is(th,td){padding:8px 10px 8px 0;border-bottom:1px solid var(--line);font-weight:400;text-align:right;white-space:nowrap}
+.hcTable :is(th,td):first-child{text-align:left}.hcTable thead th{color:var(--muted)}
+
+/* Long-term goals */
+.missionGoals{margin:0 0 26px}.missionHead h3{margin-bottom:14px}
+.missionGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.missionCard{display:block;width:100%;min-width:0;padding:0;border:0;border-radius:16px;background:var(--surface);color:var(--text);text-align:left;cursor:pointer;overflow:hidden;transition:background .15s}
+.missionCard:hover,.missionCard[aria-expanded=true]{background:var(--raised)}
+.missionCard[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--gold)}
+.missionArt{display:block;width:100%;height:auto;aspect-ratio:5/2;-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+.missionCaption{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 14px;padding:8px 20px 18px}
+.missionCaption h4{margin:0;font-size:19px;font-weight:580;font-stretch:112%;letter-spacing:-.015em}
+.missionCaption p{grid-column:1;margin:0;font-size:13px;color:var(--muted)}
+.missionOpen{grid-column:2;grid-row:1/3;padding:8px 14px;border-radius:10px;background:var(--lift);font-size:13px;font-weight:520;color:var(--text)}
+.missionDetail{margin-top:14px;padding:26px 28px;border-radius:18px;background:var(--surface)}
+.missionDetail[hidden]{display:none}
+.missionDetailHead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.missionDetail h2{margin:0;font-size:27px;font-weight:580;font-stretch:115%;letter-spacing:-.02em}
+.missionDetail h3{margin:28px 0 12px;font-size:16px;font-weight:600}
+.missionLead{max-width:76ch;font-size:13px;line-height:1.55;color:var(--muted)}
+.missionStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:20px 0}
+.missionStat{display:flex;flex-direction:column;gap:3px;padding:0 18px;border-left:1px solid var(--line)}
+.missionStat:first-child{padding-left:0;border-left:0}
+.missionStat span{font-size:13px;color:var(--soft)}.missionStat small{font-size:12px;color:var(--muted)}
+.missionStat strong{font-size:28px;font-weight:380;font-stretch:115%;letter-spacing:-.03em}
+.missionWeeks{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+.missionWeek{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:12px;color:var(--soft)}.missionWeek small{color:var(--muted);font-size:12px}
+.missionWeekBar{display:flex;align-items:flex-end;width:100%;max-width:38px;height:92px;border-bottom:1px solid var(--edge)}
+.missionWeekBar div{width:100%;border-radius:4px 4px 0 0;background:color-mix(in srgb,var(--glacier) 62%,var(--surface))}.missionWeek:last-child .missionWeekBar div{background:var(--gold)}
+.missionTrack{height:6px;margin:0 0 10px;border-radius:3px;background:var(--line)}.missionTrack div{height:100%;border-radius:3px;background:var(--gold)}
+.missionCheck{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
+.missionCheck input{width:17px;height:17px;flex:none}
+.missionFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:10px 0 14px}
+.missionFields label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--soft)}.missionFields .dashInput{color-scheme:dark}
+.missionHistory{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+body.mini .healthHero{display:none}
+@media(max-width:1120px){.healthHero{grid-template-columns:1fr;min-height:0}.healthPeak{margin:-60px 0 0}.healthCall{padding-right:34px}.hcGrid,.hcGrid.recovery,.hcGrid.train{grid-template-columns:repeat(2,minmax(0,1fr))}.hcGrid.recovery .sleep,.hcGrid.train .wide,.hcGrid:not(.recovery,.train)>.hc:nth-child(3){grid-column:1/-1;grid-row:auto}.missionStats{grid-template-columns:repeat(2,1fr);gap:18px 0}}
+@media(max-width:1120px) and (min-width:901px){.hcGrid.train .wide{order:-1}}
+@media(max-width:900px){.hcGrid,.hcGrid.recovery,.hcGrid.train,.missionGrid{grid-template-columns:minmax(0,1fr)}}

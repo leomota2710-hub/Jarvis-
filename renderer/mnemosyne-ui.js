@@ -4,7 +4,7 @@ const categories={personal:['Pessoal','Personal'],episodic:['Episódica','Episod
 function mount(root,opts){
  const pt=opts.lang==='pt',l=(a,b)=>pt?a:b, e=(tag,cls,t)=>{const a=document.createElement(tag);if(cls)a.className=cls;if(t!=null)a.textContent=t;return a;};
  const button=(t,fn)=>{const b=e('button','dashButton',t);b.type='button';b.onclick=fn;return b;};
- const title=e('div','mnemoTitle');title.append(e('div','dashEyebrow','MNEMOSYNE'),e('h2','',l('Memória de longo prazo','Long-term memory')),e('p','',l('Memórias revisadas por você, armazenadas neste Mac.','Memories reviewed by you, stored on this Mac.')));
+ const title=e('div','mnemoTitle');title.append(e('div','dashEyebrow','Mnemosyne'),e('h2','',l('Memória de longo prazo','Long-term memory')),e('p','',l('Memórias revisadas por você, armazenadas neste Mac.','Memories reviewed by you, stored on this Mac.')));
  const status=e('p','dashMeta');status.setAttribute('role','status');
  const container=e('div','mnemoContent');root.append(title,status,container);
  let data={rows:[],prefs:{learn:false,context:true}},filter='all',query='',editing=null,busy=false,backup=null;

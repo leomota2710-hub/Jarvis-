@@ -2,9 +2,43 @@
 
 Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
 
+## v0.40.0: nova identidade visual (Claude, 24/12/2026)
+
+**Situação:** em pull request. Aguarda teste no Mac, revisão do ChatGPT e autorização do fundador.
+**Base:** `main` em `8506d16` (v0.38.1). A v0.39.0 está reservada para o ramo da compreensão de
+pedidos; quem entrar em segundo lugar atualiza a partir da `main`.
+
+### O que mudou e por quê
+
+| Mudança | Motivo | Arquivos |
+| --- | --- | --- |
+| Paleta, letras, botões e estrutura em variáveis globais | Pedido do fundador | `renderer/styles.css`, `renderer/command-center.css`, `renderer/neural-void.css`, `renderer/observatory.css`, `renderer/hq.css`, `renderer/fonts/` |
+| Luz do horizonte conforme a hora | Vida sem custo de animação | `renderer/sky.js`, `renderer/assets/ridge-*.svg` |
+| Health redesenhada | Pedido do fundador | `renderer/health.css`, `renderer/health-ui.js`, `renderer/healthcharts.js`, `renderer/neural-void.js` (`mountain`, `lightLine`) |
+| Legacy redesenhada | Pedido do fundador | `renderer/legacy.css`, `renderer/strategy-ui.js`, `renderer/app.js` (`legacyPages`, `renderProjectsPanel`) |
+| Cartão alpino como mapa de relevo | A montanha passou para o topo de Health | `renderer/mission-ui.js` |
+
+Nenhuma função foi retirada e o banco de metas não mudou.
+
+### Verificação
+
+- `npm test` e o Electron real em Linux, com Garmin e metas simulados, em inglês e português,
+  de 900 x 640 a 1920 x 1080.
+- Uso de processador em Linux, sem placa de vídeo, medido por alguns segundos: menor que na
+  v0.38.1 nas telas inicial, Health e Legacy. Não substitui uma medição no Mac com Intel.
+- **Não verificado:** Mac, dados reais do Garmin, Modo Eco em uso prolongado.
+
+### O que a outra IA deve revisar
+
+- `order` e `climbed` em `strategy-ui.js`: quais metas entram na cordilheira (até sete) e quais
+  ficam na lista abaixo dela.
+- `legacyPages` em `app.js`: cada aba copia o `dataset.gen` do painel, que os módulos conferem
+  para não escrever em uma tela antiga.
+- Regras antigas de `styles.css` que agora só valem para os modos Mini e Showcase.
+
 ## v0.38.1: entregas à vista (Claude, 24/12/2026)
 
-**Situação:** no mesmo pull request da v0.38.0. O fundador testou a v0.38.0 no Mac: os agentes
+**Situação:** na `main` (`8506d16`), com autorização do fundador. O fundador testou a v0.38.0 no Mac: os agentes
 funcionam, mas o resultado ficava escondido. Ao fechar a área dos agentes, o app voltava à tela
 inicial, que não mostra o chat.
 
@@ -15,7 +49,7 @@ inicial, que não mostra o chat.
 
 ## v0.38.0: a empresa de agentes (Claude, 24/12/2026)
 
-**Situação:** em pull request. Aguarda teste no Mac, revisão do ChatGPT e autorização do fundador.
+**Situação:** na `main`, junto com a v0.38.1. O fundador testou missões reais no Mac. Falta a revisão do ChatGPT.
 **Base:** `main` em `6256c0d` (v0.37.0).
 
 ### O que mudou e por quê

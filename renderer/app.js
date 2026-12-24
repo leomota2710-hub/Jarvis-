@@ -318,7 +318,7 @@ $('#memoryOrbitSummary')?.addEventListener('click',()=>renderMemoryPanel(lastLan
 // v0.28: local visual state only; no extra AI call, no automatic mic activation.
 function voidTopic(text) {
   const mode=JarvisVoid.topic(text); $('#orbWrap').dataset.voidMode=mode;
-  $('#voidMode').textContent=({neural:'NEURAL CORE',health:'PERFORMANCE',finance:'FINANCE',globe:'GLOBAL INTELLIGENCE',memory:'MEMORY'})[mode];
+  $('#voidMode').textContent=({neural:'Neural core',health:'Performance',finance:'Finance',globe:'Global intelligence',memory:'Memory'})[mode];
 }
 function voidFlow(text) {
   const el=$('#voidFlow'); el.hidden=!text; el.textContent=text||'';
@@ -2921,7 +2921,7 @@ function renderProjectsCharts(stages, pt, agentsNote) {
   const P = JarvisPanels;
   const grid = hudEl('div', 'chartGrid');
   const overall = Math.round(P.overallProgress(stages) * 100);
-  const statusColour = { done: '#38bdf8', current: '#e0f2fe', next: 'rgba(56,189,248,.16)' };
+  const statusColour = { done: '#f0c584', current: '#86b6ea', next: 'rgba(158,186,228,.16)' };
 
   // Donut ("pizza"): one equal slice per stage, coloured by
   // status; centre shows the derived overall estimate.
@@ -2935,7 +2935,7 @@ function renderProjectsCharts(stages, pt, agentsNote) {
     dSvg.append(svgEl('path', {
       d: arcPath(100, 100, 74, slice.start + gap, slice.end - gap),
       fill: 'none', 'stroke-width': 26,
-      stroke: 'rgba(56,189,248,.16)', 'stroke-linecap': 'butt'
+      stroke: 'rgba(158,186,228,.16)', 'stroke-linecap': 'butt'
     }));
     if (slice.progress > 0) dSvg.append(svgEl('path', {
       d: arcPath(100, 100, 74, slice.start + gap,
@@ -2971,12 +2971,12 @@ function renderProjectsCharts(stages, pt, agentsNote) {
        : 'Inner to outer = stage order · arc length = progress');
   const oSvg = svgEl('svg', { viewBox: '0 0 200 200', class: 'chartSvg', role: 'img',
     'aria-label': 'Orbit chart: one ring per build stage' });
-  oSvg.append(svgEl('circle', { cx: 100, cy: 100, r: 17, fill: '#01030a',
-    stroke: '#e0f2fe', 'stroke-width': 1.4 }));
+  oSvg.append(svgEl('circle', { cx: 100, cy: 100, r: 17, fill: 'none',
+    stroke: '#edf1f8', 'stroke-width': 1.4 }));
   stages.forEach((st, i) => {
     const r = 30 + i * 10.5;
     oSvg.append(svgEl('circle', { cx: 100, cy: 100, r, fill: 'none',
-      stroke: 'rgba(56,189,248,.14)', 'stroke-width': 3 }));
+      stroke: 'rgba(158,186,228,.14)', 'stroke-width': 3 }));
     const prog = P.stageProgress(st);
     if (prog >= 1) oSvg.append(svgEl('circle', { cx: 100, cy: 100, r,
       fill: 'none', stroke: statusColour[st.status], 'stroke-width': 3 }));
@@ -2997,13 +2997,13 @@ function renderProjectsCharts(stages, pt, agentsNote) {
     'aria-label': 'Line chart of Jarvis versions built over 20 to 22 December' });
   const area = 'M ' + pts.map(q => q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join(' L ') +
     ' L ' + pts[pts.length - 1].x.toFixed(1) + ' 140 L ' + pts[0].x.toFixed(1) + ' 140 Z';
-  lSvg.append(svgEl('path', { d: area, fill: 'rgba(56,189,248,.14)', stroke: 'none' }));
+  lSvg.append(svgEl('path', { d: area, fill: 'rgba(158,186,228,.14)', stroke: 'none' }));
   lSvg.append(svgEl('polyline', {
     points: pts.map(q => q.x.toFixed(1) + ',' + q.y.toFixed(1)).join(' '),
-    fill: 'none', stroke: '#38bdf8', 'stroke-width': 2.5,
+    fill: 'none', stroke: '#86b6ea', 'stroke-width': 2.5,
     'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
   for (const q of pts) {
-    lSvg.append(svgEl('circle', { cx: q.x, cy: q.y, r: 4, fill: '#e0f2fe' }));
+    lSvg.append(svgEl('circle', { cx: q.x, cy: q.y, r: 4, fill: '#edf1f8' }));
     const val = svgEl('text', { x: q.x, y: q.y - 11, class: 'chartSmall', 'text-anchor': 'middle' });
     val.textContent = String(q.versions);
     const lab = svgEl('text', { x: q.x, y: 160, class: 'chartSmall', 'text-anchor': 'middle' });
@@ -3031,9 +3031,9 @@ function renderProjectsCharts(stages, pt, agentsNote) {
     const counts = P.agentStatusCounts(all);
     const maxCount = Math.max(1, counts.working, counts.ready, counts['needs-ok']);
     const barRows = [
-      [pt ? 'A trabalhar' : 'Working', counts.working, '#38bdf8'],
-      [pt ? 'Prontos' : 'Ready', counts.ready, 'rgba(125,211,252,.55)'],
-      [pt ? 'Precisam de OK' : 'Needs OK', counts['needs-ok'], '#fbbf24']
+      [pt ? 'A trabalhar' : 'Working', counts.working, '#f0c584'],
+      [pt ? 'Prontos' : 'Ready', counts.ready, '#86b6ea'],
+      [pt ? 'Precisam de OK' : 'Needs OK', counts['needs-ok'], '#f0917a']
     ];
     for (const [label, value, colour] of barRows) {
       const row = hudEl('div', 'barRow');
@@ -3054,7 +3054,7 @@ async function mountStrategy(body,lang){
  if(!reflectionAllowed())return;
  const gen=panelGen,mem=await mnemonicCall('list');
  if(gen!==panelGen||!reflectionAllowed()||panelStale(body))return;
- const section=hudEl('section','dashCard strategyCard');body.append(section);
+ const section=hudEl('section','legacyGoals');body.append(section);
  JarvisStrategyUI.mount(section,{lang,memories:mem.ok?mem.rows.filter(r=>r.kind==='strategic'&&r.status==='approved'):[],
  call:(action,payload)=>!reflectionAllowed()||(['strategy-save','strategy-remove'].includes(action)&&!reflectionWriteAllowed())?Promise.resolve({ok:false}):mnemonicCall(action,payload)});
 }
@@ -3079,6 +3079,41 @@ async function mountAbout(body,lang){
  };
  card.append(save,status);body.append(card);
 }
+// One page at a time instead of one long scroll; the choice lasts while the app is open.
+let legacyPage = 'goals';
+function legacyPages(body, names) {
+  const bar = hudEl('div', 'legacyTabs'), pages = {}, tabs = {};
+  bar.setAttribute('role', 'tablist'); body.append(bar);
+  const show = id => { legacyPage = id;
+    for (const [k] of names) { pages[k].hidden = k !== id; tabs[k].setAttribute('aria-selected', String(k === id)); tabs[k].tabIndex = k === id ? 0 : -1; } };
+  names.forEach(([id, label], i) => {
+    const tab = tabs[id] = hudEl('button', null, label), page = pages[id] = hudEl('section', 'legacyPage');
+    page.dataset.gen = body.dataset.gen; // what is mounted inside checks it is still current
+    tab.type = 'button'; tab.id = 'legacyTab-' + id; tab.setAttribute('role', 'tab');
+    page.setAttribute('role', 'tabpanel'); page.setAttribute('aria-labelledby', tab.id);
+    tab.addEventListener('click', () => show(id));
+    tab.addEventListener('keydown', ev => {
+      const step = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0;
+      if (step) { const next = names[(i + step + names.length) % names.length][0]; show(next); tabs[next].focus(); }
+    });
+    bar.append(tab); body.append(page);
+  });
+  show(pages[legacyPage] ? legacyPage : names[0][0]);
+  return pages;
+}
+// Next actions written before goals had steps: kept and still editable.
+function olderSteps(names, pt) {
+  const box = hudEl('details', 'oldSteps dashDetails');
+  box.append(hudEl('summary', '', pt ? 'Ações antigas · preservadas' : 'Previous next actions · preserved'));
+  for (const name of names) {
+    const row=hudEl('div','voidGoal'),field=hudEl('input','dashInput');
+    const saved=store.get('legacySteps',{})||{};
+    field.type='text';field.maxLength=200;field.placeholder=pt?'Próxima ação':'Next action';field.setAttribute('aria-label',name+': '+field.placeholder);field.value=typeof saved[name]==='string'?saved[name]:'';
+    field.addEventListener('change',()=>{const current=store.get('legacySteps',{})||{};current[name]=field.value.trim();store.set('legacySteps',current);});
+    row.append(hudEl('strong','',name),field);box.append(row);
+  }
+  return box;
+}
 async function renderProjectsPanel(lang) {
   const pt = lang === 'pt';
   const body = openPanel(pt ? 'Legado e projetos' : 'Legacy & projects');
@@ -3087,21 +3122,17 @@ async function renderProjectsPanel(lang) {
     body.append(hudEl('p', 'hudNote', 'Projects panel unavailable in this build.'));
     return;
   }
-  const goals=hudEl('section','voidLegacy');
-  goals.append(hudEl('h2','',pt?'Objetivos pessoais':'Personal objectives'));
-  for(const name of [...new Set([...(privateProfile.legacyGoals||[]),...Object.keys(store.get('legacySteps',{})||{})])].slice(0,100)){
-    const row=hudEl('div','voidGoal'),field=hudEl('input','dashInput');
-    const saved=store.get('legacySteps',{})||{};
-    field.type='text';field.maxLength=200;field.placeholder=pt?'Próxima ação':'Next action';field.setAttribute('aria-label',name+' — '+field.placeholder);field.value=typeof saved[name]==='string'?saved[name]:'';
-    field.addEventListener('change',()=>{const current=store.get('legacySteps',{})||{};current[name]=field.value.trim();store.set('legacySteps',current);});
-    row.append(hudEl('strong','',name),field);goals.append(row);
-  }
+  // Showcase is for filming: only the public pages, never his goals.
+  const names = [...(showcaseState.active ? [] : [['goals', pt ? 'Metas' : 'Goals'], ['about', pt ? 'Sobre você' : 'About you']]),
+    ['build', pt ? 'Construção do JARVIS' : 'Building JARVIS'], ['channel', pt ? 'Canal' : 'Channel']];
+  const page = legacyPages(body, names);
   if(!showcaseState.active){
-    await mountStrategy(body,lang);
+    await mountStrategy(page.goals,lang);
     if(gen!==panelGen||panelStale(body))return;
-    await mountAbout(body,lang);
+    await mountAbout(page.about,lang);
     if(gen!==panelGen||panelStale(body))return;
-    const legacy=hudEl('details','dashCard dashDetails');legacy.append(hudEl('summary','',pt?'Ações antigas · preservadas':'Previous next actions · preserved'),goals);body.append(legacy);
+    const older=[...new Set([...(privateProfile.legacyGoals||[]),...Object.keys(store.get('legacySteps',{})||{})])].slice(0,100);
+    if(older.length)page.goals.append(olderSteps(older,pt));
   }
   const stages = JarvisPanels.JARVIS_STAGES;
   const summary = JarvisPanels.stageSummary(stages);
@@ -3109,12 +3140,11 @@ async function renderProjectsPanel(lang) {
   if (gen!==panelGen||panelStale(body)) return;
   const agentsNote = (typeof JarvisRituals !== 'undefined')
     ? JarvisRituals.findAgentsNote(vaultNotes) : null;
-  hudSection(body, pt ? 'A construir o Jarvis' : 'Building Jarvis', []);
-  body.append(hudEl('p', 'hudNote',
+  page.build.append(hudEl('p', 'buildLead',
     (pt ? 'Onde estamos: ' : 'Where we are: ') + summary.label +
     (pt ? '. Gráficos derivados das etapas — percentagem global é uma estimativa.'
         : '. Charts derived from the stages — the overall percentage is an estimate.')));
-  body.append(renderProjectsCharts(stages, pt, agentsNote));
+  page.build.append(renderProjectsCharts(stages, pt, agentsNote));
   const list = hudEl('div', 'stageList');
   const statusWord = { done: pt ? 'Feito' : 'Done',
     current: pt ? 'Agora' : 'Now', next: pt ? 'A seguir' : 'Next' };
@@ -3127,16 +3157,15 @@ async function renderProjectsPanel(lang) {
       hudEl('span', 'stageStatus', statusWord[st.status]));
     list.append(row);
   }
-  body.append(list);
-  hudSection(body, pt ? 'O que falta fazer' : 'What we need to do', []);
+  page.build.append(list, hudEl('h3', 'hcTitle', pt ? 'O que falta fazer' : 'What we need to do'));
   for (const step of JarvisPanels.JARVIS_NEXT_STEPS) {
     const row = hudEl('div', 'nextStep');
     row.append(hudEl('span', 'who', step.who), hudEl('span', null, step.text));
-    body.append(row);
+    page.build.append(row);
   }
   // Channel project: only what the vault briefing actually says.
   const lines = JarvisPanels.topicLines(text, 'channel');
-  hudSection(body, pt ? 'Canal' : 'Channel',
+  hudSection(page.channel, pt ? 'Canal' : 'Channel',
     lines.length ? lines : [JarvisPanels.emptyState('channel', lang)]);
 }
 // Reflection reads only existing locally recorded sources. Automatic review
@@ -3313,84 +3342,19 @@ async function briefingForVoice() {
 }
 
 async function renderTopicPanel(topic, lang) {
+  if (topic === 'training') return renderHealthPanel(lang);
   const pt = lang === 'pt';
-  const titles = { training: pt ? 'Saúde' : 'Health',
-    flights: 'Flights', snus: 'Snus' };
+  const titles = { flights: 'Flights', snus: 'Snus' };
   const body = openPanel(titles[topic] || topic);
-  const gen=body.dataset.gen;
+  const gen = body.dataset.gen;
   const text = await briefingNoteText();
-  if (panelStale(body)||body.dataset.gen!==gen) return;
-  let garminSummary = null, garminSeries = null;
-  if (topic === 'training' && typeof JarvisGarmin !== 'undefined') {
-    if (settings.garminKey) {
-      let connectingNote = null;
-      try {
-        connectingNote = hudEl('p','hudNote', pt ? 'A ligar ao Garmin…' : 'Connecting to Garmin…'); body.append(connectingNote);
-        const { summary, series, data, diagnostics, performance } = await JarvisGarmin.fetchHealth(settings.garminKey,{performance:true});
-        garminSummary = summary; garminSeries = series; lastGarminLines = JarvisGarmin.healthLines(summary, 'en');
-        if (connectingNote) connectingNote.remove();
-        if (panelStale(body)||body.dataset.gen!==gen) return;
-        const errs = Object.keys(data||{}).filter(k=>k.endsWith('Error')).map(k=>data[k]);
-        const glines = JarvisGarmin.healthLines(summary, lang);
-        const hasData = glines.length > 1;
-        const live= document.createElement('details');live.className='healthDetails';
-        live.append(hudEl('summary',null,pt?'Garmin • dados e origem':'Garmin • data and source'));
-        const ul=hudEl('ul');for(const line of (hasData?glines:[pt?'Garmin ligou mas não devolveu dados legíveis.':'Garmin connected but returned no readable data.',...errs,...glines])) ul.append(hudEl('li',null,line));
-        live.append(ul);
-        if (typeof JarvisHealthCharts !== 'undefined') {
-          const g = hudEl('div', 'healthGraphics');
-          g.innerHTML = JarvisHealthCharts.healthGraphics(series, summary, performance, lang);
-          body.append(g);
-        }
-        body.append(live);
-        if (hasData && errs.length) body.append(hudEl('p','hudNote',(pt?'Alguns dados Garmin falharam: ':'Some Garmin data failed: ')+errs.join(' · ')));
-        if (diagnostics && diagnostics.length) body.append(hudEl('p','hudNote','Garmin diag: ' + diagnostics.join(' · ')));
-      } catch (err) {
-        if (connectingNote) connectingNote.remove();
-        if (panelStale(body)||body.dataset.gen!==gen) return;
-        body.append(hudEl('p', 'hudNote', (pt ? 'Garmin: ' : 'Garmin: ') + err.message +
-          (pt ? ' A mostrar o briefing do cofre.' : ' Showing the vault briefing instead.')));
-      }
-    } else {
-      body.append(hudEl('p', 'hudNote', pt
-        ? 'Liga o Garmin: cria a tua chave em connect.garmin.com/app/settings/personalApiToken e cola-a em Settings (nunca no chat). Body Battery, sono e HRV ao vivo aqui.'
-        : 'Connect Garmin: create your key at connect.garmin.com/app/settings/personalApiToken and paste it in Settings (never in chat). Live Body Battery, sleep and HRV here.'));
-    }
-  }
-  if (topic === 'training' && typeof JarvisTraining !== 'undefined') {
-    // Training agent (v0.22): deterministic verdict from live
-    // Garmin + the coach plan seeded in the vault. The app has
-    // no coach portal access and says so; the coach
-    // stays the authority (training.js rules).
-    const trainingNote = JarvisTraining.findTrainingNote(vaultNotes);
-    const v = JarvisTraining.verdict({
-      summary: garminSummary, series: garminSeries,
-      coachText: trainingNote ? trainingNote.text : '',
-      briefingText: text || '', now: new Date(), lang });
-    lastTrainingVerdict = v;
-    const card = hudEl('div', 'verdictCard verdict-' + v.verdict);
-    card.append(hudEl('div', 'verdictHeadline',
-      (pt ? 'Agente de treino — ' : 'Training agent — ') + v.headline));
-    const ul = hudEl('ul', 'verdictLines');
-    for (const line of v.lines) ul.append(hudEl('li', null, line));
-    card.append(ul);
-    const details=document.createElement('details');details.className='healthDetails';details.append(hudEl('summary',null,pt?'Fontes e metodologia':'Sources and methodology'));for(const src of v.sources)details.append(hudEl('p','hudNote',src));card.append(details);
-    const explain = hudEl('button', 'verdictExplain',
-      pt ? 'Explicar com o cérebro' : 'Explain with the brain');
-    explain.type = 'button';
-    explain.addEventListener('click', () => {
-      // Explicit click = consent to send this verdict to a brain.
-      ask((pt ? 'Explica este veredito de treino em linguagem simples e diz o que fazias hoje, sem contradizer o treinador: '
-              : 'Explain this training verdict in plain language and say what you would do today, without contradicting the coach: ') +
-        v.headline + '. ' + v.lines.join(' '));
-    });
-    card.append(explain);
-    body.prepend(card); // verdict first, charts below
-  }
-  if(topic==='training'&&!showcaseState.active)JarvisMissionUI.mount(body,lang,{labels:privateProfile.missionLabels,load:()=>store.get('missionProgress',{}),save:data=>store.set('missionProgress',data)});
+  if (panelStale(body) || body.dataset.gen !== gen) return;
+  topicNotes(body, topic, titles[topic] || topic, text, pt, lang);
+}
+function topicNotes(body, topic, title, text, pt, lang) {
   const lines = (typeof JarvisPanels !== 'undefined')
     ? JarvisPanels.topicLines(text, topic) : [];
-  if (lines.length) hudSection(body, titles[topic], lines);
+  if (lines.length) hudSection(body, title, lines);
   else body.append(hudEl('p', 'hudNote',
     (typeof JarvisPanels !== 'undefined')
       ? JarvisPanels.emptyState(topic, lang)
@@ -3398,6 +3362,59 @@ async function renderTopicPanel(topic, lang) {
   body.append(hudEl('p', 'hudNote', pt
     ? 'Fonte única: Memory/briefing.md no teu cofre. Pergunta-me no chat para conversarmos sobre isto.'
     : 'Single source: Memory/briefing.md in your vault. Ask me in chat to talk it through.'));
+}
+// Health · Garmin (health-ui.js): the call for today, recovery, training,
+// energy, then his two long-term goals.
+async function renderHealthPanel(lang) {
+  const pt = lang === 'pt';
+  const body = openPanel(pt ? 'Saúde' : 'Health');
+  const gen = body.dataset.gen;
+  const stale = () => panelStale(body) || body.dataset.gen !== gen;
+  const wait = hudEl('p', 'hudNote', settings.garminKey ? (pt ? 'Lendo o Garmin…' : 'Reading your Garmin…') : '');
+  body.append(wait);
+  const text = await briefingNoteText();
+  if (stale()) return;
+  let live = null, failed = '';
+  if (settings.garminKey) {
+    try { live = await JarvisGarmin.fetchHealth(settings.garminKey, { performance: true }); }
+    catch (err) { failed = JarvisBrain.redactSecrets(String((err && err.message) || err)); }
+    if (stale()) return;
+    if (live) lastGarminLines = JarvisGarmin.healthLines(live.summary, 'en');
+  }
+  wait.remove();
+  // The verdict is deterministic: live Garmin plus the coach plan seeded in
+  // the vault. The app has no coach portal access and says so; the coach
+  // stays the authority (training.js rules).
+  const coach = JarvisTraining.findTrainingNote(vaultNotes);
+  const v = JarvisTraining.verdict({ summary: live && live.summary, series: live && live.series,
+    coachText: coach ? coach.text : '', briefingText: text || '', now: new Date(), lang });
+  lastTrainingVerdict = v;
+  JarvisHealthUI.hero(body, { lang, verdict: v, summary: live && live.summary, explain: () => {
+    // Explicit click = consent to send this verdict to a brain.
+    ask((pt ? 'Explica este veredito de treino em linguagem simples e diz o que fazias hoje, sem contradizer o treinador: '
+            : 'Explain this training verdict in plain language and say what you would do today, without contradicting the coach: ') +
+      v.headline + '. ' + v.lines.join(' '));
+  } });
+  if (live) {
+    const errs = Object.keys(live.data || {}).filter(k => k.endsWith('Error')).map(k => live.data[k]);
+    const lines = JarvisGarmin.healthLines(live.summary, lang);
+    if (errs.length) body.append(hudEl('p', 'healthWarn', (pt ? 'Alguns dados do Garmin falharam: ' : 'Some Garmin data failed: ') + errs.join(' · ')));
+    JarvisHealthUI.charts(body, { lang, series: live.series, summary: live.summary, performance: live.performance });
+    JarvisHealthUI.source(body, { lang, series: live.series, diagnostics: live.diagnostics,
+      lines: lines.length > 1 ? lines : [pt ? 'O Garmin ligou, mas não devolveu dados legíveis.' : 'Garmin connected but returned no readable data.', ...lines] });
+  } else {
+    const note = hudEl('section', 'dashCard healthConnect');
+    note.append(hudEl('h3', '', failed ? (pt ? 'O Garmin não respondeu' : 'Garmin did not answer') : (pt ? 'Conecte o seu Garmin' : 'Connect your Garmin')),
+      hudEl('p', '', failed ? failed + (pt ? ' Mostrando o briefing do cofre.' : ' Showing the vault briefing instead.') : pt
+        ? 'Crie a sua chave em connect.garmin.com/app/settings/personalApiToken e cole em Settings, nunca no chat. Body Battery, sono, HRV e corridas aparecem aqui.'
+        : 'Create your key at connect.garmin.com/app/settings/personalApiToken and paste it in Settings, never in chat. Body Battery, sleep, HRV and runs appear here.'));
+    const open = hudEl('button', 'dashButton primary', pt ? 'Abrir Settings' : 'Open Settings');
+    open.type = 'button'; open.addEventListener('click', () => $('#settingsBtn').click());
+    note.append(open); body.append(note);
+  }
+  if (!showcaseState.active) JarvisMissionUI.mount(body, lang, { labels: privateProfile.missionLabels,
+    load: () => store.get('missionProgress', {}), save: data => store.set('missionProgress', data) });
+  topicNotes(body, 'training', pt ? 'Notas do cofre' : 'Vault notes', text, pt, lang);
 }
 async function renderMemoryPanel(lang) {
   const pt = lang === 'pt';
@@ -4867,7 +4884,7 @@ setInterval(() => refreshRail(false), 30 * 60 * 1000);
     const now = new Date();
     el.textContent = new Intl.DateTimeFormat('en-GB',
       { hour: '2-digit', minute: '2-digit', timeZone: JarvisRail.location?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone }).format(now);
-    if (dateEl) dateEl.textContent = '· ' + (JarvisRail.location?.name || 'Local') + ' · ' +
+    if (dateEl) dateEl.textContent = (JarvisRail.location?.name || 'Local') + ', ' +
       new Intl.DateTimeFormat('en-GB',
         { weekday: 'short', day: 'numeric', month: 'short', timeZone: JarvisRail.location?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone })
         .format(now);

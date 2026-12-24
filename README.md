@@ -1,9 +1,9 @@
 # JARVIS — personal desktop assistant
 
-## v0.38.1 — The company of agents
+## v0.40.0 — A new look
 
 Full source distribution for macOS. This release combines the Claude model
-migration, encrypted credential storage, Agent Core, Observatory and the company of agents.
+migration, encrypted credential storage, Agent Core, Observatory, the company of agents and a new visual identity.
 It no longer depends on chained installer patches. The previous working
 installation is a rollback point until the new release is validated on-device.
 

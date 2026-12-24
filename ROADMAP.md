@@ -18,12 +18,13 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 
 2. **Experiência cinematográfica:** demonstração de 60 segundos com notícias por voz.
    - [ ] v0.34.0: voz que age e notícias explicadas (na `main`; falta revisão e confirmar no Mac)
+   - [ ] v0.40.0: nova identidade visual, Health e Legacy redesenhadas (em pull request)
 3. **Voz e comunicação:** voz feminina britânica, conversa em tempo real e ativação por voz.
 4. **Aplicativo nativo para Mac:** ícone, abertura sem Terminal e atualizações simples.
 5. **Estúdio de conteúdo:** agentes de pesquisa, roteiro, edição e análise.
 6. **Autonomia avançada:** agentes coordenados, com supervisão humana.
    - [ ] v0.35.0: Claude no comando dos agentes (na `main`; falta revisão e confirmar no Mac)
-   - [ ] v0.38.0: empresa de agentes, com diretores, Ficha, teto e ordens pelo chat (em pull request; o fundador testou no Mac)
-   - [ ] v0.38.1: página Entregas e aviso em toda tela (no mesmo pull request)
+   - [ ] v0.38.0: empresa de agentes, com diretores, Ficha, teto e ordens pelo chat (na `main`; o fundador testou missões reais no Mac)
+   - [ ] v0.38.1: página Entregas e aviso em toda tela (na `main`)
    - [ ] Edição real de vídeo no Mac (próxima fase da empresa)
    - [ ] Dados reais para Performance e Operações

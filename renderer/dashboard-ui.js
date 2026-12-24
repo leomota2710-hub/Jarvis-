@@ -40,7 +40,7 @@
   function memory(body,opts) {
     const pt=opts.lang==='pt',l=(a,z)=>pt?a:z;
     const groups=D.groupNotes(opts.notes), hero=e('section','dashCard memoryHero');
-    const title=e('div','memoryTitle');title.append(e('div','dashEyebrow',l('MEMÓRIA COMPARTILHADA','SHARED MEMORY')),e('h2','',l('Córtex neural','Neural cortex')),e('p','',opts.connected?l('Cofre verificado · ','Vault verified · ')+opts.notes.length+l(' notas carregadas',' loaded notes'):l('Cofre não verificado','Vault not verified')));
+    const title=e('div','memoryTitle');title.append(e('div','dashEyebrow',l('Memória compartilhada','Shared memory')),e('h2','',l('Córtex neural','Neural cortex')),e('p','',opts.connected?l('Cofre verificado · ','Vault verified · ')+opts.notes.length+l(' notas carregadas',' loaded notes'):l('Cofre não verificado','Vault not verified')));
     const atlas=e('div','memoryAtlas');hero.append(title,atlas);body.append(hero);
     let selectAtlas=()=>{};
     global.JarvisMemoryAtlas.mount(atlas,groups,{lang:opts.lang,safe:textSafe,select:n=>selectAtlas(n)});

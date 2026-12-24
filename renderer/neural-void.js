@@ -71,7 +71,7 @@ function homeNotes(c,t,data){
 
 function paint(c,t,mode='neural',gold=true,active=false){
  if(gold&&(mode==='neural'||mode==='memory'))return sculpture(c,t,active);
- c.clearRect(0,0,W,H);const color=gold?'#d8b16c':'#d7d7d7',highlight=gold?'#fff1c8':'#fff';const nodes=[];
+ c.clearRect(0,0,W,H);const color=gold?'#d8b16c':'#a9c4e6',highlight=gold?'#fff1c8':'#fff';const nodes=[];
  for(let i=0;i<1000;i++){const p=point(i,t,mode);dot(c,p.x,p.y,p.size*(active?1.13:1),i%19===0?highlight:color,p.opacity);if(i%15===0)nodes.push(p);}
  if(mode==='neural'||mode==='memory'||mode==='globe')for(let i=0;i<nodes.length;i++){let count=0;for(let j=i+1;j<nodes.length&&count<3;j++){const a=nodes[i],b=nodes[j],d=Math.hypot(a.x-b.x,a.y-b.y);if(d<65){link(c,a,b,color,.16*(1-d/65));count++;}}}
 }
@@ -98,8 +98,8 @@ function wake(c,progress,t){
  const ring=smooth((p-.64)/.36),alpha=Math.sin(ring*Math.PI)*.24;
  if(alpha>0){c.beginPath();c.ellipse(400,245,80+270*ring,50+145*ring,-.09,0,TAU);c.strokeStyle='#e7c68b';c.lineWidth=1.1;c.globalAlpha=alpha;c.stroke();c.globalAlpha=1;}
 }
-// Original alpine relief: not a real elevation map. Fixed geometry, moving
-// contour scan and wind; precomputed surface avoids expensive frame noise.
+// Original alpine relief: not a real elevation map. Fixed geometry, drawn on
+// demand. level (0 to 1) is how far up the light has climbed.
 function terrainHeight(x,z){
  const summit=1.05*Math.exp(-Math.abs(x+.12)*7.4-Math.abs(z+.22)*2.7);
  const massif=.61*Math.exp(-((x+.10)**2*10+(z+.19)**2*3.2));
@@ -111,41 +111,27 @@ function terrainHeight(x,z){
 const terrain=Array.from({length:43},(_,j)=>Array.from({length:85},(_,i)=>{
  const x=i/84*2-1,z=j/42*2-1;return{x,z,y:terrainHeight(x,z)};
 }));
-function mountain(c,t,w=600,h=240){
- c.clearRect(0,0,w,h);c.fillStyle='#050505';c.fillRect(0,0,w,h);
- const glow=c.createRadialGradient(w*.49,h*.46,0,w*.49,h*.46,w*.44);
- glow.addColorStop(0,'#1c1c1c');glow.addColorStop(1,'#050505');c.fillStyle=glow;c.fillRect(0,0,w,h);
- const project=p=>({x:w*.50+(p.x+p.z*.22)*w*.36,y:h*.74+p.z*h*.105-p.y*h*.51});
+const SUMMIT=Math.max(...terrain.flat().map(p=>p.y)),SUMMIT_Z=terrain.flat().find(p=>p.y===SUMMIT).z;
+// Height on the canvas of the edge of the light, for the label beside it.
+function lightLine(level,h=240){return h*.80+SUMMIT_Z*h*.13-level*SUMMIT*h*.62;}
+function mountain(c,level=1,w=600,h=240){
+ c.clearRect(0,0,w,h);
+ const project=p=>({x:w*.50+(p.x+p.z*.2)*w*.42,y:h*.80+p.z*h*.13-p.y*h*.62,on:p.y<=level*SUMMIT&&level>0,e:p.y/SUMMIT});
  const grid=terrain.map(row=>row.map(project));
- // Occlude the back rows with each foreground surface strip.
  for(let j=1;j<grid.length;j++){
-  const a=grid[j-1],b=grid[j];
+  const a=grid[j-1],b=grid[j],fade=Math.min(1,j/7,(grid.length-j)/9);
+  // Each strip hides the rows behind it, so nearer ridges read as solid.
   c.beginPath();c.moveTo(a[0].x,a[0].y);for(const q of a)c.lineTo(q.x,q.y);
   for(let i=b.length-1;i>=0;i--)c.lineTo(b[i].x,b[i].y);c.closePath();
-  c.fillStyle=j%3===0?'#111111':'#0b0b0b';c.fill();
-  // Crisp contour ribbon, brighter at the mountain ridges.
-  c.beginPath();for(let i=0;i<b.length;i++){const q=b[i];if(i===0)c.moveTo(q.x,q.y);else c.lineTo(q.x,q.y);}
-  const scan=Math.exp(-((j/42-(.5+.5*Math.sin(t*.65)))**2)*105);
-  c.strokeStyle='#eeeeee';c.globalAlpha=.42+scan*.45;c.lineWidth=.8;c.stroke();c.globalAlpha=1;
-  for(let i=1;i<b.length;i+=2){
-    const q=b[i],r=a[i],height=terrain[j][i].y;
-    link(c,q,r,'#d9d9d9',.23+scan*.19+height*.18);
-    if(height>.09){const light=Math.min(.93,.22+height*.38+scan*.30);
-      dot(c,q.x,q.y,.37+height*.35,'#f4f4f4',light);
-      for(let k=0;k<2;k++){
-        const seed=j*173+i*5+k,u=rand(seed+777),v=rand(seed+878);
-        const n=b[i-1],front={x:n.x+(q.x-n.x)*u,y:n.y+(q.y-n.y)*u};
-        const back={x:a[i-1].x+(r.x-a[i-1].x)*u,y:a[i-1].y+(r.y-a[i-1].y)*u};
-        dot(c,front.x+(back.x-front.x)*v,front.y+(back.y-front.y)*v,.27+height*.22,'#fff',light*.65);
-      }
-    }
+  c.fillStyle='#121b2d';c.fill();
+  for(const on of [false,true]){
+   c.beginPath();
+   for(let i=1;i<b.length;i++){const q=b[i],r=b[i-1],edge=Math.min(i,b.length-i);if((q.on&&r.on)!==on||edge<3)continue;c.moveTo(r.x,r.y);c.lineTo(q.x,q.y);if(i%2){c.moveTo(q.x,q.y);c.lineTo(a[i].x,a[i].y);}}
+   c.strokeStyle=on?'#f0c584':'#86b6ea';c.lineWidth=on?.95:.7;c.globalAlpha=(on?.72:.3)*fade;c.stroke();
   }
+  for(let i=2;i<b.length-2;i+=2){const q=b[i];if(q.e>.1&&q.on)dot(c,q.x,q.y,.5+q.e*1.1,'#fff3dc',Math.min(.95,.25+q.e)*fade);}
  }
- // Sparse snow moves independently of the static topography.
- for(let i=0;i<120;i++){const x=((rand(i+400)*w+t*(9+rand(i+340)*15))%w+w)%w,y=h*(.12+rand(i+500)*.58);
-  const alpha=(.05+rand(i+600)*.23)*Math.sin(Math.PI*x/w);dot(c,x,y,.35+rand(i+100)*.6,'#eee',alpha);}
- const scanY=h*(.37+.24*Math.sin(t*.65));
- c.beginPath();c.moveTo(w*.08,scanY);c.lineTo(w*.92,scanY);c.strokeStyle='#aaa';c.globalAlpha=.08;c.lineWidth=.5;c.stroke();c.globalAlpha=1;
+ c.globalAlpha=1;
 }
-const api={topic,point,paint,notes,notePoint,mountain,terrainHeight,wake,WAKE_MS,kinds,sculpture,sculpturePoint,homeNotes};if(typeof module!=='undefined'&&module.exports)module.exports=api;global.JarvisVoid=api;
+const api={topic,point,paint,notes,notePoint,mountain,lightLine,terrain,terrainHeight,wake,WAKE_MS,kinds,sculpture,sculpturePoint,homeNotes};if(typeof module!=='undefined'&&module.exports)module.exports=api;global.JarvisVoid=api;
 })(typeof window!=='undefined'?window:globalThis);

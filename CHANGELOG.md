@@ -1,5 +1,24 @@
 # Histórico de versões
 
+## v0.40.0 — 24/12/2026
+
+A v0.39.0 está reservada para a compreensão de pedidos, em outro ramo.
+
+- **Nova identidade no app inteiro:** azul da hora azul, dourado para o JARVIS e para a ação
+  principal, azul-gelo para os dados. Uma só família de letras (Mona Sans, incluída no app) e
+  botões, campos, menu e painéis refeitos.
+- **Tela inicial:** o núcleo neural fica acima de uma serra. A luz no horizonte muda com a hora
+  do dia, sem animação.
+- **Health · Garmin:** abre com a decisão do dia ao lado de uma montanha acesa até o nível da
+  Body Battery. Os gráficos estão agrupados em recuperação, treino e energia, com valores ao
+  passar o mouse e a tabela da semana.
+- **Legacy:** as metas formam uma cordilheira em ordem de prazo. A prioridade é a altura do pico,
+  as etapas são o caminho, e a parte dourada é o que você marcou como feito.
+- **Mudou de lugar:** o Legacy tem quatro abas (metas, sobre você, construção do JARVIS e canal).
+  Em Health, o cartão da montanha virou um mapa de relevo e foi para o fim da página.
+- **Modos Mini e Showcase:** botões na nova paleta. No Showcase, a legenda não cobre mais o
+  botão de falar.
+
 ## v0.38.1 — 24/12/2026
 
 - **Entregas no menu principal:** uma página própria, com contador de resultados novos, o começo
