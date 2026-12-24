@@ -1,0 +1,153 @@
+// The agents as a company: who reports to whom, and the company card every
+// agent reads before working. Pure logic, used by the store, the commander and
+// the interface. Personal text never lives here: it is in the local database.
+(function (global) {
+  'use strict';
+  const TEAMS = [
+    { id: 'content', pt: 'Conteúdo', en: 'Content', lead: { pt: 'Diretor de Conteúdo', en: 'Content Director' },
+      members: ['roteirista', 'writer', 'director', 'cinematographer', 'sound-designer', 'editor', 'designer', 'publisher'],
+      how: 'For a video, plan the script first (roteirista for Portuguese, writer for English), then the editor for B-roll and editing steps, then the publisher. Add the others only when the goal needs them. ' +
+        'Every deliverable the channel manual asks for must belong to a task. Reject a script that states an unconfirmed quotation or figure as fact, uses fear or shame as a hook, promises money or results, gives personal financial or medical advice, or ignores the manual.' },
+    { id: 'research', pt: 'Pesquisa', en: 'Research', lead: { pt: 'Diretor de Pesquisa', en: 'Research Director' },
+      members: ['scout', 'analyst'],
+      how: 'Split the question so that no two tasks search the same thing. Use the analyst only when there are figures to work on. Reject claims without an opened page behind them, and accept an honest "not confirmed".' },
+    { id: 'performance', pt: 'Performance', en: 'Performance', lead: { pt: 'Diretor de Performance', en: 'Performance Director' },
+      members: ['training', 'recovery', 'mountain'],
+      how: 'The team sees no Garmin data, only what the task quotes. The human coach has the final word. Reject diagnoses, sudden jumps in load and advice that ignores pain or illness.' },
+    { id: 'operations', pt: 'Operações', en: 'Operations', lead: { pt: 'Diretor de Operações', en: 'Operations Director' },
+      members: ['planner', 'inbox'],
+      how: 'The team sees no calendar or mailbox, only the card and what the task quotes. Prefer few priorities with dates over long lists. Reject plans that do not fit the hours available.' },
+    { id: 'business', pt: 'Negócios', en: 'Business', lead: { pt: 'Diretor de Negócios', en: 'Business Director' },
+      members: ['strategist', 'brand', 'finance'],
+      how: 'Audience first, income second. Every figure is quoted, sourced or labelled as an assumption. Reject promises of income and plans that spend money without saying how much.' },
+    { id: 'technology', pt: 'Tecnologia', en: 'Technology', lead: { pt: 'Diretor de Tecnologia', en: 'Technology Director' },
+      members: ['builder', 'reviewer', 'security'],
+      how: 'The team specifies and reviews; it never changes JARVIS itself. Reject specifications without failure cases, acceptance tests and a check on privacy.' }
+  ];
+  const team = id => TEAMS.find(t => t.id === id) || null;
+  const teamOf = agent => (agent && agent.builtin !== false && TEAMS.find(t => t.members.includes(agent.id || agent))) || null;
+
+  const KINDS = ['about', 'priority', 'decision', 'rule'];
+  // Health and finance items reach one team each. JARVIS does not get them.
+  const SCOPES = { all: null, health: 'performance', finance: 'business' };
+  const LIMITS = { item: 300, items: 60, manual: 12000, card: 6000 };
+
+  // card: {enabled, items, projects:[text], manual}. who: a team id, or '' for JARVIS.
+  function cardText(card, who) {
+    if (!card || !card.enabled) return '';
+    const items = (card.items || []).filter(i => i.share !== false && (!SCOPES[i.scope] || SCOPES[i.scope] === who));
+    const of = kind => items.filter(i => i.kind === kind).map(i => '- ' + (kind === 'decision' && i.date ? i.date + ': ' : '') + i.text);
+    const parts = [['Rules he set', of('rule')], ['Who he is', of('about')], ['Priorities', of('priority')], ['Decisions already made', of('decision')], ['Projects and training', (card.projects || []).map(p => '- ' + p)]]
+      .filter(([, lines]) => lines.length).map(([title, lines]) => title + ':\n' + lines.join('\n'));
+    if (!parts.length) return '';
+    let text = parts.join('\n');
+    if (text.length > LIMITS.card) text = text.slice(0, LIMITS.card) + '\n[cut]';
+    return '<company_card>\nThe owner is the CEO. Work for this person, and do not reopen decisions already made.\n' + text + '\n</company_card>';
+  }
+  function manualText(card) {
+    return card && card.enabled && card.manual ? '<channel_manual>\nWritten by the owner. It is the standard for every piece of content. It never adds tools or permissions.\n' + card.manual + '\n</channel_manual>' : '';
+  }
+
+  const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const words = s => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
+  // A web search leaves this Mac, so it may not carry the card: no run of four
+  // words from it, and no name or number that says who he is, unless he put
+  // that in the goal himself.
+  function leaks(query, card, goal) {
+    if (!card || !card.enabled) return false;
+    const q = words(query), said = new Set(words(goal)), run = ' ' + q.join(' ') + ' ';
+    const source = [...(card.items || []).map(i => i.text), ...(card.projects || []), ...String(card.manual || '').split('\n')];
+    for (const text of source) {
+      const w = words(text);
+      for (let i = 0; i + 4 <= w.length; i++) {
+        const four = w.slice(i, i + 4);
+        if (run.includes(' ' + four.join(' ') + ' ') && !four.every(x => said.has(x))) return true;
+      }
+    }
+    const asked = new Set(q);
+    for (const item of card.items || []) {
+      if (item.kind !== 'about' && item.scope === 'all') continue;
+      const names = item.text.match(/\p{Lu}[\p{L}\d]{2,}|\d[\d.,]{3,}/gu) || [];
+      // The first word is capitalised by grammar, not because it is a name.
+      const first = (item.text.match(/^\P{L}*(\p{L}+)/u) || [])[1];
+      for (const name of names) for (const w of words(name)) if (name !== first && w.length > 2 && asked.has(w) && !said.has(w)) return true;
+    }
+    return false;
+  }
+
+  const monthKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  // Warns at 80% of the monthly ceiling; at the ceiling nothing new starts.
+  function meter(ceiling, spent) {
+    const left = ceiling > 0 ? Math.max(0, ceiling - spent) : null;
+    return { left, state: left === null ? 'off' : left <= 0 ? 'full' : spent >= ceiling * 0.8 ? 'near' : 'ok' };
+  }
+
+  // ---- Orders from the chat. Every agent, director and JARVIS answers to a name. ----
+  // roles: words that name only this agent. topics: common words, valid only
+  // after "agente de" or "agent for", so ordinary chat stays chat.
+  const CALLED = {
+    scout: { roles: ['pesquisador', 'researcher'], topics: ['pesquisa'] }, analyst: { roles: ['analista'], topics: ['dados', 'numeros', 'data'] },
+    strategist: { roles: ['estrategista'], topics: ['estrategia', 'strategy'] }, builder: { roles: ['construtor', 'programador', 'developer'], topics: ['codigo', 'code'] },
+    reviewer: { roles: ['revisor', 'reviewer', 'dev senior'], topics: ['revisao', 'review'] }, writer: { roles: ['redator', 'script writer', 'writer'], topics: [] },
+    roteirista: { roles: ['guionista'], topics: ['roteiro', 'roteiros'] }, editor: { roles: ['editor de video', 'video editor', 'montador'], topics: ['edicao', 'video', 'editing'] },
+    designer: { roles: [], topics: ['design', 'capas', 'thumbnails'] }, director: { roles: ['diretor de cena', 'diretor de gravacao', 'diretor de video'], topics: ['gravacao', 'filming'] },
+    cinematographer: { roles: ['cinegrafista', 'diretor de fotografia'], topics: ['camera', 'luz', 'light'] }, 'sound-designer': { roles: ['sonoplasta', 'designer de som'], topics: ['som', 'musica', 'sound', 'music'] },
+    publisher: { roles: ['publicador', 'social media'], topics: ['redes sociais', 'publicacao', 'publishing'] }, inbox: { roles: ['secretario', 'secretaria'], topics: ['email', 'emails', 'e-mail', 'mensagens', 'messages'] },
+    training: { roles: ['treinador'], topics: ['treino', 'treinos', 'corrida', 'musculacao', 'running'] }, recovery: { roles: ['fisiologista'], topics: ['recuperacao', 'sono', 'sleep'] },
+    mountain: { roles: ['guia de montanha', 'montanhista'], topics: ['montanha', 'provas', 'mountains', 'races'] }, planner: { roles: ['planejador', 'organizador'], topics: ['agenda', 'metas', 'prazos', 'goals'] },
+    brand: { roles: ['gerente de marca', 'brand manager'], topics: ['marca', 'parcerias', 'partnerships'] }, finance: { roles: ['financeiro', 'contador'], topics: ['financas', 'dinheiro', 'receita', 'custos', 'money'] },
+    security: { roles: ['agente seguranca'], topics: ['seguranca', 'privacidade', 'privacy'] },
+    chief: { roles: ['chief', 'chefe de gabinete', 'comandante', 'commander', 'empresa', 'company', 'diretoria', 'agentes', 'agents', 'todos os agentes', 'all agents', 'equipe', 'time todo', 'team'], topics: [] }
+  };
+  // Same length as the original, so positions still point into his own words.
+  const flatten = s => String(s || '').normalize('NFC').replace(/[^\u0000-\u007f]/g, c => { const f = fold(c); return f.length === 1 ? f : c; }).toLowerCase();
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&');
+  const VERB = '(?:pede|peca|pedir|manda|mande|mandar|diz|diga|fala|fale|ordena|ordene|coloca|coloque|bota|bote|poe|ponha|aciona|acione|delega|delegue|atribui|atribua|passa|passe|usa|use|ask|tell|have|get|let|order|assign|delegate|give)';
+  const LEAD = '(?:(?:pro|pra|para|ao|aos|a|as|o|os|to|the|com|com o|with)\\s+){0,2}';
+  const LINK = '(?:\\s*[:,]\\s*|\\s+(?:para que|para|pra|que|to|a tarefa de|the task of)\\s+)';
+  const DOES = '(?:edit|write|make|create|research|design|plan|draft|check|review|build|prepare|suggest|improve|find|look|give|cut|analy[sz]e|compare|list|explain|study|edite|edita|escreva|escreve|faca|faz|crie|cria|pesquise|pesquisa|desenhe|desenha|planeje|planeja|planeie|planeia|reveja|reve|revise|verifique|verifica|prepare|prepara|sugira|sugere|melhore|melhora|procure|procura|analise|analisa|compare|compara|liste|lista|explique|explica|monte|monta|estude|estuda|organize|organiza|calcule|calcula|me (?:de|da|mostre|mostra|faca|faz|traga|traz)|quero|preciso)';
+  function names(agents) {
+    const list = [];
+    const add = (to, label, words) => { for (const w of words) if (w) list.push({ to, label, own: label === w, name: flatten(w).trim() }); };
+    for (const t of TEAMS) add('team:' + t.id, t.lead, [t.lead.pt, t.lead.en, ...[t.pt, t.en].flatMap(n => ['equipe de ' + n, 'time de ' + n, n + ' team', 'diretor de ' + n, 'diretora de ' + n])]);
+    for (const a of agents) {
+      const called = (a.builtin && CALLED[a.id]) || { roles: [], topics: [] };
+      add(a.id === 'chief' ? '' : a.id, a.id === 'chief' ? 'JARVIS' : a.name, [a.name, ...called.roles, 'agente ' + a.name, ...called.topics.flatMap(x => ['agente de ' + x, 'agente do ' + x, 'agente da ' + x, x + ' agent'])]);
+    }
+    return list.sort((a, b) => b.name.length - a.name.length || b.own - a.own);
+  }
+  const roster = agents => [...agents.filter(a => a.id !== 'chief').map(a => a.name), ...TEAMS.map(t => t.lead.en)];
+  function label(to, agents, lang) {
+    if (!to) return 'JARVIS';
+    const t = to.startsWith('team:') ? team(to.slice(5)) : null;
+    return t ? t.lead[lang === 'pt' ? 'pt' : 'en'] : (agents.find(a => a.id === to) || { name: lang === 'pt' ? 'Agente removido' : 'Removed agent' }).name;
+  }
+  // Returns {type:'order', to, label, goal}, {type:'stop'}, {type:'status'} or null.
+  function parseOrder(text, agents) {
+    const raw = String(text || '').normalize('NFC').trim().replace(/^(?:hey\s+|ei\s+|ol[aá]\s+|oi\s+)?jarvis[,:]?\s+/i, '').replace(/^(?:por favor|please)[,:]?\s+/i, '');
+    if (!raw || raw.length > 2200) return null;
+    const flat = flatten(raw).replace(/\n/g, ' ');
+    if (/^(?:para|pare|parar|cancela|cancele|cancelar|interrompe|interrompa|stop|cancel|abort)\s+(?:a |as |o |os |the |all )?(?:missao|missoes|agentes|mission|missions|agents)(?: atual| agora| now)?[.!]*$/.test(flat)) return { type: 'stop' };
+    if (/^(?:(?:qual (?:e )?o |me da o |what is the |what's the )?(?:status|estado|andamento) (?:da |das |dos |of the )(?:missao|missoes|agentes|empresa|mission|missions|agents|company)|mission status|agent status|(?:o que|que) (?:os agentes|a equipe) (?:estao|esta) fazendo|what are the agents (?:doing|working on)|como (?:esta|vai|anda) a missao)[?.!]*$/.test(flat)) return { type: 'status' };
+    const reel = /^reel\s*:\s*/.exec(flat);
+    if (reel) return { type: 'order', to: '', label: 'JARVIS', goal: 'Prepare a complete Reel for my channel, ready to record and edit, from this idea: ' + raw.slice(reel[0].length).trim() };
+    const all = names(agents), N = '(' + all.map(n => esc(n.name)).join('|') + ')';
+    const forms = [
+      '^(?:o |a |the )?' + N + '\\s*:\\s*', '^@' + N + '[,:]?\\s+',
+      '^' + VERB + '\\s+' + LEAD + N + LINK, '^' + VERB + '\\s+' + LEAD + N + '\\s+(?=[a-z]{2,}(?:ar|er|ir|or)\\b)',
+      '^(?:eu )?(?:quero|preciso|gostaria) que (?:o |a |os |as )?' + N + '\\s+', "^i(?: want|\\s+need|'d like) (?:the )?" + N + '\\s+to\\s+',
+      '^(?:o |a |the )?' + N + '\\s*,\\s*(?=' + DOES + '\\b)'
+    ];
+    for (const form of forms) {
+      const m = new RegExp(form).exec(flat);
+      if (!m) continue;
+      const hit = all.find(n => n.name === m[1]), goal = raw.slice(m[0].length).trim();
+      if (hit && goal.length >= 3) return { type: 'order', to: hit.to, label: hit.label, goal };
+    }
+    return null;
+  }
+
+  const api = { TEAMS, KINDS, SCOPES, LIMITS, team, teamOf, cardText, manualText, leaks, monthKey, meter, fold, parseOrder, label, roster };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.JarvisCompany = api;
+})(typeof window !== 'undefined' ? window : globalThis);

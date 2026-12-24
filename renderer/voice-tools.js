@@ -23,6 +23,8 @@
       { number: STORY }, ['number']),
     tool('research_web', 'Search the web, read the pages and get a sourced answer. For current facts you do not know. Uses the connected brain (a paid call of a few cents or less).',
       { query: { type: 'string' } }, ['query']),
+    tool('order_agents', 'Give a task to User\'s company of AI agents: one agent, one director, or JARVIS for the whole company. Paid, within the monthly ceiling he set. Only when he asks for it. The delivery arrives later in the chat.',
+      { to: { type: 'string', description: 'Name of the agent or director exactly as he said it, or "JARVIS".' }, task: { type: 'string', description: 'His request in his own words and language.' } }, ['to', 'task']),
     tool('get_briefing', 'Open and get the briefing of User\'s day: important email, reminders, calendar, Garmin and training, headlines, weather, projects and agents. Use it when User says good morning (or "bom dia") or asks for the briefing or what today looks like. Free.'),
     tool('get_health', 'Get today\'s Garmin figures and the training verdict, and open the Health panel.'),
     tool('get_weather', 'Get the current weather and forecast shown in the app.'),
@@ -59,6 +61,10 @@
       case 'research_web': {
         const query = text(a.query, 300);
         return query.length >= 2 ? { ok: true, args: { query } } : { ok: false, error: 'Empty query.' };
+      }
+      case 'order_agents': {
+        const to = text(a.to, 60).replace(/:/g, ''), task = text(a.task, 1500);
+        return to && task.length >= 3 ? { ok: true, args: { to, task } } : { ok: false, error: 'Say who and what.' };
       }
       case 'mac_action': {
         const command = text(a.command, 300);

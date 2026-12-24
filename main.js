@@ -297,6 +297,7 @@ function memoryStore() {
     mnemonicStore = require('./mnemonic-store').createStore(app.getPath('userData'));
     // His own projects and training, from a private file that is not in this folder.
     try { mnemonicStore.about.importFile(path.join(path.dirname(PROFILE_PATH), 'about.json')); } catch {}
+    try { mnemonicStore.company.importFile(path.join(path.dirname(PROFILE_PATH), 'company.json')); } catch {}
   }
   return mnemonicStore;
 }

@@ -16,7 +16,13 @@ const DEFAULTS=[
  ['roteirista','Roteirista','Escrever roteiros em português brasileiro.','Roteiro com gancho, desenvolvimento, fechamento e legenda.'],
  ['publisher','Publisher','Preparar publicações para aprovação; nunca publicar.','Rascunho de título, legenda e lista de verificação.'],
  ['inbox','Inbox','Organizar mensagens fornecidas na tarefa; não acessa o e-mail.','Prioridades e rascunhos de resposta.'],
- ['training','Training','Analisar dados de treino e recuperação fornecidos; o treinador decide.','Nota de treino com sugestão e dados que faltam.']
+ ['training','Training','Analisar dados de treino e recuperação fornecidos; o treinador decide.','Nota de treino com sugestão e dados que faltam.'],
+ ['recovery','Recovery','Avaliar sono, descanso e carga a partir dos dados fornecidos; nunca diagnosticar.','Leitura da recuperação, com ajuste cauteloso e dados que faltam.'],
+ ['mountain','Mountain','Planejar provas e montanhas: fases, equipamento, altitude e logística.','Plano até a data, com fases, riscos e verificações.'],
+ ['planner','Planner','Organizar metas, prazos e agenda fornecidos na tarefa.','Semana ou plano com prioridades, prazos e o que cortar.'],
+ ['brand','Brand','Definir posicionamento, produtos e parcerias da marca pessoal.','Proposta de marca ou parceria pronta para revisão.'],
+ ['finance','Finance','Planejar receita, preços e custos a partir de números fornecidos.','Conta clara com premissas, cenários e riscos.'],
+ ['security','Security','Avaliar riscos de segurança e privacidade do material fornecido.','Riscos por gravidade, com correção e forma de conferir.']
 ].map(([id,name,mission,output])=>({id,name,mission,output,builtin:true}));
 const PROVIDERS=['openai','anthropic','meta'];
 const MAX_OUTPUT=700,MAX_DEPENDENCY=3500;

@@ -1,20 +1,23 @@
 'use strict';
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const C = require('../renderer/commander'), Core = require('../renderer/agent-core'), B = require('../renderer/brain'), M = require('../mnemonic-store');
+const C = require('../renderer/commander'), Core = require('../renderer/agent-core'), B = require('../renderer/brain'), M = require('../mnemonic-store'), Company = require('../renderer/company');
 const agents = Core.DEFAULTS, SONNET = 'claude-sonnet-5-6';
-const mission = (extra = {}) => ({ id: 'm1', goal: 'Research and write a mountain running script', lang: 'en', model: SONNET, budget: 0.5, status: 'running',
+const mission = (extra = {}) => ({ id: 'm1', goal: 'Research and write a mountain running script', lang: 'en', model: SONNET, budget: 0.5, status: 'running', to: '', force: false, teams: [],
   step: 'plan', approach: '', tasks: [], report: '', spent: 0, held: 0, commandCost: 0, error: '', created: '2026-12-24', finished: '', ...extra });
 const text = (t, stop = 'end_turn') => ({ stop_reason: stop, content: [{ type: 'text', text: typeof t === 'string' ? t : JSON.stringify(t) }] });
-const PLAN = { approach: 'Scout first, then the script.', tasks: [
-  { agent: 'scout', task: 'Find facts', done_when: 'Facts have sources', needs: [] },
-  { agent: 'writer', task: 'Write the script', done_when: 'Hook and close', needs: [1] }] };
-const kindOf = b => b.output_config.format ? (b.output_config.format.schema.required.includes('tasks') ? 'plan' : 'review') : b.system.startsWith('You are Claude, commander') ? 'report' : 'agent';
+const none = { objection: '', better_goal: '' };
+const PLAN = { approach: 'Scout first, then the script.', ...none, parts: [
+  { to: 'scout', brief: 'Find facts', done_when: 'Facts have sources', needs: [] },
+  { to: 'writer', brief: 'Write the script', done_when: 'Hook and close', needs: [1] }] };
+const TEAM = { approach: 'Script, then editing.', ...none, tasks: [
+  { agent: 'roteirista', task: 'Script', done_when: '', needs: [] }, { agent: 'editor', task: 'B-roll', done_when: '', needs: [1] }] };
+const kindOf = b => b.output_config.format ? (b.output_config.format.schema.required.includes('parts') ? 'plan' : b.output_config.format.schema.required.includes('tasks') ? 'team' : 'review') : b.messages[0].content.includes('Write the final report') ? 'report' : 'agent';
 const ok = { approved: true, feedback: 'Good.' };
 // script: {plan, agent, review, report}, each a value or function (body, nth call of that kind)
 function harness(script, extra = {}) {
   const seen = [], counts = {}, saves = [];
-  const defaults = { plan: () => text(PLAN), agent: () => text('Deliverable'), review: () => text(ok), report: () => text('Final report') };
+  const defaults = { plan: () => text(PLAN), team: () => text(TEAM), agent: () => text('Deliverable'), review: () => text(ok), report: () => text('Final report') };
   return { seen, saves, go: m => C.run({ mission: m, agents, wait: async () => {}, now: () => 'now',
     save: async x => { saves.push(JSON.parse(JSON.stringify(x))); return { ok: true }; }, search: async () => [], 
     request: async body => {
@@ -45,23 +48,64 @@ test('a rejected deliverable is corrected once, then marked as not approved', as
   assert.equal(m.tasks[0].status, 'accepted'); assert.equal(m.tasks[0].revised, true); assert.match(JSON.stringify(h.seen[3].body.messages), /Add dates/);
   h = harness({ review: () => text(no) }); m = await h.go(mission());
   assert.deepEqual(m.tasks.map(t => t.status), ['rejected', 'rejected']); assert.equal(m.status, 'partial');
-  assert.equal(h.seen.filter(s => s.kind === 'agent').length, 4); assert.match(h.seen.at(-1).body.messages[0].content, /not approved by the commander/);
+  assert.equal(h.seen.filter(s => s.kind === 'agent').length, 4); assert.match(h.seen.at(-1).body.messages[0].content, /not approved in review/);
 });
-test('the plan is limited to known agents, earlier tasks and five steps', () => {
-  const t = (agent, needs = []) => ({ agent, task: 'Do it', done_when: '', needs });
-  const p = C.readPlan({ approach: 'x', tasks: [t('ghost'), t('chief'), t('scout', [1, 4]), t('writer', [3, 1, 9]), t('editor'), t('editor'), t('editor'), t('editor')] }, agents);
-  assert.deepEqual(p.tasks.map(x => [x.n, x.agent.id, x.needs]), [[1, 'scout', []], [2, 'writer', [1]], [3, 'editor', []], [4, 'editor', []], [5, 'editor', []]]);
-  assert.equal(C.readPlan(null, agents).tasks.length, 0);
+test('plans are limited to known names, earlier work and the maximum size', () => {
+  const t = (to, needs = []) => ({ to, brief: 'Do it', done_when: '', needs });
+  const p = C.readPlan({ approach: 'x', parts: [t('ghost'), t('chief'), t('scout', [1, 4]), t('team:content', [3, 1, 9]), t('editor'), t('editor'), t('editor')] }, agents);
+  assert.deepEqual(p.parts.map(x => [x.team || x.agent.id, x.needs]), [['scout', []], ['content', [1]], ['editor', []], ['editor', []]]);
+  assert.equal(C.readPlan(null, agents).parts.length, 0);
+  // A director can only use the people of that team.
+  const team = C.readTeamPlan({ tasks: [{ agent: 'scout', task: 'x' }, { agent: 'editor', task: 'y' }] }, Company.team('content'), agents, 5);
+  assert.deepEqual(team.tasks.map(x => x.agent.id), ['editor']);
+});
+test('a director plans and checks the team; the content goes whole into the report', async () => {
+  const h = harness({ plan: () => text({ ...PLAN, parts: [PLAN.parts[0], { to: 'team:content', brief: 'The Reel', done_when: '', needs: [1] }] }), agent: (b, n) => text('Work ' + n) }), m = await h.go(mission());
+  assert.equal(kinds(h), 'plan agent review team agent review agent review report'); assert.equal(m.status, 'done');
+  assert.match(h.seen[3].body.system, /Content Director/); assert.match(h.seen[5].body.system, /Content Director/); assert.match(h.seen[3].body.messages[0].content, /Work 1/);
+  assert.match(h.seen[4].body.messages[0].content, /Work 1/, 'research reaches the script'); assert.match(m.report, /Final report[\s\S]*# Roteirista\nWork 2[\s\S]*# Editor\nWork 3/);
+});
+test('an order to one agent or director skips the plan of JARVIS and remembers the last delivery', async () => {
+  let h = harness({}, { previous: 'OLD WORK' }), m = await h.go(mission({ to: 'writer' }));
+  assert.equal(kinds(h), 'agent review'); assert.equal(m.report, 'Deliverable'); assert.match(h.seen[0].body.messages[0].content, /OLD WORK/);
+  h = harness({}, { previous: 'OLD WORK' }); m = await h.go(mission({ to: 'team:content' })); assert.equal(kinds(h), 'team agent review agent review report'); assert.match(h.seen[0].body.messages[0].content, /OLD WORK/);
+  for (const a of agents) if (a.id !== 'chief') { m = await harness({}).go(mission({ to: a.id })); assert.equal(m.status, 'done', a.id); assert.equal(m.tasks[0].agent.id, a.id); }
+  for (const t of Company.TEAMS) { m = await harness({ team: () => text({ ...TEAM, tasks: t.members.map(agent => ({ agent, task: 'Do', done_when: '', needs: [] })) }) }).go(mission({ to: 'team:' + t.id, budget: 2 })); assert.ok(m.tasks.every(x => t.members.includes(x.agent.id)) && m.tasks.length, t.id); }
+  m = await harness({}).go(mission({ to: 'gone' })); assert.equal(m.error, 'no-tasks');
+  const done = (o) => ({ finished: '2026-12-24T10:00:00Z', goal: 'g', tasks: [], teams: [], to: '', report: '', ...o }), now = Date.parse('2026-12-24T12:00:00Z');
+  assert.match(C.latestWork([done({ to: 'writer', tasks: [{ agent: { id: 'writer' }, result: 'mine' }] })], 'writer', now), /mine/);
+  assert.equal(C.latestWork([done({ to: 'team:performance', report: 'health' })], '', now), '', 'the report of one team does not leak to the whole company');
+  assert.equal(C.latestWork([done({ report: 'old' })], '', now + 9 * 86400000), '');
+});
+test('a weak idea comes back before anyone works on it, unless the CEO insists', async () => {
+  const weak = { objection: 'Too generic.', better_goal: 'The day I almost gave up' };
+  let h = harness({ plan: () => text({ ...PLAN, ...weak, parts: [] }) }), m = await h.go(mission());
+  assert.equal(m.status, 'question'); assert.equal(m.betterGoal, weak.better_goal); assert.equal(kinds(h), 'plan');
+  h = harness({ team: () => text({ ...TEAM, ...weak, tasks: [] }) }); m = await h.go(mission({ to: 'team:content' })); assert.equal(m.status, 'question'); assert.equal(kinds(h), 'team');
+  h = harness({ plan: () => text({ ...PLAN, ...weak }) }); m = await h.go(mission({ force: true })); assert.equal(m.status, 'done');
+});
+test('the card and the manual reach who should read them, and never a web search', async () => {
+  const card = { enabled: true, manual: 'MANUAL TEXT', projects: ['Climb a hill'], items: [{ kind: 'priority', scope: 'all', text: 'SHARED item' }, { kind: 'about', scope: 'health', text: 'HEALTH item' }, { kind: 'about', scope: 'finance', text: 'MONEY item' }, { kind: 'rule', scope: 'all', text: 'HIDDEN item', share: false }] };
+  let h = harness({}, { card }); await h.go(mission({ to: 'training' }));
+  for (const { body } of h.seen) { assert.match(body.system, /SHARED item[\s\S]*|HEALTH item/); assert.doesNotMatch(body.system, /MONEY|HIDDEN|MANUAL TEXT/); }
+  assert.match(h.seen[0].body.system, /HEALTH item/);
+  h = harness({}, { card }); await h.go(mission({ to: 'roteirista' })); assert.match(h.seen[0].body.system, /MANUAL TEXT/); assert.doesNotMatch(h.seen[0].body.system, /HEALTH|MONEY|HIDDEN/);
+  h = harness({}, { card }); await h.go(mission()); for (const { body } of h.seen) assert.doesNotMatch(body.system, /HEALTH|MONEY|HIDDEN/);
+  h = harness({}, { card: { enabled: false } }); await h.go(mission()); assert.doesNotMatch(h.seen[0].body.system, /company_card/);
+  let asked = 0;
+  h = harness({ agent: (b, n) => n === 1 ? { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't', name: 'search_web', input: { query: 'who sleeps poorly in Springfield' } }] } : text('done') },
+    { card: { enabled: true, items: [{ kind: 'about', scope: 'all', text: 'Lives in Springfield' }] }, search: async () => { asked++; return []; } });
+  await h.go(mission({ to: 'scout' })); assert.equal(asked, 0); assert.match(JSON.stringify(h.seen[1].body.messages), /private details/);
 });
 test('spending never passes the limit, even when every request costs its ceiling', async () => {
   for (const model of C.MODELS) for (const budget of C.budgetsFor(model)) {
     let paid = 0;
     const m = mission({ model, budget });
-    await C.run({ mission: m, agents, wait: async () => {}, save: async () => ({ ok: true }), search: async () => [], request: async b => {
+    await C.run({ mission: m, agents, card: { enabled: true, manual: 'm'.repeat(Company.LIMITS.manual), items: Array.from({ length: 60 }, (_, i) => ({ kind: 'rule', scope: 'all', text: i + 'y'.repeat(290) })) }, wait: async () => {}, save: async () => ({ ok: true }), search: async () => [], request: async b => {
       // About three bytes per token is already denser than ordinary text.
       const usd = B.intelligence.costFor(model, { inputTokens: Buffer.byteLength(JSON.stringify(b)) / 3, outputTokens: b.max_tokens });
       paid += usd; const kind = kindOf(b);
-      return { data: kind === 'plan' ? text({ approach: '', tasks: Array(5).fill(PLAN.tasks[0]) }) : kind === 'review' ? text({ approved: false, feedback: 'again' }) : text('x'.repeat(9000)), costUsd: usd };
+      return { data: kind === 'plan' ? text({ ...PLAN, parts: Array(4).fill({ to: 'team:content', brief: 'x'.repeat(1200), done_when: '', needs: [1, 2, 3] }) }) : kind === 'team' ? text({ ...TEAM, tasks: Array(5).fill(TEAM.tasks[0]) }) : kind === 'review' ? text({ approved: false, feedback: 'again' }) : text('x'.repeat(9000)), costUsd: usd };
     } });
     assert.ok(paid <= budget, model + ' ' + budget + ' paid ' + paid); assert.ok(m.tasks.some(t => t.result)); assert.ok(m.report, 'the report is always affordable');
   }
@@ -79,7 +123,7 @@ test('failures: network, bad key, overload, stop, cut and refused answers', asyn
   h = harness({ agent: () => text('no', 'refusal') }); m = await h.go(mission());
   assert.deepEqual(m.tasks.map(t => [t.status, t.error]), [['failed', 'refused'], ['cancelled', 'dependency']]); assert.equal(m.status, 'failed');
   h = harness({ report: () => text('half', 'max_tokens') }); m = await h.go(mission()); assert.equal(m.report, ''); assert.equal(m.status, 'partial'); assert.equal(m.error, 'report');
-  h = harness({ plan: () => text({ approach: 'Cannot help.', tasks: [] }) }); m = await h.go(mission()); assert.equal(m.error, 'no-tasks');
+  h = harness({ plan: () => text({ approach: 'Cannot help.', ...none, parts: [] }) }); m = await h.go(mission()); assert.equal(m.error, 'no-tasks');
   h = harness({ plan: (b, n) => n === 1 ? text('{', 'schema_enforcement_failed') : text(PLAN) }); m = await h.go(mission()); assert.equal(m.status, 'done');
 });
 test('searches are limited and only for agents that have the tool', async () => {
@@ -98,7 +142,7 @@ test('storage: authorisation, one at a time, fixed terms and restart', () => {
   const job = c('core-job-create', { agentId: 'designer', task: 'Plan a thumbnail', lang: 'en' }).job, m = c('core-mission-create', p).mission;
   assert.equal(c('core-mission-create', p).error, 'busy'); assert.equal(c('core-start', { id: job.id, provider: 'openai', model: B.PROVIDERS.openai.models[0], confirmed: true }).error, 'busy');
   assert.equal(c('core-mission-save', { mission: { ...m, runToken: 'x' } }).error, 'state');
-  const plan = C.readPlan(PLAN, agents);
+  const plan = { approach: 'x', tasks: [{ n: 1, team: '', agent: agents[1], task: 'Find facts', needs: [], status: 'queued', result: '', cost: 0 }] };
   assert.equal(c('core-mission-save', { mission: { ...m, ...plan, budget: 99, goal: 'other goal' } }).ok, true);
   const saved = c('core-list').missions[0]; assert.equal(saved.budget, 0.5); assert.equal(saved.goal, p.goal); assert.equal(saved.runToken, undefined);
   assert.equal(c('core-mission-remove', { id: m.id }).ok, false);
@@ -106,11 +150,27 @@ test('storage: authorisation, one at a time, fixed terms and restart', () => {
   const after = c('core-list').missions[0]; assert.equal(after.status, 'interrupted'); assert.equal(after.tasks[0].status, 'interrupted');
   assert.equal(c('core-mission-save', { mission: m }).error, 'state'); assert.ok(db.exportData().tables.core_missions.length); assert.equal(c('core-mission-remove', { id: m.id }).ok, true); db.close();
 });
-test('map jobs, chat command and one roster with the sidebar', () => {
-  const m = mission(C.readPlan(PLAN, agents)), W = require('../renderer/war-room'), jobs = C.asJobs(m);
+test('storage: the queue keeps its terms, waits its turn and survives a restart', () => {
+  const at = fs.mkdtempSync(path.join(os.tmpdir(), 'queue-test-')); let db = M.createStore(at); const c = (...a) => db.dispatch(...a);
+  try {
+    const p = { goal: 'Plan a mountain video', lang: 'pt', model: SONNET, budget: 0.5, to: 'team:content', auto: true, queue: true };
+    assert.equal(c('core-mission-create', p).error, 'approval', 'no ceiling, no automatic start'); assert.equal(c('company-settings', { ceiling: 1 }).ok, true);
+    assert.equal(c('core-mission-create', { ...p, to: 'team:ghost' }).error, 'invalid'); assert.equal(c('core-mission-create', { ...p, to: 'ghost' }).error, 'invalid');
+    const first = c('core-mission-create', p).mission, second = c('core-mission-create', p).mission;
+    assert.equal(first.status, 'running'); assert.equal(second.status, 'queued'); assert.equal(second.runToken, undefined); assert.equal(c('core-mission-start', { id: second.id }).error, 'busy');
+    assert.equal(c('core-mission-save', { mission: { ...first, status: 'done', spent: 0.4, held: 0, to: 'scout' } }).ok, true); assert.equal(c('core-list').missions.find(m => m.id === first.id).to, 'team:content');
+    db.close(); db = M.createStore(at); assert.equal(c('core-list').missions.find(m => m.id === second.id).status, 'queued');
+    const run = c('core-mission-start', { id: second.id }); assert.ok(run.ok && run.mission.runToken);
+    assert.equal(c('core-mission-save', { mission: { ...run.mission, status: 'done', spent: 0.4 } }).ok, true);
+    assert.equal(c('core-mission-create', p).error, 'ceiling'); assert.equal(c('core-mission-create', { ...p, confirmed: true }).error, 'ceiling');
+    assert.equal(c('core-mission-remove', { id: first.id }).ok, true); assert.ok(Math.abs(c('company-get').spent - 0.8) < 1e-9, 'deleting gives no money back');
+  } finally { db.close(); fs.rmSync(at, { recursive: true, force: true }); }
+});
+test('missions as jobs, and one roster with the sidebar', () => {
+  const task = (n, id, needs) => ({ n, agent: agents.find(a => a.id === id), task: 'x', needs, status: 'queued', result: '', cost: 0, started: '' });
+  const m = mission({ tasks: [task(1, 'scout', []), task(2, 'writer', [1])] }), W = require('../renderer/war-room'), jobs = C.asJobs(m);
   const model = W.model({ agents, jobs, focus: ['chief', 'training'] });
   assert.deepEqual(model.edges.map(x => [x.from, x.to]), [['chief', 'scout'], ['scout', 'writer']]); assert.deepEqual(model.roster.slice(0, 2).map(r => r.agent.id), ['chief', 'training']);
-  assert.deepEqual(C.detectCommand('Comandante: pesquisar três ideias'), { goal: 'pesquisar três ideias', lang: 'pt' });
-  assert.equal(C.detectCommand('agents are cool: really'), null); assert.equal(C.detectCommand('commander: hi'), null);
+  assert.equal(C.asJobs(mission({ status: 'queued' }))[0].status, 'queued');
   const names = new Set(agents.map(a => a.name)); for (const a of require('../renderer/dispatch').AGENTS) assert.ok(names.has(a.name), a.name);
 });

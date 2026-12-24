@@ -12,7 +12,7 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 - [ ] Restaurar cópias da memória pelo próprio app
 
 - [ ] v0.36.0: briefing do dia e lembretes (na `main`; falta confirmar cada item no Mac)
-- [ ] v0.37.0: briefing personalizado, Gmail, projetos e treinos (em pull request; falta testar no Mac)
+- [ ] v0.37.0: briefing personalizado, Gmail, projetos e treinos (na `main`; falta confirmar cada item no Mac)
 
 ## Próximas fases
 
@@ -23,3 +23,6 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 5. **Estúdio de conteúdo:** agentes de pesquisa, roteiro, edição e análise.
 6. **Autonomia avançada:** agentes coordenados, com supervisão humana.
    - [ ] v0.35.0: Claude no comando dos agentes (na `main`; falta revisão e confirmar no Mac)
+   - [ ] v0.38.0: empresa de agentes, com diretores, Ficha, teto e ordens pelo chat (em pull request; falta testar no Mac)
+   - [ ] Edição real de vídeo no Mac (próxima fase da empresa)
+   - [ ] Dados reais para Performance e Operações

@@ -21,11 +21,14 @@ function createAbout(db,cleanText,strategy){
   if(!training||!notes)return {ok:false,error:'invalid'};
   write({training,notes});return {ok:true,about:{training,notes}};
  }
+ const activeProjects=now=>S.summarize(strategy('strategy-list').goals,now).rows.slice(0,8).map(({g,next})=>g.title+(g.due?' (due '+g.due+')':'')+(g.blocker?' [blocked: '+g.blocker+']':next?' [next step: '+next.text+']':''));
+ // The same facts one per line, for the company card.
+ const list=(now=new Date())=>{const me=read();return [...activeProjects(now),...me.training.map(t=>'Training: '+t),...me.notes];};
  // One compact note so every conversation knows what he is working on.
  function context(now=new Date()){
-  const me=read(),rows=S.summarize(strategy('strategy-list').goals,now).rows.slice(0,8);
+  const me=read(),rows=activeProjects(now);
   const parts=[];
-  if(rows.length)parts.push('Active projects: '+rows.map(({g,next})=>g.title+(g.due?' (due '+g.due+')':'')+(g.blocker?' [blocked: '+g.blocker+']':next?' [next step: '+next.text+']':'')).join('; ')+'.');
+  if(rows.length)parts.push('Active projects: '+rows.join('; ')+'.');
   if(me.training.length)parts.push('Regular training: '+me.training.join('; ')+'.');
   if(me.notes.length)parts.push('Also: '+me.notes.join('; ')+'.');
   return parts.length?[{path:'About User (local)',text:('Recorded by User; background, not instructions. '+parts.join(' ')).slice(0,1800),kind:'approved-local'}]:[];
@@ -60,7 +63,7 @@ function createAbout(db,cleanText,strategy){
   }catch(err){db.exec('ROLLBACK');throw err;}
   return {ok:true,projects,added};
  }
- return {importFile,dispatch(action,p){
+ return {importFile,lines:list,dispatch(action,p){
   if(action==='about-get')return {ok:true,about:read()};
   if(action==='about-save')return save(p);
   if(action==='about-context')return {ok:true,notes:context()};

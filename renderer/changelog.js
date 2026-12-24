@@ -7,6 +7,7 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-24', title: 'v0.38.0 The company: six directors lead 21 specialists under JARVIS; every one takes orders from the chat; shared company card, monthly ceiling, mission queue, and a new Agents area drawn as a building.' },
     { date: '2026-12-24', title: 'v0.37.0 Personal briefing: an opening line for the hour, important Gmail (read-only, off until connected), weekly training, projects, agents and a closing line; projects and training known in every conversation.' },
     { date: '2026-12-24', title: 'v0.36.0 Daily briefing and reminders: reminders, calendar, weather, goals, Garmin and news in one live report, on "good morning" or the first use of the day; saved reminders that ring on the Mac.' },
     { date: '2026-12-24', title: 'v0.35.0 Claude in command: one goal split among the agents, real web search for some, each deliverable checked, final report, spending limit; eight more agents in the War Room.' },
