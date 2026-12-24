@@ -125,7 +125,11 @@
   // JARVIS speaks English unless asked, but an order written in Portuguese gets its work in Portuguese.
   const PT = /\b(?:um|uma|uns|umas|o|os|da|dos|das|na|nos|nas|de|para|pra|sobre|com|que|meu|minha|meus|minhas|como|quem|qual|fazer|escreva|escreve|crie|faca|quero|ideias?)\b/g;
   const orderLang = (goal, lang) => lang === 'pt' || /[ãõç]/i.test(String(goal)) || (fold(goal).match(PT) || []).length >= 2 ? 'pt' : 'en';
-  // Returns {type:'order', to, label, goal}, {type:'stop'}, {type:'status'} or null.
+  // The first word of a piece of work: "pesquisar", "escreva", "find". Anything else
+  // after an agent's name ("fique mais bonito", "que eu to doente") may be a remark.
+  const WORK = /^(?:(?:please|por favor|me|nos|to)\s+)*(?:pesquis|investig|analis|analys|escrev|reescrev|cri(?:a|e|ar|em)\b|fa(?:z|ca|cam|zer)\b|prepar|mont|edit|revis|rev(?:er|eja|ê)\b|corrij|corrig|compar|list|resum|busc|procur|ach(?:a|e|ar)\b|encontr|levant|sug(?:ir|er)|planej|planei|organiz|calcul|estud|explic|melhor(?:a|e|ar)\b|desenh|verific|traduz|trag|traz|mostr|dar?\b|mand(?:a|e|ar)\b|defin|avali|otimiz|gera|gere|write|rewrite|make|creat|research|design|plan|draft|check|review|build|find|look|give|cut|explain|study|suggest|improve|summar|translat|get|bring|show|turn|develop|outline|estimate|optimi)/;
+  // Returns {type:'order', to, label, goal, sure}, {type:'stop'}, {type:'status'} or null.
+  // sure false: he named an agent, but maybe without asking for paid work.
   function parseOrder(text, agents) {
     const raw = String(text || '').normalize('NFC').trim().replace(/^(?:hey\s+|ei\s+|ol[aá]\s+|oi\s+)?jarvis[,:]?\s+/i, '').replace(/^(?:por favor|please)[,:]?\s+/i, '');
     if (!raw || raw.length > 2200) return null;
@@ -134,7 +138,7 @@
     if (/^(?:(?:qual (?:e )?o |me da o |what is the |what's the )?(?:status|estado|andamento) (?:da |das |dos |of the )(?:missao|missoes|agentes|empresa|mission|missions|agents|company)|mission status|agent status|(?:o que|que) (?:os agentes|a equipe) (?:estao|esta) fazendo|what are the agents (?:doing|working on)|como (?:esta|vai|anda) a missao)[?.!]*$/.test(flat)) return { type: 'status' };
     if (/^(?:(?:me )?(?:mostra|mostre|abre|abra|ver|show|open|see)(?: me)? )?(?:(?:as |os |the |my |minhas |meus )?(?:ultimas |ultimos |latest )?)(?:entregas|resultados|deliveries|results)(?: (?:dos agentes|da equipe|da empresa|of the agents|of the company))?[.!?]*$/.test(flat)) return { type: 'deliveries' };
     const reel = /^reel\s*:\s*/.exec(flat);
-    if (reel) return { type: 'order', to: '', label: 'JARVIS', goal: 'Prepare a complete Reel for my channel, ready to record and edit, from this idea: ' + raw.slice(reel[0].length).trim() };
+    if (reel) return { type: 'order', to: '', label: 'JARVIS', sure: true, goal: 'Prepare a complete Reel for my channel, ready to record and edit, from this idea: ' + raw.slice(reel[0].length).trim() };
     const all = names(agents), N = '(' + all.map(n => esc(n.name)).join('|') + ')';
     const forms = [
       '^(?:o |a |the )?' + N + '\\s*:\\s*', '^@' + N + '[,:]?\\s+',
@@ -142,11 +146,11 @@
       '^(?:eu )?(?:quero|preciso|gostaria) que (?:o |a |os |as )?' + N + '\\s+', "^i(?: want|\\s+need|'d like) (?:the )?" + N + '\\s+to\\s+',
       '^(?:o |a |the )?' + N + '\\s*,\\s*(?=' + DOES + '\\b)'
     ];
-    for (const form of forms) {
+    for (const [i, form] of forms.entries()) {
       const m = new RegExp(form).exec(flat);
       if (!m) continue;
       const hit = all.find(n => n.name === m[1]), goal = raw.slice(m[0].length).trim();
-      if (hit && goal.length >= 3) return { type: 'order', to: hit.to, label: hit.label, goal };
+      if (hit && goal.length >= 3) return { type: 'order', to: hit.to, label: hit.label, goal, sure: i < 2 || WORK.test(flatten(goal)) };
     }
     return null;
   }

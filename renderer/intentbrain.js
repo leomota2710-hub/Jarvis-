@@ -255,6 +255,13 @@
     'mkfs\\b|dd\\s+if=|curl\\b[^|]*\\|\\s*(sh|bash)|wget\\b[^|]*\\|\\s*(sh|bash))',
     'i');
 
+  // Refused capabilities and injection attempts are never sent for a reading.
+  function isBlocked(text) {
+    const local = I.parseIntent(text);
+    return INJECTION_RE.test(text) || !!local && local.type === 'denied' &&
+      ['shell', 'delete', 'send', 'brightness', 'scheme', 'url', 'path'].includes(local.reason);
+  }
+
   // classifyWithBrain(text, callBrain) -> Promise<intent>.
   // callBrain(prompt) must resolve to the model's raw reply
   // string. Any failure (bad input, brain throw, malformed or
@@ -274,17 +281,14 @@
     // an auto-tier action. Only phrasing the parser missed
     // (null, or a benign denied such as open-unknown) reaches it.
     if (local && local.type !== 'denied') return none();
-    if (local && local.type === 'denied' &&
-        ['shell', 'delete', 'send', 'brightness',
-         'scheme', 'url', 'path'].includes(local.reason)) return none();
-    if (INJECTION_RE.test(raw)) return none();
+    if (isBlocked(raw)) return none();
     let reply;
     try { reply = await callBrain(buildPrompt(raw)); }
     catch { return none(); }
     return parseBrainIntent(reply);
   }
 
-  const api = { KINDS, buildPrompt, parseBrainIntent, classifyWithBrain };
+  const api = { KINDS, buildPrompt, parseBrainIntent, isBlocked, classifyWithBrain };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisIntentBrain = api;
 })(typeof window !== 'undefined' ? window : globalThis);

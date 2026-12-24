@@ -1,5 +1,19 @@
 # Histórico de versões
 
+## v0.39.0 — 24/12/2026
+
+- **Pedidos do seu jeito:** por texto ou voz, sem frase decorada, com gírias, erros de digitação e
+  sem acentos. Vale para painéis, notícias, briefing, lembretes, ações no Mac, ordens aos agentes
+  e entregas. Uma frase pode ter até três pedidos.
+- **Nada pago por engano:** só uma ordem clara ("Scout: ...", "pede pro Scout pesquisar ...")
+  começa direto. Se o pedido foi interpretado, um cartão mostra agente, tarefa e custo estimado e
+  espera o seu sim, que pode ser "pode sim" ou "manda ver".
+- **Interrupção:** fale por cima e o JARVIS para na hora, escuta, responde e retoma o que dizia, se
+  ainda fizer sentido. "Aham" não o interrompe, e "para" encerra. Vale para respostas faladas,
+  briefing e conversa ao vivo. Pode ser desligada em Settings.
+- **Conversa ao vivo:** abre também Entregas e Settings, e consulta ou para a missão dos agentes.
+- **Correção:** "põe as notícias na tela" abria o Spotify.
+
 ## v0.38.1 — 24/12/2026
 
 - **Entregas no menu principal:** uma página própria, com contador de resultados novos, o começo

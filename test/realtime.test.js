@@ -206,6 +206,33 @@ function makeClient(extra, handlers) {
   assert.strictEqual(pc.dc.sent[1].response_id, 'r2');
   assert.strictEqual(client._audio.muted, true); // buffered speech silenced
   assert.strictEqual(client.state, 'listening');
+  // --- his audio goes on after response.done: speaking over it still works ---
+  {
+    let t = 1000; client._now = () => t;
+    client.opts.onInterrupted = (said, ms) => 'NOTE ' + ms + ' ' + said;
+    const reply = (id, item) => {
+      pc.dc.emit({ type: 'response.created', response: { id } });
+      pc.dc.emit({ type: 'response.output_audio_transcript.delta', delta: 'The whole briefing.', item_id: item, response_id: id });
+      pc.dc.emit({ type: 'output_audio_buffer.started', response_id: id }); };
+    reply('r8', 'a8'); pc.dc.emit({ type: 'response.done', response: { id: 'r8', status: 'completed' } });
+    assert.strictEqual(client.state, 'speaking', 'still being heard');
+    t += 700; pc.dc.sent.length = 0;
+    pc.dc.emit({ type: 'input_audio_buffer.speech_started', item_id: 'u8' });
+    assert.deepStrictEqual(pc.dc.sent.map(e => e.type), ['conversation.item.truncate', 'conversation.item.create']);
+    assert.strictEqual(pc.dc.sent[0].audio_end_ms, 700);
+    assert.strictEqual(pc.dc.sent[1].item.content[0].text, 'NOTE 700 The whole briefing.');
+    // It was his own voice: the reply to it is dropped, and he goes on.
+    pc.dc.emit({ type: 'response.created', response: { id: 'r9' } }); pc.dc.sent.length = 0;
+    client.carryOn('go on');
+    assert.deepStrictEqual(pc.dc.sent.map(e => e.type), ['response.cancel', 'conversation.item.create']);
+    pc.dc.emit({ type: 'response.done', response: { id: 'r9', status: 'cancelled' } });
+    assert.strictEqual(pc.dc.sent.at(-1).type, 'response.create');
+    // Heard to the end: nothing to interrupt.
+    reply('r10', 'a10'); pc.dc.emit({ type: 'response.done', response: { id: 'r10', status: 'completed' } });
+    pc.dc.emit({ type: 'output_audio_buffer.stopped', response_id: 'r10' });
+    assert.strictEqual(client.state, 'listening'); assert.strictEqual(client.interrupt(), false);
+    client.opts.onInterrupted = null;
+  }
   // server's already-cancelled error is swallowed; real errors surface
   const errs = [];
   client.opts.onError = (e) => errs.push(e.message);

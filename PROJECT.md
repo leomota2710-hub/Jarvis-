@@ -20,9 +20,10 @@ ficam no Mac do fundador e em um repositório privado separado.
 | Interface | `renderer/app.js`, `renderer/index.html` | Chat, painéis e orquestração |
 | Provedores de IA | `renderer/brain.js`, `renderer/intelligence.js` | Modelos, roteamento, contexto e custos |
 | Personalidade | `renderer/personality.js`, `renderer/username.js` | Tom, idioma e nome do usuário |
+| Entender pedidos | `renderer/intents.js`, `renderer/understand.js`, `renderer/intentbrain.js` | Comandos fixos, leitura local e leitura pelo sentido, com ações validadas |
 | Agentes | `renderer/company.js`, `renderer/commander.js`, `renderer/agent-core.js`, `renderer/hq.js`, `company-store.js` | Empresa de agentes, missões, ordens pelo chat, Ficha e teto mensal |
 | Briefing e lembretes | `renderer/daybrief.js`, `renderer/reminders.js`, `reminder-store.js`, `reminder-scheduler.js`, `mac-notify.js` | Relatório do dia, pedidos com horário e avisos no Mac |
-| Voz | `renderer/realtime.js`, `renderer/voice.js`, `renderer/readaloud.js` | Conversa ao vivo, transcrição e leitura de respostas |
+| Voz | `renderer/realtime.js`, `renderer/voice.js`, `renderer/readaloud.js`, `renderer/bargein.js` | Conversa ao vivo, transcrição, leitura de respostas e interrupção |
 | Memória local | `mnemonic-store.js`, `memory-backup.js`, `strategy-store.js`, `agent-core-store.js` | SQLite: memórias aprovadas, objetivos, reflexões, tarefas e lembretes |
 | Cofre Obsidian | `vault-read.js`, `vaultappend.js`, `sync.js` | Leitura, escrita só por acréscimo e sincronização privada |
 | Credenciais | `credentials.js` | Chaves cifradas pelo sistema operacional |

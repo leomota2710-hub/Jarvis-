@@ -369,7 +369,7 @@ assert.ok(personality.includes('without repeating the captured thought'));
 
 // Version, test chain, README, changelog.
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.38.1');
+assert.strictEqual(pkg.version, '0.39.0');
 assert.ok(pkg.scripts.test.includes('test/*.test.js'));
 const readme = read('README.md');
 assert.ok(/Second brain — Obsidian vault upgrade \(v0\.10\.0\)/.test(readme));
@@ -377,7 +377,7 @@ assert.ok(/no third-party code, skills or template text is\s+installed or copied
 assert.ok(/previous local v0\.32 installation/.test(readme),
   'rollback must name the previous local v0.32 installation');
 const changelog = require('../renderer/changelog.js').CHANGELOG;
-assert.ok(/v0\.38\.1/.test(changelog[0].title));
+assert.ok(/v0\.39\.0/.test(changelog[0].title));
 assert.ok(/v0\.38\.0/.test(changelog[1].title));
 assert.ok(/v0\.37\.0/.test(changelog[2].title));
 assert.ok(/v0\.36\.0/.test(changelog[3].title));

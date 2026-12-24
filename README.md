@@ -1,6 +1,6 @@
 # JARVIS — personal desktop assistant
 
-## v0.38.1 — The company of agents
+## v0.39.0 — Natural conversation
 
 Full source distribution for macOS. This release combines the Claude model
 migration, encrypted credential storage, Agent Core, Observatory and the company of agents.

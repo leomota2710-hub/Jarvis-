@@ -172,7 +172,7 @@
   }
 
   // ---------- tiers ----------
-  const CONFIRM_TYPES = new Set(['note', 'volume', 'cancel-timers', 'screen-look', 'clipboard-summarise', 'remember-task', 'media-control', 'lock-screen', 'read-page', 'agent-task', 'cancel-reminder']);
+  const CONFIRM_TYPES = new Set(['note', 'volume', 'cancel-timers', 'screen-look', 'clipboard-summarise', 'remember-task', 'media-control', 'lock-screen', 'read-page', 'agent-task', 'cancel-reminder', 'order']);
   function tierFor(intent) {
     if (!intent) return null;
     if (intent.type === 'denied') return 'denied';
@@ -201,7 +201,8 @@
       .replace(/^(hey|ola|oi)?\s*jarvis[,:]?\s+/i, '')
       .replace(/^(please|por favor)[, ]+/i, '')
       .replace(/^(can|could|would) you\s+/i, '')
-      .replace(/^(podes|consegues)\s+/i, '')
+      .replace(/^(?:(?:voc[êe]|vc)\s+)?(?:pode(?:ria|s)?|podia|consegues?)\s+(?:me\s+)?/i, '')
+      .replace(/^(?:me\s+)(?=abr|mostr|toc|p[õo]e|procur|busc|pesquis|anot)/i, '')
       .replace(/[, ]+(please|por favor)[.!?]*$/i, '')
       .trim();
   }
@@ -552,8 +553,14 @@
 
   // Spoken/typed answer to a pending confirm card. Only consulted
   // while a card is pending, and only exact short replies count.
-  function parseConfirmReply(text) {
+  // loose: the card is the last thing said, so everyday yes and no count too.
+  function parseConfirmReply(text, loose) {
     const t = fold(stripAddress(text)).replace(/[.!?]+$/, '');
+    if (loose) {
+      const w = t.replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
+      if (/^(?:(?:sim|yes|ok|okay|claro|isso|isso ai|pode|pode sim|pode ser|pode ir|pode mandar|pode fazer|manda|manda ver|manda bala|bora|vai|vai la|vai em frente|beleza|blz|fechou|com certeza|por favor|please|sure|of course|do it|go|go for it|sounds good|jarvis)(?: |$))+$/.test(w) && !/^(?:por favor|please|jarvis| )+$/.test(w)) return 'confirm';
+      if (/^(?:(?:nao|no|melhor nao|agora nao|nao precisa|nao quero|deixa|deixa pra la|deixa quieto|esquece|cancela|para|not now|don't|leave it|jarvis|obrigado|obrigada|thanks)(?: |$))+$/.test(w) && !/^(?:jarvis|obrigad[oa]|thanks)$/.test(w)) return 'cancel';
+    }
     if (/^(confirm|confirmed|yes|yeah|do it|go ahead|confirma|confirmo|sim|faz isso|pode|podes)$/.test(t))
       return 'confirm';
     if (/^(cancel|cancelled|no|nope|stop|never mind|cancela|cancelar|nao|para|deixa|esquece)$/.test(t))
@@ -623,6 +630,8 @@
         : 'Assign to ' + intent.agent + ': ' + intent.task +
           ' (queued in vault Memory/tasks.md; work product saved to vault' +
           (intent.heavy ? '; heavy execution handed to Muse' : '') + ')';
+      case 'order': return (pt ? 'Ordem para ' : 'Order for ') + (typeof intent.label === 'string' ? intent.label : intent.label[pt ? 'pt' : 'en']) + ': ' + intent.goal +
+        (intent.cost ? (pt ? ' (custo estimado: ' : ' (estimated cost: ') + intent.cost + ')' : '');
       default: return intent.type;
     }
   }
@@ -680,7 +689,7 @@
   }
 
   const api = { APPS, APP_NAMES, FOLDERS, NOTES, fold, validateUrl,
-    isPrivateHost, parseDuration, parseIntent, parseConfirmReply, parsePendingReply,
+    isPrivateHost, parseDuration, parseIntent, parseConfirmReply, parsePendingReply, reminderIntent,
     tierFor, requiresConfirmation, describeIntent, deniedLine, fmtDuration, luckyUrl };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisIntents = api;
