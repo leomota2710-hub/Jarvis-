@@ -84,6 +84,7 @@
       'Olhos e pesquisa (v0.24): "o que está no meu ecrã?" (confirma), "pesquisa …" com fontes citadas, "resume esta página <link>", "resume a área de transferência" (confirma).',
       'Ficheiros e memória: "encontra o meu recibo" + "abre o ficheiro 2"; "lembra-me amanhã de …" guarda tarefa no briefing do cofre (confirma). Bloquear o Mac também confirma.',
       'Timers no ecrã ("põe um timer de 10 minutos para a massa") com pausa/cancelar; som e voz no fim.',
+      'Lembretes guardados que tocam no Mac ("me lembre amanhã às 9 de ligar para o banco"); lista e cancelamento no Calendário.',
       'Com confirmação primeiro: nota no Inbox ("anota …"), volume, cancelar timers, captura de ecrã, área de transferência, lembrar tarefa, música, bloquear.',
       'Scans só de leitura do Mac e uma app/cache da lista para o Lixo, só com o caminho exato confirmado.',
       'Não faço: shell/Terminal, apagar ficheiros, enviar mensagens, brilho, clicar/escrever noutras apps, ver o ecrã em contínuo.'
@@ -95,6 +96,7 @@
       'Eyes + research (v0.24): "what is on my screen?" (confirm), "research …" with cited sources, "summarise this page <link>" (confirm), "summarise my clipboard" (confirm).',
       'Files + memory: "find my payslip" + "open file 2"; "remind me tomorrow to …" saves a task to the vault briefing (confirm). Locking the Mac confirms too.',
       'On-screen timers ("set a timer for 10 minutes for the pasta") with pause/cancel; sound + voice at the end.',
+      'Saved reminders that ring on the Mac ("remind me tomorrow at 9 to call the bank"); list and cancel them in Calendar.',
       'Confirm-first: vault Inbox note ("note: …"), volume, cancel timers, screenshot, clipboard, read-page, remember-task, media, lock.',
       'Read-only Mac scans and one listed app/cache to the Trash, exact path confirmed first.',
       'I do not: shell/Terminal, delete files, send messages, brightness, click/type in other apps, or watch the screen continuously.'

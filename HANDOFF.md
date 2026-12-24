@@ -2,6 +2,48 @@
 
 Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
 
+## v0.36.0: briefing do dia e lembretes (Claude, 24/12/2026)
+
+**Situação:** em pull request. Aguarda teste no Mac, revisão do ChatGPT e autorização do fundador.
+**Base:** `main` em `3b5ed11` (v0.35.0).
+
+### O que mudou e por quê
+
+| Mudança | Motivo | Arquivos |
+| --- | --- | --- |
+| Relatório do dia com dados ao vivo | Pedido do fundador | `renderer/daybrief.js`, `renderer/dashboard-ui.js`, `renderer/app.js` |
+| Abertura na primeira vez do dia | Pedido do fundador | `renderer/app.js` (`firstUseOfDay`), `renderer/rituals.js` |
+| Lembretes salvos com aviso no Mac | Pedido do fundador | `renderer/reminders.js`, `renderer/reminders-ui.js`, `reminder-store.js`, `reminder-scheduler.js`, `mac-notify.js`, `main.js`, `preload.js` |
+| Pedidos por texto e voz | Usar sem abrir painéis | `renderer/intents.js`, `renderer/intentbrain.js`, `renderer/voice-tools.js` |
+| Aviso do timer pelo processo principal | Nunca aparecia | `renderer/app.js`, `main.js` |
+
+### Decisões para conhecer
+
+- A tabela `reminders` é nova no banco local. Nenhuma tabela existente mudou. Lembrete
+  concluído ou cancelado muda de estado e não é apagado.
+- O relógio dos lembretes fica no processo principal, com um único temporizador que só
+  existe quando há algo marcado.
+- O horário é sempre calculado por código local. O modelo de IA só repassa a frase, e a
+  resposta sempre mostra a data e a hora entendidas.
+- Hora sem "am/pm" usa o próximo horário possível; com data, 1 a 6 vira tarde.
+- Leitura de fonte externa ausente aparece como ausente. A nota do cofre só entra no lugar com a data dela.
+- No modo de demonstração, só clima e notícias aparecem e são falados.
+
+### Limitações
+
+- O teste foi feito no Electron em Linux, com clima, notícias e avisos simulados. Avisos
+  reais do macOS, som, voz, Garmin e notícias reais precisam ser verificados no Mac.
+- Com o JARVIS encerrado ou o Mac dormindo, o aviso só sai quando ele volta.
+- **Para a troca do Electron:** a partir da versão 42, o macOS recusa avisos de apps sem
+  assinatura. `mac-notify.js` já usa o `osascript` nesse caso, ainda sem teste no Mac.
+- Falar o briefing usa a voz paga: cerca de US$ 0,02 a 0,03 por vez, valor calculado.
+
+### O que o ChatGPT precisa revisar
+
+1. `renderer/reminders.js`: frases em inglês e português que ainda não são entendidas.
+2. `renderer/daybrief.js`: ordem, tamanho e tom do texto falado.
+3. `firstUseOfDay`, em `renderer/app.js`: situações em que o briefing não deve se abrir.
+
 ## v0.35.0: Claude no comando dos agentes (Claude, 24/12/2026)
 
 **Situação:** na `main` desde 24/12/2026, com autorização do fundador. Falta revisão do ChatGPT e confirmação do teste no Mac.

@@ -1,6 +1,6 @@
 # JARVIS — personal desktop assistant
 
-## v0.34.0 — Voice that acts
+## v0.36.0 — Daily briefing and reminders
 
 Full source distribution for macOS. This release combines the Claude model
 migration, encrypted credential storage, Agent Core, Observatory and War Room.
@@ -42,7 +42,7 @@ API keys are stored in encrypted machine-local credential storage, not this file
 
 ### Local memory: backup, export and restore
 
-Approved memories, goals, reflections and agent tasks live in one SQLite file:
+Approved memories, goals, reflections, reminders and agent tasks live in one SQLite file:
 `~/Library/Application Support/jarvis/mnemosyne/memory-v1.sqlite`. JARVIS copies
 it once a day into the `backups` folder beside it, checks each copy and keeps the
 14 newest. These copies protect against a damaged file or a bad update, not
@@ -56,6 +56,12 @@ restore button yet.
 
 ### Features
 
+- Daily briefing: reminders, calendar, weather, goals, Garmin and headlines in one live
+  report, spoken on "good morning" and on the first use of the day (can be turned off in
+  the panel). Reading the sources uses no AI model; speaking uses the configured voice.
+- Reminders: "remind me every weekday at 8:00 to stretch". They ring with a macOS
+  notification while JARVIS is open, even with its window closed; anything due while it
+  was quit appears at the next start. Calendar → Test alert checks the permission.
 - Claude Sonnet 5.6 / Opus 5.6 saved-model migration. Haiku 5.5 is the
   lower-cost fallback. Auto never silently upgrades to Opus. The output cap leaves
   room for the model's reasoning; truncated outputs are labelled and not automatically retried.

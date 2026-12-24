@@ -63,6 +63,7 @@ function createStore(dir,now=()=>new Date()){
  CREATE TABLE IF NOT EXISTS reflections(date TEXT PRIMARY KEY, snapshot TEXT NOT NULL, learning TEXT NOT NULL DEFAULT '', nextStep TEXT NOT NULL DEFAULT '');`);
  const strategy=require('./strategy-store').createStrategy(db,cleanText);
  const core=require('./agent-core-store').createAgentCore(db,cleanText);
+ const reminders=require('./reminder-store').createReminders(db);
  const prefs=()=>{const p=db.prepare('SELECT learn, context FROM preferences WHERE id=1').get();return {learn:!!p.learn,context:!!p.context};};
  const list=()=>db.prepare('SELECT id,kind,text,status,source,created,updated FROM memories ORDER BY updated DESC,id').all();
  const fail=(error)=>({ok:false,error});
@@ -105,6 +106,7 @@ function createStore(dir,now=()=>new Date()){
   safetyCopy();
   if(action==='backup-status')return backupStatus();
   if(typeof action==='string'&&action.startsWith('core-'))return core(action,payload);
+  if(typeof action==='string'&&action.startsWith('reminder-'))return reminders.dispatch(action,payload);
   if(typeof action==='string'&&action.startsWith('strategy-')){
    if(action==='strategy-context'&&!prefs().context)return {ok:true,notes:[]};
    return strategy(action,payload);
@@ -131,6 +133,6 @@ function createStore(dir,now=()=>new Date()){
   if(action==='retrieve')return {ok:true,notes:retrieve(payload?.query,payload?.maxChars)};
   return fail('invalid');
  }
- return {dispatch,exportData:()=>Backup.exportData(db,now()),close:()=>db.close()};
+ return {dispatch,reminders,exportData:()=>Backup.exportData(db,now()),close:()=>db.close()};
 }
 module.exports={createStore,candidate,cleanText,TYPES};

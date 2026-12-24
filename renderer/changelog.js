@@ -7,6 +7,7 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-24', title: 'v0.36.0 Daily briefing and reminders: reminders, calendar, weather, goals, Garmin and news in one live report, on "good morning" or the first use of the day; saved reminders that ring on the Mac.' },
     { date: '2026-12-24', title: 'v0.35.0 Claude in command: one goal split among the agents, real web search for some, each deliverable checked, final report, spending limit; eight more agents in the War Room.' },
     { date: '2026-12-24', title: 'v0.34.0 Voice that acts: live voice opens panels, reads real headlines, researches and reports results; news stories explained before the link; English unless Portuguese is requested; female voices; voice cost metered.' },
     { date: '2026-12-24', title: 'v0.33.1 Fixes: daily memory backup and export; every vault note read; classic voice moved off retiring models; Claude replies, prices and Haiku 5.5; your own name.' },

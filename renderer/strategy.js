@@ -21,7 +21,7 @@ function summarize(goals,now=new Date()){
 function briefing(goals,lang,now=new Date()){
  const s=summarize(goals,now),pt=lang==='pt';
  if(!s.active)return '';
- const parts=[pt?'Estratégia: '+s.active+' metas ativas.':'Strategy: '+s.active+' active goals.'];
+ const parts=[pt?'Estratégia: '+s.active+(s.active===1?' meta ativa.':' metas ativas.'):'Strategy: '+s.active+(s.active===1?' active goal.':' active goals.')];
  if(s.overdue)parts.push(pt?s.overdue+' com prazo vencido.':s.overdue+' with overdue deadlines.');
  if(s.blocked)parts.push(pt?s.blocked+' com impedimentos registrados.':s.blocked+' with recorded blockers.');
  if(s.pick)parts.push((pt?'Próxima ação sugerida: ':'Suggested next action: ')+s.pick.g.title+' — '+s.pick.next.text+'.');

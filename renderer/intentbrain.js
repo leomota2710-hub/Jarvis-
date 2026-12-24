@@ -7,13 +7,19 @@
         typeof require === 'function') I = require('./intents');
   } catch { I = null; }
   if (!I && global.JarvisIntents) I = global.JarvisIntents;
+  let R = null;
+  try {
+    if (typeof module !== 'undefined' && module.exports &&
+        typeof require === 'function') R = require('./reminders');
+  } catch { R = null; }
+  if (!R && global.JarvisReminders) R = global.JarvisReminders;
 
   const KINDS = Object.freeze([
     'open-app', 'open-url', 'search', 'search-open-first',
     'open-first-result', 'timer', 'note', 'volume', 'music',
     'list-timers', 'cancel-timers', 'screen-look',
     'clipboard-summarise', 'research', 'read-page', 'find-file',
-    'remember-task', 'media-control', 'lock-screen', 'none'
+    'remember-task', 'reminder', 'media-control', 'lock-screen', 'none'
   ]);
   // Exact slot allowlist per kind ('kind'/'lang' always allowed).
   const SLOTS = {
@@ -34,6 +40,7 @@
     'read-page': ['url'],
     'find-file': ['query'],
     'remember-task': ['text', 'due'],
+    'reminder': ['text', 'when'],
     'media-control': ['action'],
     'lock-screen': [],
     'none': []
@@ -86,6 +93,8 @@
       '{"kind":"read-page","url":"https://public-host/..."}',
       '{"kind":"find-file","query":"<file words>"}',
       '{"kind":"remember-task","text":"<task>","due":"<optional>"}',
+      '{"kind":"reminder","text":"<what to do>","when":"<only the time, copied from the user and written like: tomorrow at 15:00, in 2 hours, every day at 08:00>"}' +
+        '  // the user wants to be alerted at that time; without a time use remember-task',
       '{"kind":"media-control","action":"play-pause|next|previous|stop"}',
       '{"kind":"lock-screen"}',
       '{"kind":"none"}',
@@ -220,6 +229,12 @@
           if (due === null) return none();
         }
         return out({ text, due });
+      }
+      case 'reminder': {
+        // The model only words the time; the local parser works it out.
+        const text = cleanText(obj.text, 200), when = cleanText(obj.when, 80);
+        const r = text && when && R ? R.parse('remind me ' + when + ' to ' + text) : null;
+        return r && !r.ask ? out({ text: r.text, due: r.due, repeat: r.repeat }) : none();
       }
       case 'media-control': {
         if (!['play-pause', 'next', 'previous', 'stop'].includes(obj.action))
