@@ -14,9 +14,9 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 ## Próximas fases
 
 2. **Experiência cinematográfica:** demonstração de 60 segundos com notícias por voz.
-   - [ ] v0.34.0: voz que age e notícias explicadas (aguarda revisão e teste no Mac)
+   - [ ] v0.34.0: voz que age e notícias explicadas (na `main`; falta revisão e confirmar no Mac)
 3. **Voz e comunicação:** voz feminina britânica, conversa em tempo real e ativação por voz.
 4. **Aplicativo nativo para Mac:** ícone, abertura sem Terminal e atualizações simples.
 5. **Estúdio de conteúdo:** agentes de pesquisa, roteiro, edição e análise.
 6. **Autonomia avançada:** agentes coordenados, com supervisão humana.
-   - [ ] v0.35.0: Claude no comando dos agentes (aguarda revisão e teste no Mac)
+   - [ ] v0.35.0: Claude no comando dos agentes (na `main`; falta revisão e confirmar no Mac)

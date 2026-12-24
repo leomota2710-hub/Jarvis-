@@ -4,7 +4,7 @@ Só informações técnicas próprias para um repositório público. A entrega m
 
 ## v0.35.0: Claude no comando dos agentes (Claude, 24/12/2026)
 
-**Situação:** em pull request, sobre a v0.34.0, que também aguarda autorização. Falta revisão do ChatGPT e teste no Mac.
+**Situação:** na `main` desde 24/12/2026, com autorização do fundador. Falta revisão do ChatGPT e confirmação do teste no Mac.
 **Base:** `claude/project-thread-nnxg8r` em `ee0e10f` (v0.34.0).
 
 ### O que mudou e por quê
@@ -41,7 +41,7 @@ Só informações técnicas próprias para um repositório público. A entrega m
 
 ## v0.34.0: voz que age, com notícias (Claude, 24/12/2026)
 
-**Situação:** em pull request, aguardando revisão do ChatGPT, teste no Mac e autorização do fundador.
+**Situação:** na `main` desde 24/12/2026, com autorização do fundador. Falta revisão do ChatGPT e confirmação do teste no Mac.
 **Base:** `main` em `00bbfb5` (v0.33.1).
 
 ### O que mudou e por quê
