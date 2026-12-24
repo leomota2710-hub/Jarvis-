@@ -102,7 +102,9 @@
   // mini model: a fallback must never move to a pricier one on its own.
   const TTS_MODELS = ['gpt-realtime-2.1-mini'];
   const TTS_VOICE = 'cedar'; // Sovereign voice for classic replies
-  function normalizeVoiceProfile(value){return value==='echo'?'echo':'cedar';}
+  const VOICE_PROFILES = { cedar: 'masculine', echo: 'masculine', marin: 'feminine', coral: 'feminine', sage: 'feminine', shimmer: 'feminine' };
+  function normalizeVoiceProfile(value){return Object.hasOwn(VOICE_PROFILES,value)?value:'cedar';}
+  function isFeminineVoice(value){return VOICE_PROFILES[normalizeVoiceProfile(value)]==='feminine';}
   function migrateVoiceSettings(settings){
     if(settings.voiceSovereignMigrated!==true){
       settings.realtimeVoiceName='cedar';
@@ -178,6 +180,7 @@
       traits: opts.traits != null ? opts.traits : opts.personality,
       formalPersona: opts.formalPersona,
       replyLanguage: opts.replyLanguage,
+      feminine: isFeminineVoice(opts.voice || TTS_VOICE),
       serious: opts.serious !== undefined ? opts.serious === true
         : !!((personalityModule() || {}).detectSensitiveTurn || (() => false))(text)
     });
@@ -278,7 +281,7 @@
     };
   }
 
-  const api = { normalizeVoiceProfile, migrateVoiceSettings, TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, TTS_INSTRUCTIONS, TTS_FALLBACK_INSTRUCTIONS, ttsInstructions, extensionForMime, pickMimeType,
+  const api = { VOICE_PROFILES, isFeminineVoice, normalizeVoiceProfile, migrateVoiceSettings, TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, TTS_INSTRUCTIONS, TTS_FALLBACK_INSTRUCTIONS, ttsInstructions, extensionForMime, pickMimeType,
     transcribeAudio, synthesizeSpeech, synthesizeSpeechWithLocalFallback, cleanForSpeech, chunkForSpeech,
     createVoiceLoop, micDeniedMessage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

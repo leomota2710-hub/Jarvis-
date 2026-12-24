@@ -1,5 +1,19 @@
 # Histórico de versões
 
+## v0.34.0 — 24/12/2026
+
+- **Voz que age:** a voz em tempo real ganhou ferramentas para abrir painéis, ler
+  manchetes reais, pesquisar na web, consultar saúde e clima e fazer ações do Mac.
+  O resultado volta para a voz antes de ela falar. As confirmações continuam valendo.
+- **Notícias:** clicar em uma manchete mostra um resumo e uma explicação. O link da
+  matéria vem só no final. Se a matéria não puder ser lida, o app procura outras
+  reportagens e avisa em que se baseou. "Show me the news" e "mostre as notícias" abrem o painel.
+- **Idioma:** o JARVIS fala e escreve em inglês e só muda para português quando pedido.
+  O pedido vale até ele ouvir "volta pro inglês" ou o app ser fechado.
+- **Voz feminina:** quatro perfis com sotaque britânico em Settings. A voz atual não muda sozinha.
+- **Custos:** a voz em tempo real e a leitura em voz alta entram no medidor. A
+  transcrição do microfone ainda não entra.
+
 ## v0.33.1 — 24/12/2026
 
 Somente correções. Nenhuma função nova e nenhuma mudança na memória existente.

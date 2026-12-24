@@ -95,7 +95,7 @@
   function news(body,opts) {
     const pt=opts.lang==='pt',l=(a,z)=>pt?a:z;
     const groups=D.newsGroups(opts.items),filter=e('div','newsFilters'),grid=e('div','newsGrid');let active='All';
-    const intro=heading(l('Radar de notícias','News radar'),opts.updated||l('Atualização indisponível','Update unavailable'));const refresh=button(l('Atualizar','Refresh'),async()=>{refresh.disabled=true;refresh.textContent=l('Atualizando…','Refreshing…');try{await opts.refresh();}finally{refresh.disabled=false;refresh.textContent=l('Atualizar','Refresh');}});intro.append(refresh);body.append(intro);
+    const intro=heading(l('Radar de notícias','News radar'),opts.updated||l('Atualização indisponível','Update unavailable'));const refresh=button(l('Atualizar','Refresh'),async()=>{refresh.disabled=true;refresh.textContent=l('Atualizando…','Refreshing…');try{await opts.refresh();}finally{refresh.disabled=false;refresh.textContent=l('Atualizar','Refresh');}});intro.append(refresh);body.append(intro);if(opts.costNote)body.append(e('p','dashMeta',opts.costNote));
     let region=null;global.JarvisObservatory.mountGlobe(body,opts.items,opts.lang,r=>{region=r;active='Region';paint();grid.scrollIntoView({block:'nearest'});});body.append(filter,grid);
     const label={All:l('Todas','All'),General:l('Principais','Top stories'),Business:l('Economia','Business'),Technology:l('Tecnologia','Technology'),Brazil:'Brasil'};
     function paint(){filter.replaceChildren();for(const [id,items] of Object.entries({All:opts.items,...groups}))filter.append(button(label[id]+' · '+items.length,()=>{region=null;active=id;paint();},'dashButton '+(active===id?'selected':'')));
@@ -103,7 +103,7 @@
       list.forEach((n,i)=>{const card=button('',()=>opts.open(n),'newsTile '+(i===0?'leadStory':''));const meta=e('div','newsMeta');meta.append(e('span','newsSource',n.source),e('span','',opts.age(n.publishedAt)||''));const image=global.JarvisRail.imageAllowed(n.image,n.source)?n.image:null;
         const fallback=()=>e('div','obsNoPhoto',l('Foto indisponível','Photo unavailable'));
         if(image){const pic=e('img','obsPhoto');pic.alt='';pic.referrerPolicy='no-referrer';pic.loading='lazy';pic.onerror=()=>pic.replaceWith(fallback());pic.src=image;card.append(pic);}else card.append(fallback());
-        card.append(meta,e('h3','',n.title));if(n.description)card.append(e('p','obsSummary',n.description));card.append(e('span','newsRead',l('Ler matéria ↗','Read article ↗')));grid.append(card);});
+        card.append(meta,e('h3','',n.title));if(n.description)card.append(e('p','obsSummary',n.description));card.append(e('span','newsRead',l('Ver resumo e explicação','Summary and explanation')));grid.append(card);});
       if(!list.length)grid.append(e('p','dashEmpty',l('Nenhuma manchete nesta seção por enquanto.','No headlines in this section yet.')));
     }paint();
   }

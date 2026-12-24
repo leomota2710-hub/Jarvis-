@@ -1,6 +1,6 @@
 # JARVIS — personal desktop assistant
 
-## v0.33.1 — Fixes on the unified release
+## v0.34.0 — Voice that acts
 
 Full source distribution for macOS. This release combines the Claude model
 migration, encrypted credential storage, Agent Core, Observatory and War Room.

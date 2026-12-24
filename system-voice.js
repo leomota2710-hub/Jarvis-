@@ -14,7 +14,7 @@ function createSystemVoice({platform=process.platform,spawnImpl=spawn}={}){
    if(!text||text.length>4000)return {ok:false,error:'Invalid speech text'};
    stop();const gen=generation;
    const args=['-r',payload.deep===false?'185':'160','-f','-'];
-   const preferred=payload.lang==='pt'?'Felipe':'Daniel';
+   const preferred=payload.feminine===true?(payload.lang==='pt'?'Luciana':'Kate'):(payload.lang==='pt'?'Felipe':'Daniel');
    function run(a){
      return new Promise(resolve=>{
        if(gen!==generation)return resolve({ok:false,cancelled:true});

@@ -15,9 +15,33 @@
     'shimmer', 'verse', 'marin', 'cedar'];
   const DEFAULT_TRANSCRIPTION_MODEL = 'gpt-transcribe';
   const ACCENT_STEER = 'Speak in a calm, clear British English accent. ' +
-    'If User speaks Portuguese, reply in Portuguese.';
+    'Reply in English even if User speaks Portuguese, until he asks for Portuguese.';
   const HISTORY_MAX_ITEMS = 20;
   const HISTORY_MAX_CHARS = 2000;
+  const TOOL_OUTPUT_MAX_CHARS = 6000;
+  // One request may chain a few tools (headlines, then one story). Past
+  // this, the model must answer with what it has: no endless paid loop.
+  const MAX_TOOL_ROUNDS = 5;
+  // USD per 1M tokens, OpenAI list prices checked 2026-12-24.
+  const PRICES = {
+    'gpt-realtime-2.1-mini': { textIn: 0.60, textCached: 0.06, textOut: 2.40, audioIn: 10, audioCached: 0.30, audioOut: 20 },
+    'gpt-realtime-2.1': { textIn: 4, textCached: 0.40, textOut: 24, audioIn: 32, audioCached: 0.40, audioOut: 64 }
+  };
+
+  // Cost of one response from its usage report; null when it cannot be
+  // worked out (unknown model or no breakdown), never a guess.
+  function costForUsage(model, usage) {
+    const p = PRICES[model], i = usage && usage.input_token_details, o = usage && usage.output_token_details;
+    if (!p || !i || !o) return null;
+    const n = v => (Number.isFinite(v) && v > 0 ? v : 0);
+    const c = i.cached_tokens_details || {};
+    // Without a breakdown of cached tokens, charge them at full price.
+    const cachedText = Math.min(n(c.text_tokens), n(i.text_tokens));
+    const cachedAudio = Math.min(n(c.audio_tokens), n(i.audio_tokens));
+    return ((n(i.text_tokens) - cachedText) * p.textIn + cachedText * p.textCached +
+      (n(i.audio_tokens) - cachedAudio) * p.audioIn + cachedAudio * p.audioCached +
+      n(o.text_tokens) * p.textOut + n(o.audio_tokens) * p.audioOut) / 1e6;
+  }
 
   // --- pure helpers -------------------------------------------------------
 
@@ -70,8 +94,12 @@
       // sessionExtra may add harmless fields, never replace the model,
       // instructions (personality/approval gates), audio or modalities.
       for (const [k, v] of Object.entries(o.sessionExtra))
-        if (!['type', 'model', 'instructions', 'audio', 'output_modalities'].includes(k))
+        if (!['type', 'model', 'instructions', 'audio', 'output_modalities', 'tools', 'tool_choice'].includes(k))
           session[k] = v;
+    }
+    if (Array.isArray(o.tools) && o.tools.length) {
+      session.tools = o.tools;
+      session.tool_choice = 'auto';
     }
     return session;
   }
@@ -142,6 +170,12 @@
       case 'response.done': {
         const r = ev.response || {};
         return { kind: 'response_done', responseId: r.id, status: r.status,
+                 usage: r.usage || null,
+                 // A cancelled reply may hold a half-written call: never run it.
+                 calls: r.status === 'completed' && Array.isArray(r.output)
+                   ? r.output.filter(i => i && i.type === 'function_call' && i.call_id && i.name)
+                       .map(i => ({ callId: i.call_id, name: i.name, args: i.arguments || '{}' }))
+                   : [],
                  error: (r.status_details && r.status_details.error) || null };
       }
       case 'error': return { kind: 'error', error: ev.error || {} };
@@ -173,7 +207,8 @@
   //   onState(state, prev), onUserTranscript(text, {delta, done, itemId}),
   //   onAssistantTranscript(text, {delta, done, itemId, responseId}),
   //   onError(err, {fatal}), onFallback(err, {reason, attempts}),
-  //   onEvent(rawEvent),
+  //   onEvent(rawEvent), onUsage(usage, model, costUsd|null),
+  //   tools: [function definitions], onToolCall(name, args) -> result,
   //   // injectable for tests:
   //   fetchImpl, RTCPeerConnectionImpl, getUserMediaImpl, audioElement,
   //   createAudioElement, sleepImpl, nowImpl, randomImpl}
@@ -202,6 +237,7 @@
       this._attempt = 0;
       this._seenUserDone = new Set(); this._seenAsstDone = new Set();
       this._connectedAt = 0; this._flaps = 0; this._disconnectTimer = null;
+      this._userSpeaking = false; this._toolRounds = 0; this._replyQueued = false;
       this._ownsAudio = false; this._voiceEffect = null; this._trackGeneration=0;
     }
 
@@ -299,7 +335,8 @@
           body: JSON.stringify(buildClientSecretBody({
             model: models[i], voice: o.voice, instructions: o.instructions,
             vad: o.vad, eagerness: o.eagerness, noiseReduction: o.noiseReduction,
-            transcriptionModel: o.transcriptionModel, accentSteer: o.accentSteer }))
+            transcriptionModel: o.transcriptionModel, accentSteer: o.accentSteer,
+            tools: o.tools }))
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.value) { this.model = models[i]; return data.value; }
@@ -496,6 +533,7 @@
         content: [{ type: 'input_text', text: clean }] } });
       this._pushHistory({ role: 'user', content: clean });
       if (!opts || opts.respond !== false) {
+        this._toolRounds = 0;
         this._setState('thinking');
         this._send({ type: 'response.create' });
       }
@@ -509,6 +547,65 @@
       if (this.connected) this._send(buildHistoryItems(
         [{ role: 'system', content: clean }])[0]);
       return true;
+    }
+
+    // New instructions (for example after a language request) apply to the
+    // open session and to any later reconnect.
+    updateInstructions(instructions) {
+      this.opts.instructions = instructions;
+      if (!this.connected) return false;
+      this._send({ type: 'session.update', session: { type: 'realtime',
+        instructions: withAccentSteer(instructions, this.opts.accentSteer) } });
+      return true;
+    }
+
+    // Something finished outside a tool call (a confirmed action): tell the
+    // model and let it say so, in turn.
+    reportResult(text) {
+      if (!this.injectContext(text) || !this.connected) return false;
+      this._replyAfterTools();
+      return true;
+    }
+
+    // Runs the requested tools, hands the results back, then lets the model
+    // speak from them. The model never speaks a result it was not given.
+    async _runTools(calls) {
+      const dc = this._dc;
+      this._toolRounds++;
+      this._setState('thinking');
+      const results = await Promise.all(calls.map(async call => {
+        let result;
+        try {
+          let args;
+          try { args = JSON.parse(call.args); } catch { throw new Error('The arguments were not valid JSON.'); }
+          if (typeof this.opts.onToolCall !== 'function') throw new Error('No tools are available.');
+          result = await this.opts.onToolCall(call.name, args && typeof args === 'object' ? args : {});
+        } catch (err) {
+          result = { ok: false, error: String((err && err.message) || err) };
+        }
+        return { call, output: JSON.stringify(result === undefined ? { ok: false, error: 'No result.' } : result)
+          .slice(0, TOOL_OUTPUT_MAX_CHARS) };
+      }));
+      if (this._closed) return;
+      if (dc !== this._dc || !this.connected) {
+        // The session was replaced meanwhile and does not know these calls.
+        for (const { call, output } of results)
+          this.injectContext('Result of ' + call.name + ' (requested before the connection dropped): ' + output);
+        return;
+      }
+      for (const { call, output } of results)
+        this._send({ type: 'conversation.item.create',
+          item: { type: 'function_call_output', call_id: call.callId, output } });
+      this._replyAfterTools();
+    }
+    _replyAfterTools() {
+      // His turn is open: the server's reply to it will include these results.
+      if (this._userSpeaking) return;
+      if (this._activeResponseId) { this._replyQueued = true; return; }
+      this._setState('thinking');
+      this._send(this._toolRounds >= MAX_TOOL_ROUNDS
+        ? { type: 'response.create', response: { tool_choice: 'none' } }
+        : { type: 'response.create' });
     }
 
     setMuted(muted) {
@@ -529,6 +626,7 @@
         case 'speech_started':
           this.interrupt(); // no-op unless Jarvis was speaking
           this._userPartial = '';
+          this._userSpeaking = true; this._toolRounds = 0; this._replyQueued = false;
           this._setState('listening');
           break;
         case 'speech_stopped':
@@ -557,6 +655,7 @@
           break;
         }
         case 'response_created':
+          this._userSpeaking = false; // the server answers his turn itself
           this._activeResponseId = p.responseId;
           this._assistantItemId = null;
           this._asstPartial = ''; this._speakingSince = null;
@@ -587,12 +686,18 @@
           break;
         }
         case 'response_done':
+          if (p.usage) this._call(this.opts.onUsage, p.usage, this.model, costForUsage(this.model, p.usage));
+          // Late end of a reply he already interrupted: a newer one is running.
+          if (p.responseId && this._activeResponseId && p.responseId !== this._activeResponseId) break;
           this._activeResponseId = null; this._speakingSince = null;
           if (p.error) {
             const e = new Error(p.error.message || 'Realtime response failed.');
             e.code = p.error.code; this._fail(e, false);
           }
-          if (!this._closed) this._setState('listening');
+          if (this._closed) break;
+          if (p.calls.length) { this._runTools(p.calls); break; }
+          this._setState('listening');
+          if (this._replyQueued) { this._replyQueued = false; this._replyAfterTools(); }
           break;
         case 'error': {
           if (isBenignCancelError(p.error)) break;
@@ -612,6 +717,7 @@
       try { if (this._pc) this._pc.close(); } catch {}
       this._dc = null; this._pc = null;
       this._activeResponseId = null; this._speakingSince = null;
+      this._userSpeaking = false; this._replyQueued = false;
       if (this._audio) {
         this._audio.srcObject = null; this._audio.muted = false;
         if (stopMic && this._ownsAudio && this._audio.remove) this._audio.remove();
@@ -634,7 +740,7 @@
     DEFAULT_TRANSCRIPTION_MODEL, ACCENT_STEER, buildSessionConfig,
     buildClientSecretBody, buildHistoryItems, backoffDelay,
     parseRealtimeEvent, isModelGone, isFatal, isBenignCancelError,
-    withAccentSteer, RealtimeVoiceClient };
+    withAccentSteer, costForUsage, PRICES, MAX_TOOL_ROUNDS, RealtimeVoiceClient };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisRealtime = api;
 })(typeof window !== 'undefined' ? window : globalThis);

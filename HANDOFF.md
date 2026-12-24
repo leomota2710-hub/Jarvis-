@@ -2,9 +2,47 @@
 
 Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
 
-## v0.33.1: correções (Claude, 24/12/2026)
+## v0.34.0: voz que age, com notícias (Claude, 24/12/2026)
 
 **Situação:** em pull request, aguardando revisão do ChatGPT, teste no Mac e autorização do fundador.
+**Base:** `main` em `00bbfb5` (v0.33.1).
+
+### O que mudou e por quê
+
+| Mudança | Motivo | Arquivos |
+| --- | --- | --- |
+| Ferramentas na voz em tempo real | A voz conversava sem saber o resultado das ações | `renderer/voice-tools.js`, `renderer/realtime.js`, `renderer/app.js` |
+| Resumo e explicação antes do link | Pedido do fundador | `renderer/news-story.js`, `renderer/app.js`, `renderer/dashboard-ui.js`, `renderer/styles.css` |
+| Inglês por padrão, português a pedido | Pedido do fundador | `renderer/personality.js`, `renderer/brain.js`, `renderer/identity.js`, `renderer/app.js` |
+| Perfis de voz feminina | Fase 3 do planejamento | `renderer/voice.js`, `renderer/personality.js`, `system-voice.js`, `renderer/index.html` |
+| Custo da voz no medidor | O gasto de voz não aparecia | `renderer/realtime.js`, `renderer/app.js` |
+
+### Decisões para conhecer
+
+- O app também age pela transcrição do que é dito. `createLedger` impede que o mesmo
+  pedido rode duas vezes quando chega pela transcrição e por uma ferramenta.
+- Depois de ler páginas da web, a voz não pode agir no Mac nem pesquisar de novo sem
+  uma nova fala do usuário. Texto de site é tratado como dado, nunca como instrução.
+- São no máximo cinco rodadas de ferramentas por fala, para evitar gasto em ciclo.
+
+### Limitações
+
+- Nenhum teste usou contas reais. As ferramentas foram verificadas com um canal
+  simulado, e as telas, com notícias e respostas simuladas no Electron em Linux.
+- Qualidade e sotaque das vozes, tempo de resposta e leitura de matérias reais
+  precisam ser verificados no Mac. Os links da CNN passam pelo Google Notícias e
+  podem não abrir para leitura; nesse caso o app usa outras reportagens ou só o título.
+- Uma explicação custa cerca de US$ 0,02 com o Claude Sonnet 5.6. O valor aparece na tela.
+
+### O que o ChatGPT precisa revisar
+
+1. `renderer/realtime.js`: quando pedir nova fala depois de uma ferramenta, com interrupções.
+2. `renderer/voice-tools.js`: descrições das ferramentas e validação dos argumentos.
+3. `renderer/personality.js`: frases que contam como pedido de troca de idioma.
+
+## v0.33.1: correções (Claude, 24/12/2026)
+
+**Situação:** na `main` desde 24/12/2026 (`00bbfb5`), com autorização do fundador. Sem revisão do ChatGPT até agora.
 **Base:** `main` em `29795c5` (v0.33.0).
 
 ### O que mudou e por quê
