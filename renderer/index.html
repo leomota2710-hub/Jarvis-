@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.bbci.co.uk https://*.bbc.co.uk https://*.foxnews.com https://*.nytimes.com https://*.nyt.com https://*.globo.com https://*.glbimg.com https://*.guim.co.uk https://*.standard.co.uk https://*.cnn.com https://*.cnn.io; font-src 'self'; connect-src https://api.anthropic.com https://api.openai.com https://api.meta.ai https://api.open-meteo.com https://personal.connectapi.garmin.com; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.bbci.co.uk https://*.bbc.co.uk https://*.foxnews.com https://*.nytimes.com https://*.nyt.com https://*.globo.com https://*.glbimg.com https://*.guim.co.uk https://*.standard.co.uk https://*.cnn.com https://*.cnn.io; font-src 'self'; connect-src https://api.anthropic.com https://api.openai.com wss://api.openai.com https://api.meta.ai https://api.open-meteo.com https://personal.connectapi.garmin.com; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
 <title>Jarvis</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="command-center.css">
@@ -15,7 +15,7 @@
 <div id="starfield" aria-hidden="true"></div>
 <div id="vignette" aria-hidden="true"></div>
 <header>
-  <div class="brand"><span class="dot" aria-hidden="true"></span><span class="brandWord">JARVIS</span><span class="buildVersion">v0.33.0</span></div>
+  <div class="brand"><span class="dot" aria-hidden="true"></span><span class="brandWord">JARVIS</span><span class="buildVersion">v0.33.1</span></div>
   <div class="headerStatus"><span id="onlinePill" title="Jarvis status"><i aria-hidden="true"></i>ONLINE</span> <span id="modeBadge" class="badge">demo mode</span> <span id="contextBadge" class="badge" title="Vault context sent with your last message">context: —</span> <span id="costBadge" class="badge" title="Estimated chat API cost, all time / last reply">cost: —</span></div>
   <div class="headerSpacer"></div>
   <button class="chip" id="memoryBtn" title="Shared memory status" aria-expanded="false" aria-controls="memoryPanel">Memory: not connected</button>
@@ -296,10 +296,12 @@
   </form>
 </dialog>
 
+<script src="username.js"></script>
 <script src="personality.js"></script>
 <script src="intelligence.js"></script>
 <script src="brain.js"></script>
 <script src="localvoice.js"></script>
+<script src="readaloud.js"></script>
 <script src="voice.js"></script>
 <script src="voice-depth.js"></script>
 <script src="identity.js"></script>

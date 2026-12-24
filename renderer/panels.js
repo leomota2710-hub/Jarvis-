@@ -7,7 +7,7 @@
       detail: 'Brains (Muse, Claude, ChatGPT), voice, shared memory bridge, agent roster — shipped through v0.16.' },
     { id: 'clean-front-end', status: 'current',
       title: 'War Room — supervised agent coordination',
-      detail: 'v0.33.0: visual agent command center, real handoffs and supervised text queue; verify on the Mac before adding video execution.' },
+      detail: 'v0.33.1: visual agent command center, real handoffs and supervised text queue, plus memory backup and voice fixes; verify on the Mac before adding video execution.' },
     { id: 'packaged-app', status: 'next',
       title: 'Packaged app + auto-open',
       detail: 'A proper Mac app that opens itself when the Mac starts — no Terminal, keys stored safely.' },
@@ -25,8 +25,8 @@
       detail: 'Cinematic mode polished for recording Jarvis for the channel.' }
   ];
   const JARVIS_NEXT_STEPS = [
-    { who: 'Owner', text: 'Test v0.33.0 on the MacBook: custom agent, task approval, accepted result and handoff.' },
-    { who: 'User', text: 'Approve the GitHub push when the test looks right.' },
+    { who: 'Owner', text: 'Test v0.33.1 on the MacBook: spoken reply, memory export, custom agent, accepted result and handoff.' },
+    { who: 'Owner', text: 'Approve the GitHub push when the test looks right.' },
     { who: 'Muse', text: 'Keep the vault briefing (Memory/briefing.md) fresh daily so panels show real data.' },
     { who: 'Muse', text: 'Package Jarvis as a Mac app with "open when my Mac starts".' }
   ];

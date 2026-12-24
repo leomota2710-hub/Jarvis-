@@ -2,6 +2,7 @@
 const assert = require('assert');
 const B = require('../renderer/brain.js');
 const V = require('../renderer/voice.js');
+const { fakeVoice } = require('./helpers/fake-voice');
 const LV = require('../renderer/localvoice.js');
 const R = require('../renderer/realtime.js');
 
@@ -93,10 +94,11 @@ const realtimeHandler = async (url) => {
     apiKey: 'sk-test', fetchImpl: sttFetch, FormDataImpl: FakeFormData });
   assert.strictEqual(stt.text, 'Hey Jarvis');
 
-  const ttsFetch = strictFetch(async () => audioRes());
+  const voiceEnd = fakeVoice();
+  const ttsFetch = strictFetch(voiceEnd.fetchImpl);
   const tts = await V.synthesizeSpeech({ text: 'Hello User',
-    apiKey: 'sk-test', fetchImpl: ttsFetch });
-  assert.strictEqual(tts.audio.byteLength, 3);
+    apiKey: 'sk-test', fetchImpl: ttsFetch, WebSocketImpl: voiceEnd.WebSocketImpl });
+  assert.strictEqual(tts.audio.byteLength, 50); // 44-byte WAV header + 6
 
   // --- localvoice.js: synthesize + probe, injected strict fetch ---
   const localFetch = strictFetch(async (url) =>
@@ -117,7 +119,7 @@ const realtimeHandler = async (url) => {
     [R.CLIENT_SECRETS_URL, R.CALLS_URL]);
   client.disconnect && client.disconnect();
 
-  const realFetch = globalThis.fetch;
+  const realFetch = globalThis.fetch, realSocket = globalThis.WebSocket;
   try {
     globalThis.fetch = strictFetch(async (url) => {
       if (url.includes('/chat/completions'))
@@ -125,7 +127,7 @@ const realtimeHandler = async (url) => {
           ({ choices: [{ message: { content: 'Global bound.' } }] }) };
       if (url.includes('/audio/transcriptions'))
         return { ok: true, status: 200, json: async () => ({ text: 'global stt' }) };
-      if (url.includes('/audio/speech')) return audioRes();
+      if (url.endsWith('/audio/speech')) return audioRes(); // local voice
       if (url.endsWith('/models')) return { ok: true, status: 200 };
       return realtimeHandler(url);
     });
@@ -138,8 +140,9 @@ const realtimeHandler = async (url) => {
       apiKey: 'sk-test', FormDataImpl: FakeFormData });
     assert.strictEqual(gStt.text, 'global stt');
 
+    globalThis.WebSocket = fakeVoice().WebSocketImpl;
     const gTts = await V.synthesizeSpeech({ text: 'Hello User', apiKey: 'sk-test' });
-    assert.strictEqual(gTts.audio.byteLength, 3);
+    assert.strictEqual(gTts.audio.byteLength, 50);
 
     const gLocal = await LV.synthesizeLocalSpeech({ text: 'Hello Sir',
       baseUrl: 'http://127.0.0.1:3900/v1' });
@@ -152,7 +155,7 @@ const realtimeHandler = async (url) => {
     assert.strictEqual(gClient.state, 'listening');
     gClient.disconnect && gClient.disconnect();
   } finally {
-    globalThis.fetch = realFetch;
+    globalThis.fetch = realFetch; globalThis.WebSocket = realSocket;
   }
 
   console.log('fetchbinding.test.js PASS');

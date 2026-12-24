@@ -9,8 +9,22 @@ function memoryIdentity(url) {
   const match = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([A-Za-z0-9-]+)\/jarvis-memory(?:\.git)?\/?$/i.exec(String(url||''));
   return match && match[0] === url ? match[1].toLowerCase() + '/jarvis-memory' : null;
 }
+// A short human name only: letters, spaces, apostrophes, dots and hyphens.
+function validName(value) {
+  return typeof value==='string' && /^\p{L}[\p{L}\p{M} .'’-]{0,39}$/u.test(value.trim());
+}
+// Without a profile name, use the first name of the macOS account. It stays on
+// this Mac except inside prompts sent to the AI provider the user selected.
+function macFirstName(run=require('node:child_process').execFileSync, platform=process.platform) {
+  if (platform!=='darwin') return null;
+  try {
+    const first=String(run('/usr/bin/id',['-F'],{encoding:'utf8',timeout:2000})).trim().split(/\s+/)[0];
+    return validName(first)?first:null;
+  } catch { return null; }
+}
 function normalizeProfile(raw) {
-  const out = {weather:null,scheduledJobs:[],legacyGoals:[],missionLabels:{},memoryRemote:null};
+  const out = {weather:null,scheduledJobs:[],legacyGoals:[],missionLabels:{},memoryRemote:null,userName:null};
+  if (validName(raw?.userName)) out.userName=raw.userName.trim();
   const w = raw?.weather;
   if (typeof w?.name === 'string' && w.name.trim() && w.name.length <= 80 &&
       Number.isFinite(w.latitude) && Math.abs(w.latitude) <= 90 &&
@@ -38,4 +52,4 @@ function readLocalProfile(file=PROFILE_PATH) {
     return normalizeProfile(JSON.parse(fs.readFileSync(file,'utf8')));
   } catch { return normalizeProfile(null); }
 }
-module.exports={PROFILE_PATH,memoryIdentity,normalizeProfile,readLocalProfile};
+module.exports={PROFILE_PATH,memoryIdentity,normalizeProfile,readLocalProfile,macFirstName};

@@ -1,5 +1,7 @@
 (function (global) {
   'use strict';
+  // Optional like the other helpers: the placeholder survives a load failure.
+  const you = () => (global.JarvisUser || (typeof require === 'function' ? require('./username.js') : null))?.you() ?? '';
 
   function bindFetch(fetchImpl) {
     return typeof fetchImpl === 'function' ? fetchImpl.bind(global) : fetchImpl;
@@ -41,15 +43,15 @@
     try { return await fetchImpl(url, Object.assign({}, opts, { signal: ctrl.signal })); }
     catch (err) {
       if (err && err.name === 'AbortError')
-        throw new Error('OpenAI voice request timed out, User. Check your connection and tap Talk again.');
+        throw new Error('OpenAI voice request timed out' + you() + '. Check your connection and tap Talk again.');
       throw err;
     } finally { clearTimeout(timer); }
   }
 
   async function transcribeAudio(opts) {
-    if (!opts || !opts.blob || !opts.blob.size) throw new Error('I did not catch any audio, User. Tap Talk and speak a bit longer.');
-    if (opts.blob.size > 25 * 1024 * 1024) throw new Error('That recording is too long to transcribe, User. Keep each turn under a minute or so.');
-    if (!opts.apiKey) throw new Error('Voice needs your ChatGPT (OpenAI) key for transcription, User. Add it in Settings — typing works without it.');
+    if (!opts || !opts.blob || !opts.blob.size) throw new Error('I did not catch any audio' + you() + '. Tap Talk and speak a bit longer.');
+    if (opts.blob.size > 25 * 1024 * 1024) throw new Error('That recording is too long to transcribe' + you() + '. Keep each turn under a minute or so.');
+    if (!opts.apiKey) throw new Error('Voice needs your ChatGPT (OpenAI) key for transcription' + you() + '. Add it in Settings — typing works without it.');
     const fetchImpl = bindFetch(opts.fetchImpl || global.fetch);
     const FormDataImpl = opts.FormDataImpl || global.FormData;
     const models = (opts.models && opts.models.length) ? opts.models : TRANSCRIBE_MODELS;
@@ -66,7 +68,7 @@
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         const text = String((data && data.text) || '').trim();
-        if (!text) throw new Error('I heard sound but no words, User. Try again a bit closer to the mic.');
+        if (!text) throw new Error('I heard sound but no words' + you() + '. Try again a bit closer to the mic.');
         return { text, modelUsed: models[i] };
       }
       const msg = (data.error && data.error.message) || 'check key/model';
@@ -86,8 +88,8 @@
   function micDeniedMessage(status, appName) {
     const name = appName || 'Electron';
     if (status === 'restricted')
-      return 'Microphone is restricted on this Mac (parental controls / device management), User, so Jarvis cannot listen. Typing still works.';
-    return 'Microphone is blocked for Jarvis, User. One-time fix:\n' +
+      return 'Microphone is restricted on this Mac (parental controls / device management)' + you() + ', so Jarvis cannot listen. Typing still works.';
+    return 'Microphone is blocked for Jarvis' + you() + '. One-time fix:\n' +
       '1. Open System Settings (Apple menu, top-left).\n' +
       '2. Go to Privacy & Security, then Microphone.\n' +
       '3. Turn ON the switch next to "' + name + '".\n' +
@@ -95,11 +97,11 @@
       'I opened that Settings page for you. Typing works meanwhile.';
   }
 
-  // Speech out. Dec 2026: OpenAI Speech API models (gpt-4o-mini-tts,
-  // tts-1) are deprecated, shutdown 6 Jan 2027, replacement is Realtime.
-  // They still answer today; app falls back to speechSynthesis after.
-  const TTS_MODELS = ['gpt-4o-mini-tts', 'tts-1'];
-  const TTS_VOICE = 'cedar'; // new Sovereign voice for classic TTS
+  // Speech out. OpenAI shuts the Speech API models down on 6 Jan 2027, so
+  // finished replies are read through the Realtime API (readaloud.js). Only the
+  // mini model: a fallback must never move to a pricier one on its own.
+  const TTS_MODELS = ['gpt-realtime-2.1-mini'];
+  const TTS_VOICE = 'cedar'; // Sovereign voice for classic replies
   function normalizeVoiceProfile(value){return value==='echo'?'echo':'cedar';}
   function migrateVoiceSettings(settings){
     if(settings.voiceSovereignMigrated!==true){
@@ -108,11 +110,6 @@
     }
     settings.realtimeVoiceName=normalizeVoiceProfile(settings.realtimeVoiceName);
     return settings;
-  }
-  function voiceForModel(model,requested){
-    const voice=requested||TTS_VOICE;
-    // Legacy TTS models never supported Cedar; keep a compatible deep preset.
-    return /^tts-1(?:-hd)?$/.test(model)&&voice==='cedar'?'onyx':voice;
   }
   const TTS_FALLBACK_INSTRUCTIONS = 'Speak as a calm, refined British butler. Mature, weighty resonant masculine baritone, deliberate measured pace, dry wit, straight-faced, never theatrical. Read the text faithfully; do not add words.';
   function personalityModule() {
@@ -172,43 +169,37 @@
   // Returns {audio: ArrayBuffer, contentType, modelUsed}.
   async function synthesizeSpeech(opts) {
     const text = cleanForSpeech(opts && opts.text);
-    if (!text) throw new Error('Nothing to say out loud, User.');
-    if (!opts.apiKey) throw new Error('Voice replies need your ChatGPT (OpenAI) key, User. Add it in Settings.');
-    if (text.length > 4000) throw new Error('That reply is too long to speak in one go, User.');
+    if (!text) throw new Error('Nothing to say out loud' + you() + '.');
+    if (!opts.apiKey) throw new Error('Voice replies need your ChatGPT (OpenAI) key' + you() + '. Add it in Settings.');
+    if (text.length > 4000) throw new Error('That reply is too long to speak in one go' + you() + '.');
+    const reader = global.JarvisReadAloud || (typeof require === 'function' ? require('./readaloud.js') : null);
     const fetchImpl = bindFetch(opts.fetchImpl || global.fetch);
+    const instructions = opts.instructions || ttsInstructions({
+      traits: opts.traits != null ? opts.traits : opts.personality,
+      formalPersona: opts.formalPersona,
+      replyLanguage: opts.replyLanguage,
+      serious: opts.serious !== undefined ? opts.serious === true
+        : !!((personalityModule() || {}).detectSensitiveTurn || (() => false))(text)
+    });
     const models = (opts.models && opts.models.length) ? opts.models : TTS_MODELS;
-    let lastErr;
-    for (let i = 0; i < models.length; i++) {
-      const body = { model: models[i], voice: voiceForModel(models[i],opts.voice), input: text, response_format: 'mp3' };
-      if (models[i].includes('gpt-')) body.instructions = opts.instructions || ttsInstructions({
-        traits: opts.traits != null ? opts.traits : opts.personality,
-        formalPersona: opts.formalPersona,
-        replyLanguage: opts.replyLanguage,
-        serious: opts.serious !== undefined ? opts.serious === true
-          : !!((personalityModule() || {}).detectSensitiveTurn || (() => false))(text)
-      });
-      const res = await fetchWithTimeout(fetchImpl, 'https://api.openai.com/v1/audio/speech', {
-        method: 'POST',
-        headers: { 'authorization': 'Bearer ' + opts.apiKey, 'content-type': 'application/json' },
-        body: JSON.stringify(body)
-      }, opts.timeoutMs || 30000);
-      if (res.ok) {
-        const audio = await res.arrayBuffer();
-        if (!audio || !audio.byteLength) throw new Error('OpenAI sent back empty audio, User.');
-        const ct = (res.headers && res.headers.get) ? res.headers.get('content-type') : null;
-        return { audio, contentType: ct || 'audio/mpeg', modelUsed: models[i] };
+    for (let i = 0; ; i++) {
+      try {
+        const r = await reader.readAloud({ text, apiKey: opts.apiKey, model: models[i],
+          voice: normalizeVoiceProfile(opts.voice || TTS_VOICE), instructions, signal: opts.signal,
+          timeoutMs: opts.timeoutMs, WebSocketImpl: opts.WebSocketImpl,
+          fetchImpl: (url, init, ms) => fetchWithTimeout(fetchImpl, url, init, ms) });
+        return { ...r, modelUsed: models[i] };
+      } catch (err) {
+        if (isModelGone(err) && i < models.length - 1) continue;
+        if (err.name === 'AbortError') throw err;
+        const e = new Error(
+          err.status === 401 ? 'OpenAI rejected that key (401) for voice replies. Check the ChatGPT key in Settings.' :
+          err.status === 429 ? 'OpenAI says no credits / rate limit (429), so I cannot speak. Add credits at platform.openai.com.' :
+          'Voice reply error' + (err.status ? ' ' + err.status : '') + ': ' + err.message);
+        e.status = err.status; e.code = err.code;
+        throw e;
       }
-      const data = await res.json().catch(() => ({}));
-      const msg = (data.error && data.error.message) || 'check key/model';
-      const e = new Error(
-        res.status === 401 ? 'OpenAI rejected that key (401) for voice replies. Check the ChatGPT key in Settings.' :
-        res.status === 429 ? 'OpenAI says no credits / rate limit (429), so I cannot speak. Add credits at platform.openai.com.' :
-        'Voice reply error ' + res.status + ': ' + msg);
-      e.status = res.status; e.code = data.error && data.error.code;
-      lastErr = e;
-      if (!isModelGone(e) || i === models.length - 1) throw e;
     }
-    throw lastErr;
   }
 
   // Optional local voice provider (renderer/localvoice.js, e.g.
@@ -287,7 +278,7 @@
     };
   }
 
-  const api = { normalizeVoiceProfile, migrateVoiceSettings, voiceForModel, TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, TTS_INSTRUCTIONS, TTS_FALLBACK_INSTRUCTIONS, ttsInstructions, extensionForMime, pickMimeType,
+  const api = { normalizeVoiceProfile, migrateVoiceSettings, TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, TTS_INSTRUCTIONS, TTS_FALLBACK_INSTRUCTIONS, ttsInstructions, extensionForMime, pickMimeType,
     transcribeAudio, synthesizeSpeech, synthesizeSpeechWithLocalFallback, cleanForSpeech, chunkForSpeech,
     createVoiceLoop, micDeniedMessage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

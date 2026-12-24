@@ -1,5 +1,7 @@
 (function (global) {
   'use strict';
+  // Optional like the other helpers: the placeholder survives a load failure.
+  const you = () => (global.JarvisUser || (typeof require === 'function' ? require('./username.js') : null))?.you() ?? '';
 
   function bindFetch(fetchImpl) {
     return typeof fetchImpl === 'function' ? fetchImpl.bind(global) : fetchImpl;
@@ -197,8 +199,8 @@
   // Returns {audio, contentType, provider:'local', modelUsed}.
   async function synthesizeLocalSpeech(opts) {
     const text = String((opts && opts.text) || '').trim();
-    if (!text) throw new Error('Nothing to say out loud, User.');
-    if (text.length > 4000) throw new Error('That reply is too long to speak in one go, User.');
+    if (!text) throw new Error('Nothing to say out loud' + you() + '.');
+    if (text.length > 4000) throw new Error('That reply is too long to speak in one go' + you() + '.');
     const url = endpoint(opts && opts.baseUrl, '/audio/speech');
     const fetchImpl = bindFetch((opts && opts.fetchImpl) || global.fetch);
     if (typeof fetchImpl !== 'function') {

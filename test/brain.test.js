@@ -98,7 +98,7 @@ const brain = require('../renderer/brain.js');
   assert.strictEqual(brain.chooseVisionBrain(
     { ...visKeys, models: { anthropic: 'claude-opus-4-5' } }).model, 'claude-sonnet-5-6');
   assert.strictEqual(brain.chooseVisionBrain(
-    { ...visKeys, models: { anthropic: 'claude-haiku-4-5' } }).model, 'claude-haiku-4-5');
+    { ...visKeys, models: { anthropic: 'claude-haiku-4-5' } }).model, 'claude-haiku-5-5');
   const openaiOnly = { keys: { openai: 'sk-visiontest123456789' }, models: {} };
   assert.strictEqual(brain.chooseVisionBrain(openaiOnly).provider, 'openai');
   assert.strictEqual(brain.chooseVisionBrain(openaiOnly).model, 'gpt-6.1-terra');

@@ -8,6 +8,7 @@
 // in index.html) and Node (tests, require).
 (function (global) {
   'use strict';
+  const userName = () => (global.JarvisUser || (typeof require === 'function' ? require('./username.js') : null))?.name() || 'User';
 
   const TRAIT_DEFS = Object.freeze([
     Object.freeze({ key: 'intelligence', label: 'Intelligence', default: 10 }),
@@ -320,7 +321,7 @@
       return spoken
         ? 'Address User naturally as "Sir" in English and "senhor" in Portuguese — greetings and confirmations, not every sentence — unless he asks you to stop.'
         : 'Address User naturally as "Sir" in English and "senhor" in Portuguese — in greetings, confirmations and occasional emphasis, not in every sentence and never forced — unless he asks you to stop.';
-    return 'The formal persona is off: address him as "User" in English and Portuguese, and do not address him as "Sir" or "senhor" unless he asks you to resume.';
+    return 'The formal persona is off: address him as "' + userName() + '" in English and Portuguese, and do not address him as "Sir" or "senhor" unless he asks you to resume.';
   }
 
   // Core prompt. Deliberately provider-neutral: the same text goes to

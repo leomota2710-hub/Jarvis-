@@ -1,4 +1,5 @@
 'use strict';
+const { fakeVoice } = require('./helpers/fake-voice');
 const assert = require('assert');
 const LV = require('../renderer/localvoice.js');
 const V = require('../renderer/voice.js');
@@ -140,15 +141,11 @@ const audioRes = (bytes) => ({ ok: true, status: 200,
   assert.ok(/All clear/.test(agg.summary));
 
   // --- fallback orchestration (voice.js), mocked fetch only ---
-  const openAiOk = async (url, opts) => {
-    assert.strictEqual(url, 'https://api.openai.com/v1/audio/speech');
-    assert.strictEqual(opts.headers.authorization, 'Bearer sk-test');
-    return audioRes([9]);
-  };
+  const { fetchImpl: openAiOk, WebSocketImpl } = fakeVoice();
   // disabled: straight to OpenAI, no local attempt, no note
   let localCalls = 0;
   const off = await V.synthesizeSpeechWithLocalFallback({ text: 'Hi', apiKey: 'sk-test',
-    localVoice: { enabled: false }, fetchImpl: openAiOk,
+    localVoice: { enabled: false }, fetchImpl: openAiOk, WebSocketImpl,
     localSynthesize: async () => { localCalls++; return audioRes([1]); } });
   assert.deepStrictEqual([off.provider, off.fallbackNote, localCalls], ['openai', null, 0]);
   // enabled + local works: local audio, OpenAI never called, no key needed
@@ -164,14 +161,14 @@ const audioRes = (bytes) => ({ ok: true, status: 200,
   // enabled + local fails + key: OpenAI audio + honest note
   const fell = await V.synthesizeSpeechWithLocalFallback({ text: 'Hi', apiKey: 'sk-test',
     localVoice: { enabled: true, baseUrl: 'http://127.0.0.1:3900/v1' },
-    fetchImpl: openAiOk,
+    fetchImpl: openAiOk, WebSocketImpl,
     localSynthesize: async () => { throw new Error('local voice unreachable (ECONNREFUSED)'); } });
   assert.strictEqual(fell.provider, 'openai');
   assert.ok(/Local voice failed.*ECONNREFUSED.*OpenAI voice instead/.test(fell.fallbackNote));
   // enabled + local fails + no key: throws with note (system voice next in app)
   await assert.rejects(V.synthesizeSpeechWithLocalFallback({ text: 'Hi', apiKey: '',
     localVoice: { enabled: true, baseUrl: 'http://127.0.0.1:3900/v1' },
-    fetchImpl: openAiOk,
+    fetchImpl: openAiOk, WebSocketImpl,
     localSynthesize: async () => { throw new Error('down'); } }),
     (err) => /system voice instead/.test(err.fallbackNote) && /No ChatGPT/.test(err.message));
   // local fails, then OpenAI 429: error keeps status + fallback note
@@ -192,7 +189,7 @@ const audioRes = (bytes) => ({ ok: true, status: 200,
   // corrupt enabled+public settings never attempt local at all
   const corrupt = await V.synthesizeSpeechWithLocalFallback({ text: 'Hi', apiKey: 'sk-test',
     localVoice: { enabled: true, baseUrl: 'https://example.com/v1' },
-    fetchImpl: openAiOk,
+    fetchImpl: openAiOk, WebSocketImpl,
     localSynthesize: async () => { throw new Error('must not be called'); } });
   assert.deepStrictEqual([corrupt.provider, corrupt.fallbackNote], ['openai', null]);
 

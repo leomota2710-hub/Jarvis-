@@ -5,6 +5,7 @@
 // (counts come from real data passed in, never invented).
 (function (global) {
   'use strict';
+  const userName = () => (global.JarvisUser || (typeof require === 'function' ? require('./username.js') : null))?.name() || 'User';
 
   // ---------- text helpers ----------
   function stripAccents(s) {
@@ -19,7 +20,7 @@
   function address(lang, formal) {
     // Same rule as personality.js/app.js: only an explicit false
     // turns the formal persona off; undefined/corrupt stays formal.
-    if (formal === false) return 'User';
+    if (formal === false) return userName();
     return lang === 'pt' ? 'senhor' : 'sir';
   }
 

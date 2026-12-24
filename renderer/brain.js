@@ -1,6 +1,8 @@
 // Jarvis brain: provider calls + demo mode. Works in renderer and Node (tests).
 (function (global) {
   'use strict';
+  // Optional like the other helpers: the placeholder survives a load failure.
+  const you = () => (global.JarvisUser || (typeof require === 'function' ? require('./username.js') : null))?.you() ?? '';
 
   function bindFetch(fetchImpl) {
     return typeof fetchImpl === 'function' ? fetchImpl.bind(global) : fetchImpl;
@@ -24,7 +26,7 @@
   }
 
   const FALLBACK_SYSTEM_PROMPT = [
-    'You are Jarvis, User\'s personal AI assistant. Warm, direct, practical. One reply, never two messages for the same thing.',
+    'You are Jarvis' + you() + '\'s personal AI assistant. Warm, direct, practical. One reply, never two messages for the same thing.',
     'Match User\'s language: he moves between English and Portuguese.',
     'Personal facts about User live in his private Obsidian vault (Memory/profile.md), included as context when set. Never assume facts not in the vault or this conversation.',
     'Approval gates: never spend User\'s money, cancel/delete anything, sign him up, publish anything public,',
@@ -44,8 +46,15 @@
     ? personality.buildSystemPrompt()
     : FALLBACK_SYSTEM_PROMPT;
 
+  function nameLine(formalPersona) {
+    const line = (global.JarvisUser || (typeof require === 'function' ? require('./username.js') : null))?.promptLine(formalPersona);
+    return line ? '\n\n' + line : '';
+  }
   function systemPromptFor(options) {
     const o = (options && typeof options === 'object') ? options : {};
+    return basePromptFor(o) + nameLine(o.formalPersona);
+  }
+  function basePromptFor(o) {
     if (personality && typeof personality.buildSystemPrompt === 'function')
       return personality.buildSystemPrompt(null, null, {
         traits: o.traits != null ? o.traits : o.personality,
@@ -80,8 +89,9 @@
     // Dec 2026: claude-sonnet-4-5 retired 30 Nov 2026 (Anthropic
     // official provider deprecation); claude-opus-4-5 deprecated,
     // retires 22 Jan 2027. Successors Sonnet 5.6 ($2/$10 per 1M)
-    // and Opus 5.6 ($4/$20). Haiku 4.5 still Active, kept as cheap.
-    anthropic: { label: 'Anthropic Claude', models: ['claude-sonnet-5-6', 'claude-opus-5-6', 'claude-haiku-4-5'] },
+    // and Opus 5.6 ($4/$20). Haiku 5.5 ($0.10/$0.50) replaces
+    // Haiku 4.5 ($1/$5) as the cheap one.
+    anthropic: { label: 'Anthropic Claude', models: ['claude-sonnet-5-6', 'claude-opus-5-6', 'claude-haiku-5-5'] },
     // Dec 2026: gpt-5/gpt-5-mini/gpt-5-nano shut down 11 Dec 2026.
     // Cheapest current first: gpt-6-luna ($0.10/$0.50 per 1M), then
     // gpt-6.1-terra (official gpt-5-mini replacement), then gpt-6.2-sol.
@@ -101,7 +111,8 @@
       'claude-sonnet-4-5-20250929': 'claude-sonnet-5-6',
       'claude-opus-4-5': 'claude-opus-5-6',
       'claude-opus-4-5-20251101': 'claude-opus-5-6',
-      'claude-haiku-4-5-20251001': 'claude-haiku-4-5'
+      'claude-haiku-4-5': 'claude-haiku-5-5',
+      'claude-haiku-4-5-20251001': 'claude-haiku-5-5'
     }
   };
   function normalizeModel(provider, model) {
@@ -115,7 +126,7 @@
   // Sonnet -> Haiku only (never Opus), Luna -> nothing pricier.
   // A silent price upgrade is a trust breach.
   const MODEL_PRICE_RANK = {
-    anthropic: ['claude-haiku-4-5', 'claude-sonnet-5-6', 'claude-opus-5-6'],
+    anthropic: ['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6'],
     openai: ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol'],
     meta: ['muse-spark-1.3', 'muse-wonder-1.0']
   };
@@ -134,7 +145,7 @@
   function demoReply(text) {
     const t = String(text || '').toLowerCase();
     if (/flight|voo|trip|viagem/.test(t))
-      return 'Demo mode, User. Once you add an API key in Settings I can reason properly; bookings still need your approval of the exact total first.';
+      return 'Demo mode' + you() + '. Once you add an API key in Settings I can reason properly; bookings still need your approval of the exact total first.';
     if (/train|treino|alpine|run|corr/.test(t))
       return 'Demo mode. Follow your coach plan and protect sleep. Add an API key for real answers.';
     if (/snus/.test(t))
@@ -142,7 +153,7 @@
     if (/video|channel|canal|youtube|instagram/.test(t))
       return 'Demo mode. I cannot edit video in demo mode. Add an API key and I will help script it.';
     if (/hello|hi|hey|ola|oi\b/.test(t))
-      return 'Good evening, User. Jarvis online in demo mode. Add your API key in Settings and I wake up properly.';
+      return 'Good evening' + you() + '. Jarvis online in demo mode. Add your API key in Settings and I wake up properly.';
     return 'Demo mode reply: I heard "' + String(text || '').slice(0, 120) + '". Add an Anthropic, OpenAI or Meta API key in Settings for real Jarvis answers.';
   }
 
@@ -166,16 +177,25 @@
     return out;
   }
 
-  // 5.6 thinking is always on. Low effort protects the existing cap;
-  // never increase max_tokens or make a second request automatically.
+  // Claude thinks before it answers and max_tokens covers both, so a cap sized
+  // for the answer alone can be spent before any text appears. Low effort keeps
+  // thinking short; the extra room is billed only if used. One request, always.
+  const THINKING_ROOM = 3072;
+  function claudeMaxTokens(answerTokens) {
+    return Math.min(4096, Math.max(256, answerTokens || 1024)) + THINKING_ROOM;
+  }
   function claudeEffort(model) {
-    return ['claude-sonnet-5-6','claude-opus-5-6'].includes(model)
+    return PROVIDERS.anthropic.models.includes(model)
       ? { thinking: { type: 'adaptive' }, output_config: { effort: 'low' } } : {};
   }
+  // Turns a stop reason that left no usable answer into a plain explanation.
   function limitNotice(text, data, lang) {
-    const truncated = data.stop_reason === 'max_tokens';
-    if (!truncated) return { text: text || '(empty reply)', truncated: false };
-    const note = lang === 'pt' ? 'Resposta interrompida pelo limite de tokens; nenhuma nova chamada foi feita.' : 'Response stopped at the token limit; no additional request was made.';
+    const pt = lang === 'pt';
+    if (data.stop_reason === 'refusal')
+      return { text: pt ? 'O Claude recusou este pedido por regra de segurança do provedor. Reformule ou escolha outro modelo; nenhuma nova chamada foi feita.'
+        : 'Claude declined this request under the provider\'s safety rules. Rephrase it or pick another model; no additional request was made.', truncated: false, refused: true };
+    if (data.stop_reason !== 'max_tokens') return { text: text || '(empty reply)', truncated: false };
+    const note = pt ? 'Resposta interrompida pelo limite de tokens; nenhuma nova chamada foi feita.' : 'Response stopped at the token limit; no additional request was made.';
     return { text: (text ? text + '\n\n' : '') + '[' + note + ']', truncated: true };
   }
   async function callBrainOnce(opts) {
@@ -232,7 +252,7 @@
         // opts.maxTokens lets structured long replies (council) avoid
         // truncation at the default cap; only billed if generated.
         body: JSON.stringify({ model: opts.model,
-          max_tokens: Math.min(4096, Math.max(256, opts.maxTokens || 1024)),
+          max_tokens: claudeMaxTokens(opts.maxTokens),
           system, messages: history, ...claudeEffort(opts.model) })
       });
       const data = await res.json().catch(() => ({}));
@@ -380,7 +400,7 @@
       serious: seriousForTurn(opts.serious, opts.text)
     });
     return { text: r.text, demo: false, brain: { ...choice, model: r.modelUsed || choice.model },
-      modelUsed: r.modelUsed, fellBackFrom: r.fellBackFrom, truncated: r.truncated===true,
+      modelUsed: r.modelUsed, fellBackFrom: r.fellBackFrom, truncated: r.truncated===true, refused: r.refused===true,
       usage: r.usage || null, costUsd: r.costUsd != null ? r.costUsd : null,
       contextMeta: opts.contextMeta || null };
   }
@@ -401,7 +421,7 @@
   }
 
   const VISION_SYSTEM_PROMPT = [
-    'You are Jarvis, User\'s personal AI assistant — calm, refined, dry British butler; address User naturally as Sir.',
+    'You are Jarvis' + you() + '\'s personal AI assistant — calm, refined, dry British butler; address User naturally as Sir.',
     'Answer his question directly first, like a person looking over his shoulder: what it is, what matters, your honest take if relevant. No inventory dump of everything visible unless he asks for detail, and no process narration.',
     'Describe only what is visibly present in the image.',
     'Be honest about uncertainty; never guess beyond what can be seen.',
@@ -442,7 +462,7 @@
 
     const brain = chooseVisionBrain(o.settings);
     if (brain.demo)
-      return { text: 'Demo mode, User. I cannot see the image yet — add an Anthropic or OpenAI API key in Settings and I can describe it properly.',
+      return { text: 'Demo mode' + you() + '. I cannot see the image yet — add an Anthropic or OpenAI API key in Settings and I can describe it properly.',
         demo: true, brain, usage: null, costUsd: null };
 
     const apiKey = normalizeKeys(o.settings.keys).keys[brain.provider];
@@ -459,8 +479,8 @@
             'content-type': 'application/json', 'x-api-key': apiKey,
             'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'
           },
-          body: JSON.stringify({ model: brain.model, max_tokens: 1024,
-            ...claudeEffort(brain.model), system: VISION_SYSTEM_PROMPT,
+          body: JSON.stringify({ model: brain.model, max_tokens: claudeMaxTokens(1024),
+            ...claudeEffort(brain.model), system: VISION_SYSTEM_PROMPT + nameLine(),
             messages: [{ role: 'user', content: [
               { type: 'image', source: { type: 'base64', media_type: mediaType, data: imageBase64 } },
               { type: 'text', text: prompt }
@@ -588,7 +608,7 @@
     return md;
   }
 
-  const api = { intelligence, SYSTEM_PROMPT, FALLBACK_SYSTEM_PROMPT, systemPromptFor, personality, PROVIDERS, BRAIN_NAMES, ROUTES, DEPRECATED_MODELS, normalizeModel, modelFallbacks, modelFallbacks, isModelGoneError, connectedBrains, detectKeyProvider, normalizeKeys, demoReply, relevantNotes, memoryContext, extractFacts, redactSecrets, journalEntry, callBrain, chooseBrain, callBrainRouted, chooseVisionBrain, callVision, VISION_SYSTEM_PROMPT, VISION_MEDIA_TYPES, VISION_MAX_BASE64_CHARS };
+  const api = { intelligence, SYSTEM_PROMPT, FALLBACK_SYSTEM_PROMPT, systemPromptFor, personality, PROVIDERS, BRAIN_NAMES, ROUTES, DEPRECATED_MODELS, normalizeModel, modelFallbacks, claudeMaxTokens, isModelGoneError, connectedBrains, detectKeyProvider, normalizeKeys, demoReply, relevantNotes, memoryContext, extractFacts, redactSecrets, journalEntry, callBrain, chooseBrain, callBrainRouted, chooseVisionBrain, callVision, VISION_SYSTEM_PROMPT, VISION_MEDIA_TYPES, VISION_MAX_BASE64_CHARS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisBrain = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -7,6 +7,7 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-24', title: 'v0.33.1 Fixes: daily memory backup and export; every vault note read; classic voice moved off retiring models; Claude replies, prices and Haiku 5.5; your own name.' },
     { date: '2026-12-23', title: 'v0.33.0 Unified: complete source; Claude 5.6 migration; local-only personal profile; no parallel installer chain.' },
     { date: '2026-12-23', title: 'v0.32.0 War Room: local agent identities, job states, approved handoffs and cost overview.' },
     { date: '2026-12-23', title: 'v0.31.0 Observatory: Garmin charts, news globe, interactive memory atlas.' },

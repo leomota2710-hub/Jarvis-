@@ -275,7 +275,7 @@
       return 'personal';
     return 'quick';
   }
-  const CHEAP = { openai: 'gpt-6-luna', anthropic: 'claude-haiku-4-5', meta: 'muse-spark-1.3' };
+  const CHEAP = { openai: 'gpt-6-luna', anthropic: 'claude-haiku-5-5', meta: 'muse-spark-1.3' };
   const STRONG = { anthropic: 'claude-sonnet-5-6', openai: 'gpt-6.1-terra', meta: 'muse-wonder-1.0' };
   function routeTask(text, keys, models, mode, taskOverride) {
     const task = taskOverride || classifyTask(text);
@@ -322,9 +322,10 @@
   // (honest "unknown", never invented).
   const PRICE_TABLE = Object.freeze({
     'gpt-6-luna': { in: 0.10, out: 0.50 },
-    'gpt-6.1-terra': { in: 0.50, out: 2.50 },
-    'gpt-6.2-sol': { in: 2.50, out: 10.00 },
-    'claude-haiku-4-5': { in: 1.00, out: 5.00 },
+    'gpt-6.1-terra': { in: 1.00, out: 5.00 },
+    'gpt-6.2-sol': { in: 2.00, out: 10.00 },
+    // Haiku 5.5 charges a higher rate once the prompt passes 100K tokens.
+    'claude-haiku-5-5': { in: 0.10, out: 0.50, long: { above: 100000, in: 0.50, out: 2.50 } },
     'claude-sonnet-5-6': { in: 2.00, out: 10.00 },
     'claude-opus-5-6': { in: 4.00, out: 20.00 }
   });
@@ -341,8 +342,9 @@
         ? data.usage.completion_tokens : data.usage.output_tokens) };
   }
   function costFor(model, usage) {
-    const p = PRICE_TABLE[model];
+    let p = PRICE_TABLE[model];
     if (!p || !usage) return null;
+    if (p.long && usage.inputTokens > p.long.above) p = p.long;
     return (usage.inputTokens * p.in + usage.outputTokens * p.out) / 1e6;
   }
   function formatCost(usd) {

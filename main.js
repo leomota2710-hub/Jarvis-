@@ -5,10 +5,12 @@ const { createCredentialStore } = require('./credentials');
 const { acquireSingleInstance, focusOrCreate } = require('./single-instance');
 // Quit a duplicate process before it registers IPC or touches local state.
 if (!acquireSingleInstance(app, () => focusOrCreate(() => mainWin, createWindow))) return;
-const { readLocalProfile } = require('./local-profile');
+const { readLocalProfile, macFirstName } = require('./local-profile');
 const localProfile = readLocalProfile();
+let cachedName;
+const userName = () => cachedName ??= localProfile.userName || macFirstName() || '';
 ipcMain.on('profile:read', e => {
-  e.returnValue = isOurSender(e) ? {weather:localProfile.weather,scheduledJobs:localProfile.scheduledJobs,legacyGoals:localProfile.legacyGoals,missionLabels:localProfile.missionLabels} : {};
+  e.returnValue = isOurSender(e) ? {weather:localProfile.weather,scheduledJobs:localProfile.scheduledJobs,legacyGoals:localProfile.legacyGoals,missionLabels:localProfile.missionLabels,userName:userName()} : {};
 });
 let credentialStore;
 function credentials() { return credentialStore || (credentialStore = createCredentialStore(safeStorage, app.getPath('userData'))); }
@@ -224,46 +226,10 @@ ipcMain.handle('vault:pick', async () => {
   return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
 });
 
-// Read markdown notes (bounded: max 200 files, 20k chars each) for context search
-ipcMain.handle('vault:read', async (_e, vaultPath) => {
-  if (!vaultPath || typeof vaultPath !== 'string') return { ok: false, error: 'No vault path set', notes: [] };
-  const notes = [];
-  async function walk(dir, depth) {
-    if (depth > 6 || notes.length >= 200) return;
-    let entries;
-    try { entries = await fs.readdir(dir, { withFileTypes: true }); } catch (err) { throw err; }
-    entries.sort((a, b) => {
-      const rank = ent => /^(memory|profile\.md|briefing\.md|decisions\.md|tasks\.md|agents\.md|journal|conversations)$/i.test(ent.name) ? 0 : 1;
-      return Number(a.isDirectory()) - Number(b.isDirectory()) || rank(a) - rank(b) || b.name.localeCompare(a.name);
-    });
-    if (/(?:journal|conversations)$/i.test(path.basename(dir))) entries = entries.slice(0, 40);
-    for (const ent of entries) {
-      if (notes.length >= 200) break;
-      if (ent.name.startsWith('.')) continue;
-      const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) await walk(full, depth + 1);
-      else if (ent.isFile() && ent.name.toLowerCase().endsWith('.md')) {
-        try {
-          const rel = path.relative(vaultPath, full);
-          // Append-only queue/report notes: the NEWEST lines are
-          // the point, so read the tail — head truncation would
-          // hide bridge results once tasks.md passes 20k chars.
-          const tail = /(^|\/)Memory\/(?:tasks\.md|agents\.md|(?:journal|conversations)\/\d{4}-\d{2}-\d{2}\.md)$/i.test(rel);
-          const handle = await fs.open(full, 'r');
-          try {
-            const { size } = await handle.stat();
-            const bytes = Buffer.alloc(Math.min(size, 80000));
-            const { bytesRead } = await handle.read(bytes, 0, bytes.length, tail ? Math.max(0, size - bytes.length) : 0);
-            const text = bytes.subarray(0, bytesRead).toString('utf8');
-            notes.push({ path: rel, text: tail ? text.slice(-20000) : text.slice(0, 20000) });
-          } finally { await handle.close(); }
-        } catch { /* skip unreadable */ }
-      }
-    }
-  }
-  try { await walk(vaultPath, 0); return { ok: true, notes }; }
-  catch (err) { return { ok: false, error: String(err.message || err), notes: [] }; }
-});
+// Read every markdown note for context search (see vault-read.js)
+const { readVault } = require('./vault-read');
+ipcMain.handle('vault:read', (e, vaultPath) =>
+  isOurSender(e) ? readVault(vaultPath) : { ok: false, error: 'Refused', notes: [] });
 
 // Vault daily-note writes (journal + second-brain capture) share
 // one hardened append-only writer (vaultappend.js): the vault must
@@ -282,12 +248,29 @@ function isOurSender(e) {
     e.sender === mainWin.webContents);
 }
 let mnemonicStore;
+const memoryStore = () => mnemonicStore ||= require('./mnemonic-store').createStore(app.getPath('userData'));
 ipcMain.handle('mnemosyne:action', (e, action, payload) => {
   if (!isOurSender(e)) return {ok:false,error:'refused'};
+  try { return memoryStore().dispatch(action,payload); }
+  catch { return {ok:false,error:'unavailable'}; }
+});
+// Export: the user picks the destination in the native dialog; the renderer
+// never supplies a path and never receives the exported contents.
+ipcMain.handle('mnemosyne:export', async (e, lang) => {
+  if (!isOurSender(e)) return {ok:false,error:'refused'};
   try {
-    mnemonicStore ||= require('./mnemonic-store').createStore(app.getPath('userData'));
-    return mnemonicStore.dispatch(action,payload);
-  } catch { return {ok:false,error:'unavailable'}; }
+    const pt = lang === 'pt';
+    const day = require('./memory-backup').dayKey(new Date());
+    const pick = await dialog.showSaveDialog(mainWin, {
+      title: pt ? 'Exportar memória local' : 'Export local memory',
+      message: pt ? 'O arquivo contém dados pessoais sem criptografia. Guarde em local privado.' : 'The file holds personal data, unencrypted. Keep it somewhere private.',
+      defaultPath: path.join(app.getPath('documents'), 'jarvis-memoria-' + day + '.json'),
+      filters: [{ name: 'JSON', extensions: ['json'] }]
+    });
+    if (pick.canceled || !pick.filePath) return {ok:false,error:'cancelled'};
+    await fs.writeFile(pick.filePath, JSON.stringify(memoryStore().exportData(), null, 2), { mode: 0o600 });
+    return {ok:true,file:path.basename(pick.filePath)};
+  } catch { return {ok:false,error:'export-failed'}; }
 });
 app.on('before-quit',()=>{try{mnemonicStore?.close();}catch{}});
 ipcMain.handle('vault:appendJournal', async (e, payload) => {

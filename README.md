@@ -1,6 +1,6 @@
 # JARVIS — personal desktop assistant
 
-## v0.33.0 — Unified
+## v0.33.1 — Fixes on the unified release
 
 Full source distribution for macOS. This release combines the Claude model
 migration, encrypted credential storage, Agent Core, Observatory and War Room.
@@ -26,6 +26,8 @@ local settings, database files or an Obsidian vault into the source repository.
 Create `~/.config/jarvis/profile.json` outside the code repository and keep it
 private. Its optional fields are:
 
+- `userName`: how JARVIS calls you when the formal persona is off. Without it, the
+  first name of the macOS account is used.
 - `weather`: name, latitude, longitude and IANA timeZone.
 - `scheduledJobs`: id, label, time (HH:MM) and days (null for daily, or weekday
   numbers 0–6). This is a display schedule, not an external task scheduler.
@@ -38,11 +40,25 @@ unavailable. The local vault can still be read. The app validates both fetch and
 push destinations against the authorized remote. See MEMORY-BRIDGE.md.
 API keys are stored in encrypted machine-local credential storage, not this file.
 
+### Local memory: backup, export and restore
+
+Approved memories, goals, reflections and agent tasks live in one SQLite file:
+`~/Library/Application Support/jarvis/mnemosyne/memory-v1.sqlite`. JARVIS copies
+it once a day into the `backups` folder beside it, checks each copy and keeps the
+14 newest. These copies protect against a damaged file or a bad update, not
+against losing the Mac: use Memory → Export memory and keep that file somewhere
+private. Copies and exports are not encrypted, and a deleted item stays in older
+copies until they rotate out.
+
+To restore a copy, quit JARVIS, rename `memory-v1.sqlite` to keep it, then copy
+the chosen `backups/memory-YYYY-MM-DD.sqlite` to `memory-v1.sqlite`. There is no
+restore button yet.
+
 ### Features
 
-- Claude Sonnet 5.6 / Opus 5.6 saved-model migration. Haiku remains the
-  lower-cost fallback. Auto never silently upgrades to Opus. Token caps
-  unchanged; truncated outputs are labelled and not automatically retried.
+- Claude Sonnet 5.6 / Opus 5.6 saved-model migration. Haiku 5.5 is the
+  lower-cost fallback. Auto never silently upgrades to Opus. The output cap leaves
+  room for the model's reasoning; truncated outputs are labelled and not automatically retried.
 - War Room and Agent Core: real local job states, approved text work, human
   review, recorded handoffs, one worker at a time, model-specific estimated
   costs before authorizing a job. No claim that text workers operate external tools.
@@ -51,6 +67,9 @@ API keys are stored in encrypted machine-local credential storage, not this file
   data is explicitly marked.
 - Projects panel: local goals and milestone planning, illustrative expedition
   and triathlon tracking, no fabricated progress or readiness scores.
+- Classic voice reads replies through the OpenAI Realtime API
+  (`gpt-realtime-2.1-mini`), and falls back to the macOS voice if the model fails
+  or does not read the text as written.
 - Voice and chat: configurable language and persona, realtime and classic voice,
   adaptive graphics with Eco/Balanced/Cinematic profiles.
 - Clean front end + right rail (v0.15.0): configured weather, news,

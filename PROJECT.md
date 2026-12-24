@@ -1,0 +1,39 @@
+# JARVIS: visão e arquitetura
+
+Assistente pessoal de inteligência artificial para Mac. Este repositório é público:
+contém só código e documentação técnica. Memória, credenciais e dados pessoais
+ficam no Mac do fundador e em um repositório privado separado.
+
+## Princípios
+
+1. Implementado não é o mesmo que comprovado. Só o teste no Mac real confirma
+   provedores, voz, Garmin, sincronização e desempenho.
+2. Nenhuma atualização apaga, substitui ou reinicia a memória.
+3. Ações pagas, externas ou irreversíveis exigem aprovação explícita.
+4. O MacBook Pro Intel atual é a referência de desempenho.
+
+## Arquitetura
+
+| Camada | Arquivos | Papel |
+| --- | --- | --- |
+| Processo principal (Electron) | `main.js`, `preload.js` | Janela, permissões e canais entre a interface e o sistema |
+| Interface | `renderer/app.js`, `renderer/index.html` | Chat, painéis e orquestração |
+| Provedores de IA | `renderer/brain.js`, `renderer/intelligence.js` | Modelos, roteamento, contexto e custos |
+| Personalidade | `renderer/personality.js`, `renderer/username.js` | Tom, idioma e nome do usuário |
+| Voz | `renderer/realtime.js`, `renderer/voice.js`, `renderer/readaloud.js` | Conversa ao vivo, transcrição e leitura de respostas |
+| Memória local | `mnemonic-store.js`, `memory-backup.js`, `strategy-store.js`, `agent-core-store.js` | SQLite: memórias aprovadas, objetivos, reflexões e tarefas |
+| Cofre Obsidian | `vault-read.js`, `vaultappend.js`, `sync.js` | Leitura, escrita só por acréscimo e sincronização privada |
+| Credenciais | `credentials.js` | Chaves cifradas pelo sistema operacional |
+| Ações no Mac | `hands.js` | Ações restritas, com aprovação |
+
+## Nomes que confundem
+
+No código, **Muse** é a IA da Meta: um modelo de chat e o destino da ponte de
+tarefas. Não é o Claude, embora o Claude também seja chamado de MUSE na equipe.
+Tarefas enviadas "para o Muse" no app não chegam ao Claude.
+
+## Regras de trabalho
+
+- `main` é a única fonte de produção. Mudanças chegam por branch temporária e pull request.
+- Nada entra na `main` sem testes aprovados, revisão independente e autorização do fundador.
+- Antes de começar, leia `HANDOFF.md`. Ao terminar, atualize-o junto com `CHANGELOG.md`.

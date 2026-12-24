@@ -1,5 +1,6 @@
 (function (global) {
   'use strict';
+  const userName = () => (global.JarvisUser || (typeof require === 'function' ? require('./username.js') : null))?.name() || 'User';
 
   function stripAccents(s) {
     return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -8,7 +9,7 @@
     return stripAccents(String(s || '').toLowerCase()).replace(/\s+/g, ' ').trim();
   }
   function address(lang, formal) {
-    if (formal === false) return 'User';
+    if (formal === false) return userName();
     return lang === 'pt' ? 'senhor' : 'Sir';
   }
   function looksPortuguese(text) {
@@ -199,8 +200,8 @@
   function loreLine(lang, formal) {
     if (formal === false)
       return lang === 'pt'
-        ? LORE.pt.replace(', senhor,', ', User,')
-        : LORE.en.replace(', Sir,', ', User,');
+        ? LORE.pt.replace(', senhor,', ', ' + userName() + ',')
+        : LORE.en.replace(', Sir,', ', ' + userName() + ',');
     return lang === 'pt' ? LORE.pt : LORE.en;
   }
   function greetingForHour(hour, lang) {

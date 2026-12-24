@@ -44,7 +44,7 @@ assert.deepStrictEqual(
 assert.strictEqual(I.routeTask('write a video hook', keys, {}, 'auto').provider, 'anthropic');
 assert.strictEqual(I.routeTask('write a video hook', keys, {}, 'auto').model, 'claude-sonnet-5-6');
 assert.strictEqual(I.routeTask('how is training?', { anthropic: 'a' }, {}, 'auto').model,
-  'claude-haiku-4-5', 'no ChatGPT key -> Haiku, not Sonnet');
+  'claude-haiku-5-5', 'no ChatGPT key -> Haiku, not Sonnet');
 assert.strictEqual(I.routeTask('hello', keys, { anthropic: 'claude-opus-5-6' }, 'anthropic').model,
   'claude-opus-5-6', 'manual override respected');
 assert.strictEqual(I.routeTask('hello', {}, {}, 'auto'), null);
@@ -58,6 +58,11 @@ assert.ok(Math.abs(I.costFor('gpt-6-luna',
   { inputTokens: 1e6, outputTokens: 1e6 }) - 0.6) < 1e-9);
 assert.strictEqual(I.costFor('muse-spark-1.3', { inputTokens: 1, outputTokens: 1 }), null,
   'unknown price stays unknown');
+const million = { inputTokens: 1e6, outputTokens: 1e6 };
+assert.strictEqual(I.costFor('gpt-6.1-terra', million), 6);
+assert.strictEqual(I.costFor('gpt-6.2-sol', million), 12);
+assert.strictEqual(I.costFor('claude-haiku-5-5', million), 3, 'long-prompt rate');
+assert.ok(Math.abs(I.costFor('claude-haiku-5-5', { inputTokens: 1e5, outputTokens: 1e5 }) - 0.06) < 1e-9);
 assert.match(I.formatCost(0.0042), /est\./);
 assert.ok(I.estimateMessageCost('gpt-6-luna', 14000, 4000) <
   I.estimateMessageCost('claude-sonnet-5-6', 14000, 4000));
@@ -114,9 +119,9 @@ assert.match(I.rememberAnswer([], 'zzz', 'en'), /found nothing/);
 
 // Senior Dev regressions (v0.18 review)
 assert.deepStrictEqual(brain.modelFallbacks('anthropic', 'claude-sonnet-5-6'),
-  ['claude-sonnet-5-6', 'claude-haiku-4-5'], 'never silent Opus');
-assert.deepStrictEqual(brain.modelFallbacks('anthropic', 'claude-haiku-4-5'),
-  ['claude-haiku-4-5']);
+  ['claude-sonnet-5-6', 'claude-haiku-5-5'], 'never silent Opus');
+assert.deepStrictEqual(brain.modelFallbacks('anthropic', 'claude-haiku-5-5'),
+  ['claude-haiku-5-5']);
 assert.deepStrictEqual(brain.modelFallbacks('openai', 'gpt-6-luna'), ['gpt-6-luna']);
 const bigSummary = I.summariseTurns(Array.from({ length: 28 }, (_, i) =>
   ({ role: 'user', content: 'ask ' + i + ' ' + 'x'.repeat(400) })), '2026-12-22');

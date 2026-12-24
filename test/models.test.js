@@ -13,14 +13,14 @@ const B = require('../renderer/brain.js');
   // migrate to same-tier successors, never reach the API
   assert.strictEqual(B.normalizeModel('anthropic', 'claude-sonnet-4-5'), 'claude-sonnet-5-6');
   assert.strictEqual(B.normalizeModel('anthropic', 'claude-opus-4-5'), 'claude-opus-5-6');
-  assert.strictEqual(B.normalizeModel('anthropic', 'claude-haiku-4-5'), 'claude-haiku-4-5');
+  assert.strictEqual(B.normalizeModel('anthropic', 'claude-haiku-4-5'), 'claude-haiku-5-5');
   assert.strictEqual(B.normalizeModel('anthropic', 'claude-sonnet-4-5-20250929'), 'claude-sonnet-5-6');
   assert.strictEqual(B.normalizeModel('anthropic', 'claude-opus-4-5-20251101'), 'claude-opus-5-6');
-  assert.strictEqual(B.normalizeModel('anthropic', 'claude-haiku-4-5-20251001'), 'claude-haiku-4-5');
+  assert.strictEqual(B.normalizeModel('anthropic', 'claude-haiku-4-5-20251001'), 'claude-haiku-5-5');
   assert.deepStrictEqual(B.modelFallbacks('anthropic', 'claude-opus-5-6'),
-    ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-4-5']);
+    ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5']);
   assert.deepStrictEqual(B.modelFallbacks('anthropic', 'claude-sonnet-4-5'),
-    ['claude-sonnet-5-6', 'claude-haiku-4-5']);
+    ['claude-sonnet-5-6', 'claude-haiku-5-5']);
   // saved deprecated model never reaches API
   let c = B.chooseBrain('hey', { mode: 'openai', keys: { openai: 'sk-x'.padEnd(30, 'a') }, models: { openai: 'gpt-5-mini' } });
   assert.strictEqual(c.model, 'gpt-6-luna');
@@ -45,11 +45,11 @@ const B = require('../renderer/brain.js');
     return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: 'hello User' }] }) };
   };
   const r = await B.callBrain({ provider: 'anthropic', apiKey: 'k', model: 'claude-sonnet-4-5', history: [{ role: 'user', content: 'hey' }], fetchImpl: mock2 });
-  assert.deepStrictEqual(seen2, ['claude-sonnet-5-6', 'claude-haiku-4-5']);
+  assert.deepStrictEqual(seen2, ['claude-sonnet-5-6', 'claude-haiku-5-5']);
   assert.strictEqual(r.text, 'hello User');
-  assert.strictEqual(r.modelUsed, 'claude-haiku-4-5');
+  assert.strictEqual(r.modelUsed, 'claude-haiku-5-5');
   assert.strictEqual(r.fellBackFrom, 'claude-sonnet-4-5');
-  // Unified migration: adaptive thinking shares the original cap.
+  // Thinking shares max_tokens with the answer, so it gets its own room.
   for (const [model, maxTokens, content] of [
     ['claude-sonnet-5-6', 1024, [{type:'thinking',thinking:'private'},{type:'text',text:'Partial'}]],
     ['claude-opus-5-6', 700, [{type:'thinking',thinking:'private'}]]
@@ -61,7 +61,7 @@ const B = require('../renderer/brain.js');
         count++;
         const body=JSON.parse(opts.body);
         assert.strictEqual(body.model,model);
-        assert.strictEqual(body.max_tokens,maxTokens);
+        assert.strictEqual(body.max_tokens,maxTokens+3072);
         assert.deepStrictEqual(body.thinking,{type:'adaptive'});
         assert.deepStrictEqual(body.output_config,{effort:'low'});
         return {ok:true,json:async()=>({content,stop_reason:'max_tokens',usage:{input_tokens:1000,output_tokens:maxTokens}})};
@@ -78,6 +78,12 @@ const B = require('../renderer/brain.js');
   assert.strictEqual(done.text,'Complete answer');
   assert.strictEqual(done.truncated,false);
   assert.strictEqual(done.costUsd,0.003);
+  // A refusal is explained, never shown as "(empty reply)" or partial text.
+  const refused=await B.callBrain({provider:'anthropic',apiKey:'k',model:'claude-haiku-4-5',replyLanguage:'pt-BR',
+    history:[{role:'user',content:'oi'}],fetchImpl:async(url,o)=>{assert.deepStrictEqual(JSON.parse(o.body).output_config,{effort:'low'});
+      return {ok:true,json:async()=>({content:[{type:'text',text:'Parcial'}],stop_reason:'refusal',usage:{input_tokens:10,output_tokens:1}})};}});
+  assert.strictEqual(refused.refused,true);
+  assert.match(refused.text,/recusou este pedido/);assert.doesNotMatch(refused.text,/Parcial|empty/);
   // 401 does NOT retry other models
   let calls = 0;
   const mock401 = async () => { calls++; return { ok: false, status: 401, json: async () => ({ error: { message: 'bad key' } }) }; };

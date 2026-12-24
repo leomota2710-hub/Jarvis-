@@ -185,6 +185,6 @@ assert.ok(/maxTokens: 2048/.test(app), 'council requests a larger token cap');
     history: [{ role: 'user', content: 'hi' }],
     fetchImpl: async (url, opts) => { sent = JSON.parse(opts.body);
       return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: 'ok' }] }) }; } });
-  assert.strictEqual(sent.max_tokens, 2048);
+  assert.strictEqual(sent.max_tokens, 2048 + 3072); // answer + thinking room
   console.log('council.test.js OK');
 })().catch(e => { console.error(e); process.exit(1); });

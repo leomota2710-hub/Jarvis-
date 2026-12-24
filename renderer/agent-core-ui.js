@@ -81,9 +81,10 @@ function mount(root,opts){
     const providers=opts.providers(),p=select(l('Modelo para esta execução','Model for this run'),providers.map(v=>[v.provider,v.label+' · '+v.model]));
     const run=button(l('Autorizar e executar','Authorize & run'),async()=>{
       if(busy)return;const chosen=providers.find(v=>v.provider===p.input.value);if(!chosen)return;
-      const estimate=global.JarvisIntelligence.estimateMessageCost(chosen.model,0,C.prompt(j,parent).length,C.MAX_OUTPUT);
+      const cap=chosen.provider==='anthropic'?global.JarvisBrain.claudeMaxTokens(C.MAX_OUTPUT):C.MAX_OUTPUT;
+      const estimate=global.JarvisIntelligence.estimateMessageCost(chosen.model,0,C.prompt(j,parent).length,cap);
       const costText=l(' Estimativa, não teto: ',' Estimated, not a ceiling: ')+global.JarvisIntelligence.formatCost(estimate);
-      if(!confirm((pt?'Autorizar uma consulta paga a ':'Authorize one paid request to ')+chosen.label+' / '+chosen.model+'? '+l('Máximo de 700 tokens de saída. Serão enviados a tarefa, missão, entrega esperada e o trecho da entrega anterior (se escolhido). O cofre não será enviado.','At most 700 output tokens. Your task, mission, expected output and prior deliverable excerpt (if chosen) are sent. Vault notes are not sent.')+costText))return;
+      if(!confirm((pt?'Autorizar uma consulta paga a ':'Authorize one paid request to ')+chosen.label+' / '+chosen.model+'? '+l('Máximo de '+cap+' tokens de saída, incluindo o raciocínio do modelo. Serão enviados a tarefa, missão, entrega esperada e o trecho da entrega anterior (se escolhido). O cofre não será enviado.','At most '+cap+' output tokens, including the model’s reasoning. Your task, mission, expected output and prior deliverable excerpt (if chosen) are sent. Vault notes are not sent.')+costText))return;
       busy=true;run.disabled=true;
       try{const r=await opts.run(j.id,chosen,()=>{if(root.isConnected){status.textContent=l('Agente executando.','Agent running.');void load();}});if(root.isConnected){report(r,l('Execução encerrada. Confira o status e a entrega.','Run ended. Check status and deliverable.'));busy=false;await load();}}
       finally{busy=false;if(run.isConnected)run.disabled=false;}
