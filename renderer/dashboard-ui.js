@@ -15,24 +15,27 @@
     const pt=opts.lang==='pt', l=(a,z)=>pt?a:z;
     const note=b.note, hero=e('section','briefHero');
     const date=new Intl.DateTimeFormat(pt?'pt-BR':'en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date());
-    const verdict=b.sections.find(s=>s.id==='verdict');
-    hero.append(e('span','dashEyebrow',date),e('h2','',l('Seu dia, em perspectiva.','Your day at a glance.')),e('p','',textSafe(verdict?.lines[0]||l('Sem atualização.','No update.'))));
+    hero.append(e('span','dashEyebrow',date),e('h2','',l('Seu dia, em perspectiva.','Your day at a glance.')),e('p','',l('Lembretes, agenda, clima, metas, Garmin e notícias, consultados agora.','Reminders, calendar, weather, goals, Garmin and news, read just now.')));
     hero.append(e('div','dashMeta',note.updated?l('Memória atualizada: ','Vault updated: ')+textSafe(note.updated):l('Data de atualização indisponível','Vault update date unavailable')));
-    const links=e('div','dashActions');links.append(button(l('Calendário','Calendar'),opts.calendar),button(l('Notícias ao vivo','Live news'),opts.news));hero.append(links);body.append(hero);
+    const links=e('div','dashActions');links.append(button(l('Calendário','Calendar'),opts.calendar),button(l('Notícias ao vivo','Live news'),opts.news));hero.append(links);body.append(hero,e('div','briefRinging'));
     const grid=e('div','briefGrid');
-    const specs=[['agenda',l('Agenda','Agenda'),'01'],['health',l('Saúde & treino','Health & training'),'02'],['commitments',l('Prioridades','Priorities'),'03'],['inbox',l('E-mails','Inbox'),'04'],['weather',l('Clima','Weather'),'05'],['news',l('Notícias da memória','Vault news'),'06']];
-    for(const [id,title] of specs){
-      const lines=id==='agenda'&&b.sections.find(x=>x.id==='agenda')?b.sections.find(x=>x.id==='agenda').lines:note[id]||[], card=e('section','dashCard briefCard brief-'+id);
-      const top=e('div','dashCardHead');top.append(e('h3','',title),e('span','dashCount',note.present?.[id]?String(lines.length):'—'));card.append(top);
-      if(lines.length)card.append(detailsList(lines));
-      else card.append(e('p','dashEmpty',note.present?.[id]?l('Nada registrado nesta seção.','Nothing recorded in this section.'):l('Sem dados no briefing da memória.','No data in the vault briefing.')));
-      if(id==='agenda'&&note.agenda?.length){const d=e('details','dashDetails');d.append(e('summary','',l('Agenda completa da nota','Full vault agenda')),detailsList(note.agenda));card.append(d);}
+    for(const part of opts.day.sections){
+      const card=e('section','dashCard briefCard brief-'+part.id),top=e('div','dashCardHead');
+      top.append(e('h3','',part.title));if(opts.go[part.id])top.append(button(l('Abrir','Open'),opts.go[part.id]));card.append(top);
+      if(part.id==='news'&&part.stories?.length)part.stories.forEach(n=>{const row=button('',()=>opts.story(n),'briefStory');row.append(e('span','',n.title),e('small','',n.source));card.append(row);});
+      else if(part.state==='missing')card.append(e('p','dashEmpty',textSafe(part.lines[0])));
+      else card.append(detailsList(part.lines,5));
+      if(part.why)card.append(e('p','dashMeta',textSafe(part.why)));
+      if(part.source&&part.state!=='missing')card.append(e('p','dashMeta',l('Fonte: ','Source: ')+textSafe(part.source)));
       grid.append(card);
     }
     body.append(grid);
+    // The full vault note stays one click away.
+    const saved=[['agenda',l('Agenda da nota','Vault agenda')],['health',l('Saúde e treino','Health and training')],['weather',l('Clima','Weather')],['news',l('Notícias','News')]].filter(([id])=>note[id]?.length);
+    if(saved.length){const d=e('details','dashCard dashDetails');d.append(e('summary','',l('Nota do cofre completa','Full vault note')));for(const [id,title] of saved)d.append(e('h3','',title),detailsList(note[id]));body.append(d);}
     const imp=b.sections.find(s=>s.id==='improvements');
     if(imp?.lines.length){const d=e('details','dashCard dashDetails');d.append(e('summary','',l('Melhorias do JARVIS','JARVIS improvements')+' · '+imp.lines.length));d.append(detailsList(imp.lines,2));body.append(d);}
-    body.append(e('p','dashMeta',l('Fonte: Memory/briefing.md. O resumo reflete as informações salvas no cofre.','Source: Memory/briefing.md. This reflects the last saved vault information.')));
+    body.append(e('p','dashMeta',l('Clima, notícias e Garmin são consultados na hora, sem IA e sem custo. Pendências e e-mails vêm de Memory/briefing.md.','Weather, news and Garmin are read live, with no AI and no cost. Commitments and inbox come from Memory/briefing.md.')));
   }
   function memory(body,opts) {
     const pt=opts.lang==='pt',l=(a,z)=>pt?a:z;
@@ -79,6 +82,8 @@
       day.replaceChildren(heading(new Intl.DateTimeFormat(locale,{weekday:'long',day:'numeric',month:'long'}).format(D.parseKey(selected)),l('Compromissos registrados','Recorded events')));
       const events=all.filter(x=>x.date===selected).sort((a,b)=>a.time.localeCompare(b.time));
       for(const v of events){const row=e('div','eventRow');const t=e('div','eventTime',v.time||l('—','—'));const desc=e('div','eventText');desc.append(e('strong','',textSafe(v.title)),e('small','',v.source==='local'?l('Neste Mac','On this Mac'):l('Memória · briefing','Vault · briefing')));row.append(t,desc);
+        const when=v.time?new Date(v.date+'T'+v.time+':00').getTime():0;
+        if(opts.remind&&when>Date.now()){const bell=button(l('Lembrar','Remind me'),async()=>{bell.disabled=true;bell.textContent=await opts.remind({text:v.title,due:when})?l('Lembrete criado','Reminder set'):l('Não foi possível criar','Could not set it');});row.append(bell);}
         if(v.source==='local'){row.append(button(l('Editar','Edit'),()=>{editing=v;paint();}),button(l('Excluir','Delete'),()=>{if(confirm(l('Excluir este compromisso local?','Delete this local event?'))&&persist(local.filter(x=>x.id!==v.id))){editing=null;paint();}}));}day.append(row);}
       if(!events.length)day.append(e('p','dashEmpty',l('Nenhum compromisso registrado para este dia.','No recorded events for this day.')));
       const form=e('form','eventForm');const name=e('input','dashInput');name.required=true;name.maxLength=200;name.placeholder=l('Novo compromisso','New event');name.setAttribute('aria-label',name.placeholder);name.value=editing?.title||'';

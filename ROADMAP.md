@@ -4,12 +4,14 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 
 ## Fase 1: estabilidade (atual)
 
-- [ ] v0.33.1: correções de memória, voz, custos e respostas (na `main`; falta confirmar a voz com conta real)
+- [ ] v0.33.1: correções de memória, voz, custos e respostas (na `main`; o fundador relatou que tudo roda como esperado no Mac, sem detalhar cada item)
 - [ ] Atualizar o Electron 39, sem suporte desde maio de 2026, em pull request separado
 - [ ] Validar Claude, ChatGPT, memória e War Room com contas reais
 - [ ] Medir o desempenho no MacBook Intel
 - [ ] Trocar os modelos de transcrição de reserva, que saem do ar em 26 de fevereiro de 2027
 - [ ] Restaurar cópias da memória pelo próprio app
+
+- [ ] v0.36.0: briefing do dia e lembretes (em pull request; falta testar no Mac)
 
 ## Próximas fases
 

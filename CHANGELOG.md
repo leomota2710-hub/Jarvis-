@@ -1,5 +1,24 @@
 # Histórico de versões
 
+## v0.36.0 — 24/12/2026
+
+- **Briefing do dia:** lembretes, agenda, clima, metas, Garmin e notícias em um só
+  relatório, consultado na hora e sem usar IA. Ele abre e fala quando você diz "bom dia"
+  ou "good morning" e, sozinho, na primeira vez que o JARVIS é usado no dia. O dia vira
+  às 4h. O painel tem uma opção para desligar a abertura automática.
+- **Lembretes de verdade:** "remind me tomorrow at 9 to call the bank" ou "me lembre toda
+  segunda às 7 de treinar". Ficam no banco local e tocam com aviso do macOS, cartão, som e
+  voz enquanto o JARVIS está aberto, mesmo com a janela fechada. O que vencer com ele
+  encerrado aparece na próxima abertura. Lista, criação e cancelamento ficam no Calendário.
+- **Voz ao vivo:** entende os dois pedidos e fala a partir dos dados reais.
+- **Mudanças em comandos antigos:** "remind me in 20 minutes" agora cria um lembrete salvo,
+  e não uma contagem na tela ("set a timer" continua igual). "Remind me" sem horário
+  pergunta a hora, em vez de guardar uma nota no cofre ("remember to..." continua igual).
+  "Open reminders" abre os lembretes do JARVIS, e não o app da Apple.
+- **Correção:** o aviso do macOS no fim de um timer nunca aparecia, porque a janela não
+  tem essa permissão. Agora ele sai pelo processo principal.
+- O complemento pago que a IA escrevia quando faltavam clima e notícias saiu do briefing.
+
 ## v0.35.0 — 24/12/2026
 
 - **Claude no comando:** no painel Agentes, você descreve um objetivo e autoriza uma

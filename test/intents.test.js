@@ -65,8 +65,8 @@ assert.strictEqual(P('põe um timer de 10 minutos para a massa').seconds, 600);
 assert.strictEqual(P('põe um timer de 10 minutos para a massa').label, 'massa');
 assert.strictEqual(P('temporizador de meia hora').seconds, 1800);
 assert.strictEqual(P('timer 90 seconds').seconds, 90);
-assert.strictEqual(P('remind me in 20 minutes to stretch').label, 'stretch');
-assert.strictEqual(P('lembra-me em 5 minutos de beber água').seconds, 300);
+assert.strictEqual(P('remind me in 30 seconds to stretch').label, 'stretch');
+assert.strictEqual(P('lembra-me em 5 minutos de beber água').type, 'reminder'); // saved and rings on the Mac since v0.36
 assert.strictEqual(P('set a timer').reason, 'timer-duration');
 assert.strictEqual(I.tierFor(P('set a timer for 5 minutes')), 'auto');
 assert.strictEqual(P('list timers').type, 'list-timers');
@@ -210,8 +210,8 @@ assert.strictEqual(P('research shows coffee is good'), null);
 assert.strictEqual(P('find my payslip file').query, 'payslip');
 assert.strictEqual(P('open file 2').index, 2);
 assert.strictEqual(P('remember to call Alex tomorrow').type, 'remember-task');
-assert.strictEqual(P('remind me tomorrow to train').type, 'remember-task');
-assert.strictEqual(P('remind me in 20 minutes to stretch').type, 'timer');
+assert.strictEqual(P('remind me tomorrow to train').reason, 'reminder-time'); // no time: asks
+assert.strictEqual(P('remind me in 20 minutes to stretch').type, 'reminder');
 assert.strictEqual(P('pause music').action, 'play-pause');
 assert.strictEqual(P('next song').action, 'next');
 assert.strictEqual(P('lock screen').type, 'lock-screen');
@@ -237,5 +237,5 @@ assert.ok(I.validateUrl('https://8.8.8.8/'));
 assert.strictEqual(
   P('look at my screen and tell me the error').question,
   'tell me the error');
-assert.strictEqual(P('remind me tomorrow to train').text, 'train');
+assert.strictEqual(P('remind me tomorrow at 9 to train').text, 'train');
 console.log('intents senior-dev regressions PASS');

@@ -172,13 +172,23 @@
   }
 
   // ---------- tiers ----------
-  const CONFIRM_TYPES = new Set(['note', 'volume', 'cancel-timers', 'screen-look', 'clipboard-summarise', 'remember-task', 'media-control', 'lock-screen', 'read-page', 'agent-task']);
+  const CONFIRM_TYPES = new Set(['note', 'volume', 'cancel-timers', 'screen-look', 'clipboard-summarise', 'remember-task', 'media-control', 'lock-screen', 'read-page', 'agent-task', 'cancel-reminder']);
   function tierFor(intent) {
     if (!intent) return null;
     if (intent.type === 'denied') return 'denied';
     return CONFIRM_TYPES.has(intent.type) ? 'confirm' : 'auto';
   }
   function requiresConfirmation(intent) { return tierFor(intent) === 'confirm'; }
+
+  const remindersModule = () => global.JarvisReminders ||
+    (typeof module !== 'undefined' && typeof require === 'function'
+      ? (() => { try { return require('./reminders.js'); } catch { return null; } })()
+      : null);
+  // A reminder, or the question that completes it (which keeps the draft).
+  function reminderIntent(r, lang) {
+    return r.ask ? { type: 'denied', reason: 'reminder-' + r.ask, pending: 'reminder', draft: r, lang }
+      : { type: 'reminder', text: r.text, due: r.due, repeat: r.repeat, lang };
+  }
 
   function denied(reason, lang) { return { type: 'denied', reason, lang }; }
 
@@ -196,7 +206,7 @@
       .trim();
   }
 
-  function parseIntent(text) {
+  function parseIntent(text, now) {
     const raw0 = String(text || '').trim();
     if (!raw0 || raw0.length > 600) return null;
     const raw = stripAddress(raw0);
@@ -217,6 +227,16 @@
           : null);
       const b = B && B.parseBridgeRequest(raw);
       if (b) return b;
+    }
+
+    // ----- v0.36 reminders: before the refusals, because "delete my
+    // reminder" is allowed and "remind me to send an email" is not a send.
+    {
+      const R = remindersModule();
+      const manage = R && R.parseManage(raw);
+      if (manage) return Object.assign(manage, { lang });
+      const r = R && R.parse(raw, now);
+      if (r) return reminderIntent(r, lang);
     }
 
     // ----- explicitly refused capabilities (honest, not silent) -----
@@ -270,22 +290,11 @@
     if ((m = t.match(/^(?:open|abre|abrir)\s+(?:file|ficheiro|arquivo|result|resultado)?\s*(\d{1,2})$/)) ||
         (m = t.match(/^(?:open|abre|abrir)\s+(?:the\s+|o\s+)?(\d{1,2})(?:st|nd|rd|th|o|a)?\s+(?:file|ficheiro|arquivo|result|resultado)$/)))
       return { type: 'open-file-result', index: Number(m[1]), lang };
-    // Remember/remind as a vault-briefing task (confirm: a write).
-    // "remind me in 10 minutes" is a timer above and wins.
+    // Remember as a vault-briefing task (confirm: a write). With a time,
+    // or worded as "remind me", it is a reminder (above) and rings.
     if ((m = raw.match(/^(?:remember|lembra(?:-te)?(?:\s+de)?|nao esquece|não esquece)\s+(?:that\s+|que\s+)?(.+)$/i)) &&
         !/^(what|o que)\b/i.test(raw)) {
       let text2 = m[1].trim().replace(/[.!?]+$/, '').replace(/^to\s+/i, '');
-      let due = '';
-      const dueM = text2.match(/\b(tomorrow|today|tonight|next week|amanha|amanhã|hoje|esta noite|semana que vem)\b/i);
-      if (dueM) { due = dueM[1]; text2 = text2.replace(dueM[0], '').replace(/\s+/g, ' ').trim().replace(/^(?:to|de)\s+/i, ''); }
-      if (text2.length >= 2 && text2.length <= 500)
-        return { type: 'remember-task', text: text2, due, lang };
-    }
-    // 'remind me in 20 minutes to X' is a TIMER (parsed below),
-    // not a vault task — only non-duration reminders land here.
-    if ((m = raw.match(/^(?:remind me|lembra-me|lembra me)\s+(?:to\s+|de\s+)?(.+)$/i)) &&
-        !/^(in|em|daqui a)\s+\d/i.test(m[1].trim())) {
-      let text2 = m[1].trim().replace(/[.!?]+$/, '');
       let due = '';
       const dueM = text2.match(/\b(tomorrow|today|tonight|next week|amanha|amanhã|hoje|esta noite|semana que vem)\b/i);
       if (dueM) { due = dueM[1]; text2 = text2.replace(dueM[0], '').replace(/\s+/g, ' ').trim().replace(/^(?:to|de)\s+/i, ''); }
@@ -506,7 +515,7 @@
   // Answer to a pending question Jarvis just asked ("How long?" /
   // "Search for what?"). Only consulted while that prompt is live,
   // so a bare "10 minutes" never hijacks ordinary conversation.
-  function parsePendingReply(text, pending) {
+  function parsePendingReply(text, pending, now) {
     if (!pending || !pending.kind) return null;
     const raw = stripAddress(text);
     const t = fold(raw).replace(/[.!?]+$/, '');
@@ -520,6 +529,13 @@
       if (!seconds) return null;
       return { type: 'timer', seconds, label: pending.label || '',
         lang: pending.lang || 'en' };
+    }
+    if (pending.kind === 'reminder') {
+      // A complete new request replaces the question.
+      if (parseIntent(raw, now)) return null;
+      const R = remindersModule();
+      const r = R && R.complete(pending.draft, raw, now);
+      return r ? reminderIntent(r, pending.lang || 'en') : null;
     }
     if (pending.kind === 'read-page') {
       const q = raw.trim().replace(/[.!?]+$/, '');
@@ -573,6 +589,12 @@
       case 'note': return (pt ? 'Guardar esta nota no Inbox do cofre: "' : 'Save this note to the vault Inbox: "') + intent.text + '"';
       case 'timer': return (pt ? 'Timer de ' : 'Timer for ') + fmtDuration(intent.seconds) +
         (intent.label ? ' — ' + intent.label : '');
+      case 'reminder': return (pt ? 'Lembrete: ' : 'Reminder: ') + intent.text + ', ' +
+        remindersModule().whenLabel(intent, pt ? 'pt' : 'en');
+      case 'list-reminders': return pt ? 'Mostrar os lembretes' : 'Show the reminders';
+      case 'snooze-reminder': return pt ? 'Adiar o lembrete por ' + intent.minutes + ' min' : 'Snooze the reminder for ' + intent.minutes + ' min';
+      case 'cancel-reminder': return intent.all ? (pt ? 'Cancelar todos os lembretes' : 'Cancel all reminders')
+        : (pt ? 'Cancelar o lembrete: ' : 'Cancel the reminder: ') + intent.query;
       case 'list-timers': return pt ? 'Mostrar os timers ativos' : 'Show active timers';
       case 'cancel-timers': return pt ? 'Cancelar todos os timers ativos' : 'Cancel all active timers';
       case 'volume': return intent.level != null
@@ -626,6 +648,9 @@
         : 'I only open known folders and notes inside the vault, Sir — absolute paths and ".." are blocked.',
       'open-unknown': pt ? 'Isso não está na minha lista de apps/pastas que posso abrir, senhor. Posso abrir apps comuns (Safari, Spotify, Obsidian, Notas…), sites https, pastas conhecidas e notas do cofre — diz "o que consegues controlar?".'
         : 'That is not on my list of apps/folders I can open, Sir. I can open common apps (Safari, Spotify, Obsidian, Notes…), https sites, known folders and vault notes — say "what can you control?".',
+      'reminder-time': pt ? 'A que horas devo lembrar, senhor?' : 'At what time should I remind you, Sir?',
+      'reminder-future': pt ? 'Esse horário já passou, senhor. Para quando devo marcar?' : 'That time has already passed, Sir. When should I set it for?',
+      'reminder-text': pt ? 'Do que devo lembrar, senhor?' : 'What should I remind you of, Sir?',
       'timer-duration': pt ? 'Quanto tempo, senhor? Diz só a duração — por exemplo "10 minutos".'
         : 'How long, Sir? Just say the duration — for example "10 minutes".',
       'search-query': pt ? 'Pesquisar o quê no Google, senhor?'

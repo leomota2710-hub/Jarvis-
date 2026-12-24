@@ -49,6 +49,7 @@
     }
 
     if (/^(bom dia|boa tarde|boa noite|good morning|good afternoon|good evening)$/.test(bare) ||
+        /^(bom dia|good morning)( (sir|senhor|meu amigo|my friend))?[, ]+(jarvis[, ]+)?(tudo bem( com voce| contigo)?|tudo bom|como vai( voce)?|como esta(s)?( voce)?|how are you( today| doing)?|what do we have today|o que temos (para |pra )?hoje|what'?s (on )?(for |the plan )?today)$/.test(bare) ||
         /^(morning briefing|briefing da manha|meu briefing|o briefing|briefing)$/.test(bare) ||
         /^(da-me|dame|give me) (o |my )?(briefing|resumo da manha)$/.test(bare))
       return { type: 'briefing', lang };
@@ -461,7 +462,7 @@
   const api = {
     stripAccents, norm, looksPortuguese, address, detectCommand,
     improvementsSummary, parseBriefingNote, findBriefingNote,
-    greetingFor, composeBriefing, briefingBrainPrompt, morningVerdict, identityCheck,
+    greetingFor, todayAgenda, composeBriefing, briefingBrainPrompt, morningVerdict, identityCheck,
     aggregateSystemCheck, AGENTS, parseAgentReports, agentRoster, agentsWalkthroughLine, findAgentsNote,
     configureSchedule, get SCHEDULED_JOBS(){return SCHEDULED_JOBS;}, jobsOnDay, nextJob,
     researchPrompt, parseResearchReport, researchSpokenSummary,

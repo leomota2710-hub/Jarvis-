@@ -390,6 +390,25 @@ body.dimmed main{opacity:.55}
 .timerControls{display:flex;flex-direction:column;gap:6px}
 .timerControls button{border:1px solid var(--line);border-radius:999px;
   padding:4px 14px;background:rgba(14,116,180,.18);color:#bae6fd;font-size:13px}
+/* Reminders: cards top right, above panels and below the timer */
+#reminderOverlay{position:fixed;top:64px;right:18px;z-index:91;display:flex;flex-direction:column;gap:10px;width:min(320px,calc(100vw - 36px))}
+#reminderOverlay[hidden],body.mini #reminderOverlay,body:has(#panelView:not([hidden]) :is(.briefRinging,.remindersCard)) #reminderOverlay{display:none}
+.briefRinging{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:14px}
+.briefRinging[hidden]{display:none}
+.reminderCard{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:14px;background:#101214;border:1px solid rgba(251,191,36,.6);box-shadow:0 12px 40px rgba(0,0,0,.6)}
+.reminderCard strong{font-size:15px;font-weight:600;color:#f3f6f8;overflow-wrap:anywhere}
+.reminderEyebrow{font-size:12px;color:var(--amber)}
+.reminderActions{display:flex;gap:8px;margin-top:6px}
+.reminderMore{margin:0;font-size:12px;color:var(--muted);text-align:right}
+.reminderForm{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin-top:14px}
+.reminderForm .dashInput{font-size:12px}
+.reminderForm input:first-child{grid-column:1/-1}
+.reminderForm input[type=date],.reminderForm input[type=time]{width:auto}
+.reminderForm button{grid-column:1/-1;justify-self:start}
+.briefStory{display:flex;flex-direction:column;gap:3px;width:100%;padding:9px 0;border:0;border-top:1px solid #282d31;background:none;color:#e6ecef;text-align:left;font:inherit;font-size:13px;line-height:1.4;cursor:pointer}
+.briefStory:hover span{text-decoration:underline}
+.briefStory small{color:var(--muted);font-size:11px}
+.dailyBriefToggle{display:block;margin:14px 0;font-size:13px}
 .verdictCard{border:1px solid rgba(125,211,252,.4);border-radius:16px;
   padding:14px 16px;margin:12px 0;background:rgba(8,47,73,.4)}
 .verdictHeadline{font-size:19px;font-weight:700;color:#f0f9ff}

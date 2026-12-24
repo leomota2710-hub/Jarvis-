@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, session, screen, systemPreferences, desktopCapturer, clipboard, safeStorage, shell: electronShell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, screen, systemPreferences, desktopCapturer, clipboard, safeStorage, Notification, powerMonitor, shell: electronShell } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 const { createCredentialStore } = require('./credentials');
@@ -216,7 +216,12 @@ ipcMain.handle('rail:news', async (e) => {
     error: items.length ? null : 'No headlines returned' };
 });
 
-app.whenReady().then(() => { configureMediaPermissions(); createWindow(); });
+app.whenReady().then(() => {
+  configureMediaPermissions(); createWindow();
+  reminderClock.check();
+  powerMonitor.on('resume', () => reminderClock.check());
+});
+app.on('before-quit', () => reminderClock.stop());
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (app.isReady()) focusOrCreate(() => mainWin, createWindow); });
 
@@ -251,9 +256,26 @@ let mnemonicStore;
 const memoryStore = () => mnemonicStore ||= require('./mnemonic-store').createStore(app.getPath('userData'));
 ipcMain.handle('mnemosyne:action', (e, action, payload) => {
   if (!isOurSender(e)) return {ok:false,error:'refused'};
-  try { return memoryStore().dispatch(action,payload); }
+  try {
+    const r = memoryStore().dispatch(action,payload);
+    if (typeof action === 'string' && action.startsWith('reminder-') && action !== 'reminder-list') reminderClock.arm();
+    return r;
+  }
   catch { return {ok:false,error:'unavailable'}; }
 });
+// Reminders ring here, not in the window, so a closed or hidden window does
+// not silence them. The app itself still has to be open.
+const notifyMac = require('./mac-notify').createNotifier({
+  Notification, execFile: require('child_process').execFile,
+  onClick: () => focusOrCreate(() => mainWin, createWindow)
+});
+const reminderClock = require('./reminder-scheduler').createScheduler({
+  reminders: () => memoryStore().reminders, notify: notifyMac,
+  emit: rang => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('reminder:rang', rang); }
+});
+// Only a finished countdown or the test button; both send short plain text.
+ipcMain.handle('mac:notify', (e, body) => isOurSender(e) && typeof body === 'string' && body.trim()
+  ? { ok: notifyMac({ title: 'JARVIS', body: body.trim() }) } : { ok: false });
 // Export: the user picks the destination in the native dialog; the renderer
 // never supplies a path and never receives the exported contents.
 ipcMain.handle('mnemosyne:export', async (e, lang) => {

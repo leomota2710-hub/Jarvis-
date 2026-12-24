@@ -1194,6 +1194,9 @@ async function startRealtime() {
           else if (!sc && !wt && !hm && !cc && !oc && !sb && !fc && !intent && !pendingAnswered &&
               JarvisVoiceTools.detectNewsCommand(clean))
             voiceOnce('news', 'transcript', () => newsForVoice(''));
+          else if (!sc && !wt && !hm && !cc && !oc && !sb && !fc && !intent && !pendingAnswered &&
+              JarvisRituals.detectCommand(clean)?.type === 'briefing')
+            voiceOnce('briefing', 'transcript', briefingForVoice);
           if (pendingAnswered) { lastLang = pendingAnswered.lang; runVoiceIntent(pendingAnswered); }
           else if (intent) { lastLang = intent.lang;
             if (intent.bridge) bridgeAckLang = intent.lang;
@@ -1894,9 +1897,43 @@ async function executeIntent(intent) {
         activeTimers.push(timer);
         renderTimerOverlay();
         startTimerLoop();
-        if (window.Notification && Notification.permission === 'default')
-          Notification.requestPermission().catch(() => {});
         return { ok: true, detail: pt ? 'a contar no ecrã' : 'counting on screen' };
+      }
+      case 'reminder': {
+        const r = await mnemonicCall('reminder-add', { text: intent.text, due: intent.due, repeat: intent.repeat });
+        if (r.ok && remindersPanel) remindersPanel.paint();
+        return r.ok ? { ok: true, detail: r.existing ? (pt ? 'já estava marcado' : 'it was already set') : '' }
+          : { ok: false, detail: r.error === 'past' ? (pt ? 'esse horário já passou' : 'that time has already passed')
+            : r.error === 'limit' ? (pt ? 'limite de 200 lembretes' : 'limit of 200 reminders')
+            : (pt ? 'a memória local não abriu' : 'the local memory did not open') };
+      }
+      case 'list-reminders': {
+        const r = await mnemonicCall('reminder-list');
+        if (!r.ok) return { ok: false, detail: pt ? 'a memória local não abriu' : 'the local memory did not open' };
+        await renderCalendarPanel(lastLang);
+        const lines = [...r.ringing.map(x => x.text + ' (' + (JarvisReminders.lateLabel(x, intent.lang) || (pt ? 'tocou às ' : 'rang at ') + JarvisReminders.clock(x.due)) + ')'),
+          ...r.upcoming.map((x, i) => (i + 1) + '. ' + x.text + ', ' + JarvisReminders.whenLabel(x, intent.lang))];
+        if (!lines.length) return { ok: true, long: true, detail: pt ? 'Nenhum lembrete marcado, senhor.' : 'No reminders set, Sir.' };
+        return { ok: true, long: true, detail: (pt ? 'Seus lembretes, senhor:\n' : 'Your reminders, Sir:\n') + lines.join('\n'),
+          speakText: (pt ? 'Seus lembretes, senhor: ' : 'Your reminders, Sir: ') + lines.slice(0, 5).join('; ') + '.' };
+      }
+      case 'cancel-reminder': {
+        const r = await mnemonicCall('reminder-list');
+        const rows = r.ok ? r.upcoming : [], found = intent.all ? rows : JarvisReminders.find(rows, intent.query);
+        if (!found.length) return { ok: false, detail: pt ? 'não encontrei esse lembrete' : 'I found no such reminder' };
+        if (!intent.all && found.length > 1) return { ok: false, detail: (pt ? 'há mais de um: ' : 'more than one matches: ') +
+          found.slice(0, 4).map(x => (rows.indexOf(x) + 1) + '. ' + x.text).join('; ') + (pt ? '. Diga o número' : '. Say the number') };
+        const done = await mnemonicCall('reminder-cancel', { ids: found.map(x => x.id) });
+        if (remindersPanel) remindersPanel.paint();
+        return { ok: !!done.ok, detail: done.ok ? found.slice(0, 4).map(x => x.text).join('; ') : '' };
+      }
+      case 'snooze-reminder': {
+        const r = await mnemonicCall('reminder-list');
+        const last = r.ok ? r.ringing.slice().sort((a, b) => b.fired - a.fired)[0] : null;
+        if (!last) return { ok: false, detail: pt ? 'nenhum lembrete tocando' : 'no reminder is ringing' };
+        const done = await mnemonicCall('reminder-snooze', { id: last.id, minutes: intent.minutes });
+        await refreshRinging();
+        return { ok: !!done.ok, detail: last.text };
       }
       case 'list-timers': {
         const now = Date.now();
@@ -2272,7 +2309,7 @@ async function runIntent(intent, opts) {
   const quiet = !!(opts && opts.quiet); // realtime speaks its own ack
   if (intent.type === 'denied') {
     pendingPrompt = intent.pending
-      ? { kind: intent.pending, label: intent.label || '', lang: intent.lang, at: Date.now() } : null;
+      ? { kind: intent.pending, label: intent.label || '', draft: intent.draft, lang: intent.lang, at: Date.now() } : null;
     const line = JarvisIntents.deniedLine(intent);
     addMsg('assistant', line);
     history.push({ role: 'assistant', content: line });
@@ -2473,8 +2510,8 @@ function updateTimerOverlay() {
       : timer.state === 'paused' ? 'Paused' : 'Counting';
   }
 }
-function timerAlarm(timer) {
-  // Short original beeps via WebAudio; no audio file needed.
+// Short original beeps via WebAudio; no audio file needed.
+function playChime() {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (Ctx) {
@@ -2493,14 +2530,15 @@ function timerAlarm(timer) {
       setTimeout(() => ctx.close().catch(() => {}), 1600);
     }
   } catch { /* sound is best-effort; the card + voice still land */ }
+}
+function timerAlarm(timer) {
+  playChime();
   const line = JarvisTimers.doneLine(timer, lastLang);
   addMsg('assistant', line);
   history.push({ role: 'assistant', content: line });
   history = history.slice(-60); store.set('history', history);
   speak(line, true);
-  if (window.Notification && Notification.permission === 'granted') {
-    try { new Notification('Jarvis timer', { body: line }); } catch {}
-  }
+  window.jarvisAPI?.notify?.(line).catch(() => {});
   // Done card leaves on its own after a minute if not dismissed.
   setTimeout(() => {
     activeTimers = activeTimers.filter(t => t.id !== timer.id);
@@ -2973,18 +3011,6 @@ async function mountStrategy(body,lang){
  JarvisStrategyUI.mount(section,{lang,memories:mem.ok?mem.rows.filter(r=>r.kind==='strategic'&&r.status==='approved'):[],
  call:(action,payload)=>!reflectionAllowed()||(['strategy-save','strategy-remove'].includes(action)&&!reflectionWriteAllowed())?Promise.resolve({ok:false}):mnemonicCall(action,payload)});
 }
-async function strategyBriefing(lang){
- if(!reflectionAllowed())return '';
- const r=await mnemonicCall('strategy-list');
- return r.ok&&reflectionAllowed()?JarvisStrategy.briefing(r.goals,lang):'';
-}
-async function mountStrategyBriefing(body,lang){
- const gen=panelGen,line=await strategyBriefing(lang);
- if(gen!==panelGen||!line||!reflectionAllowed()||panelStale(body))return;
- const card=hudEl('section','dashCard reflectionNext');card.append(hudEl('h3','',lang==='pt'?'Prioridade estratégica':'Strategic priority'),hudEl('p','',line));
- const button=hudEl('button','dashButton',lang==='pt'?'Abrir plano':'Open plan');button.type='button';button.onclick=()=>renderProjectsPanel(lang);card.append(button);
- body.prepend(card);
-}
 async function renderProjectsPanel(lang) {
   const pt = lang === 'pt';
   const body = openPanel(pt ? 'Legado e projetos' : 'Legacy & projects');
@@ -3091,26 +3117,117 @@ function mountReflection(body,lang){
 // No hidden wake-up, external scheduler or new model calls.
 setTimeout(autoReflection,15000);
 setInterval(autoReflection,15*60*1000);
+// ---------- The day in one report (daybrief.js) ----------
+// Everything here is read live and free: no model is called.
+function within(ms, promise) {
+  return Promise.race([Promise.resolve(promise).catch(() => null), new Promise(done => setTimeout(() => done(null), ms))]);
+}
+async function loadWeatherFull() {
+  if (!JarvisRail.WEATHER_FULL_URL) return null;
+  const res = await fetch(JarvisRail.WEATHER_FULL_URL, { signal: AbortSignal.timeout(10000) });
+  if (!res.ok) throw new Error('weather ' + res.status);
+  const full = JarvisRail.parseWeatherFull(await res.json(), Date.now());
+  if (!full) throw new Error('weather payload unusable');
+  weatherFullCache = full;
+  const cache = store.get('railCache', {}) || {};
+  cache.weatherFull = full; store.set('railCache', cache);
+  return full;
+}
+async function dayWeather() {
+  if (!JarvisRail.WEATHER_FULL_URL) return { configured: false };
+  let cache = store.get('railCache', {}) || {};
+  const place = JarvisRail.location?.name;
+  const fits = w => validWeatherFull(w) && w.place === place;
+  if (!fits(cache.weatherFull) || JarvisRail.isStale(cache.weatherFull.fetchedAt, Date.now())) {
+    await loadWeatherFull().catch(() => null);
+    cache = store.get('railCache', {}) || {};
+  }
+  return { configured: true, place, now: cache.weather && cache.weather.place === place ? cache.weather : null,
+    daily: fits(cache.weatherFull) ? cache.weatherFull.daily : [] };
+}
+let dayHealthCache = null; // {at, key, data}: opening the report twice asks Garmin once
+async function dayHealth(lang, briefingText) {
+  if (!settings.garminKey) return { connected: false };
+  let data = dayHealthCache && dayHealthCache.key === settings.garminKey && Date.now() - dayHealthCache.at < 10 * 60000 ? dayHealthCache.data : null;
+  if (!data) {
+    try { data = await JarvisGarmin.fetchHealth(settings.garminKey); }
+    catch (err) { return { connected: true, error: JarvisBrain.redactSecrets(String((err && err.message) || err)).slice(0, 160) }; }
+    dayHealthCache = { at: Date.now(), key: settings.garminKey, data };
+  }
+  const coach = settings.useVault !== false ? JarvisTraining.findTrainingNote(vaultNotes) : null;
+  const v = JarvisTraining.verdict({ summary: data.summary, series: data.series, coachText: coach ? coach.text : '',
+    briefingText, now: new Date(), lang });
+  return { connected: true, summary: data.summary, series: data.series, verdict: v.verdict === 'unknown' ? '' : v.headline };
+}
+async function buildDay(lang) {
+  const publicOnly = showcaseState.active;
+  await credentialsReady;
+  const text = await briefingNoteText();
+  const rail = within(12000, refreshRail(false)); // current weather and headlines
+  const [weather, health, goals, reminders] = await Promise.all([
+    within(14000, rail.then(dayWeather)),
+    publicOnly ? null : within(14000, dayHealth(lang, text)),
+    reflectionAllowed() ? mnemonicCall('strategy-list') : null,
+    publicOnly ? null : mnemonicCall('reminder-list')
+  ]);
+  const news = (store.get('railCache', {}) || {}).news;
+  const note = JarvisRituals.parseBriefingNote(publicOnly || settings.useVault === false ? '' : text);
+  const day = JarvisDayBrief.compose({ now: Date.now(), lang, formal: settings.formalPersona, publicOnly,
+    note, watchtower: JarvisWatchtower, events: store.get('calendarEvents', []),
+    weather: weather || { configured: !!JarvisRail.WEATHER_FULL_URL },
+    health: health || { connected: !!settings.garminKey, error: lang === 'pt' ? 'tempo esgotado' : 'timed out' },
+    goals: goals && goals.ok ? goals.goals : null, reminders: reminders && reminders.ok ? reminders : null,
+    news: { items: newsItems(), fetchedAt: news && news.fetchedAt } });
+  day.text = JarvisBrain.redactSecrets(day.text);
+  return { day, noteText: publicOnly ? '' : text };
+}
+function paintDay(body, built, lang) {
+  const pt = lang === 'pt';
+  if (showcaseState.active) {
+    for (const s of built.day.sections) hudSection(body, s.title, s.lines);
+    body.append(hudEl('p', 'hudNote', pt ? 'Dados pessoais ficam ocultos no modo de demonstração.' : 'Personal details are hidden in showcase mode.'));
+    return;
+  }
+  const saved = JarvisRituals.composeBriefing({ now: new Date(), lang, formal: settings.formalPersona,
+    changelog: JarvisChangelog.CHANGELOG, briefingText: built.noteText, hasVault: !!settings.vaultPath, concise: true });
+  JarvisDashboardUI.briefing(body, saved, { lang, day: built.day, story: item => explainStory(item),
+    calendar: () => renderCalendarPanel(lang), news: renderNewsPanel,
+    go: { reminders: () => renderCalendarPanel(lang), agenda: () => renderCalendarPanel(lang), weather: () => renderWeatherPanel(),
+      goals: () => renderProjectsPanel(lang), health: () => renderTopicPanel('training', lang), news: renderNewsPanel } });
+  void refreshRinging();
+  mountReflection(body, lang);
+  const auto = hudEl('label', 'check dailyBriefToggle'), box = hudEl('input');
+  box.type = 'checkbox'; box.checked = dailyBriefingOn();
+  box.addEventListener('change', () => store.set('dailyBriefing', box.checked));
+  auto.append(box, document.createTextNode(pt ? ' Abrir e falar este briefing na primeira vez que eu usar o JARVIS no dia'
+    : ' Open and speak this briefing the first time I use JARVIS each day'));
+  body.append(auto);
+}
 async function renderBriefingPanel(lang) {
   const pt = lang === 'pt';
-  const body = openPanel(pt ? 'Briefing' : 'Briefing');
+  const body = openPanel('Briefing');
   const gen = body.dataset.gen;
-  const text = await briefingNoteText();
-  if (panelStale(body) || body.dataset.gen !== gen) return;
-  const briefing = JarvisRituals.composeBriefing({
-    now: new Date(), lang, formal: settings.formalPersona,
-    changelog: (typeof JarvisChangelog !== 'undefined')
-      ? JarvisChangelog.CHANGELOG : [],
-    briefingText: text, hasVault: !!settings.vaultPath, concise: true });
-  if (showcaseState.active) body.append(hudEl('p','hudNote','Briefing details hidden in showcase mode.'));
-  else { JarvisDashboardUI.briefing(body, briefing, { lang, calendar: () => renderCalendarPanel(lang), news: renderNewsPanel }); mountReflection(body,lang); void mountStrategyBriefing(body,lang); }
-  if (!text) body.append(hudEl('p', 'hudNote', pt
-    ? 'Sem Memory/briefing.md no cofre ainda — inbox, pendências, tempo e notícias aparecem aqui quando o Muse o escrever e sincronizares a memória.'
-    : 'No Memory/briefing.md in the vault yet — inbox, commitments, weather and news appear here once Muse writes it and you sync memory.'));
+  const wait = hudEl('p', 'hudNote', pt ? 'Reunindo clima, notícias, agenda, metas e Garmin…' : 'Gathering weather, news, calendar, goals and Garmin…');
+  body.append(wait);
+  const built = await buildDay(lang);
+  if (panelStale(body) || body.dataset.gen !== gen) return built;
+  wait.remove();
+  paintDay(body, built, lang);
   body.append(hudEl('p', 'hudNote', pt
-    ? 'Queres o briefing falado? Diz "Bom dia, Jarvis".'
-    : 'Want it spoken? Say "Bom dia, Jarvis" or ask for the morning briefing.'));
+    ? 'Para ouvir, diga "Bom dia, Jarvis".' : 'To hear it, say "Good morning, Jarvis".'));
+  return built;
 }
+// Live voice: the same report, handed over as text to speak from.
+async function briefingForVoice() {
+  markBriefed();
+  const built = await renderBriefingPanel(lastLang);
+  voiceRead = voiceRead || 'headlines';
+  voiceStories = built.day.stories;
+  return { ok: true, opened: 'briefing panel', greeting: built.day.intro,
+    report: built.day.sections.map(s => ({ part: s.title, status: s.state, source: s.source,
+      details: s.lines.slice(0, 6).map(x => JarvisBrain.redactSecrets(x)) })) };
+}
+
 async function renderTopicPanel(topic, lang) {
   const pt = lang === 'pt';
   const titles = { training: pt ? 'Saúde' : 'Health',
@@ -3230,72 +3347,109 @@ async function renderCalendarPanel(lang) {
   JarvisDashboardUI.calendar(body, {
     lang, note: JarvisRituals.parseBriefingNote(vaultVerified ? text : ''),
     local: store.get('calendarEvents', []),
-    save: events => store.set('calendarEvents', events)
+    save: events => store.set('calendarEvents', events),
+    remind: async ({ text: title, due }) => {
+      const r = await mnemonicCall('reminder-add', { text: title, due });
+      if (r.ok && remindersPanel) remindersPanel.paint();
+      return r.ok;
+    }
   });
+  const section = hudEl('section', 'dashCard remindersCard');
+  body.prepend(section);
+  remindersPanel = JarvisRemindersUI.mount(section, { lang, call: mnemonicCall, changed: () => { void refreshRinging(); },
+    notify: line => window.jarvisAPI?.notify?.(line) });
 }
 $('#panelClose')?.addEventListener('click', () => { closePanel(); $('#input').focus(); });
 $('#panelBack')?.addEventListener('click', () => { closePanel(); $('#input').focus(); });
 
 async function runBriefing(lang, opts) {
+  markBriefed();
   // Identity ritual first (honest, non-biometric): brief checking
   // state, then confirmed local session. No camera is ever opened.
+  const pt = lang === 'pt', title = pt ? 'Briefing do dia' : 'Daily briefing';
   const ident = JarvisRituals.identityCheck(lang);
   setOrb('thinking', ident.labelChecking);
-  const idBody = showHud(lang === 'pt' ? 'Briefing da manhã' : 'Morning briefing');
+  const idBody = showHud(title), idGen = idBody.dataset.gen;
   hudSection(idBody, ident.labelChecking, [ident.checking]);
-  await new Promise(r => setTimeout(r, 650));
+  const [built] = await Promise.all([buildDay(lang), new Promise(r => setTimeout(r, 650))]);
   setOrb('idle', ident.labelConfirmed);
-  await loadVault();
-  const note = JarvisRituals.findBriefingNote(vaultNotes);
-  const briefing = JarvisRituals.composeBriefing({
-    now: new Date(), lang, formal: settings.formalPersona,
-    changelog: (typeof JarvisChangelog !== 'undefined') ? JarvisChangelog.CHANGELOG : [],
-    briefingText: note ? note.text : '', hasVault: !!settings.vaultPath, concise: true
-  });
-  const body = showHud(lang === 'pt' ? 'Briefing da manhã' : 'Morning briefing');
-  hudSection(body, ident.labelConfirmed, [ident.confirmed]);
-  if (showcaseState.active) body.append(hudEl('p','hudNote','Briefing details hidden in showcase mode.'));
-  else { JarvisDashboardUI.briefing(body, briefing, { lang, calendar: () => renderCalendarPanel(lang), news: renderNewsPanel }); mountReflection(body,lang); void mountStrategyBriefing(body,lang); }
-  if (!note) body.append(hudEl('p', 'hudNote', lang === 'pt'
-    ? 'Sem Memory/briefing.md no cofre ainda — inbox, pendências, tempo e notícias aparecem aqui quando o Muse o escrever e sincronizares a memória.'
-    : 'No Memory/briefing.md in the vault yet — inbox, commitments, weather and news appear here once Muse writes it and you sync memory.'));
-  let spokenBriefing=briefing.text;
-  try { const strategic=await strategyBriefing(lang);if(strategic&&reflectionAllowed())spokenBriefing+="\n\n"+strategic; } catch {}
+  // He may have moved to another panel meanwhile: the words still come.
+  if (!panelStale(idBody) && idBody.dataset.gen === idGen) {
+    const body = showHud(title);
+    if (!showcaseState.active) hudSection(body, ident.labelConfirmed, [ident.confirmed]);
+    paintDay(body, built, lang);
+  }
+  let spokenBriefing = built.day.text;
   if(reflectionAllowed()){
     try{
       const review=await reflectionModel(JarvisReflection.yesterday());
-      if(review&&reflectionAllowed()){
-        const priority=JarvisReflection.label(review.snapshot.priorities[0],lang);
-        if(priority)spokenBriefing+='\n\n'+(lang==='pt'?'Sugestão da revisão local: ':'Local review suggestion: ')+priority;
-        const saved=await mnemonicCall('reflection-list');
-        const prior=saved.ok&&saved.rows.find(r=>r.date===JarvisReflection.yesterday());
-        if(prior?.nextStep&&reflectionAllowed())spokenBriefing+='\n'+(lang==='pt'?'Na revisão de ontem, você registrou este próximo passo: ':'Yesterday’s saved next step: ')+JarvisBrain.redactSecrets(prior.nextStep);
-      }
+      const priority=review&&reflectionAllowed()?JarvisReflection.label(review.snapshot.priorities[0],lang):'';
+      if(priority)spokenBriefing+='\n'+(pt?'Sugestão da revisão local: ':'Local review suggestion: ')+priority;
+      const saved=await mnemonicCall('reflection-list');
+      const prior=saved.ok&&saved.rows.find(r=>r.date===JarvisReflection.yesterday());
+      if(prior?.nextStep&&reflectionAllowed())spokenBriefing+='\n'+(pt?'Na revisão de ontem, você registrou este próximo passo: ':'Yesterday’s saved next step: ')+JarvisBrain.redactSecrets(prior.nextStep);
     }catch{}
   }
   addMsg('assistant', spokenBriefing);
+  if (realtimeActive) return; // the live voice speaks from its own tool
   setOrb('speaking', ident.labelSpeaking);
-  let speechOk = await speak(spokenBriefing, true, { label: ident.labelSpeaking, endLabel: ident.labelStandby }); // spoken, typed or voice
-  // No weather/news in the vault: ask the brain to add a short note from
-  // shared memory only (prompt forbids inventing weather/news/numbers).
-  if (briefing.needsBrainAddendum && JarvisBrain.connectedBrains(settings).length) {
-    try {
-      const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, 'briefing shift training commitments pendencias') : [];
-      const r = await JarvisBrain.callBrainRouted({
-        text: 'briefing', settings, task: 'quick',
-        history: [{ role: 'user', content: JarvisRituals.briefingBrainPrompt(lang) }],
-        vaultNotes: notes // personality/formal persona via settings, centrally
-      });
-      if (!r.demo) recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
-      if (r.text && !r.demo) {
-        hudSection(body, lang === 'pt' ? 'Da memória partilhada' : 'From shared memory', [r.text]);
-        addMsg('assistant', r.text, r.brain.label);
-        speechOk = (await speak(r.text, true, { label: ident.labelSpeaking, endLabel: ident.labelStandby })) && speechOk;
-      }
-    } catch { /* briefing already delivered; addendum is optional */ }
-  }
+  const speechOk = await speak(spokenBriefing, true, { label: ident.labelSpeaking, endLabel: ident.labelStandby }); // spoken, typed or voice
   if (speechOk !== false) setOrb('idle', ident.labelStandby); // keep voice-failure label visible
 }
+
+// ---------- First use of the day ----------
+// Opens and speaks the briefing by itself once a day: when JARVIS starts, or
+// when he comes back to a window left open overnight.
+function dailyBriefingOn() { return store.get('dailyBriefing', true) !== false; }
+function markBriefed() { store.set('dailyBriefingLast', JarvisDayBrief.dayKey(Date.now())); }
+let dailyBriefingBusy = false;
+async function firstUseOfDay() {
+  const due = () => dailyBriefingOn() && store.get('dailyBriefingLast', '') !== JarvisDayBrief.dayKey(Date.now());
+  // Never over a conversation, a recording, a demo or an open dialog; the
+  // next time the window gets the focus it is offered again.
+  const free = () => document.hasFocus() && !showcaseState.active && !miniMode && !realtimeActive && !realtimeStarting &&
+    !voiceLoop.active && !classicStarting && !speakingNow && !pendingConfirm && !$('dialog[open]') && !$('#input').value.trim();
+  if (dailyBriefingBusy || !due() || !free()) return;
+  dailyBriefingBusy = true;
+  try {
+    await credentialsReady;
+    await new Promise(r => setTimeout(r, 1500)); // let the window and the opening music settle
+    if (due() && free()) await runBriefing(lastLang, { auto: true });
+  } finally { dailyBriefingBusy = false; }
+}
+window.addEventListener('focus', () => { void firstUseOfDay(); });
+setTimeout(() => { void firstUseOfDay(); }, 1500);
+
+// ---------- Reminders (rung by the main process) ----------
+function reminderBox() {
+  let el = document.getElementById('reminderOverlay');
+  if (!el) { el = hudEl('div'); el.id = 'reminderOverlay'; el.hidden = true; document.body.append(el); }
+  return el;
+}
+let remindersPanel = null; // the open list in the Calendar panel, if any
+async function refreshRinging() {
+  const r = await mnemonicCall('reminder-list');
+  // The briefing shows the same cards in place, so nothing is covered.
+  for (const box of [reminderBox(), ...document.querySelectorAll('.briefRinging')]) JarvisRemindersUI.ringing(box, r.ok ? r.ringing : [], { lang: lastLang, hidden: showcaseState.active,
+    call: mnemonicCall, changed: () => { refreshRinging(); if (remindersPanel) remindersPanel.paint(); } });
+}
+async function reminderRang(rang) {
+  await refreshRinging();
+  if (remindersPanel) remindersPanel.paint();
+  if (showcaseState.active) return;
+  const line = JarvisReminders.spokenLine(rang, lastLang, settings.formalPersona);
+  playChime();
+  addMsg('assistant', line, null, { background: true });
+  history.push({ role: 'assistant', content: line });
+  history = history.slice(-60); store.set('history', history);
+  if (realtimeActive && realtimeClient)
+    realtimeClient.reportResult('A reminder User set is due now. Tell him in one short sentence. Reminder: ' + JSON.stringify(rang.map(r => r.text)));
+  // The card, the sound and the Mac alert are enough while he is recording
+  // or JARVIS is already talking.
+  else if (!speakingNow && !(recorder && recorder.state === 'recording')) await speak(line, true);
+}
+window.jarvisAPI?.onReminder?.(rang => { if (Array.isArray(rang) && rang.length) void reminderRang(rang); });
+void refreshRinging();
 
 // ---------- Floating mini mode + connections (floating.js) ----------
 // Mini: compact always-on-top draggable orb/humanoid (main.js
@@ -4558,14 +4712,7 @@ async function renderWeatherPanel() {
   let full = validWeatherFull(weatherFullCache) ? weatherFullCache : null;
   let staleNote = '';
   try {
-    const res = await fetch(JarvisRail.WEATHER_FULL_URL,
-      { signal: AbortSignal.timeout(10000) });
-    if (!res.ok) throw new Error('weather ' + res.status);
-    const parsed = JarvisRail.parseWeatherFull(await res.json(), Date.now());
-    if (!parsed) throw new Error('weather payload unusable');
-    full = parsed; weatherFullCache = parsed;
-    const cache = store.get('railCache', {}) || {};
-    cache.weatherFull = parsed; store.set('railCache', cache);
+    full = await loadWeatherFull();
   } catch {
     if (!full) {
       const cache = store.get('railCache', {}) || {};
@@ -4773,7 +4920,7 @@ function runVoiceIntent(intent) {
   });
 }
 const PANEL_OPENERS = {
-  news: () => voiceOnce('news', 'tool', () => newsForVoice('')), briefing: () => renderBriefingPanel(lastLang),
+  news: () => voiceOnce('news', 'tool', () => newsForVoice('')), briefing: () => voiceOnce('briefing', 'tool', briefingForVoice),
   calendar: () => renderCalendarPanel(lastLang), health: () => voiceOnce('health', 'tool', healthForVoice),
   memory: () => renderMemoryPanel(lastLang), agents: () => runAgents(lastLang, { quiet: true, panel: true }),
   projects: () => renderProjectsPanel(lastLang), weather: () => renderWeatherPanel(),
@@ -4805,6 +4952,7 @@ const runVoiceTool = JarvisVoiceTools.createDispatcher({
     return voiceOnce('research', 'tool', () =>
       runIntent({ type: 'research', query, lang: lastLang }, { quiet: true }));
   },
+  get_briefing: async () => voiceOnce('briefing', 'tool', briefingForVoice),
   get_health: async () => voiceOnce('health', 'tool', healthForVoice),
   get_weather: async () => {
     await refreshRail(false);
