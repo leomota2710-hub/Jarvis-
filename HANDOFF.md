@@ -5,23 +5,10 @@ Só informações técnicas próprias para um repositório público. A entrega m
 ## v0.41.0: uma versão só (Claude, 25/12/2026)
 
 **Situação:** versão de teste, no pull request do novo design. Reúne a `main` v0.38.2 (`b2313a6`), a
-conversa natural (PR 8, `378df30`), a entrega anterior dos agentes (PR 11, `1c12411`) e o design
+conversa natural (PR 8, `437a62f`), a entrega anterior dos agentes (PR 11, `1c12411`) e o design
 (v0.40.1). Aguarda teste no Mac e autorização do fundador.
 
-### Como as proteções da v0.38.2 valem para a conversa natural
-
-| Caminho | Regra | Onde |
-| --- | --- | --- |
-| Leitura de pedidos pelo Haiku | Só depois da autorização única do chat; recusar não envia nada. A estimativa mostrada inclui essa leitura | `understandTurn`, `approveChat` |
-| Ordem interpretada | Com pausa, sem teto ou acima dele, a resposta vem de `runOrder`; o cartão só aparece dentro do teto, e o sim passa por `runOrder` outra vez | `placeOrder` |
-| Microfone durante a fala | Abre só em sessão de voz autorizada, com o chat autorizado ou se a janela da voz paga, que avisa disso, foi aceita. Nunca na fala automática, que usa a voz do Mac | `speak` (`mayListen`) |
-| Transcrição da interrupção | Registrada no medidor, com preço desconhecido, também quando falha | `clipWords` |
-| "Pare os agentes", no jeito dele ou por voz ao vivo | Aciona a mesma pausa persistente | `runOrder`, `agents_work` |
-
-### Para revisar
-
-1. `mayListen` em `speak` e o texto de `talkOverNote`.
-2. A condição de `placeOrder` antes do cartão.
+As regras da v0.38.2 aplicadas à conversa natural estão na seção da v0.39.0, abaixo.
 
 ## v0.40.1: ajustes do fundador sobre a v0.40.0 (Claude, 24/12/2026)
 
@@ -85,7 +72,7 @@ Nenhuma função foi retirada e o banco de metas não mudou.
 ## v0.39.0: conversa natural e interrupção (Claude, 24/12/2026)
 
 **Situação:** em pull request. Aguarda teste no Mac, revisão do ChatGPT e autorização do fundador.
-**Base:** `main` em `8506d16` (v0.38.1).
+**Base:** `main` em `b2313a6` (v0.38.2), incorporada em 25/12/2026.
 
 ### O que mudou e por quê
 
@@ -110,6 +97,18 @@ Nenhuma função foi retirada e o banco de metas não mudou.
 - **Conversa ao vivo:** o áudio continua tocando depois de `response.done`. O estado agora segue
   `output_audio_buffer.*`, e o modelo recebe o trecho provavelmente não ouvido (estimado pelo tempo).
 - **Própria voz:** uma transcrição que repete o que o JARVIS dizia é descartada, e ele continua.
+
+### Junto com as regras da v0.38.2
+
+- A leitura do pedido usa a mesma autorização do chat (`approveChat`), uma por abertura do app.
+  Recusada, os pedidos reconhecidos no Mac continuam e nada é enviado.
+- O cartão de ordem deduzida só aparece com teto mensal, sem pausa e com espaço no teto. Nos
+  outros casos vale o caminho da v0.38.2. "Para a missão" agora pausa todos os agentes.
+- Só se interrompe por voz onde uma chamada paga de voz ou o chat foi autorizado; os textos dessas
+  autorizações citam a transcrição do trecho, que entra na conta como custo desconhecido.
+- O briefing automático e os lembretes usam a voz do Mac e, por isso, não ouvem interrupções. O
+  briefing pedido pelo usuário, com a voz paga autorizada, ouve.
+- `needsBrain` e `classifyWithBrain` ficam em `intentbrain.js`, com testes, mas o app não os usa mais.
 
 ### Limitações
 

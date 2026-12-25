@@ -778,7 +778,7 @@ async function speak(text, force, turnOpts) {
   if (chunks.length > 1) longReports++;
   const abort = speakAbort = new AbortController();
   const turn = { gen: ++speakGen, left: chunks.length, now: '', label: (turnOpts && turnOpts.label) || 'Speaking' }; // only the latest speak() unducks/resets
-  const interruptible = !turnOpts?.bridge && (String(text).length > 80 || heldTurns.length > 0);
+  let interruptible = !turnOpts?.bridge && (String(text).length > 80 || heldTurns.length > 0);
   if (wakeMusicPlayer) wakeMusicPlayer.duck(true); // music beds under the voice
   speakingNow = true;
   let speakFailed = false;
@@ -788,20 +788,19 @@ async function speak(text, force, turnOpts) {
   try {
     const cloudKey=JarvisBrain.normalizeKeys(settings.keys).keys.openai;
     let systemOnly=turnOpts?.systemOnly===true;
-    const inVoiceSession=classicStarting||voiceLoop.active; // approved when the session started
-    // An answer given while another reply waits belongs to what he already approved.
-    const approved=inVoiceSession||heldTurns.length>0;
-    let mayListen=approved||chatApproved===chatScope();
+    const inVoiceSession=classicStarting||voiceLoop.active||!!heldTurns[0]?.paid; // approved when the session, or the reply he interrupted, started
     const freeVoice=localVoiceSettings().enabled;
-    if(!systemOnly&&cloudKey&&!approved&&!freeVoice&&!(turnOpts?.chat&&chatApproved===chatScope())){
+    if(!systemOnly&&cloudKey&&!inVoiceSession&&!freeVoice&&!(turnOpts?.chat&&chatApproved===chatScope())){
       const p=JarvisRealtime.PRICES[JarvisRealtime.MODELS[0]];
-      systemOnly=!confirm('Use paid voice to read this text? Mini listed audio output: $'+p.audioOut+' per million audio tokens, plus text input. Actual total varies.'+talkOverNote()+' Cancel uses the Mac system voice.');
-      mayListen=!systemOnly;
+      systemOnly=!confirm('Use paid voice to read this text? Mini listed audio output: $'+p.audioOut+' per million audio tokens, plus text input. Actual total varies.'+(hearsOver()?' If you speak over it, that clip is transcribed by OpenAI; unit price not verified.':'')+' Cancel uses the Mac system voice.');
     }
     // The local voice is free, so it does not ask. If it fails outside an approved
     // session, the Mac system voice takes over instead of the paid one.
     const key=systemOnly||(freeVoice&&!inVoiceSession)?'':cloudKey;
     let localVoice=systemOnly?{enabled:false}:localVoiceSettings();
+    turn.paid=!!key;
+    // Being spoken over costs a transcription: only where he approved one.
+    interruptible=interruptible&&(!!key||inVoiceSession||chatApproved===chatScope());
     const voiceInstructions = turnOpts?.identity ? JarvisVoice.ttsInstructions({personality:settings.personality,formalPersona:settings.formalPersona,replyLanguage:settings.replyLanguage,feminine:feminineVoice(),serious:true}) + ' This is the ceremonial introduction. Read every sentence to the end. Use deliberate dramatic pauses between sentences, ' + (feminineVoice() ? 'a warm mezzo' : 'a dark warm bass-baritone') + ', restrained power and gravity, not a growl or robotic effect.' : undefined;
     let fallbackNoted = false; // honest status note once per reply
     const noteFallback = (note) => {
@@ -832,7 +831,7 @@ async function speak(text, force, turnOpts) {
           // Local already failed once this reply: do not re-time-out
           // on every chunk; OpenAI carries the rest of this reply.
           if (r.fallbackNote) localVoice = Object.assign({}, localVoice, { enabled: false });
-          if (interruptible && mayListen && !turn.hearing) { turn.hearing = true; void hearDuring(turn); }
+          if (interruptible && !turn.hearing) { turn.hearing = true; void hearDuring(turn); }
           await playAudioBuffer(r.audio, r.contentType);
           if (!await stillMine(turn)) return;
           { voiceFallbackNotice = r.fallbackNote ? 'Last reply: OpenAI voice (local unavailable).' : ''; if ($('#localVoiceStatus')) $('#localVoiceStatus').textContent=voiceFallbackNotice; }
@@ -2062,24 +2061,20 @@ function powerCostSuffix(r, pt) {
 // Research, council, screenshots, missions and live voice still ask by themselves.
 // Kept in memory only, and asked again if the connected brains or the voice change.
 let chatApproved = '';
-// Which model reads a request first (readRequest); part of the estimate below.
-const HAIKU = 'claude-haiku-5-5';
-const haikuReads = () => !!JarvisBrain.normalizeKeys(settings.keys).keys.anthropic && (!settings.mode || settings.mode === 'auto' || settings.mode === 'anthropic');
-const chatScope = () => JSON.stringify([JarvisBrain.connectedBrains(settings).slice().sort(), readsAloudPaid(), !!talkOverNote()]);
-// Said in every approval that lets the microphone open while JARVIS speaks.
-const talkOverNote = () => settings.interruptible !== false && JarvisBrain.normalizeKeys(settings.keys).keys.openai
-  ? ' If you speak over a reply, that clip is transcribed by OpenAI; its unit price is not verified.' : '';
+const chatScope = () => JSON.stringify([JarvisBrain.connectedBrains(settings).slice().sort(), readsAloudPaid(), hearsOver()]);
+// Speaking over a reply sends that clip to OpenAI, so the approval says so.
+const hearsOver = () => settings.interruptible !== false && !!JarvisBrain.normalizeKeys(settings.keys).keys.openai;
 const readsAloudPaid = () => !!settings.speakReplies && !localVoiceSettings().enabled && !!JarvisBrain.normalizeKeys(settings.keys).keys.openai;
 function approveChat(text) {
   const scope=chatScope();
   if(chatApproved===scope)return true;
   const reply=JarvisBrain.chooseBrain(text,settings),reader=JarvisBrain.chooseBrain(text,{...settings,__taskOverride:'quick'});
   const cap=(b,max)=>b.provider==='anthropic'?JarvisBrain.claudeMaxTokens(max):(max||700);
-  const read=haikuReads()?JarvisIntelligence.estimateMessageCost(HAIKU,0,10000,1200):JarvisIntelligence.estimateMessageCost(reader.model,0,10000,cap(reader,700));
+  const read=JarvisIntelligence.estimateMessageCost(reader.model,0,6000,cap(reader,256));
   const answer=JarvisIntelligence.estimateMessageCost(reply.model,24000,history.reduce((n,x)=>n+x.content.length,0)+text.length,cap(reply));
   const names=JarvisBrain.connectedBrains(settings).map(p=>JarvisBrain.BRAIN_NAMES[p]).join(', ');
   const ok=confirm('Allow paid chat until JARVIS is closed? Your messages and the notes they need go to the connected brains ('+names+'). This message: about '+JarvisIntelligence.formatCost(read===null||answer===null?null:read+answer)+'; others vary, and there is no spending cap.'+
-    (readsAloudPaid()?' Replies are read aloud with the paid OpenAI voice.':'')+talkOverNote()+' Research, council, screenshots and missions still ask each time.');
+    (readsAloudPaid()?' Replies are read aloud with the paid OpenAI voice.':'')+(hearsOver()?' If you speak over a reply, that clip is transcribed by OpenAI; unit price not verified.':'')+' Research, council, screenshots and missions still ask each time.');
   if(ok)chatApproved=scope;
   return ok;
 }
@@ -2962,16 +2957,15 @@ function quickAction(text) {
 }
 // The rest: one small paid call. Returns a list of actions ([] = just talk) or
 // null when no brain could read it, so the caller falls back to what it had.
-const canRead = text => JarvisUnderstand.worthAsking(text) && JarvisBrain.connectedBrains(settings).length > 0;
 async function readRequest(text) {
-  if (!canRead(text)) return null;
+  if (!JarvisUnderstand.worthAsking(text) || !JarvisBrain.connectedBrains(settings).length) return null;
   const clean = JarvisBrain.redactSecrets(text), limit = AbortSignal.timeout(6000);
   const ctx = { agents: ['JARVIS', ...JarvisCompany.roster(companyAgents)],
     before: history.slice(-2).map(m => ({ role: m.role, content: JarvisBrain.redactSecrets(m.content) })) };
   const key = JarvisBrain.normalizeKeys(settings.keys).keys.anthropic;
   try {
-    if (haikuReads()) {
-      const body = JarvisUnderstand.claudeBody(HAIKU, clean, ctx);
+    if (key && (!settings.mode || settings.mode === 'auto' || settings.mode === 'anthropic')) {
+      const body = JarvisUnderstand.claudeBody('claude-haiku-5-5', clean, ctx);
       const r = await JarvisBrain.claudeMessage({ apiKey: key, body, fetchImpl: (url, init) => window.fetch(url, { ...init, signal: limit }) });
       recordUsage('anthropic', body.model, r.usage, r.costUsd);
       return r.data.stop_reason === 'end_turn' ? JarvisUnderstand.read((r.data.content || []).filter(b => b.type === 'text').map(b => b.text).join('')) : null;
@@ -3004,9 +2998,10 @@ async function showHealth(opts) {
 // An order he gave for certain starts at once, as before. One that was only
 // understood shows what it would do and cost, and waits for his yes.
 async function placeOrder(order, opts) {
+  const fits = left => { const b = JarvisCommander.defaultBudget(missionModel(), order.to, left); return !!b && b <= left; };
   const lang = lang2(), c = claudeReady() ? await mnemonicCall('company-get') : { ok: false };
-  // Paused, without a ceiling or above it, runOrder says so before any card.
-  if (!order.sure && c.ok && !c.settings.paused && c.settings.ceiling > 0 && JarvisCommander.defaultBudget(missionModel(), order.to, c.left) <= c.left) {
+  // Paused, above the ceiling or without one, runOrder answers or asks on screen.
+  if (!order.sure && c.ok && !c.settings.paused && c.settings.ceiling > 0 && fits(c.left)) {
     const e = JarvisCommander.estimate(missionModel(), order.to);
     return runIntent({ type: 'order', to: order.to, label: order.label, goal: order.goal, lang,
       cost: 'US$ ' + e.low.toFixed(2) + (lang === 'pt' ? ' a ' : ' to ') + e.high.toFixed(2) }, opts);
@@ -3077,13 +3072,15 @@ async function doAction(a, opts) {
 }
 // found: what the fixed patterns made of it, {order} or {guess}. Returns true when it was dealt with.
 async function understandTurn(text, opts, found = {}) {
-  // The reading is a paid message like any other: the same single approval covers it.
-  if (canRead(text) && !(opts && opts.voice && voiceLoop.active) && !approveChat(text)) {
+  setOrb('thinking', 'Thinking');
+  // Reading a request is a paid call, under the same approval as the chat.
+  const paid = JarvisUnderstand.worthAsking(text) && JarvisBrain.connectedBrains(settings).length > 0;
+  const refused = paid && !(opts && opts.voice && voiceLoop.active) && !approveChat(text);
+  if (refused && !found.order && !found.guess) {
     addMsg('user', text); addMsg('assistant', 'Request cancelled before sending.');
     setOrb('idle', 'Systems online'); return true;
   }
-  setOrb('thinking', 'Thinking');
-  const actions = await readRequest(text);
+  const actions = refused ? null : await readRequest(text);
   const list = actions && actions.length ? actions
     : !actions && found.order ? [{ type: 'unsure', order: found.order }]
     : found.guess && (!actions || found.guess.type === 'denied') ? [{ type: 'intent', intent: found.guess }] : [];
