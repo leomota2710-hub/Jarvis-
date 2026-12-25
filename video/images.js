@@ -29,8 +29,17 @@ function readPages(json, kind) {
   }).filter(Boolean);
 }
 const ours = url => { try { const u = new URL(url); return u.protocol === 'https:' && /(?:^|\.)wikimedia\.org$/.test(u.hostname); } catch { return false; } };
-function createLibrary({ fetch: get = fetch } = {}) {
-  const ask = async params => { const r = await get(API + '?' + new URLSearchParams({ action: 'query', format: 'json', ...params }), { headers: AGENT, signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('Wikimedia HTTP ' + r.status); return r.json(); };
+function createLibrary({ fetch: get = fetch, waits = [1500, 4000] } = {}) {
+  // A busy search answers 200 with an error inside: wait and ask again, never "nothing found".
+  async function ask(params) {
+    for (let turn = 0; ; turn++) {
+      const r = await get(API + '?' + new URLSearchParams({ action: 'query', format: 'json', ...params }), { headers: AGENT, signal: AbortSignal.timeout(15000) });
+      const json = r.ok ? await r.json() : null; if (json && !json.error) return json;
+      const why = json ? String(json.error.code) : 'HTTP ' + r.status;
+      if (turn >= waits.length || !/busy|HTTP (?:429|50\d)/.test(why)) throw new Error('Wikimedia ' + why);
+      await new Promise(done => setTimeout(done, waits[turn]));
+    }
+  }
   const props = width => ({ prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata', iiurlwidth: String(width) });
   async function bytes(url, max) {
     if (!ours(url)) throw new Error('address');
@@ -44,7 +53,7 @@ function createLibrary({ fetch: get = fetch } = {}) {
       const type = kind === 'image' ? ' filetype:bitmap' : ' filetype:audio', find = async rule => readPages(await ask({ generator: 'search', gsrnamespace: '6', gsrlimit: '50', gsrsearch: q + type + rule, ...props(500) }), kind);
       // First the files Commons itself marks as public domain or CC0, then any whose licence says so.
       const out = await find(' haswbstatement:P6216=Q19652|P275=Q6938433');
-      if (out.length < 9) for (const x of await find('')) if (!out.some(o => o.name === x.name)) out.push(x);
+      if (out.length < 9) for (const x of await find('').catch(err => { if (out.length) return []; throw err; })) if (!out.some(o => o.name === x.name)) out.push(x);
       return out.slice(0, 9);
     },
     thumb: async item => { const b = await bytes(item.thumb, 3e6); return 'data:' + (b[0] === 0x89 ? 'image/png' : b[0] === 0x52 ? 'image/webp' : 'image/jpeg') + ';base64,' + b.toString('base64'); },

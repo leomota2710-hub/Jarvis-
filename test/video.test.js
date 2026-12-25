@@ -114,3 +114,13 @@ test('which requests open the editor', () => {
   for (const t of ['como editar vídeo no CapCut?', 'Editor: faz um plano de edição do vídeo', 'edita o texto do vídeo', 'quais vídeos eu devo gravar?', 'abre o vídeo', 'corta o email']) assert.equal(Desk.detect(t), null, t);
   const d = Desk.detect('Edita meu vídeo com este roteiro:\n0-3s: Oi\n[B-ROLL: mar]'); assert.equal(d.script, '0-3s: Oi\n[B-ROLL: mar]');
 });
+
+test('a busy picture library is asked again, and is never taken for an empty one', async () => {
+  const { createLibrary } = require('../video/images'); let asked = 0;
+  const busy = { ok: true, status: 200, json: async () => ({ error: { code: 'cirrussearch-too-busy-error' } }) };
+  const page = { title: 'File:Atlas.jpg', imageinfo: [{ url: 'https://upload.wikimedia.org/a.jpg', thumburl: 'https://upload.wikimedia.org/t.jpg', mime: 'image/jpeg', width: 2000, height: 3000, extmetadata: { License: { value: 'pd' }, LicenseShortName: { value: 'Public domain' } } }] };
+  const lib = createLibrary({ waits: [1, 1], fetch: async () => ++asked === 1 ? busy : { ok: true, status: 200, json: async () => ({ query: { pages: { 1: page } } }) } });
+  assert.equal((await lib.search('atlas')).length, 1);
+  asked = 0; await assert.rejects(createLibrary({ waits: [1, 1], fetch: async () => { asked++; return busy; } }).search('atlas'), /busy/);
+  assert.equal(asked, 3);
+});
