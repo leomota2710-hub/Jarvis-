@@ -2,12 +2,14 @@
 
 ## v0.41.0 — 25/12/2026
 
-Versão de teste que reúne quatro trabalhos: o novo design, a segurança da v0.38.2, a conversa
+Reúne quatro trabalhos em uma versão, na `main` desde 25/12/2026: o novo design, a segurança da v0.38.2, a conversa
 natural da v0.39.0 e a memória da última entrega dos agentes.
 
 - A leitura de pedidos pelo Claude Haiku e o microfone aberto durante a fala respeitam a
   autorização única do chat. A transcrição de uma interrupção entra no medidor de custos.
 - Uma ordem que o JARVIS interpretou respeita a pausa e o teto antes de mostrar o cartão.
+- A última entrega do mesmo agente ou equipe (até 3 dias) volta a acompanhar uma nova ordem: "deixe
+  mais curto" funciona. O filtro recusa buscas que repitam trechos dela.
 - O diagnóstico da v0.38.2 usa o novo visual.
 
 ## v0.40.1 — 24/12/2026
@@ -26,8 +28,6 @@ Ajustes depois do primeiro teste do fundador, no mesmo pull request da v0.40.0.
 
 ## v0.40.0 — 24/12/2026
 
-A v0.39.0 está reservada para a compreensão de pedidos, em outro ramo.
-
 - **Nova identidade no app inteiro:** azul da hora azul, dourado para o JARVIS e para a ação
   principal, azul-gelo para os dados. Uma só família de letras (Mona Sans, incluída no app) e
   botões, campos, menu e painéis refeitos.
@@ -43,18 +43,13 @@ A v0.39.0 está reservada para a compreensão de pedidos, em outro ramo.
 - **Modos Mini e Showcase:** botões na nova paleta. No Showcase, a legenda não cobre mais o
   botão de falar.
 
-## Depois da v0.38.2
-
-- A última entrega do mesmo agente ou equipe (até 3 dias) volta a acompanhar uma nova ordem, como na v0.38.1: "deixe mais curto" funciona. O filtro recusa buscas que repitam trechos dela.
-
-## v0.38.2 — candidata, 25/12/2026
+## v0.38.2 — 25/12/2026
 
 - Missões e tarefas de agentes começam sozinhas dentro do teto mensal e perguntam acima dele (escolha do fundador); pausa persistente e tetos diário/mensal estimados de agentes. Reservas de consultas ficam registradas antes do envio; falhas incertas não repetem automaticamente.
 - Agentes pesquisam na web com a Ficha ligada, com filtro de dados pessoais, e recebem projetos e treinos, como na v0.38.1. Entregas antigas e itens de saúde e finanças de outras equipes deixam de seguir automaticamente.
 - Backups novos cifrados pelo armazenamento seguro do Mac, sem apagar cópias antigas; recuperação para novo arquivo, sem substituir a memória ativa.
 - Diagnóstico local e estimativa antes de chat; briefing automático com voz local, ligado por padrão como antes; transcrição contabilizada como custo desconhecido.
 - Revisão independente (Claude): a pausa alcança também as tarefas de agentes pedidas pelo chat; recusar um custo não envia mais a tarefa ao Muse; o chat pede autorização uma vez por abertura do app (escolha do fundador); nenhuma confirmação a cada frase da conversa por voz já autorizada; voz local gratuita não pede autorização; restos de cópia sem criptografia são apagados. Detalhes em HANDOFF.md.
-- Candidata a revisão, ainda sem teste real no Mac.
 
 ## v0.39.0 — 24/12/2026
 
