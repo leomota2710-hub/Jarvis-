@@ -8,7 +8,7 @@ const P = require('../renderer/power');
 
 // --- API surface is exactly the agreed set ---
 assert.deepStrictEqual(Object.keys(P).sort(), [
-  'cleanResearchAnswer', 'ensureCitations', 'extractPage', 'lockScript', 'mediaScript',
+  'cleanResearchAnswer', 'ensureCitations', 'extractImages', 'extractPage', 'lockScript', 'mediaScript',
   'parseBingRss', 'parseDuckResults', 'researchPrompt',
   'sanitizeFileQuery', 'shapeFileResults', 'summarisePrompt',
   'taskEntry', 'validMediaAction', 'visionPrompt'
@@ -370,6 +370,6 @@ console.log('power senior-dev regressions PASS');
   assert.ok(app.includes("const live = (scoutTask && a.name === 'Scout') || !!liveAgentTasks[a.name];"),
     'renderRailAgents reads scoutTask + liveAgentTasks');
   const pkg = require('../package.json');
-  assert.strictEqual(pkg.version, '0.42.0');
+  assert.strictEqual(pkg.version, '0.43.0');
 }
 console.log('power v0.26.0 boot TDZ regression PASS');

@@ -1,5 +1,46 @@
 # Histórico de versões
 
+## v0.43.0 — 25/12/2026
+
+Na `main` pelo PR #16. Pedido do fundador: a interface acompanha a conversa, com um modo de foco e um modo
+de gravação. Inclui a v0.42.1.
+
+- **Notícias em cena:** pedidas por texto ou voz, abrem uma Terra holográfica com luzes nos lugares
+  citados nas manchetes. Ela gira até o lugar da notícia que o JARVIS está contando.
+- **Relatório:** escolher uma notícia troca o planeta por resumo, explicação, imagens da matéria,
+  gráficos e fontes. Um número só aparece se as palavras exatas dele estiverem no texto lido.
+- **Comandos na cena:** "analisa a segunda", "próxima", "volta", "fecha". Clicar em News no menu abre
+  a lista de sempre, e a cena pode ser desligada em Settings.
+- **Lock In:** por "lock in" ou pelo botão. Tela calma com hora e tarefa, playlist no Spotify, avisos
+  guardados e um resumo do que chegou ao sair.
+- **Modo de gravação** (antigo Showcase): painéis pessoais abrem cobertos, Settings não abre, avisos e
+  lembretes ficam guardados, o ponteiro some e o cérebro só recebe o que foi dito desde o início.
+- **Chamar pelo nome:** com o botão “Jarvis” ligado (vem desligado), dizer “Jarvis” começa a conversa, com
+  o pedido na mesma frase ou depois. O nome é reconhecido no próprio Mac: antes dele nenhum som sai do
+  computador e nada é cobrado. Um indicador mostra quando o microfone está aberto.
+- **A conversa termina sozinha:** depois de 30 segundos de silêncio (ajustável) ou de “é só isso”.
+- **Vozes:** nove, femininas e masculinas, com amostra em Settings. “Muda para uma voz masculina” também
+  funciona no meio da conversa. A voz já escolhida e o inglês britânico continuam como estavam.
+- **Jeito de falar:** respostas mais curtas e variadas, sarcasmo com medida e sem frases de atendimento.
+- **Corridas da semana:** “como foi minha corrida esta semana?” e “compara com a semana passada” abrem
+  Health com os números do Garmin, sempre contra os mesmos dias da semana anterior.
+- **Custo da conversa longa:** as partes mais antigas deixam de ser reenviadas a cada resposta.
+- **Voz e telas juntas:** pedir as notícias falando também abre a Terra; na gravação, os números de saúde
+  não são ditos; no Lock In, um ponto verde mostra que o microfone espera o nome.
+- **Uma voz só:** a saída do Lock In, lembretes, timers e o briefing automático falam com a voz escolhida,
+  dentro do teto mensal.
+- **Corrigido:** desde a v0.40 o modo Showcase empurrava o JARVIS e os painéis para fora da janela.
+
+## v0.42.1 — 25/12/2026
+
+Na `main`, dentro da v0.43.0. Correção de um achado do ChatGPT no PR #12.
+
+- **Ordem a um agente na conversa ao vivo:** o app compara o que o modelo de voz escreveu com a
+  transcrição do que o usuário disse. Se agente, tarefa, números e negações batem, começa sem
+  perguntar. Se não batem, ou se a transcrição não chega, mostra um cartão com a ordem e o custo.
+- **Ordem clara** ("Scout: pesquisar tênis"): vale sempre a frase do usuário, nunca a do modelo.
+- **Duas ordens diferentes seguidas** não são mais tomadas como uma só, e uma ordem não roda duas vezes.
+
 ## v0.42.0 — 25/12/2026
 
 Na `main` desde 25/12/2026. Pedido do fundador: o JARVIS não deve pedir autorização para tudo.

@@ -71,3 +71,14 @@ const call = (id, over) => ({ type: 'response.done', response: Object.assign({ i
   x.emit({ type: 'response.done', response: { id: 'u', status: 'completed', usage } }); assert.equal(costs[0][0], 'gpt-realtime-2.1-mini'); assert.ok(costs[0][1] > 0);
   console.log('realtime-tools.test.js PASS');
 })().catch(e => { console.error(e); process.exitCode = 1; });
+// Called by name: the sentence heard before the session counts like one said into it.
+(async () => {
+  const heard = []; const x = setup({ startMuted: true, onUserTranscript: (t, m) => heard.push([t, m.done]) });
+  assert.equal(x.c.hear('  '), false);
+  assert.equal(x.c.hear('Jarvis, the news.'), true);
+  assert.deepEqual(heard, [['Jarvis, the news.', true]]);
+  assert.deepEqual(x.types(), ['conversation.item.create', 'response.create']);
+  assert.equal(x.dc.sent[0].item.content[0].text, 'Jarvis, the news.');
+  assert.equal(x.c._muted, true); const track = { enabled: false }; x.c._mic = { getTracks: () => [track] };
+  x.c.setMuted(false); assert.equal(track.enabled, true); assert.equal(x.c._muted, false);
+})().catch(err => { console.error(err); process.exitCode = 1; });

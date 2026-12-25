@@ -96,6 +96,11 @@
         output: { voice: VOICES.includes(o.voice) ? o.voice : DEFAULT_VOICE }
       }
     };
+    // Every reply sends the whole conversation again. Past this size the oldest
+    // turns are dropped, a good piece at a time so the rest stays cached, and
+    // an hour of talking stays at a steady price.
+    session.truncation = { type: 'retention_ratio', retention_ratio: 0.7,
+      token_limits: { post_instructions: 12000 } };
     if (o.sessionExtra && typeof o.sessionExtra === 'object') {
       // sessionExtra may add harmless fields, never replace the model,
       // instructions (personality/approval gates), audio or modalities.
@@ -250,6 +255,7 @@
       this._seenUserDone = new Set(); this._seenAsstDone = new Set();
       this._connectedAt = 0; this._flaps = 0; this._disconnectTimer = null;
       this._userSpeaking = false; this._toolRounds = 0; this._replyQueued = false;
+      this._muted = o.startMuted === true;
       this._ownsAudio = false; this._voiceEffect = null; this._trackGeneration=0;
     }
 
@@ -435,7 +441,7 @@
         }
       }
       if (this._closed) throw new Error('Realtime voice stopped.');
-      for (const track of this._mic.getTracks()) pc.addTrack(track, this._mic);
+      for (const track of this._mic.getTracks()) { track.enabled = !this._muted; pc.addTrack(track, this._mic); }
 
       const dc = pc.createDataChannel('oai-events');
       this._dc = dc;
@@ -635,7 +641,17 @@
         : { type: 'response.create' });
     }
 
+    // His words when they were heard outside this session: the sentence he
+    // called him with. They count exactly like something said into it.
+    hear(text) {
+      const clean = String(text || '').trim();
+      if (!clean || !this.connected) return false;
+      this._call(this.opts.onUserTranscript, clean, { delta: '', done: true });
+      return this.sendText(clean);
+    }
+
     setMuted(muted) {
+      this._muted = !!muted;
       if (!this._mic) return false;
       for (const t of this._mic.getTracks()) t.enabled = !muted;
       return true;

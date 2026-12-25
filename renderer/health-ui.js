@@ -36,6 +36,26 @@ function hero(root,o){
  light(canvas,valid(battery)?mark:null,battery);
  return box;
 }
+// Asked for by voice or text: this week so far beside the same days of last week.
+function weeks(root,o){
+ const pt=o.lang==='pt',w=o.weeks,box=el('section','healthWeeks');
+ box.append(el('h3','',pt?'Sua corrida: esta semana e a passada':'Your running: this week and last'));
+ if(!w){box.append(el('p','hudNote',o.failed?(pt?'O Garmin não respondeu.':'Garmin did not answer.'):(pt?'O Garmin não devolveu as suas atividades.':'Garmin did not return your activities.')));root.append(box);return box;}
+ const a=w.thisWeek,b=w.sameDays,n=(v,d)=>v.toLocaleString(pt?'pt-BR':'en-GB',{maximumFractionDigits:d}),time=s=>Math.floor(s/3600)+'h'+String(Math.floor(s%3600/60)).padStart(2,'0');
+ const pace=global.JarvisGarmin.paceText,list=el('dl','weekFigures');
+ // better: 1 when more is better, -1 when less is, 0 when it is neither.
+ for(const [name,key,show,better] of [[pt?'Distância':'Distance','km',v=>n(v,1)+' km',1],[pt?'Corridas':'Runs','runs',v=>n(v,0),1],[pt?'Tempo':'Time','seconds',time,1],
+  [pt?'Ritmo médio':'Average pace','pace',v=>pace(v)+' /km',-1],[pt?'Frequência média':'Average heart rate','heart',v=>n(v,0)+' bpm',0],[pt?'Corrida mais longa':'Longest run','longestKm',v=>n(v,1)+' km',1]]){
+  const now=a[key],old=b[key],item=el('div','weekFigure'),known=now!==null&&old!==null&&Math.abs(now-old)>1e-6;
+  item.append(el('dt','',name),el('dd','',now===null?'—':show(now)));
+  const was=el('dd','weekWas',(pt?'antes ':'was ')+(old===null?'—':show(old)));
+  if(known&&better)was.dataset.trend=(now-old)*better>0?'up':'down';
+  item.append(was);list.append(item);
+ }
+ box.append(list,el('p','hudNote',(pt?'Até agora, contra os mesmos dias da semana passada. A semana passada inteira: ':'So far, against the same days of last week. All of last week: ')+
+  (w.lastWeek.km===null?'—':n(w.lastWeek.km,1)+' km')+(pt?' em ':' in ')+w.lastWeek.runs+(w.lastWeek.runs===1?(pt?' corrida.':' run.'):(pt?' corridas.':' runs.'))));
+ root.append(box);return box;
+}
 function charts(root,o){
  const box=el('div','healthGraphics');
  box.innerHTML=global.JarvisHealthCharts.healthGraphics(o.series,o.summary,o.performance,o.lang,o.day); // every value is escaped there
@@ -50,5 +70,5 @@ function source(root,o){
  if(o.diagnostics?.length)box.append(el('p','hudNote','Garmin: '+o.diagnostics.join(' · ')));
  root.append(box);
 }
-global.JarvisHealthUI={hero,charts,source};
+global.JarvisHealthUI={hero,weeks,charts,source};
 })(typeof window!=='undefined'?window:globalThis);

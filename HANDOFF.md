@@ -4,13 +4,14 @@ Só informações técnicas próprias para um repositório público. A entrega m
 
 ## Onde estamos (25/12/2026): comece por aqui
 
-**`main` é a v0.42.0**, pelo PR #13, com autorização do fundador. É a única versão de produção e a
-base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.41.0, commit `432242c`.
+**`main` é a v0.43.0**, pelo PR #16, com autorização do fundador. É a única versão de produção e a
+base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.42.0, commit `fa9d02a`.
 
 ### O que cada versão recente trouxe
 
 | Versão | Conteúdo | PR |
 | --- | --- | --- |
+| v0.43.0 | Notícias em cena e relatório, Lock In com Spotify, modo de gravação, chamar por "Jarvis", vozes; inclui a v0.42.1 | #16 (inclui #15 e #17) |
 | v0.42.0 | Menos pedidos de autorização: dentro do teto mensal o app não pergunta, e chat, pesquisa e voz contam no teto | #13 |
 | v0.41.0 | Reúne tudo abaixo; a última entrega do agente acompanha a nova ordem | #9 (inclui #8 e #11) |
 | v0.40.x | Novo design, tela inicial no espaço, animação de abertura, Health e Legacy refeitas | #9 |
@@ -20,11 +21,13 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.41.0,
 
 ### O que foi testado
 
-- **Automático:** 126 testes, com `npm test`.
+- **Automático:** 167 testes, com `npm test`.
 - **Electron em Linux, com IA, voz, microfone e Garmin simulados:** telas, autorizações, pausa, teto,
   leitura de pedidos e animação.
 - **No Mac:** em 25/12/2026 o fundador relatou que tudo funciona na v0.41.0. Recebeu a v0.42.0 para
-  testar e autorizou a entrada na `main` ("perfeito"), sem detalhar item por item.
+  testar e autorizou a entrada na `main` ("perfeito"), sem detalhar item por item. Na v0.43.0, disse que
+  a lista de teste funcionou, inclusive Spotify e modo de gravação. A voz ao sair do Lock In foi corrigida
+  depois; ele autorizou a entrada na `main` sem comentar essa correção.
 - **Sem confirmação específica:** interrupção com eco dos alto-falantes, leituras do dia da Garmin
   com chave real, recuperação de cópia cifrada, custo real e desempenho medido no Mac Intel.
 
@@ -32,14 +35,11 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.41.0,
 
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
-| Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` v0.42.0 e rodar `npm test` |
-| Cinematic Mode e Lock In | ChatGPT | PR #14, rascunho. Atualizar a partir da `main` v0.42.0 |
-| Ordem por voz: executar o que o usuário disse, não a versão do modelo (achado 1 e 2 do PR #12) | Claude | Aberto, ainda não começou. Fica em `order_agents` e `voiceOnce`, `renderer/app.js` |
+| Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` v0.43.0 e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
+| Revisão da v0.43.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
 
-O PR #13 já entrou, então `renderer/app.js` e os outros arquivos dele estão livres, menos o trecho da
-ordem por voz acima. Atenção: na v0.42.0 uma ordem que o modelo de voz passa a `order_agents` começa
-sem cartão dentro do teto, mesmo que as palavras do usuário sejam outras. O risco é gastar dentro do
-teto em uma tarefa errada; nada é publicado ou enviado. O achado continua valendo.
+O PR #14 (Cinematic e Lock In) foi substituído pela v0.43.0: ele só tinha o escopo, já aproveitado. Não
+continue esse PR. Nenhum trabalho do Claude está em andamento sobre a `main`.
 
 ### Para não fazerem a mesma coisa
 
@@ -52,9 +52,120 @@ teto em uma tarefa errada; nada é publicado ou enviado. O achado continua valen
 
 ### Falta revisão independente
 
-- **v0.33.1 a v0.38.1, v0.40.x e v0.42.0:** feitas pelo Claude, sem revisão do ChatGPT. Cada seção
-  abaixo diz o que conferir. Comece pela v0.42.0. A v0.39.0 e a v0.41.0 estão no PR #12.
+- **v0.33.1 a v0.38.1, v0.40.x, v0.42.0, v0.42.1 e v0.43.0:** feitas pelo Claude, sem revisão do ChatGPT. Cada seção
+  abaixo diz o que conferir. Comece pela v0.43.0. A v0.39.0 e a v0.41.0 estão no PR #12.
 - **v0.38.2:** feita pelo ChatGPT e revisada pelo Claude. Falta o ChatGPT conferir as correções.
+
+## v0.43.0: cenas, Lock In e modo de gravação (Claude, 25/12/2026)
+
+**Situação:** na `main` desde 25/12/2026, PR #16, com autorização do fundador. Falta revisão.
+
+**Teste no Mac (25/12/2026):** o fundador disse que está bom e que o resto da lista funcionou, inclusive
+Spotify e modo de gravação, sem detalhar item por item. Encontrou um erro: ao sair do Lock In, a voz era
+masculina. Corrigido: a fala de saída, lembretes, timers e o briefing automático usavam a voz do Mac, que
+cai na voz padrão quando a escolhida não está instalada. Agora usam a voz da conversa dentro do teto. Sem
+teto, ou acima dele, usam uma voz do Mac do mesmo tipo e não perguntam. A correção ainda não foi testada no Mac.
+
+| Parte | O que faz | Arquivos |
+| --- | --- | --- |
+| Palco | Um só caminho para a conversa abrir painéis e cenas: `JarvisStage.go(nome, args, {by})` | `renderer/stage.js` |
+| Cenas | Terra com as notícias e relatório; seguem o que o JARVIS está dizendo | `renderer/cinema.js`, `cinema.css`, `globe.js`, `places.js`, `world-grid.js` |
+| Ligação com o app | Abre as cenas, prepara resumo e relatório, controla Lock In e gravação | `renderer/scenes.js`, poucas linhas em `renderer/app.js` |
+| Relatório | Números conferidos com o texto lido, imagens da matéria, outras fontes | `renderer/news-story.js`, `renderer/power.js` (`extractImages`) |
+| Lock In | Reconhece o pedido, guarda o que chega e resume no fim | `renderer/lockin.js`, `lockin.css`, `spotify.js`, `quiet.js` |
+
+### Decisões para conhecer
+
+- **Lugares:** só os que o título cita (a descrição vale quando o título não cita nenhum). Notícia sem
+  lugar não ganha luz.
+- **Mapa:** Natural Earth 1:50m, domínio público, reduzido a uma grade de 1 grau.
+- **Custo:** o resumo falado e o relatório usam o cérebro conectado, dentro do teto. Estimativa: até
+  1 centavo de dólar pelo resumo e de 1 a 2 por relatório. Rever o mesmo relatório é grátis.
+- **Spotify:** AppleScript fixo, valores só como argumentos, sem chave de API. Volume e ordem aleatória
+  voltam ao que eram. Durante a gravação ele não toca, por causa de direitos autorais.
+- **Não Perturbe do Mac:** a Apple não oferece API. O app executa dois atalhos criados pelo usuário,
+  "JARVIS Lock In" e "JARVIS Lock Out". Sem eles, só os avisos do próprio JARVIS são guardados.
+- **Durante o Lock In:** lembretes marcados pelo usuário aparecem em silêncio e timers tocam.
+
+### Verificado
+
+- `npm test`, com testes novos em `test/cinema.test.js` e `test/lockin.test.js`.
+- Voz e cenas juntas, em Electron no Linux: o detector real ouviu "Jarvis" em um arquivo de áudio; a
+  transcrição e a conversa ao vivo eram simuladas. Entrar e sair do Lock In, notícias, relatório e Health,
+  também durante a gravação.
+- Electron em Linux com notícias, IA, voz do Mac e Spotify simulados. O desenho do globo custou cerca de
+  1 ms por quadro, a 20 quadros por segundo; no modo Eco ele só se move quando muda de lugar.
+
+### Limites
+
+- Sem resultado específico: atalhos de foco, custo real e desempenho medido no Mac Intel.
+- O app não filtra o que uma pessoa mostra de propósito na gravação, nem avisos de outros apps.
+- Só as notícias têm cena própria. Os outros painéis abrem como antes, pelo mesmo caminho.
+
+### O que o ChatGPT precisa revisar
+
+1. `checkFigures` e `numbersIn`: algum número errado que passe na conferência.
+2. `places.js`: nomes ambíguos que acendam o país errado.
+3. `shareable` e `cover` em `scenes.js`: algum dado pessoal que ainda chegue à câmera ou ao cérebro.
+
+## v0.43.0: voz natural e chamar pelo nome (Claude, 25/12/2026)
+
+**Situação:** na `main` desde 25/12/2026, PR #16 (inclui o #17). O fundador disse que a lista de teste
+funcionou no Mac, sem detalhar item por item. Falta revisão.
+
+| Parte | O que faz | Arquivos |
+| --- | --- | --- |
+| Detector do nome | Reconhece "Jarvis" no próprio computador, em processo separado | `wakeword/` (origem, licenças e medições no `README.md` de lá) |
+| Escuta | Abre o microfone, ignora silêncio, guarda a frase que vem com o nome | `renderer/wakeword.js` |
+| Chamada e fim da conversa | Liga a escuta à conversa ao vivo, fecha no silêncio ou na despedida, troca de voz, Settings | `renderer/calling.js` |
+| Conversa ao vivo | `startMuted`, `hear(texto)` e limite do histórico reenviado (`truncation`) | `renderer/realtime.js` |
+| Corridas da semana | `get_health` com `compare: "week"`, sempre contra os mesmos dias da semana anterior | `renderer/garmin.js`, `health-ui.js`, `training.js` |
+| Jeito de falar | Regras de conversa e medida do sarcasmo | `renderer/personality.js` |
+
+### Decisões para conhecer
+
+- **Vem desligado.** Um clique em “Jarvis” liga e pede o microfone. Funciona com o app aberto.
+- **Antes do nome, nada sai do computador.** Depois dele, a frase vai para a transcrição e a conversa ao
+  vivo começa, dentro do teto mensal. Fora do teto, há uma pergunta antes de qualquer envio.
+- **Microfone do Mac antes do fone Bluetooth**, porque abrir o do fone piora o som dele no macOS.
+- **Fim da conversa:** 30 segundos de silêncio, ou despedida curta. Sem o nome ligado, 2 minutos.
+- **Custo estimado por hora de conversa** (preço de tabela, modelo mini, não medido): US$ 0,70 a 0,92
+  calma, 1,69 a 2,21 normal e 2,84 a 3,65 intensa, com 95 a 100% do histórico em cache. Com 80%, até
+  US$ 6,09. Esperar pelo nome não custa nada.
+
+### Verificado e limites
+
+- **Verificado:** `npm test`; Electron em Linux com um arquivo de áudio no lugar do microfone e a conversa ao
+  vivo simulada: o nome foi reconhecido, a pergunta chegou inteira, Health abriu com a comparação, a voz
+  trocou, a despedida fechou a conversa e a escuta voltou.
+- **Detector:** 79 de 96 frases sintéticas em português e nenhum alarme falso em 1,5 hora de fala lida.
+- **Não testado:** voz real, microfone, alto-falantes e bateria do Mac; conversa ao vivo real com a OpenAI,
+  incluindo `truncation`; Garmin real; qualidade das vozes novas em português.
+
+### O que o ChatGPT precisa revisar
+
+1. `calling.js`: caminhos em que o microfone possa ficar aberto por duas partes ao mesmo tempo.
+2. `wakeword.js`: `Gate` e `Request` em sala com barulho.
+3. `truncation` em `realtime.js`: se 12.000 tokens guardam contexto suficiente em conversa longa.
+
+## v0.42.1: ordem por voz igual ao que o usuário disse (Claude, 25/12/2026)
+
+**Situação:** na `main` desde 25/12/2026, dentro da v0.43.0 (PR #16, que inclui o #15).
+
+| Mudança | Motivo | Arquivos |
+| --- | --- | --- |
+| `heard` compara agente, palavras, números e negações da ordem com a transcrição | Achado 1 do PR #12 | `renderer/company.js` |
+| `createOrders` guarda as ordens por turno de fala | Achado 2 do PR #12, só para ordens | `renderer/voice-tools.js` |
+| Ordem diferente do que foi dito, ou sem transcrição em 2,5 s, vira cartão | Não gastar em tarefa errada sem voltar a perguntar em toda ordem | `renderer/app.js` |
+
+- **Verificado:** `npm test`, 133 testes; Electron em Linux com eventos de voz e IA simulados: ordem
+  igual começou sem cartão, ordem diferente mostrou um cartão, e o "sim" a iniciou uma só vez.
+- **Limites:** a comparação é por texto. Se o modelo resumir ou traduzir muito, ou se o pedido depender
+  de uma frase antiga ("faz isso com o Scout"), aparece um cartão. Uma troca pequena, em que a maior
+  parte das palavras é igual, ainda passa. Voz real não testada.
+- **Fica como estava:** as outras ações por voz (timer, música, notícias) continuam comparadas por
+  tipo em 15 segundos (`createLedger`).
+- **Revisar:** o limite de 60% das palavras e os casos de turno em `test/voice-orders.test.js`.
 
 ## v0.42.0: menos pedidos de autorização (Claude, 25/12/2026)
 
@@ -76,7 +187,8 @@ do ChatGPT.
   o preço depois de cada resposta, então pode passar do teto em uma resposta antes de encerrar.
 - **Captura de tela e texto copiado:** um cartão em vez de dois avisos. Nenhum filtro sabe se há uma
   senha na imagem.
-- **Ordem deduzida pelo Haiku ou pela voz:** começa sozinha dentro do teto. Depois de ler conteúdo
+- **Ordem deduzida pelo Haiku ou pela voz:** começa sozinha dentro do teto (na voz, desde a v0.42.1,
+  só se for o que o usuário disse). Depois de ler conteúdo
   da web, a voz continua impedida de dar ordens até o usuário falar de novo.
 - **Falha sem resposta clara** (queda de rede, tempo esgotado): a reserva fica cobrada no teto.
 
@@ -195,7 +307,7 @@ Nenhuma função foi retirada e o banco de metas não mudou.
   outros casos vale o caminho da v0.38.2. "Para a missão" agora pausa todos os agentes.
 - Só se interrompe por voz onde uma chamada paga de voz ou o chat foi autorizado; os textos dessas
   autorizações citam a transcrição do trecho, que entra na conta como custo desconhecido.
-- O briefing automático e os lembretes usam a voz do Mac e, por isso, não ouvem interrupções. O
+- O briefing automático e os lembretes não ouvem interrupções (usavam a voz do Mac até a v0.42). O
   briefing pedido pelo usuário, com a voz paga autorizada, ouve.
 - `needsBrain` e `classifyWithBrain` ficam em `intentbrain.js`, com testes, mas o app não os usa mais.
 

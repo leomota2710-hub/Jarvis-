@@ -160,7 +160,36 @@
     return null;
   }
 
-  const api = { TEAMS, KINDS, SCOPES, LIMITS, team, teamOf, cardText, manualText, leaks, monthKey, meter, fold, parseOrder, orderLang, label, roster };
+  // ---- Is the order the voice model wrote the one he spoke? ----
+  const NUMBERS = { dois: 2, duas: 2, two: 2, tres: 3, three: 3, quatro: 4, four: 4, cinco: 5, five: 5, seis: 6, six: 6, sete: 7, seven: 7, oito: 8, eight: 8, nove: 9, nine: 9, dez: 10, ten: 10, vinte: 20, twenty: 20, trinta: 30, thirty: 30 };
+  const FILLER = new Set('para pra pro por com que uma uns umas dos das nos nas ele ela isso esse essa este esta the and for with that this him her his you your meu minha meus minhas seu sua sobre about mais more favor please jarvis pede peca pedir manda mande mandar fala diz ask tell have get let quero queria preciso want need faz faca fazer make agente agent equipe time team ver'.split(' '));
+  const NEGATION = /^(?:nao|nunca|sem|not|never|without|dont|doesnt|cannot|cant|except|exceto|menos)$/;
+  const tokens = text => (fold(text).replace(/['’]/g, '').match(/[a-z0-9]+/g) || []).map(w => String(NUMBERS[w] || w));
+  const alike = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a))) || (a.length >= 5 && b.length >= 5 && a.slice(0, 5) === b.slice(0, 5));
+  // One wrong, missing or extra letter, as transcripts have ("Scott" for Scout).
+  function nearly(a, b) {
+    if (a === b) return true;
+    if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false;
+    let i = 0; while (a[i] === b[i]) i++;
+    return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i);
+  }
+  function named(said, to, agents) {
+    const words = tokens(said), all = names(agents), has = (n, same) => { const w = tokens(n); return w.length > 0 && words.some((_, i) => w.every((x, j) => words[i + j] !== undefined && same(words[i + j], x))); };
+    if (all.some(n => n.to === to && has(n.name, nearly))) return true;
+    // "Jarvis, prepare a plan" is for the company, unless he named somebody.
+    return to === '' && words.includes('jarvis') && !all.some(n => n.to && has(n.name, (a, b) => a === b));
+  }
+  // True when he named that recipient and the task holds what he said: most of
+  // its words, the same numbers, and no "not" or "without" lost on the way.
+  function heard(said, order, agents) {
+    if (!said || !named(said, order.to, agents)) return false;
+    const spoken = tokens(said), task = tokens(order.goal), digits = list => [...new Set(list.filter(w => /^\d+$/.test(w)))].sort().join();
+    if (digits(spoken) !== digits(task) || spoken.some(w => NEGATION.test(w)) !== task.some(w => NEGATION.test(w))) return false;
+    const work = [...new Set(task)].filter(w => w.length > 2 && !/^\d+$/.test(w) && !FILLER.has(w) && !NEGATION.test(w));
+    return work.length > 0 && work.filter(w => spoken.some(s => alike(s, w))).length / work.length >= 0.6;
+  }
+
+  const api = { heard, named, TEAMS, KINDS, SCOPES, LIMITS, team, teamOf, cardText, manualText, leaks, monthKey, meter, fold, parseOrder, orderLang, label, roster };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisCompany = api;
 })(typeof window !== 'undefined' ? window : globalThis);

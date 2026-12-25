@@ -7,6 +7,8 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-25', title: 'v0.43.0 Cinematic: the news you ask for opens on a holographic Earth that follows the voice, and a story becomes a report with images, checked figures and sources; Lock In, a focus session with music on Spotify and a summary at the end; a recording mode that keeps personal data off camera; and called by name: say Jarvis, talk, change his voice, and the conversation closes by itself.' },
+    { date: '2026-12-25', title: 'v0.42.1 Orders by voice: an agent starts by itself only on what you said; a different agent, task or number waits for your yes.' },
     { date: '2026-12-25', title: 'v0.42.0 Fewer questions: inside the monthly ceiling JARVIS chats, researches, talks and orders agents without asking; all of it counts toward the ceiling, and above it he asks.' },
     { date: '2026-12-25', title: 'v0.41.0 One version with everything: the new look, the v0.38.2 protections, requests in your own words, speaking over JARVIS, and agents that remember their last delivery.' },
     { date: '2026-12-24', title: 'v0.40.1 A new look: blue palette with gold kept for JARVIS, one typeface; a black home in space and a wake-up scene once a day; Health with rings, day curves, sleep stages and heart-rate zones; Legacy draws every goal as a peak whose route is its steps.' },

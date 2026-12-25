@@ -16,6 +16,10 @@ const {createSystemVoice}=require('../system-voice');
  result=voice.speak({text:'Olá',lang:'pt'});assert.ok(calls.at(-1).args.includes('Felipe'));
  child.emit('close',1);await Promise.resolve();assert.ok(!calls.at(-1).args.includes('-v'));
  child.emit('close',0);assert.equal((await result).ok,true);
+ // Kate is not on every Mac: another woman's voice comes before the default one.
+ result=voice.speak({text:'Hi',lang:'en',feminine:true});assert.ok(calls.at(-1).args.includes('Kate'));
+ child.emit('close',1);await new Promise(setImmediate);assert.ok(calls.at(-1).args.includes('Serena'));
+ child.emit('close',0);assert.equal((await result).ok,true);
  result=voice.speak({text:'Stop now'});voice.stop();assert.equal((await result).cancelled,true);
  assert.equal((await voice.speak({text:'x'.repeat(4001)})).ok,false);
  assert.equal((await createSystemVoice({platform:'linux'}).speak({text:'hello'})).ok,false);

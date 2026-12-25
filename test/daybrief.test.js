@@ -68,6 +68,6 @@ assert.ok(V.NAMES.includes('get_briefing'));assert.equal(V.checkArgs('get_briefi
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8'),app=read('renderer/app.js'),main=read('main.js'),html=read('renderer/index.html');
 assert.ok(app.includes("window.addEventListener('focus', () => { void firstUseOfDay(); })"));
 assert.ok(html.indexOf('strategy.js')<html.indexOf('daybrief.js')&&html.indexOf('daybrief.js')<html.indexOf('"app.js"'));
-assert.ok(main.includes("powerMonitor.on('resume'")&&main.includes("ipcMain.handle('mac:notify', (e, body) => isOurSender(e)"));
+assert.ok(main.includes("powerMonitor.on('resume'")&&main.includes("ipcMain.handle('mac:notify', (e, body, kind) => isOurSender(e)"));
 assert.ok(!app.includes('new Notification('),'the window has no permission for alerts; the main process sends them');
 console.log('daybrief.test.js PASS');

@@ -152,3 +152,14 @@ body.mini .healthHero{display:none}
 @media(max-width:1120px) and (min-width:901px){.hcGrid.train .wide{order:-1}}
 @media(max-width:900px){.hcGrid:not(.rings),.hcGrid.recovery,.hcGrid.train,.hcGrid.day,.missionGrid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:1000px){.hcGrid.rings{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* This week against last, when he asks for it */
+.healthWeeks{margin:0 0 22px;padding:22px 26px;border-radius:18px;background:var(--surface)}
+.healthWeeks h3{margin:0 0 16px;font-size:18px;font-weight:580}
+.weekFigures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 22px;margin:0 0 14px}
+.weekFigure dt{font-size:13px;color:var(--soft)}
+.weekFigure dd{margin:2px 0 0;font-size:26px;font-weight:420;letter-spacing:-.02em;color:var(--text)}
+.weekFigure .weekWas{font-size:13px;letter-spacing:0;color:var(--muted)}
+.weekWas[data-trend]::before{margin-right:6px;font-size:11px}
+.weekWas[data-trend=up]::before{content:"▲";color:var(--pine)}.weekWas[data-trend=down]::before{content:"▼";color:var(--gold)}
+@media(max-width:1000px){.weekFigures{grid-template-columns:repeat(2,minmax(0,1fr))}}
