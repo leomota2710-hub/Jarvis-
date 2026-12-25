@@ -119,7 +119,7 @@ test('failures: network, bad key, overload, stop, cut and refused answers', asyn
   for (const [err, code] of [[low, 'credit'], [bad(402), 'credit'], [bad(400), 'request'], [bad(429), 'rate'], [bad(529), 'overloaded']]) {
     m = await harness({ plan: () => { throw err; } }).go(mission()); assert.equal(m.error, code); assert.equal(m.status, 'failed'); if (err === low) assert.equal(m.errorDetail, low.detail);
   }
-  h = harness({ plan: (b, n) => { if (n === 1) throw bad(529); return text(PLAN); } }); m = await h.go(mission()); assert.equal(m.status, 'done');
+  h = harness({ plan: (b, n) => { if (n === 1) throw bad(529); return text(PLAN); } }); m = await h.go(mission()); assert.equal(m.status, 'failed'); assert.equal(h.seen.length,1); assert.ok(m.held>0);
   const abort = new AbortController();
   h = harness({ review: () => { abort.abort(); return text(ok); } }, { signal: abort.signal }); m = await h.go(mission());
   assert.equal(m.status, 'cancelled'); assert.equal(m.tasks[0].result, 'Deliverable'); assert.equal(m.tasks[1].status, 'cancelled'); assert.equal(kinds(h), 'plan agent review');
@@ -128,7 +128,7 @@ test('failures: network, bad key, overload, stop, cut and refused answers', asyn
   assert.deepEqual(m.tasks.map(t => [t.status, t.error]), [['failed', 'refused'], ['cancelled', 'dependency']]); assert.equal(m.status, 'failed');
   h = harness({ report: () => text('half', 'max_tokens') }); m = await h.go(mission()); assert.equal(m.report, ''); assert.equal(m.status, 'partial'); assert.equal(m.error, 'report');
   h = harness({ plan: () => text({ approach: 'Cannot help.', ...none, parts: [] }) }); m = await h.go(mission()); assert.equal(m.error, 'no-tasks');
-  h = harness({ plan: (b, n) => n === 1 ? text('{', 'schema_enforcement_failed') : text(PLAN) }); m = await h.go(mission()); assert.equal(m.status, 'done');
+  h = harness({ plan: (b, n) => n === 1 ? text('{', 'schema_enforcement_failed') : text(PLAN) }); m = await h.go(mission()); assert.equal(m.status, 'failed'); assert.equal(h.seen.length,1);
 });
 test('searches are limited and only for agents that have the tool', async () => {
   let searches = 0;
@@ -161,12 +161,13 @@ test('storage: the queue keeps its terms, waits its turn and survives a restart'
     assert.equal(c('core-mission-create', p).error, 'approval', 'no ceiling, no automatic start'); assert.equal(c('company-settings', { ceiling: 1 }).ok, true);
     assert.equal(c('core-mission-create', { ...p, to: 'team:ghost' }).error, 'invalid'); assert.equal(c('core-mission-create', { ...p, to: 'ghost' }).error, 'invalid');
     const first = c('core-mission-create', p).mission, second = c('core-mission-create', p).mission;
-    assert.equal(first.status, 'running'); assert.equal(second.status, 'queued'); assert.equal(second.runToken, undefined); assert.equal(c('core-mission-start', { id: second.id }).error, 'busy');
+    assert.equal(first.status, 'running'); assert.equal(second.status, 'queued'); assert.equal(second.runToken, undefined); assert.equal(c('core-mission-start', { id: second.id, confirmed:true }).error, 'busy');
     assert.equal(c('core-mission-save', { mission: { ...first, status: 'done', spent: 0.4, held: 0, to: 'scout' } }).ok, true); assert.equal(c('core-list').missions.find(m => m.id === first.id).to, 'team:content');
     db.close(); db = M.createStore(at); assert.equal(c('core-list').missions.find(m => m.id === second.id).status, 'queued');
-    const run = c('core-mission-start', { id: second.id }); assert.ok(run.ok && run.mission.runToken);
+    assert.equal(c('core-mission-start',{id:second.id}).error,'approval');
+    const run = c('core-mission-start', { id: second.id, confirmed:true }); assert.ok(run.ok && run.mission.runToken);
     assert.equal(c('core-mission-save', { mission: { ...run.mission, status: 'done', spent: 0.4 } }).ok, true);
-    assert.equal(c('core-mission-create', p).error, 'ceiling'); assert.equal(c('core-mission-create', { ...p, confirmed: true }).error, 'ceiling');
+    assert.equal(c('core-mission-create', p).error, 'ceiling'); assert.equal(c('core-mission-create', { ...p, confirmed: true }).error, 'ceiling'); assert.equal(c('core-mission-create', { ...p, over: true }).error, 'ceiling');
     assert.equal(c('core-mission-remove', { id: first.id }).ok, true); assert.ok(Math.abs(c('company-get').spent - 0.8) < 1e-9, 'deleting gives no money back');
   } finally { db.close(); fs.rmSync(at, { recursive: true, force: true }); }
 });
