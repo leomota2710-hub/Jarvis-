@@ -2,7 +2,7 @@
 
 ## v0.43.0 — 25/12/2026
 
-Em pull request. Pedido do fundador: a interface acompanha a conversa, com um modo de foco e um modo
+Na `main` pelo PR #16. Pedido do fundador: a interface acompanha a conversa, com um modo de foco e um modo
 de gravação. Inclui a v0.42.1.
 
 - **Notícias em cena:** pedidas por texto ou voz, abrem uma Terra holográfica com luzes nos lugares
@@ -33,7 +33,7 @@ de gravação. Inclui a v0.42.1.
 
 ## v0.42.1 — 25/12/2026
 
-Em pull request. Correção de um achado do ChatGPT no PR #12.
+Na `main`, dentro da v0.43.0. Correção de um achado do ChatGPT no PR #12.
 
 - **Ordem a um agente na conversa ao vivo:** o app compara o que o modelo de voz escreveu com a
   transcrição do que o usuário disse. Se agente, tarefa, números e negações batem, começa sem

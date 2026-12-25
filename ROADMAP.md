@@ -17,18 +17,18 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 - [ ] v0.37.0: briefing personalizado, Gmail, projetos e treinos (na `main`; falta confirmar cada item no Mac)
 
 - [ ] v0.42.0: menos pedidos de autorização (na `main`; o fundador aprovou, sem detalhar cada item)
-- [ ] v0.42.1: ordem por voz igual ao que o usuário disse (achado do PR #12; em pull request, Claude)
+- [ ] v0.42.1: ordem por voz igual ao que o usuário disse (achado do PR #12; na `main`, dentro da v0.43.0)
 - [ ] Revisão independente das versões da `main` listadas em `HANDOFF.md` (ChatGPT; v0.39.0 e v0.41.0 no PR #12)
 
 ## Próximas fases
 
 2. **Experiência cinematográfica:** demonstração de 60 segundos com notícias por voz.
    - [ ] v0.34.0: voz que age e notícias explicadas (na `main`; falta revisão e confirmar no Mac)
-   - [ ] v0.43.0: notícias em cena, relatório, Lock In com Spotify e modo de gravação (em pull request; falta testar no Mac)
+   - [ ] v0.43.0: notícias em cena, relatório, Lock In com Spotify e modo de gravação (na `main`; o fundador disse que a lista de teste funcionou, sem detalhar cada item)
    - [ ] Cenas para os outros painéis (saúde, agenda, projetos)
    - [ ] v0.40.1: nova identidade visual, tela inicial no espaço, Health e Legacy redesenhadas (na `main`, dentro da v0.41.0; o fundador relatou que tudo funciona no Mac, sem detalhar cada item)
 3. **Voz e comunicação:** voz feminina britânica, conversa em tempo real e ativação por voz.
-   - [ ] v0.43.0: chamar pelo nome, vozes, conversa que termina sozinha e corridas da semana (em pull request; falta testar no Mac)
+   - [ ] v0.43.0: chamar pelo nome, vozes, conversa que termina sozinha e corridas da semana (na `main`; o fundador disse que a lista de teste funcionou, sem detalhar cada item)
    - [ ] v0.39.0: pedidos em linguagem natural e interrupção da fala (na `main`, dentro da v0.41.0; o fundador relatou que tudo funciona no Mac, sem detalhar cada item)
 4. **Aplicativo nativo para Mac:** ícone, abertura sem Terminal e atualizações simples.
 5. **Estúdio de conteúdo:** agentes de pesquisa, roteiro, edição e análise.

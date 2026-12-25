@@ -4,13 +4,14 @@ Só informações técnicas próprias para um repositório público. A entrega m
 
 ## Onde estamos (25/12/2026): comece por aqui
 
-**`main` é a v0.42.0**, pelo PR #13, com autorização do fundador. É a única versão de produção e a
-base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.41.0, commit `432242c`.
+**`main` é a v0.43.0**, pelo PR #16, com autorização do fundador. É a única versão de produção e a
+base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.42.0, commit `fa9d02a`.
 
 ### O que cada versão recente trouxe
 
 | Versão | Conteúdo | PR |
 | --- | --- | --- |
+| v0.43.0 | Notícias em cena e relatório, Lock In com Spotify, modo de gravação, chamar por "Jarvis", vozes; inclui a v0.42.1 | #16 (inclui #15 e #17) |
 | v0.42.0 | Menos pedidos de autorização: dentro do teto mensal o app não pergunta, e chat, pesquisa e voz contam no teto | #13 |
 | v0.41.0 | Reúne tudo abaixo; a última entrega do agente acompanha a nova ordem | #9 (inclui #8 e #11) |
 | v0.40.x | Novo design, tela inicial no espaço, animação de abertura, Health e Legacy refeitas | #9 |
@@ -20,11 +21,13 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.41.0,
 
 ### O que foi testado
 
-- **Automático:** 126 testes, com `npm test`.
+- **Automático:** 167 testes, com `npm test`.
 - **Electron em Linux, com IA, voz, microfone e Garmin simulados:** telas, autorizações, pausa, teto,
   leitura de pedidos e animação.
 - **No Mac:** em 25/12/2026 o fundador relatou que tudo funciona na v0.41.0. Recebeu a v0.42.0 para
-  testar e autorizou a entrada na `main` ("perfeito"), sem detalhar item por item.
+  testar e autorizou a entrada na `main` ("perfeito"), sem detalhar item por item. Na v0.43.0, disse que
+  a lista de teste funcionou, inclusive Spotify e modo de gravação. A voz ao sair do Lock In foi corrigida
+  depois; ele autorizou a entrada na `main` sem comentar essa correção.
 - **Sem confirmação específica:** interrupção com eco dos alto-falantes, leituras do dia da Garmin
   com chave real, recuperação de cópia cifrada, custo real e desempenho medido no Mac Intel.
 
@@ -32,14 +35,11 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.41.0,
 
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
-| Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` v0.42.0 e rodar `npm test` |
-| Cinematic Mode, Lock In e modo de gravação | Claude, por decisão do fundador em 25/12/2026 | v0.43.0, em pull request. O escopo do PR #14 foi aproveitado; ele não tinha código. Não continue o PR #14 |
-| Voz natural (palavra de ativação, conversa contínua, vozes) | Claude | v0.43.0, em pull request, junto com o Cinematic. Seção própria abaixo |
-| v0.42.1, ordem por voz igual ao que o usuário disse (achados 1 e 2 do PR #12) | Claude | Em pull request, aguardando teste no Mac, revisão e autorização. Não faça em paralelo |
+| Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` v0.43.0 e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
+| Revisão da v0.43.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
 
-A v0.42.1 mexe na ordem por voz em `renderer/app.js` (`order_agents`, `onEvent` e `onUserTranscript` da
-conversa ao vivo), `renderer/voice-tools.js` (`createOrders`) e `renderer/company.js` (`heard`, `named`).
-O PR #12 toca os dois últimos arquivos em outros trechos. O resto está livre.
+O PR #14 (Cinematic e Lock In) foi substituído pela v0.43.0: ele só tinha o escopo, já aproveitado. Não
+continue esse PR. Nenhum trabalho do Claude está em andamento sobre a `main`.
 
 ### Para não fazerem a mesma coisa
 
@@ -52,13 +52,13 @@ O PR #12 toca os dois últimos arquivos em outros trechos. O resto está livre.
 
 ### Falta revisão independente
 
-- **v0.33.1 a v0.38.1, v0.40.x e v0.42.0:** feitas pelo Claude, sem revisão do ChatGPT. Cada seção
-  abaixo diz o que conferir. Comece pela v0.42.0. A v0.39.0 e a v0.41.0 estão no PR #12.
+- **v0.33.1 a v0.38.1, v0.40.x, v0.42.0, v0.42.1 e v0.43.0:** feitas pelo Claude, sem revisão do ChatGPT. Cada seção
+  abaixo diz o que conferir. Comece pela v0.43.0. A v0.39.0 e a v0.41.0 estão no PR #12.
 - **v0.38.2:** feita pelo ChatGPT e revisada pelo Claude. Falta o ChatGPT conferir as correções.
 
 ## v0.43.0: cenas, Lock In e modo de gravação (Claude, 25/12/2026)
 
-**Situação:** em pull request, sobre a v0.42.1 (PR #15). Falta revisão e autorização.
+**Situação:** na `main` desde 25/12/2026, PR #16, com autorização do fundador. Falta revisão.
 
 **Teste no Mac (25/12/2026):** o fundador disse que está bom e que o resto da lista funcionou, inclusive
 Spotify e modo de gravação, sem detalhar item por item. Encontrou um erro: ao sair do Lock In, a voz era
@@ -110,7 +110,8 @@ teto, ou acima dele, usam uma voz do Mac do mesmo tipo e não perguntam. A corre
 
 ## v0.43.0: voz natural e chamar pelo nome (Claude, 25/12/2026)
 
-**Situação:** em pull request, na mesma versão das cenas. Falta teste no Mac, revisão e autorização.
+**Situação:** na `main` desde 25/12/2026, PR #16 (inclui o #17). O fundador disse que a lista de teste
+funcionou no Mac, sem detalhar item por item. Falta revisão.
 
 | Parte | O que faz | Arquivos |
 | --- | --- | --- |
@@ -149,7 +150,7 @@ teto, ou acima dele, usam uma voz do Mac do mesmo tipo e não perguntam. A corre
 
 ## v0.42.1: ordem por voz igual ao que o usuário disse (Claude, 25/12/2026)
 
-**Situação:** em pull request, sobre a `main` v0.42.0 (`fa9d02a`).
+**Situação:** na `main` desde 25/12/2026, dentro da v0.43.0 (PR #16, que inclui o #15).
 
 | Mudança | Motivo | Arquivos |
 | --- | --- | --- |
