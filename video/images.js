@@ -41,8 +41,11 @@ function createLibrary({ fetch: get = fetch } = {}) {
   return {
     async search(query, kind = 'image') {
       const q = String(query || '').replace(/[^\p{L}\p{N} '-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); if (q.length < 2) return [];
-      const json = await ask({ generator: 'search', gsrnamespace: '6', gsrlimit: '40', gsrsearch: q + (kind === 'image' ? ' filetype:bitmap' : ' filetype:audio'), ...props(500) });
-      return readPages(json, kind).slice(0, 9);
+      const type = kind === 'image' ? ' filetype:bitmap' : ' filetype:audio', find = async rule => readPages(await ask({ generator: 'search', gsrnamespace: '6', gsrlimit: '50', gsrsearch: q + type + rule, ...props(500) }), kind);
+      // First the files Commons itself marks as public domain or CC0, then any whose licence says so.
+      const out = await find(' haswbstatement:P6216=Q19652|P275=Q6938433');
+      if (out.length < 9) for (const x of await find('')) if (!out.some(o => o.name === x.name)) out.push(x);
+      return out.slice(0, 9);
     },
     thumb: async item => { const b = await bytes(item.thumb, 3e6); return 'data:' + (b[0] === 0x89 ? 'image/png' : b[0] === 0x52 ? 'image/webp' : 'image/jpeg') + ';base64,' + b.toString('base64'); },
     // Large enough to fill the screen, not the 200-megapixel scan of a museum.

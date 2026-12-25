@@ -31,6 +31,7 @@ test('pauses, hesitations and first tries go; the script spells the words', () =
   const s = speech('Você não precisa de,', 1.2, 'Você não precisa de coragem para começar.', 0.9, 'ééé', 0.8, 'Gete escreveu sobre isso.', 2, 'Primeiro, escolha a hora.', 0.5, 'Qual é a sua hora?');
   const r = Plan.read({ ...s, script: SCRIPT }), line = Plan.timeline(r.sentences, { duration: s.seconds });
   assert.equal(text(r), 'Você não precisa de coragem para começar. Goethe escreveu sobre isso. Primeiro, escolha a hora. Qual é a sua hora?');
+  assert.equal(text(Plan.read({ ...speech('Você não o precisa de coragem para começar.'), script: SCRIPT })), 'Você não precisa de coragem para começar.');
   assert.ok(line.words[0].s < 0.2 && line.seconds < s.seconds - 4);
   for (let i = 1; i < line.words.length; i++) assert.ok(line.words[i].s - line.words[i - 1].e < 0.45, 'a long pause is left');
   // Every cut is a whole frame, in order, and no word is clipped.

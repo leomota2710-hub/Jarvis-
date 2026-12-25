@@ -53,7 +53,8 @@ function cutVoice(from, to, segments) {
 const flat = hdr => hdr ? `,zscale=tin=${hdr === 'hlg' ? 'arib-std-b67' : 'smpte2084'}:min=bt2020nc:pin=bt2020:rin=tv:t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:param=0.6:desat=0:peak=5,zscale=t=bt709:m=bt709:r=tv` : '';
 const fill = (w = W, h = H) => `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=bicubic,crop=${w}:${h}`;
 // Warm and dark with firm contrast, still natural skin.
-const GRADE = "curves=all='0/0 0.12/0.095 0.3/0.255 0.5/0.485 0.75/0.77 1/1',colorbalance=rm=.025:bm=-.02:rh=.01:bh=-.015";
+// A table on the brightness and a small shift of the colours: quick, and enough.
+const X = '((val-16)/219)', GRADE = `lutyuv=y='clip(16+219*(${X}-0.6*${X}*(1-${X})*(0.62-${X})),16,235)':u='val-3':v='val+2'`;
 const n3 = t => +t.toFixed(3);
 
 function pictureOf(asset, i, dur, name) {
@@ -85,7 +86,7 @@ function videoArgs(plan, out, { preset = 'veryfast' } = {}) {
     now = 'o' + i;
   });
   graph.push(`[${now}]${plan.grade ? GRADE + ',' : ''}ass=f=edit.ass:fontsdir=fonts,format=yuv420p[v]`);
-  const loud = 'acompressor=threshold=-21dB:ratio=2.5:attack=8:release=160,loudnorm=I=-13:TP=-1.5:LRA=7,aresample=' + RATE + ',aformat=sample_fmts=fltp:channel_layouts=stereo';
+  const loud = 'acompressor=threshold=-21dB:ratio=2.5:attack=8:release=160,loudnorm=I=-13.5:TP=-1.5:LRA=7,aresample=' + RATE + ',aformat=sample_fmts=fltp:channel_layouts=stereo';
   if (plan.music) {
     args.push('-stream_loop', '-1', '-i', plan.music);
     // The voice pushes the music down; it comes back in the pauses and at the end.
