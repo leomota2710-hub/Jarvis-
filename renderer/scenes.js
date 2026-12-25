@@ -171,9 +171,7 @@ window.JarvisScenes = (() => {
     setOrb('idle', recording() ? 'Showcase' : 'Systems online');
     if (timeUp) playChime();
     addMsg('assistant', line); remember('assistant', hidden || !s.reminders.length && !s.agents.length ? line : line.split('. ').slice(0, 2).join('. '));
-    // Asked by voice, or with spoken replies on, it is his usual voice; otherwise the Mac's, which is free.
-    const usual = voice || settings.speakReplies;
-    if (!JarvisLockIn.active()) await speak(line, true, usual ? {} : { systemOnly: true });
+    if (!JarvisLockIn.active()) await speak(line, true, { unasked: !voice });
     for (const run of s.later) { try { run(); } catch (err) { console.warn('Held item failed:', err); } }
     announceBridgeResults(); void refreshRinging();
     return { ok: true, opened: 'home', message: line };

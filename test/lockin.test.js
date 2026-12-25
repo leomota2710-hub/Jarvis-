@@ -57,3 +57,10 @@ test('quiet: Do Not Disturb only through both of his own shortcuts', async () =>
   assert.equal((await q2.macFocus(true)).ok, true); assert.deepEqual(both.calls.at(-1), ['run', ON]);
   await q2.macFocus(false); assert.deepEqual(both.calls.at(-1), ['run', OFF]);
 });
+
+test('what he says unasked keeps the chosen voice, and never opens a question about money', () => {
+  const read = f => require('node:fs').readFileSync(require('node:path').join(__dirname, '../renderer', f), 'utf8');
+  const app = read('app.js');
+  assert.doesNotMatch(app + read('scenes.js'), /systemOnly/);
+  assert.match(app, /if\(unasked&&room==='approval'&&!inVoiceSession\)paidOff=true;\s+else if\(room==='approval'/);
+});

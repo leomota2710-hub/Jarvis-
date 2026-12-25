@@ -27,6 +27,8 @@ de gravação. Inclui a v0.42.1.
 - **Custo da conversa longa:** as partes mais antigas deixam de ser reenviadas a cada resposta.
 - **Voz e telas juntas:** pedir as notícias falando também abre a Terra; na gravação, os números de saúde
   não são ditos; no Lock In, um ponto verde mostra que o microfone espera o nome.
+- **Uma voz só:** a saída do Lock In, lembretes, timers e o briefing automático falam com a voz escolhida,
+  dentro do teto mensal.
 - **Corrigido:** desde a v0.40 o modo Showcase empurrava o JARVIS e os painéis para fora da janela.
 
 ## v0.42.1 — 25/12/2026

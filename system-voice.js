@@ -14,7 +14,9 @@ function createSystemVoice({platform=process.platform,spawnImpl=spawn}={}){
    if(!text||text.length>4000)return {ok:false,error:'Invalid speech text'};
    stop();const gen=generation;
    const args=['-r',payload.deep===false?'185':'160','-f','-'];
-   const preferred=payload.feminine===true?(payload.lang==='pt'?'Luciana':'Kate'):(payload.lang==='pt'?'Felipe':'Daniel');
+   // Most Macs lack the first choice, and the default voice may be a man: keep to the
+   // same kind of voice for as long as one is installed.
+   const names=payload.feminine===true?(payload.lang==='pt'?['Luciana','Joana']:['Kate','Serena','Moira','Karen','Samantha']):(payload.lang==='pt'?['Felipe']:['Daniel']);
    function run(a){
      return new Promise(resolve=>{
        if(gen!==generation)return resolve({ok:false,cancelled:true});
@@ -31,9 +33,11 @@ function createSystemVoice({platform=process.platform,spawnImpl=spawn}={}){
        }catch{finish({ok:false,error:'System speech unavailable'});}
      });
    }
-   const first=await run(['-v',preferred,...args]);
-   if(first.ok||first.cancelled||gen!==generation)return first;
-   // Named voice may not be installed; macOS default still speaks.
+   for(const name of names){
+     const r=await run(['-v',name,...args]);
+     if(r.ok||r.cancelled||gen!==generation)return r;
+   }
+   // None of them is installed; macOS default still speaks.
    return run(args);
  }
  return {speak,stop};

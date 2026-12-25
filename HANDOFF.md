@@ -58,7 +58,13 @@ O PR #12 toca os dois últimos arquivos em outros trechos. O resto está livre.
 
 ## v0.43.0: cenas, Lock In e modo de gravação (Claude, 25/12/2026)
 
-**Situação:** em pull request, sobre a v0.42.1 (PR #15). Falta teste no Mac, revisão e autorização.
+**Situação:** em pull request, sobre a v0.42.1 (PR #15). Falta revisão e autorização.
+
+**Teste no Mac (25/12/2026):** o fundador disse que está bom e que o resto da lista funcionou, inclusive
+Spotify e modo de gravação, sem detalhar item por item. Encontrou um erro: ao sair do Lock In, a voz era
+masculina. Corrigido: a fala de saída, lembretes, timers e o briefing automático usavam a voz do Mac, que
+cai na voz padrão quando a escolhida não está instalada. Agora usam a voz da conversa dentro do teto. Sem
+teto, ou acima dele, usam uma voz do Mac do mesmo tipo e não perguntam. A correção ainda não foi testada no Mac.
 
 | Parte | O que faz | Arquivos |
 | --- | --- | --- |
@@ -92,7 +98,7 @@ O PR #12 toca os dois últimos arquivos em outros trechos. O resto está livre.
 
 ### Limites
 
-- Não testado: Spotify real, permissão do macOS, atalhos de foco, voz real e desempenho no Mac Intel.
+- Sem resultado específico: atalhos de foco, custo real e desempenho medido no Mac Intel.
 - O app não filtra o que uma pessoa mostra de propósito na gravação, nem avisos de outros apps.
 - Só as notícias têm cena própria. Os outros painéis abrem como antes, pelo mesmo caminho.
 

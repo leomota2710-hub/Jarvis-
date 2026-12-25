@@ -623,11 +623,11 @@ function speakViaSynthesis(text) {
     const wantPt=lastLang==='pt';
     const preferred = wantPt ? /pt[-_]BR/i : /en[-_]GB/i;
     const names = feminineVoice()
-      ? (wantPt ? /luciana|fernanda|flo|sandy|shelley/i : /kate|serena|stephanie|martha|flo|sandy|shelley/i)
+      ? (wantPt ? /luciana|fernanda|flo|sandy|shelley/i : /kate|serena|stephanie|martha|flo|sandy|shelley|moira|karen|samantha/i)
       : (wantPt ? /felipe|ricardo|jo[aã]o|pedro|edy|eddy/i : /daniel|oliver|arthur|george|\bmale|eddy/i);
     const language = wantPt ? /^pt/i : /^en/i;
     u.voice = voices.find(v => preferred.test(v.lang) && names.test(v.name)) ||
-      voices.find(v => preferred.test(v.lang)) || voices.find(v => language.test(v.lang) && names.test(v.name)) ||
+      voices.find(v => language.test(v.lang) && names.test(v.name)) || voices.find(v => preferred.test(v.lang)) ||
       voices.find(v => language.test(v.lang)) || null;
     u.lang = u.voice ? u.voice.lang : (wantPt ? 'pt-BR' : 'en-GB');
     u.pitch = deepVoiceOn()?0.62:1; u.rate = deepVoiceOn()?0.86:1;
@@ -784,7 +784,10 @@ async function speak(text, force, turnOpts) {
   if (chunks.length > 1) longReports++;
   const abort = speakAbort = new AbortController();
   const turn = { gen: ++speakGen, left: chunks.length, now: '', label: (turnOpts && turnOpts.label) || 'Speaking' }; // only the latest speak() unducks/resets
-  let interruptible = !turnOpts?.bridge && (String(text).length > 80 || heldTurns.length > 0);
+  // unasked: he speaks first (a reminder, the end of Lock In). His usual voice inside the
+  // ceiling; otherwise the Mac's, because a question about money would come from nowhere.
+  const unasked = turnOpts?.unasked === true;
+  let interruptible = !turnOpts?.bridge && !unasked && (String(text).length > 80 || heldTurns.length > 0);
   if (wakeMusicPlayer) wakeMusicPlayer.duck(true); // music beds under the voice
   speakingNow = true;
   let speakFailed = false;
@@ -793,23 +796,23 @@ async function speak(text, force, turnOpts) {
   setTalk((voiceLoop && voiceLoop.active) || classicStarting ? '⏹ Stop conversation' : '🎙 Talk');
   try {
     const cloudKey=JarvisBrain.normalizeKeys(settings.keys).keys.openai;
-    const systemOnly=turnOpts?.systemOnly===true;
     const inVoiceSession=classicStarting||voiceLoop.active||!!heldTurns[0]?.paid; // approved when the session, or the reply he interrupted, started
     const freeVoice=localVoiceSettings().enabled;
     // Inside his monthly ceiling the paid voice simply speaks. Above it, the free Mac
     // voice takes over instead of a question, unless he already agreed to go on.
-    const room=!systemOnly&&cloudKey?await paidRoom(JarvisVoice.speechCost(String(text).length)):'';
+    const room=cloudKey?await paidRoom(JarvisVoice.speechCost(String(text).length)):'';
     if (!await stillMine(turn)) return;
     let paidOff=room==='ceiling'&&!overApproved();
     if(paidOff&&!freeVoice)noteCeilingVoice();
-    if(room==='approval'&&!inVoiceSession&&!freeVoice&&!(turnOpts?.chat&&chatApproved===chatScope())){
+    if(unasked&&room==='approval'&&!inVoiceSession)paidOff=true;
+    else if(room==='approval'&&!inVoiceSession&&!freeVoice&&!(turnOpts?.chat&&chatApproved===chatScope())){
       const p=JarvisRealtime.PRICES[JarvisRealtime.MODELS[0]];
       paidOff=!confirm('Use paid voice to read this text? Mini listed audio output: $'+p.audioOut+' per million audio tokens, plus text input. Actual total varies.'+(hearsOver()?' If you speak over it, that clip is transcribed by OpenAI; unit price not verified.':'')+' Cancel uses the Mac system voice.');
     }
     // The local voice is free, so it does not ask. If it fails outside an approved
     // session, the Mac system voice takes over instead of the paid one.
-    const key=systemOnly||paidOff||(freeVoice&&!inVoiceSession)?'':cloudKey;
-    let localVoice=systemOnly?{enabled:false}:localVoiceSettings();
+    const key=paidOff||(freeVoice&&!inVoiceSession)?'':cloudKey;
+    let localVoice=localVoiceSettings();
     turn.paid=!!key;
     // Being spoken over costs a transcription: only inside the ceiling or where he approved one.
     interruptible=interruptible&&(!!key||room==='ok'||inVoiceSession||chatApproved===chatScope());
@@ -3036,7 +3039,7 @@ function timerAlarm(timer) {
   addMsg('assistant', line);
   history.push({ role: 'assistant', content: line });
   history = history.slice(-60); store.set('history', history);
-  speak(line, true,{systemOnly:true});
+  speak(line, true,{unasked:true});
   window.jarvisAPI?.notify?.(line, 'reminder').catch(() => {});
   // Done card leaves on its own after a minute if not dismissed.
   setTimeout(() => {
@@ -4086,7 +4089,7 @@ async function runBriefing(lang, opts) {
   addMsg('assistant', spokenBriefing);
   if (realtimeActive) return; // the live voice speaks from its own tool
   setOrb('speaking', ident.labelSpeaking);
-  const speechOk = await speak(spokenBriefing, true, { label: ident.labelSpeaking, endLabel: ident.labelStandby, systemOnly: opts?.auto === true }); // spoken, typed or voice
+  const speechOk = await speak(spokenBriefing, true, { label: ident.labelSpeaking, endLabel: ident.labelStandby, unasked: opts?.auto === true }); // spoken, typed or voice
   if (speechOk !== false) setOrb('idle', ident.labelStandby); // keep voice-failure label visible
 }
 
@@ -4149,7 +4152,7 @@ async function reminderRang(rang) {
   if (realtimeActive && realtimeClient) return; // local alert/card only, no unsolicited paid turn
   // The card, the sound and the Mac alert are enough while he is recording
   // or JARVIS is already talking.
-  else if (!speakingNow && !(recorder && recorder.state === 'recording')) await speak(line, true,{systemOnly:true});
+  else if (!speakingNow && !(recorder && recorder.state === 'recording')) await speak(line, true,{unasked:true});
 }
 window.jarvisAPI?.onReminder?.(rang => { if (Array.isArray(rang) && rang.length) void reminderRang(rang); });
 void refreshRinging();
