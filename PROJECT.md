@@ -9,7 +9,7 @@ ficam no Mac do fundador e em um repositório privado separado.
 1. Implementado não é o mesmo que comprovado. Só o teste no Mac real confirma
    provedores, voz, Garmin, sincronização e desempenho.
 2. Nenhuma atualização apaga, substitui ou reinicia a memória.
-3. Ações pagas, externas ou irreversíveis exigem aprovação explícita.
+3. O teto mensal da Ficha é a aprovação do fundador para o gasto com IA que cabe nele. Gasto acima do teto, envio para fora e ações irreversíveis exigem aprovação explícita.
 4. O MacBook Pro Intel atual é a referência de desempenho.
 
 ## Arquitetura

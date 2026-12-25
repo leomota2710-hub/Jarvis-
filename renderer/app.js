@@ -198,7 +198,7 @@ function refreshCostMeter(lastCostUsd) {
     : 'cost: —';
   const meter = $('#costMeter');
   if (meter && parts.length) meter.textContent =
-    'Estimated spend so far (chat, briefing, research, council and voice; microphone transcription logged, price unknown) — ' + parts.join(' · ') +
+    'Estimated spend so far (chat, briefing, research, council and voice; microphone transcription at list price) — ' + parts.join(' · ') +
     '. Estimates from token counts and list prices; your provider balance is the truth. ' +
     'Auto uses the cheapest brain for quick/personal messages, Claude for reasoning/writing/code.';
 }
@@ -688,8 +688,11 @@ async function clipWords(frames) {
   setOrb('thinking', lastLang === 'pt' ? 'Entendendo…' : 'Transcribing…');
   try {
     const blob = new Blob([JarvisReadAloud.pcmToWav(frames)], { type: 'audio/wav' });
-    const r = await JarvisVoice.transcribeAudio({ blob, apiKey: JarvisBrain.normalizeKeys(settings.keys).keys.openai, timeoutMs: 15000 });
-    recordUsage('transcription', r.modelUsed, r.usage ? JarvisIntelligence.parseUsage('openai', { usage: r.usage }) : null, null);
+    const seconds = (blob.size - 44) / 2 / JarvisBargeIn.RATE;
+    const hold = await allow({ use: true, usd: JarvisVoice.transcribeCost('', seconds) }, over => !over || overApproved());
+    if (!hold) return '';
+    const r = await metered(hold, () => JarvisVoice.transcribeAudio({ blob, apiKey: JarvisBrain.normalizeKeys(settings.keys).keys.openai, timeoutMs: 15000 }), x => JarvisVoice.transcribeCost(x.modelUsed, seconds));
+    recordUsage('transcription', r.modelUsed, r.usage ? JarvisIntelligence.parseUsage('openai', { usage: r.usage }) : null, JarvisVoice.transcribeCost(r.modelUsed, seconds));
     return r.text;
   } catch (err) { recordUsage('transcription', 'unknown', null, null); console.warn('Interruption not transcribed:', JarvisBrain.redactSecrets(String(err && err.message))); return ''; }
 }
@@ -787,20 +790,26 @@ async function speak(text, force, turnOpts) {
   setTalk((voiceLoop && voiceLoop.active) || classicStarting ? '⏹ Stop conversation' : '🎙 Talk');
   try {
     const cloudKey=JarvisBrain.normalizeKeys(settings.keys).keys.openai;
-    let systemOnly=turnOpts?.systemOnly===true;
+    const systemOnly=turnOpts?.systemOnly===true;
     const inVoiceSession=classicStarting||voiceLoop.active||!!heldTurns[0]?.paid; // approved when the session, or the reply he interrupted, started
     const freeVoice=localVoiceSettings().enabled;
-    if(!systemOnly&&cloudKey&&!inVoiceSession&&!freeVoice&&!(turnOpts?.chat&&chatApproved===chatScope())){
+    // Inside his monthly ceiling the paid voice simply speaks. Above it, the free Mac
+    // voice takes over instead of a question, unless he already agreed to go on.
+    const room=!systemOnly&&cloudKey?await paidRoom(JarvisVoice.speechCost(String(text).length)):'';
+    if (!await stillMine(turn)) return;
+    let paidOff=room==='ceiling'&&!overApproved();
+    if(paidOff&&!freeVoice)noteCeilingVoice();
+    if(room==='approval'&&!inVoiceSession&&!freeVoice&&!(turnOpts?.chat&&chatApproved===chatScope())){
       const p=JarvisRealtime.PRICES[JarvisRealtime.MODELS[0]];
-      systemOnly=!confirm('Use paid voice to read this text? Mini listed audio output: $'+p.audioOut+' per million audio tokens, plus text input. Actual total varies.'+(hearsOver()?' If you speak over it, that clip is transcribed by OpenAI; unit price not verified.':'')+' Cancel uses the Mac system voice.');
+      paidOff=!confirm('Use paid voice to read this text? Mini listed audio output: $'+p.audioOut+' per million audio tokens, plus text input. Actual total varies.'+(hearsOver()?' If you speak over it, that clip is transcribed by OpenAI; unit price not verified.':'')+' Cancel uses the Mac system voice.');
     }
     // The local voice is free, so it does not ask. If it fails outside an approved
     // session, the Mac system voice takes over instead of the paid one.
-    const key=systemOnly||(freeVoice&&!inVoiceSession)?'':cloudKey;
+    const key=systemOnly||paidOff||(freeVoice&&!inVoiceSession)?'':cloudKey;
     let localVoice=systemOnly?{enabled:false}:localVoiceSettings();
     turn.paid=!!key;
-    // Being spoken over costs a transcription: only where he approved one.
-    interruptible=interruptible&&(!!key||inVoiceSession||chatApproved===chatScope());
+    // Being spoken over costs a transcription: only inside the ceiling or where he approved one.
+    interruptible=interruptible&&(!!key||room==='ok'||inVoiceSession||chatApproved===chatScope());
     const voiceInstructions = turnOpts?.identity ? JarvisVoice.ttsInstructions({personality:settings.personality,formalPersona:settings.formalPersona,replyLanguage:settings.replyLanguage,feminine:feminineVoice(),serious:true}) + ' This is the ceremonial introduction. Read every sentence to the end. Use deliberate dramatic pauses between sentences, ' + (feminineVoice() ? 'a warm mezzo' : 'a dark warm bass-baritone') + ', restrained power and gravity, not a growl or robotic effect.' : undefined;
     let fallbackNoted = false; // honest status note once per reply
     const noteFallback = (note) => {
@@ -813,17 +822,20 @@ async function speak(text, force, turnOpts) {
     for (const chunk of chunks) {
       if (!await stillMine(turn)) return; // superseded or User tapped stop
       turn.now = (turn.now + ' ' + chunk).slice(-2000); turn.left--;
-      if (key || localVoice.enabled) {
+      const hold = key ? await allow({ use: true, usd: JarvisVoice.speechCost(chunk.length) }, over => !over || overApproved()) : null;
+      if (hold && !await stillMine(turn)) { await settle(hold, 0); return; }
+      if (hold || localVoice.enabled) {
         try {
           // Local voice first when enabled; OpenAI fallback carries
           // fallbackNote. No key + local works = spoken, no key sent.
-          const r = await JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, apiKey: key, signal: abort.signal,
+          const r = await metered(hold, () => JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, apiKey: hold ? key : '', signal: abort.signal,
             localVoice, localSynthesize: localSynthesizeViaMain,
             voice: JarvisVoice.normalizeVoiceProfile(settings.realtimeVoiceName),
             instructions: voiceInstructions,
             personality: settings.personality, formalPersona: settings.formalPersona,
             replyLanguage: settings.replyLanguage,
-            serious: turnOpts && turnOpts.serious !== undefined ? turnOpts.serious : undefined });
+            serious: turnOpts && turnOpts.serious !== undefined ? turnOpts.serious : undefined }),
+            x => x.provider === 'openai' ? JarvisRealtime.costForUsage(x.modelUsed, x.usage) : 0);
           if (r.provider === 'openai')
             recordVoiceUsage(r.usage, r.modelUsed, JarvisRealtime.costForUsage(r.modelUsed, r.usage));
           if (!await stillMine(turn)) return; // newer speak owns the voice now
@@ -936,14 +948,13 @@ async function ask(text, opts) {
     const serious = (typeof JarvisPersonality !== 'undefined')
       ? JarvisPersonality.detectSensitiveTurn(text) : false;
     const selected=JarvisBrain.chooseBrain(text,settings);
-    // A running voice session was approved at its start: a dialog on every
-    // sentence would end the hands-free conversation.
-    if(!selected.demo&&!(opts?.voice&&voiceLoop.active)&&!approveChat(text)){
+    const hold=selected.demo?null:await allow(textUse(selected,[history,notes]),over=>approveTurn(text,opts,over));
+    if(!selected.demo&&!hold){
       history=history.filter(m=>m!==userTurn);addMsg('assistant','Request cancelled before sending.');setOrb('idle','Systems online');return;
     }
     voidFlow('Context prepared · requesting response');
-    const r = await JarvisBrain.callBrainRouted({ text, settings, history,
-      vaultNotes: notes, serious, contextMeta: ctx });
+    const r = await metered(hold, () => JarvisBrain.callBrainRouted({ text, settings, history,
+      vaultNotes: notes, serious, contextMeta: ctx }), x => x.costUsd);
     voidFlow(r.demo?'Demo response ready':'Response received');
     if (r.modelUsed && r.fellBackFrom) {
       r.text += '\n\n(Model ' + r.fellBackFrom + ' unavailable; this reply used ' + r.modelUsed + '. Saved model unchanged.)';
@@ -1055,7 +1066,7 @@ if (composerMic) composerMic.addEventListener('click', () => $('#talkBtn').click
 // spoken reply (STATUS: SPEAKING) -> auto-listen again, hands-free.
 // Tap Talk again to stop. Silence detection ends each utterance.
 let recorder = null, recStream = null, recChunks = [], recTimer = null, transcribing = false;
-let recordingDucked = false, recordingGeneration=0;
+let recordingDucked = false, recordingGeneration=0, recStarted=0;
 let vadCtx = null, vadTimer = null;
 function setTalk(label) {
   const b=$('#talkBtn'),active=!/Talk$/.test(label);
@@ -1072,8 +1083,11 @@ function activationGreeting(){
 }
 async function startClassicTalk(){
   if(classicStarting||voiceLoop.active||realtimeActive)return;
-  if(!confirm('Start classic voice? Microphone transcription uses OpenAI; its unit price is not verified in this build. Replies and reading aloud use paid APIs if configured. Continue?'))return;
   classicStarting=true;const gen=++classicStartGen;
+  const grant=await approveVoice(()=>lastLang==='pt'?'Iniciar a voz clássica? A OpenAI transcreve o microfone (cerca de US$ 0,0045 por minuto). Respostas e leitura em voz alta usam APIs pagas, se configuradas.':'Start classic voice? OpenAI transcribes the microphone (about $0.0045 a minute). Replies and reading aloud use paid APIs if configured.');
+  if(gen!==classicStartGen)return;
+  if(!grant){classicStarting=false;return;}
+  voiceOver=grant.over;
   setTalk('Stop conversation');
   const greeting=activationGreeting();
   addMsg('assistant',greeting);
@@ -1136,12 +1150,15 @@ async function finishRecording() {
   transcribing = true;
   voiceLoop.setPhase('thinking');
   setOrb('thinking', 'Transcribing…'); setTalk('⏹ Stop conversation');
+  const seconds = recStarted ? (Date.now() - recStarted) / 1000 : 60; recStarted = 0;
   const blob = new Blob(recChunks, { type: rec.mimeType || 'audio/webm' });
   recChunks = [];
   try {
     const key = JarvisBrain.normalizeKeys(settings.keys).keys.openai;
-    let r;try {r = await JarvisVoice.transcribeAudio({ blob, apiKey: key });} catch(err){recordUsage('transcription','unknown',null,null);throw err;}
-    recordUsage('transcription',r.modelUsed,r.usage?JarvisIntelligence.parseUsage('openai',{usage:r.usage}):null,null);
+    const hold=await allow({use:true,usd:JarvisVoice.transcribeCost('',seconds)},over=>!over||overApproved()||approveChat('',true));
+    if(!hold)throw new Error(JarvisHQ.errorText('ceiling',lastLang));
+    let r;try {r = await metered(hold,()=>JarvisVoice.transcribeAudio({ blob, apiKey: key }),x=>JarvisVoice.transcribeCost(x.modelUsed,seconds));} catch(err){recordUsage('transcription','unknown',null,null);throw err;}
+    recordUsage('transcription',r.modelUsed,r.usage?JarvisIntelligence.parseUsage('openai',{usage:r.usage}):null,JarvisVoice.transcribeCost(r.modelUsed,seconds));
     await ask(r.text, { voice: true }); // reply caption + spoken aloud
     transcribing = false;
     if (voiceLoop.active) {
@@ -1211,7 +1228,7 @@ async function startRecording() {
   recorder.ondataavailable = (e) => { if (e.data && e.data.size) recChunks.push(e.data); };
   recorder.onstop = () => { stopTracks(); finishRecording(); };
   recorder.onerror = () => { stopTracks(); recorder = null; voiceLoop.fail(); setTalk('🎙 Talk'); setOrb('idle', 'Mic error — type instead'); };
-  try { recorder.start(); } catch (err) {
+  try { recorder.start(); recStarted = Date.now(); } catch (err) {
     recorder = null; stopTracks(); voiceLoop.fail(); setTalk('🎙 Talk');
     setOrb('idle', 'Mic unavailable — type instead');
     addMsg('assistant', 'Microphone error: ' + (err.message || err) + '. Type to me instead' + JarvisUser.you() + '.');
@@ -1257,13 +1274,15 @@ async function startRealtime() {
   const key = JarvisBrain.normalizeKeys(settings.keys).keys.openai;
   if (!key || typeof JarvisRealtime === 'undefined') return false;
   if (realtimeActive || realtimeStarting) return true; // double-tap guard
-  const rates=JarvisRealtime.PRICES,mini=rates[JarvisRealtime.MODELS[0]],full=rates[JarvisRealtime.MODELS[1]];
-  if(!confirm('Start paid live voice? Listed audio prices per million tokens: $'+mini.audioIn+' input / $'+mini.audioOut+' output (mini); fallback $'+full.audioIn+' / $'+full.audioOut+'. Text and transcription may also be billed. Total varies; this is not a spending cap.'))return true;
   realtimeStarting = true;
-  setTalk('Stop conversation');
-  setOrb('thinking','Connecting voice…');
   const gen = ++realtimeGen;
   try {
+    const rates=JarvisRealtime.PRICES,mini=rates[JarvisRealtime.MODELS[0]],full=rates[JarvisRealtime.MODELS[1]];
+    const grant = await approveVoice(() => (lastLang === 'pt' ? 'Iniciar a conversa ao vivo paga? Preço do áudio por milhão de tokens: US$ ' : 'Start paid live voice? Listed audio prices per million tokens: $') + mini.audioIn + (lastLang === 'pt' ? ' entrada / US$ ' : ' input / $') + mini.audioOut + (lastLang === 'pt' ? ' saída (mini); reserva US$ ' : ' output (mini); fallback $') + full.audioIn + ' / ' + full.audioOut + '.');
+    if (gen !== realtimeGen || !grant) return true;
+    let heardFrom = null, heardSeconds = 0;
+    setTalk('Stop conversation');
+    setOrb('thinking','Connecting voice…');
     stopSpeaking(); // classic TTS must not echo into the realtime mic
     if (window.jarvisAPI && window.jarvisAPI.requestMic) {
       const perm = await window.jarvisAPI.requestMic().catch(() => null);
@@ -1296,8 +1315,13 @@ async function startRealtime() {
       history: history.slice(-12),
       tools: JarvisVoiceTools.DEFINITIONS,
       onToolCall: (name, args) => runVoiceTool(name, args),
-      onUsage: recordVoiceUsage,
-      onEvent: ev => { if (ev.type === 'input_audio_buffer.speech_started') { voiceRead = ''; voiceTurn = { said: '', batch: { carded: false } }; } },
+      onUsage: (usage, model, cost) => { recordVoiceUsage(usage, model, cost); void chargeLive(client, cost ?? JarvisRealtime.highestCost(usage), grant.over); },
+      onEvent: ev => {
+        // Each thing he says is also transcribed, billed by the minute.
+        if (ev.type === 'input_audio_buffer.speech_started') heardFrom = ev.audio_start_ms;
+        if (ev.type === 'input_audio_buffer.speech_stopped' && Number.isFinite(ev.audio_end_ms - heardFrom)) heardSeconds = (ev.audio_end_ms - heardFrom) / 1000;
+        if (ev.type === 'conversation.item.input_audio_transcription.completed') void chargeLive(client, JarvisVoice.transcribeCost('', ev.usage?.seconds || heardSeconds), grant.over);
+        if (ev.type === 'input_audio_buffer.speech_started') { voiceRead = ''; } },
       onInterrupted: (said, playedMs) => {
         spokenOver = said;
         const rest = JarvisBargeIn.unheard(said, playedMs);
@@ -1324,7 +1348,6 @@ async function startRealtime() {
           }
           spokenOver = ''; liveEchoes = 0;
           applyLanguageRequest(clean);
-          voiceTurn.said = clean;
           const spoken = readOrder(clean);
           // An unsure one is left to the voice, whose order shows a card first.
           if (spoken && spoken.sure !== false) {
@@ -1528,6 +1551,15 @@ async function startRealtime() {
     }
     return true;
   } finally { realtimeStarting = false; }
+}
+// The live voice is priced after each reply. When the ceiling is used up it ends the
+// conversation, and only his yes to a new question starts one above it.
+async function chargeLive(client, usd, over) {
+  const r = await mnemonicCall('company-spend', { usd });
+  if (!r.ok || r.left === null || r.left > 0 || over || !realtimeActive || realtimeClient !== client) return;
+  stopRealtime(true);
+  addMsg('assistant', (lastLang === 'pt' ? 'Encerrei a conversa ao vivo' + sirWord() + ': o teto de gasto com IA foi atingido. Toque em Talk se quiser continuar acima dele, ou mude o teto na Ficha.'
+    : 'I ended the live conversation' + sirWord() + ': the AI spending ceiling was reached. Tap Talk to go on above it, or change the ceiling on the Card.'));
 }
 function stopRealtime(quiet) {
   realtimeGen++; // invalidate any in-flight start
@@ -2056,40 +2088,103 @@ function powerCostSuffix(r, pt) {
     (typeof JarvisIntelligence !== 'undefined'
       ? JarvisIntelligence.formatCost(r.costUsd) : 'cost unknown');
 }
-// The founder's choice (2026-12-25): the chat asks once each time the app opens.
-// It covers typed messages, reading a command and reading the reply aloud.
-// Research, council, screenshots, missions and live voice still ask by themselves.
-// Kept in memory only, and asked again if the connected brains or the voice change.
-let chatApproved = '';
-const chatScope = () => JSON.stringify([JarvisBrain.connectedBrains(settings).slice().sort(), readsAloudPaid(), hearsOver()]);
+// ---- Paid requests ----
+// The founder's choice (2026-12-25): inside his monthly ceiling JARVIS works without
+// asking, also after it is reopened. Every paid request is charged to the ceiling
+// before it is sent and corrected afterwards. It asks only above the ceiling, without
+// one, or for a brain whose price is unknown.
+// approve(over): his answer. Returns the charge, or null when he said no.
+async function allow(use, approve) {
+  let grant = {};
+  for (let i = 0; i < 3; i++) {
+    const hold = await mnemonicCall('company-task-start', { ...use, ...grant });
+    if (hold.ok) return hold;
+    const counted = hold.error === 'approval' || hold.error === 'ceiling', over = hold.error === 'ceiling';
+    // Local storage did not open: his answer decides, and nothing can be counted.
+    if (!counted && grant.confirmed) return { ok: true };
+    if (!approve(over)) return null;
+    if (!counted) return { ok: true };
+    grant = { confirmed: true, over: over || grant.over === true };
+  }
+  return null;
+}
+async function settle(hold, cost) { if (hold?.id) await mnemonicCall('company-task-finish', { id: hold.id, cost }); }
+// Refused before any work costs nothing. Anything uncertain stays charged.
+async function metered(hold, run, costOf) {
+  let r;
+  try { r = await run(); }
+  catch (err) { await settle(hold, [400, 401, 403, 404, 429].includes(err?.status) || navigator.onLine === false ? 0 : undefined); throw err; }
+  await settle(hold, costOf(r) ?? undefined);
+  return r;
+}
+// A generous size for one text request: at most one token for every two bytes.
+function textUse(brain, parts, maxTokens) {
+  const size = new TextEncoder().encode(JSON.stringify(parts)).length;
+  return { use: true, model: brain.model, inputTokens: Math.ceil(size / 2) + 12000,
+    outputTokens: brain.provider === 'anthropic' ? JarvisBrain.claudeMaxTokens(maxTokens) : (maxTokens || 4000) };
+}
+// 'ok' inside the ceiling, 'ceiling' above it, 'approval' when there is none.
+async function paidRoom(usd) {
+  const c = await mnemonicCall('company-get');
+  if (!c.ok) return 'approval';
+  return c.left !== null && c.left < usd ? 'ceiling' : c.settings.ceiling > 0 ? 'ok' : 'approval';
+}
+const costOfUse = use => use.usd ?? JarvisIntelligence.costFor(use.model, use);
+const overLine = () => lastLang === 'pt' ? 'ACIMA DO TETO de gasto com IA. ' : 'ABOVE THE AI SPENDING CEILING. ';
+// Typed chat asks once each time the app opens; above the ceiling, once a day. It covers
+// messages, reading a command and reading the reply aloud. Kept in memory only, and
+// asked again if the connected brains or the voice change.
+let chatApproved = '', voiceOver = false, ceilingVoiceNoted = '';
+const chatScope = over => JSON.stringify([JarvisBrain.connectedBrains(settings).slice().sort(), readsAloudPaid(), hearsOver(), over ? localDateISO(new Date()) : '']);
+// He already agreed to go above the ceiling, in the chat today or for this voice session.
+const overApproved = () => chatApproved === chatScope(true) || (voiceOver && (classicStarting || voiceLoop.active));
 // Speaking over a reply sends that clip to OpenAI, so the approval says so.
 const hearsOver = () => settings.interruptible !== false && !!JarvisBrain.normalizeKeys(settings.keys).keys.openai;
 const readsAloudPaid = () => !!settings.speakReplies && !localVoiceSettings().enabled && !!JarvisBrain.normalizeKeys(settings.keys).keys.openai;
-function approveChat(text) {
-  const scope=chatScope();
-  if(chatApproved===scope)return true;
-  const reply=JarvisBrain.chooseBrain(text,settings),reader=JarvisBrain.chooseBrain(text,{...settings,__taskOverride:'quick'});
-  const cap=(b,max)=>b.provider==='anthropic'?JarvisBrain.claudeMaxTokens(max):(max||700);
-  const read=JarvisIntelligence.estimateMessageCost(reader.model,0,6000,cap(reader,256));
-  const answer=JarvisIntelligence.estimateMessageCost(reply.model,24000,history.reduce((n,x)=>n+x.content.length,0)+text.length,cap(reply));
+function noteCeilingVoice() {
+  const today = localDateISO(new Date());
+  if (ceilingVoiceNoted === today) return;
+  ceilingVoiceNoted = today;
+  addMsg('assistant', lastLang === 'pt' ? 'O teto de gasto com IA foi atingido' + sirWord() + ', então falo com a voz gratuita do Mac.'
+    : 'The AI spending ceiling was reached' + sirWord() + ', so I am using the free Mac voice.');
+}
+function approveChat(text, over) {
+  const scope=chatScope(over);
+  if(chatApproved===scope||chatApproved===chatScope(true))return true;
+  const pt=lastLang==='pt',reply=JarvisBrain.chooseBrain(text,settings);
+  const cost=JarvisIntelligence.formatCost(costOfUse(textUse(reply,[history,text])));
   const names=JarvisBrain.connectedBrains(settings).map(p=>JarvisBrain.BRAIN_NAMES[p]).join(', ');
-  const ok=confirm('Allow paid chat until JARVIS is closed? Your messages and the notes they need go to the connected brains ('+names+'). This message: about '+JarvisIntelligence.formatCost(read===null||answer===null?null:read+answer)+'; others vary, and there is no spending cap.'+
-    (readsAloudPaid()?' Replies are read aloud with the paid OpenAI voice.':'')+(hearsOver()?' If you speak over a reply, that clip is transcribed by OpenAI; unit price not verified.':'')+' Research, council, screenshots and missions still ask each time.');
+  const ok=confirm(over
+    ?overLine()+(pt?'Continuar a conversa paga acima do teto até o fim do dia ou até fechar o JARVIS? Esta mensagem: no máximo cerca de ':'Go on with paid chat above the ceiling until the end of the day or until JARVIS is closed? This message: at most about ')+cost+'.'
+    :(pt?'Permitir o chat pago até fechar o JARVIS? As mensagens e as notas de que elas precisam vão para os cérebros conectados (':'Allow paid chat until JARVIS is closed? Your messages and the notes they need go to the connected brains (')+names+(pt?'). Esta mensagem: no máximo cerca de ':'). This message: at most about ')+cost+'.'+
+      (readsAloudPaid()?(pt?' As respostas são lidas com a voz paga da OpenAI.':' Replies are read aloud with the paid OpenAI voice.'):'')+(hearsOver()?(pt?' Se você falar por cima, a OpenAI transcreve esse trecho.':' If you speak over a reply, OpenAI transcribes that clip.'):'')+
+      (pt?' Com um teto mensal na Ficha (Agentes), eu deixo de perguntar, exceto para cérebros sem preço conhecido.':' With a monthly ceiling on the Card (Agents), I stop asking, except for brains with no known price.'));
   if(ok)chatApproved=scope;
   return ok;
 }
-// Secondary paid paths must not bypass the ordinary chat approval.
+// A running voice session was approved at its start: a dialog on every sentence
+// would end the hands-free conversation.
+function approveTurn(text, opts, over) {
+  return (opts?.voice&&voiceLoop.active&&(!over||voiceOver))||approveChat(text,over);
+}
+// Starting a voice conversation: nothing to ask inside the ceiling.
+async function approveVoice(question) {
+  const room=await paidRoom(0.1);
+  if(room==='ok')return {over:false};
+  return confirm((room==='ceiling'?overLine():'')+question())?{over:room==='ceiling'}:null;
+}
+function approveRequest(selected, use, over) {
+  const pt=lastLang==='pt';
+  return confirm((over?overLine():'')+(pt?'Autorizar uma consulta paga a ':'Authorize a paid request to ')+selected.label+' / '+selected.model+'? '+(pt?'Custo máximo estimado: ':'Estimated maximum cost: ')+JarvisIntelligence.formatCost(costOfUse(use)));
+}
+const notSent = () => Object.assign(new Error(lastLang==='pt'?'Consulta cancelada antes do envio.':'Request cancelled before sending.'),{cancelled:true});
+// Research, council, news and summaries.
 async function approvedRoutedBrain(o) {
   const selected=JarvisBrain.chooseBrain(o.text,o.task?{...o.settings,__taskOverride:o.task}:o.settings);
-  if(!selected.demo){
-    const cap=selected.provider==='anthropic'?JarvisBrain.claudeMaxTokens(o.maxTokens):(o.maxTokens||700);
-    const estimate=JarvisIntelligence.estimateMessageCost(selected.model,
-      (o.vaultNotes||[]).reduce((n,x)=>n+String(x.text||'').length,0),
-      (o.history||[]).reduce((n,x)=>n+String(x.content||'').length,0),cap);
-    if(!confirm((lastLang==='pt'?'Autorizar uma consulta paga a ':'Authorize a paid request to ')+selected.label+' / '+selected.model+'? '+(lastLang==='pt'?'Estimativa, não teto: ':'Estimate, not a cap: ')+JarvisIntelligence.formatCost(estimate)))
-      throw Object.assign(new Error(lastLang==='pt'?'Consulta cancelada antes do envio.':'Request cancelled before sending.'),{cancelled:true});
-  }
-  return JarvisBrain.callBrainRouted(o);
+  if(selected.demo)return JarvisBrain.callBrainRouted(o);
+  const use=textUse(selected,[o.history,o.vaultNotes],o.maxTokens),hold=await allow(use,over=>approveRequest(selected,use,over));
+  if(!hold)throw notSent();
+  return metered(hold,()=>JarvisBrain.callBrainRouted(o),r=>r.costUsd);
 }
 // An agent task from the chat, under the same pause and ceilings as the missions.
 async function agentTaskBrain(o) {
@@ -2101,19 +2196,11 @@ async function agentTaskBrain(o) {
   if(hold.error==='approval'||hold.error==='ceiling'){
     const over=hold.error==='ceiling',pt=lastLang==='pt',most=JarvisIntelligence.costFor(ask.model,ask);
     if(!confirm((over?(pt?'ACIMA DO TETO dos agentes. ':'ABOVE THE AGENT CEILING. '):'')+(pt?'Autorizar uma tarefa paga de agente com ':'Authorize a paid agent task with ')+selected.label+' / '+selected.model+'? '+(pt?'Custo máximo estimado: ':'Estimated maximum cost: ')+JarvisIntelligence.formatCost(most)))
-      throw Object.assign(new Error(pt?'Consulta cancelada antes do envio.':'Request cancelled before sending.'),{cancelled:true});
+      throw notSent();
     hold=await mnemonicCall('company-task-start',{...ask,confirmed:true,over:true});
   }
   if(!hold.ok)throw Object.assign(new Error(JarvisHQ.errorText(hold.error||'unavailable',lastLang)),{cancelled:true});
-  try{
-    const r=await JarvisBrain.callBrainRouted(o);
-    await mnemonicCall('company-task-finish',{id:hold.id,cost:r.costUsd});
-    return r;
-  }catch(err){
-    // Refused before any work costs nothing. Anything uncertain stays charged.
-    await mnemonicCall('company-task-finish',{id:hold.id,...([400,401,403,404,429].includes(err?.status)?{cost:0}:{})});
-    throw err;
-  }
+  return metered(hold,()=>JarvisBrain.callBrainRouted(o),r=>r.costUsd);
 }
 async function powerBrainText(prompt, maxTokens, opts) {
   const o = opts || {};
@@ -2302,11 +2389,13 @@ async function executeIntent(intent) {
           return { ok: false, detail: pt
             ? 'sem cérebro de visão ligado (Claude ou ChatGPT em Settings) — não capturei nada'
             : 'no vision brain connected (Claude or ChatGPT in Settings) — nothing captured' };
-        const visionEstimate=JarvisIntelligence.estimateMessageCost(visionBrain.model,0,10000,JarvisBrain.claudeMaxTokens(1024));
-        if(!confirm((pt?'Capturar e enviar uma imagem da tela para ':'Capture and send a screenshot to ')+visionBrain.label+' / '+visionBrain.model+'? '+(pt?'Estimativa aproximada, imagem pode aumentar o custo: ':'Rough estimate; image cost may increase total: ')+JarvisIntelligence.formatCost(visionEstimate)))
+        // The card already asked about the picture; money is asked about only outside the ceiling.
+        const use=textUse(visionBrain,[intent.question],1024),hold=await allow(use,over=>approveRequest(visionBrain,use,over));
+        if(!hold)
           return {ok:false,detail:pt?'Captura cancelada.':'Capture cancelled.'};
         const cap = await window.jarvisAPI.captureScreen();
         if (!cap || !cap.ok) {
+          await settle(hold, 0);
           if (cap && cap.permission && window.jarvisAPI.openScreenSettings)
             window.jarvisAPI.openScreenSettings().catch(() => {});
           return { ok: false, detail: (cap && cap.error) ||
@@ -2314,9 +2403,9 @@ async function executeIntent(intent) {
         }
         // One still image to the vision brain; never saved, and
         // the description stays out of history/journal (below).
-        const r = await JarvisBrain.callVision({ settings,
+        const r = await metered(hold, () => JarvisBrain.callVision({ settings,
           imageBase64: cap.imageBase64, mediaType: cap.mediaType,
-          prompt: JarvisPower.visionPrompt(intent.question, intent.lang) });
+          prompt: JarvisPower.visionPrompt(intent.question, intent.lang) }), x => x.costUsd);
         if (r && !r.demo && r.brain)
           recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
         if (!r || r.demo)
@@ -2518,6 +2607,13 @@ async function executeIntent(intent) {
         const q = await queue(intent.needsOk ? 'needs-ok' : 'queued',
           intent.heavy ? 'heavy: Muse handoff' : 'in-app');
         if (!q || !q.ok) return { ok: false, detail: (q && q.error) || 'queue failed' };
+        // Started without a card: if it fails it waits here, it is not sent on to Muse.
+        const keepHere = async why => {
+          const kept = await queue('needs-ok', 'not done; nothing sent to Muse').catch(() => null);
+          await loadVault();
+          return { ok: false, detail: intent.agent + (pt ? ' não conseguiu fazer a tarefa (' + why + '). Nada foi enviado ao Muse' : ' could not do the task (' + why + '). Nothing was sent to Muse') +
+            (kept && kept.ok ? (pt ? '; ela ficou na fila.' : '; it stays in the queue.') : '.') };
+        };
         liveAgentTasks[intent.agent] = { task, at: Date.now() };
         renderRailAgents();
         const abort = new AbortController();
@@ -2543,6 +2639,7 @@ async function executeIntent(intent) {
             { memoryQuery: intent.agent + ' ' + task, leoText: task, withHistory: true, agentTask: true,
               fetchImpl: (url, init) => window.fetch(url, { ...init, signal: abort.signal }) });
           if (!r || r.demo) {
+            if (!intent.approved) return keepHere(pt ? 'nenhum cérebro conectado' : 'no brain connected');
             const hq = await queue(intent.needsOk ? 'needs-ok' : 'handoff',
               intent.needsOk ? 'no brain connected; action awaits User OK' : 'no brain connected; Muse to do it');
             if (!hq || !hq.ok) return queueFail(hq);
@@ -2617,6 +2714,7 @@ async function executeIntent(intent) {
               (err && err.cancelled ? ' (' + String(err.message).replace(/\.$/, '') + ')' : '') +
               (kept && kept.ok ? (pt ? '; ficou na fila à espera do seu OK.' : '; it stays in the queue awaiting your OK.') : '.') };
           }
+          if (!intent.approved) return keepHere(JarvisBrain.redactSecrets(String((err && err.message) || err)).slice(0, 140));
           // Brain/work failure after queueing: hand the job to
           // Muse honestly instead of leaving a stale queued line.
           let fq = null;
@@ -2680,8 +2778,7 @@ async function runIntent(intent, opts) {
     if (!quiet && opts && opts.voice) await speak(line, true);
     return { ok: false, error: line };
   }
-  if (JarvisIntents.requiresConfirmation(intent) ||
-      (intent.via === 'brain' && (intent.type === 'open-url' || intent.type === 'search-open-first'))) {
+  if (JarvisIntents.requiresConfirmation(intent)) {
     showConfirmCard(intent, opts);
     if (!quiet && opts && opts.voice && pendingConfirm && pendingConfirm.intent === intent) await speak((showcaseState.active ? '' : JarvisBrain.redactSecrets(JarvisIntents.describeIntent(intent)) + '. ') +
       (intent.lang === 'pt' ? 'Posso fazer?' : 'Shall I go ahead?'), true);
@@ -2796,7 +2893,7 @@ async function settleConfirm(confirmed, replaced) {
       ? (pt ? 'Pedido anterior cancelado — chegou um novo, senhor.' : 'Previous request cancelled — a new one arrived, Sir.')
       : (pt ? 'Cancelado, senhor. Nada foi feito.' : 'Cancelled, Sir. Nothing was done.');
   } else {
-    const r = await executeIntent(intent);
+    const r = await executeIntent(Object.assign(intent, { approved: true }));
     line = r.long && r.ok ? r.detail
       : intentResultLine(intent, r.ok, r.detail);
     speakLine = r.speakText || line;
@@ -2957,21 +3054,23 @@ function quickAction(text) {
 }
 // The rest: one small paid call. Returns a list of actions ([] = just talk) or
 // null when no brain could read it, so the caller falls back to what it had.
-async function readRequest(text) {
-  if (!JarvisUnderstand.worthAsking(text) || !JarvisBrain.connectedBrains(settings).length) return null;
+const claudeReads = () => !!JarvisBrain.normalizeKeys(settings.keys).keys.anthropic && (!settings.mode || settings.mode === 'auto' || settings.mode === 'anthropic');
+const readerBrain = text => claudeReads() ? { provider: 'anthropic', model: 'claude-haiku-5-5' } : JarvisBrain.chooseBrain(text, { ...settings, __taskOverride: 'quick' });
+async function readRequest(text, hold) {
+  if (!hold) return null;
   const clean = JarvisBrain.redactSecrets(text), limit = AbortSignal.timeout(6000);
   const ctx = { agents: ['JARVIS', ...JarvisCompany.roster(companyAgents)],
     before: history.slice(-2).map(m => ({ role: m.role, content: JarvisBrain.redactSecrets(m.content) })) };
   const key = JarvisBrain.normalizeKeys(settings.keys).keys.anthropic;
   try {
-    if (key && (!settings.mode || settings.mode === 'auto' || settings.mode === 'anthropic')) {
+    if (claudeReads()) {
       const body = JarvisUnderstand.claudeBody('claude-haiku-5-5', clean, ctx);
-      const r = await JarvisBrain.claudeMessage({ apiKey: key, body, fetchImpl: (url, init) => window.fetch(url, { ...init, signal: limit }) });
+      const r = await metered(hold, () => JarvisBrain.claudeMessage({ apiKey: key, body, fetchImpl: (url, init) => window.fetch(url, { ...init, signal: limit }) }), x => x.costUsd);
       recordUsage('anthropic', body.model, r.usage, r.costUsd);
       return r.data.stop_reason === 'end_turn' ? JarvisUnderstand.read((r.data.content || []).filter(b => b.type === 'text').map(b => b.text).join('')) : null;
     }
-    const r = await JarvisBrain.callBrainRouted({ text, settings, history: [{ role: 'user', content: JarvisUnderstand.plainPrompt(clean, ctx) }],
-      vaultNotes: [], serious: true, task: 'quick', maxTokens: 700, fetchImpl: (url, init) => window.fetch(url, { ...init, signal: limit }) });
+    const r = await metered(hold, () => JarvisBrain.callBrainRouted({ text, settings, history: [{ role: 'user', content: JarvisUnderstand.plainPrompt(clean, ctx) }],
+      vaultNotes: [], serious: true, task: 'quick', maxTokens: 700, fetchImpl: (url, init) => window.fetch(url, { ...init, signal: limit }) }), x => x.costUsd);
     if (!r || r.demo) return null;
     recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
     return JarvisUnderstand.read(r.text);
@@ -2995,8 +3094,8 @@ async function showHealth(opts) {
   await tell(v ? v.headline + '. ' + (v.lines[0] || '')
     : (lastLang === 'pt' ? 'Agente de treino aberto' + sirWord() + '.' : 'Training agent open' + sirWord() + '.'), opts);
 }
-// An order he gave for certain starts at once, as before. One that was only
-// understood shows what it would do and cost, and waits for his yes.
+// An order that was said or read for certain starts at once, inside the ceiling. One
+// nobody could read shows what it would do and cost, and waits for his yes.
 async function placeOrder(order, opts) {
   const fits = left => { const b = JarvisCommander.defaultBudget(missionModel(), order.to, left); return !!b && b <= left; };
   const lang = lang2(), c = claudeReady() ? await mnemonicCall('company-get') : { ok: false };
@@ -3065,7 +3164,7 @@ async function doAction(a, opts) {
     case 'deliveries': return showDeliveries(a.to, opts);
     case 'order': {
       const o = JarvisCompany.parseOrder(a.to + ': ' + a.task, companyAgents);
-      if (o && o.type === 'order') return placeOrder(Object.assign(o, { sure: false }), opts);
+      if (o && o.type === 'order') return placeOrder(Object.assign(o, { sure: true }), opts);
       return tell(lastLang === 'pt' ? 'Não achei esse agente' + sirWord() + '. Para quem é a tarefa?' : 'I know no agent by that name' + sirWord() + '. Who is it for?', opts);
     }
   }
@@ -3073,14 +3172,15 @@ async function doAction(a, opts) {
 // found: what the fixed patterns made of it, {order} or {guess}. Returns true when it was dealt with.
 async function understandTurn(text, opts, found = {}) {
   setOrb('thinking', 'Thinking');
-  // Reading a request is a paid call, under the same approval as the chat.
+  // Reading a request is a paid call, under the same ceiling as the chat.
   const paid = JarvisUnderstand.worthAsking(text) && JarvisBrain.connectedBrains(settings).length > 0;
-  const refused = paid && !(opts && opts.voice && voiceLoop.active) && !approveChat(text);
+  const hold = paid ? await allow(textUse(readerBrain(text), [text], 700), over => approveTurn(text, opts, over)) : null;
+  const refused = paid && !hold;
   if (refused && !found.order && !found.guess) {
     addMsg('user', text); addMsg('assistant', 'Request cancelled before sending.');
     setOrb('idle', 'Systems online'); return true;
   }
-  const actions = refused ? null : await readRequest(text);
+  const actions = refused ? null : await readRequest(text, hold);
   const list = actions && actions.length ? actions
     : !actions && found.order ? [{ type: 'unsure', order: found.order }]
     : found.guess && (!actions || found.guess.type === 'denied') ? [{ type: 'intent', intent: found.guess }] : [];
@@ -4211,7 +4311,7 @@ function addMultiBrainReview(body, pt) {
   input.setAttribute('aria-label', input.placeholder);
   const status = hudEl('p', 'hudNote', providers.map(p => JarvisBrain.BRAIN_NAMES[p] + ' / ' + settings.models[p]).join(' + ') +
     (pt ? ' · Duas chamadas pagas, preços dependem dos tokens/modelos. Apenas o texto digitado é enviado, sem notas do cofre.' : ' · Two paid calls, cost depends on tokens/models. Only entered text is sent; no vault notes.'));
-  const button = hudEl('button', 'approvalBtn', pt ? 'Autorizar duas consultas de IA' : 'Authorize two AI requests');
+  const button = hudEl('button', 'approvalBtn', pt ? 'Consultar as duas IAs' : 'Ask both AIs');
   button.type = 'button';
   const results = hudEl('div', 'bridgeSection');
   button.addEventListener('click', async () => {
@@ -4220,20 +4320,26 @@ function addMultiBrainReview(body, pt) {
     const selections = providers.map(provider => ({
       provider, model: settings.models[provider], key: JarvisBrain.normalizeKeys(settings.keys).keys[provider]
     }));
-    const estimates = selections.map(({provider, model}) => JarvisIntelligence.estimateMessageCost(model, 0, task.length + 150, provider === 'anthropic' ? JarvisBrain.claudeMaxTokens(700) : 700));
-    const estimateText = estimates.some(n => n == null) ? 'cost unknown' : JarvisIntelligence.formatCost(estimates.reduce((a,b)=>a+b,0));
-    if (!confirm((pt ? 'Enviar este texto para dois provedores de IA, com cobrança por uso? Estimativa, não teto: ' : 'Send this text to two AI providers, billed by usage? Estimate, not a ceiling: ') + estimateText)) return;
-    button.disabled = true; results.replaceChildren();
-    for (const {provider,model,key} of selections) {
+    button.disabled = true;
+    // The click is his order. A question comes only outside the ceiling, once for both.
+    const uses = selections.map(b => textUse(b, [task], 700)), prices = uses.map(costOfUse), answers = {};
+    const total = prices.includes(null) ? (pt ? 'desconhecido' : 'unknown') : JarvisIntelligence.formatCost(prices[0] + prices[1]);
+    const approve = over => answers[over] ??= confirm((over ? overLine() : '') + (pt ? 'Enviar este texto para dois provedores de IA? Custo máximo estimado: ' : 'Send this text to two AI providers? Estimated maximum cost: ') + total);
+    const holds = [];
+    for (const use of uses) { const h = await allow(use, approve); if (!h) break; holds.push(h); }
+    if (holds.length < uses.length) { for (const h of holds) await settle(h, 0); button.disabled = false; return; }
+    results.replaceChildren();
+    for (const [i, {provider,model,key}] of selections.entries()) {
       if (settings.models[provider] !== model || JarvisBrain.normalizeKeys(settings.keys).keys[provider] !== key) {
+        await settle(holds[i], 0);
         results.append(hudEl('p','hudNote',JarvisBrain.BRAIN_NAMES[provider] + (pt ? ': configurações alteradas; consulta cancelada.' : ': settings changed; request cancelled.')));
         continue;
       }
-      if (!key) { results.append(hudEl('p','hudNote',JarvisBrain.BRAIN_NAMES[provider] + ': missing key')); continue; }
+      if (!key) { await settle(holds[i], 0); results.append(hudEl('p','hudNote',JarvisBrain.BRAIN_NAMES[provider] + ': missing key')); continue; }
       try {
-        const r = await JarvisBrain.callBrain({ provider, apiKey: key, model,
+        const r = await metered(holds[i], () => JarvisBrain.callBrain({ provider, apiKey: key, model,
           maxTokens: 700, strictModel: true, history: [{ role: 'user', content: (pt ? 'Revise independentemente esta tarefa; indique riscos e um próximo passo. ' : 'Independently review this task; give risks and a next step. ') + task }],
-          traits: settings.personality, formalPersona: settings.formalPersona, replyLanguage: settings.replyLanguage });
+          traits: settings.personality, formalPersona: settings.formalPersona, replyLanguage: settings.replyLanguage }), x => x.costUsd);
         recordUsage(provider, r.modelUsed || model, r.usage, r.costUsd);
         hudSection(results, JarvisBrain.BRAIN_NAMES[provider] + ' · ' + (r.modelUsed || model) + ' · ' + JarvisIntelligence.formatCost(r.costUsd),
           [JarvisBrain.redactSecrets(r.text)]);
@@ -5617,7 +5723,6 @@ async function explainStory(item, opts) {
 }
 
 let voiceStories = [];  // numbering of the latest list the voice was given
-let voiceTurn = { said: '', batch: { carded: false } }; // his words this turn, once transcribed
 let voiceRead = '';     // web text heard this turn: '' | 'headlines' | 'pages'
 const voiceOnce = JarvisVoiceTools.createLedger();
 async function newsForVoice(topic) {
@@ -5698,12 +5803,8 @@ const runVoiceTool = JarvisVoiceTools.createDispatcher({
     await refreshCompanyAgents();
     const order = JarvisCompany.parseOrder(to + ': ' + task, companyAgents);
     if (!order || order.type !== 'order') return { ok: false, error: 'No agent with that name. The names are: JARVIS, ' + JarvisCompany.roster(companyAgents).join(', ') };
-    // His own words decide: a plain order starts, anything else waits for his yes.
-    const turn = voiceTurn;
-    for (let i = 0; i < 12 && !turn.said; i++) await new Promise(r => setTimeout(r, 100));
-    const said = turn.said && readOrder(turn.said);
-    if (said && said.type === 'order' && said.sure) return voiceOnce('order', 'tool', () => orderForVoice(order));
-    return placeOrder(Object.assign(order, { sure: false }), { quiet: true, batch: turn.batch });
+    // Inside the ceiling it starts; the ledger keeps his words and this call from starting it twice.
+    return voiceOnce('order', 'tool', () => orderForVoice(order));
   },
   agents_work: async ({ action, agent }) => {
     if (action === 'stop' && voiceRead) return { ok: false, error: 'Ask User before stopping the agents after reading web content.' };

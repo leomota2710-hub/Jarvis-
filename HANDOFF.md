@@ -31,12 +31,14 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.38.2,
 
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
-| Reduzir os pedidos de autorização do app (pedido do fundador em 25/12/2026) | Claude | Começando. Não faça em paralelo |
+| v0.42.0, menos pedidos de autorização (pedido do fundador em 25/12/2026) | Claude | Em pull request, aguardando teste no Mac e autorização. Não faça em paralelo |
 | Revisar as versões da `main` ainda sem revisão independente (lista abaixo) | ChatGPT | Livre para começar |
 
-O trabalho do Claude mexe nas perguntas ao usuário: `approveChat`, `approvedRoutedBrain`,
-`agentTaskBrain`, `speak`, `giveOrder` e `startQueued` em `renderer/app.js`, e pode alcançar
-`renderer/hq.js`, `agent-core-store.js` e `company-store.js`. Evite esses trechos até ele entrar.
+O trabalho do Claude mexe em quem pergunta e em quem gasta: a seção `Paid requests` de
+`renderer/app.js` (`allow`, `metered`, `approveChat`, `approvedRoutedBrain`, `agentTaskBrain`),
+`speak`, `ask`, `startRealtime`, `startClassicTalk`, `finishRecording`, `understandTurn`,
+`placeOrder` e o caso `agent-task`; `tierFor` em `renderer/intents.js`; `company-store.js`,
+`renderer/hq.js`, `renderer/voice.js` e `renderer/realtime.js`. Evite esses trechos até ele entrar.
 
 ### Para não fazerem a mesma coisa
 
@@ -52,6 +54,42 @@ O trabalho do Claude mexe nas perguntas ao usuário: `approveChat`, `approvedRou
 - **v0.33.1 a v0.38.1, v0.39.0, v0.40.x e v0.41.0:** feitas pelo Claude, sem revisão do ChatGPT.
   Cada seção abaixo diz o que conferir. Comece pela v0.41.0 e pela v0.39.0.
 - **v0.38.2:** feita pelo ChatGPT e revisada pelo Claude. Falta o ChatGPT conferir as correções.
+
+## v0.42.0: menos pedidos de autorização (Claude, 25/12/2026)
+
+**Situação:** em pull request, sobre a `main` v0.41.0 (`432242c`). Aguarda teste no Mac, revisão do
+ChatGPT e autorização do fundador.
+
+| Mudança | Motivo | Arquivos |
+| --- | --- | --- |
+| Toda chamada paga fora das missões passa por `allow` e `metered`: reserva antes do envio, custo real depois | Tirar a pergunta exige que o gasto conte no teto | `renderer/app.js`, `company-store.js` (`taskStart` com `use` e `usd`, `company-spend`) |
+| Dentro do teto mensal, nenhuma janela de custo | Pedido do fundador | `renderer/app.js`, `renderer/hq.js` |
+| Cartão só para o que não se desfaz ou sai do Mac | Pedido do fundador | `renderer/intents.js` (`tierFor`) |
+| Voz com preço estimado antes e transcrição por minuto | Antes o custo era desconhecido | `renderer/voice.js`, `renderer/realtime.js` |
+
+### Decisões para conhecer
+
+- **Pausa de emergência:** igual. Para os agentes; o chat (`use: true`) continua, como antes.
+- **Acima do teto:** o chat pergunta uma vez por dia e por abertura; pesquisa e resumos, sempre. A
+  leitura em voz alta passa para a voz gratuita do Mac, sem perguntar. A conversa ao vivo só informa
+  o preço depois de cada resposta, então pode passar do teto em uma resposta antes de encerrar.
+- **Captura de tela e texto copiado:** um cartão em vez de dois avisos. Nenhum filtro sabe se há uma
+  senha na imagem.
+- **Ordem deduzida pelo Haiku ou pela voz:** começa sozinha dentro do teto. Depois de ler conteúdo
+  da web, a voz continua impedida de dar ordens até o usuário falar de novo.
+- **Falha sem resposta clara** (queda de rede, tempo esgotado): a reserva fica cobrada no teto.
+
+### Limites
+
+- Os valores são estimativas com preços de tabela, não limites do provedor.
+- Preço da transcrição: página da OpenAI em 25/12/2026, US$ 0,0045 por minuto (`gpt-transcribe`).
+- Testado com IA e voz simuladas. Não testado: Mac, voz real e custo real.
+
+### O que o ChatGPT precisa revisar
+
+1. `allow` e `metered`: algum caminho pago que não passe por eles, ou reserva que nunca é acertada.
+2. `tierFor`: algo sem cartão que devesse ter.
+3. `chargeLive`: encerramento da conversa ao vivo no teto.
 
 ## v0.41.0: uma versão só (Claude, 25/12/2026)
 

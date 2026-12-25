@@ -54,8 +54,8 @@ assert.strictEqual(P('play chess with me'), null, 'ordinary chat, not music');
 // --- note (confirm tier) ---
 assert.strictEqual(P('note: buy oats').text, 'buy oats');
 assert.strictEqual(P('anota comprar aveia').text, 'comprar aveia');
-assert.strictEqual(I.tierFor(P('note: x y')), 'confirm');
-assert.ok(I.requiresConfirmation(P('anota isto')));
+assert.strictEqual(I.tierFor(P('note: x y')), 'auto');
+assert.ok(!I.requiresConfirmation(P('anota isto')));
 
 // --- timers (auto tier: on-screen overlay) ---
 assert.deepStrictEqual(P('set a timer for 10 minutes'),
@@ -71,7 +71,7 @@ assert.strictEqual(P('set a timer').reason, 'timer-duration');
 assert.strictEqual(I.tierFor(P('set a timer for 5 minutes')), 'auto');
 assert.strictEqual(P('list timers').type, 'list-timers');
 assert.strictEqual(P('cancel my timers').type, 'cancel-timers');
-assert.strictEqual(I.tierFor(P('cancel my timers')), 'confirm');
+assert.strictEqual(I.tierFor(P('cancel my timers')), 'auto');
 
 // --- duration parsing EN/PT ---
 assert.strictEqual(I.parseDuration('10 minutes'), 600);
@@ -92,7 +92,7 @@ assert.strictEqual(P('volume para 30').level, 30);
 assert.strictEqual(P('mute').level, 0);
 assert.strictEqual(P('volume up').delta, 10);
 assert.strictEqual(P('set volume to 140').reason, 'volume-range');
-assert.strictEqual(I.tierFor(P('set volume to 40')), 'confirm');
+assert.strictEqual(I.tierFor(P('set volume to 40')), 'auto');
 assert.strictEqual(P('set brightness to 50').reason, 'brightness');
 assert.strictEqual(P('brilho para 50').reason, 'brightness');
 
@@ -218,7 +218,10 @@ assert.strictEqual(P('lock screen').type, 'lock-screen');
 assert.strictEqual(P('summarise my clipboard').type, 'clipboard-summarise');
 assert.strictEqual(P('summarise https://example.com/a').type, 'read-page');
 assert.strictEqual(P('read this page').reason, 'page-url');
-for (const t of ['screen-look','clipboard-summarise','remember-task','media-control','lock-screen','read-page'])
+for (const t of ['remember-task','media-control','lock-screen','read-page'])
+  assert.strictEqual(I.tierFor({ type: t }), 'auto', t + ' runs when he asks');
+assert.strictEqual(I.tierFor({ type: 'read-page', via: 'brain' }), 'confirm', 'an address a model wrote is shown first');
+for (const t of ['screen-look','clipboard-summarise','cancel-reminder','order'])
   assert.strictEqual(I.tierFor({ type: t }), 'confirm', t + ' confirms');
 
 // --- Senior Dev v0.24 regressions: SSRF validation ---

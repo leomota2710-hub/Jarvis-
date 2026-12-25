@@ -43,6 +43,12 @@
       n(o.text_tokens) * p.textOut + n(o.audio_tokens) * p.audioOut) / 1e6;
   }
 
+  // For the ceiling only: when the exact cost is unknown, the highest it could be.
+  function highestCost(usage) {
+    const n = v => (Number.isFinite(v) && v > 0 ? v : 0), p = PRICES['gpt-realtime-2.1'];
+    return (n(usage && usage.input_tokens) * p.audioIn + n(usage && usage.output_tokens) * p.audioOut) / 1e6;
+  }
+
   // --- pure helpers -------------------------------------------------------
 
   function isModelGone(err) {
@@ -773,7 +779,7 @@
     DEFAULT_TRANSCRIPTION_MODEL, ACCENT_STEER, buildSessionConfig,
     buildClientSecretBody, buildHistoryItems, backoffDelay,
     parseRealtimeEvent, isModelGone, isFatal, isBenignCancelError,
-    withAccentSteer, costForUsage, PRICES, MAX_TOOL_ROUNDS, RealtimeVoiceClient };
+    withAccentSteer, costForUsage, highestCost, PRICES, MAX_TOOL_ROUNDS, RealtimeVoiceClient };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisRealtime = api;
 })(typeof window !== 'undefined' ? window : globalThis);

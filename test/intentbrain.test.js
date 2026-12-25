@@ -37,19 +37,19 @@ assert.deepStrictEqual(parse('{"kind":"none"}'), NONE);
 // fenced JSON and pre-parsed objects are accepted, then validated
 assert.strictEqual(parse('```json\n{"kind":"search","query":"x"}\n```').query, 'x');
 assert.strictEqual(parse({ kind: 'search', query: 'x' }).query, 'x');
-// confirm tier survives the brain path (parent reuses tierFor)
-assert.strictEqual(I.tierFor(parse('{"kind":"note","text":"buy oats"}')), 'confirm');
-assert.strictEqual(I.tierFor(parse('{"kind":"volume","level":40}')), 'confirm');
-assert.strictEqual(I.tierFor(parse('{"kind":"cancel-timers"}')), 'confirm');
-assert.strictEqual(I.tierFor(parse('{"kind":"search-open-first","query":"x"}')), 'auto');
+// what he asks for is done; screen, copied text and addresses a model wrote still ask
+assert.strictEqual(I.tierFor(parse('{"kind":"note","text":"buy oats"}')), 'auto');
+assert.strictEqual(I.tierFor(parse('{"kind":"volume","level":40}')), 'auto');
+assert.strictEqual(I.tierFor(parse('{"kind":"cancel-timers"}')), 'auto');
+assert.strictEqual(I.tierFor(parse('{"kind":"search-open-first","query":"x"}')), 'confirm');
 // v0.24 kinds: validated shapes, confirm tiers survive brain path
 assert.strictEqual(parse('{"kind":"screen-look","question":"what error?"}').type, 'screen-look');
 assert.strictEqual(I.tierFor(parse('{"kind":"screen-look"}')), 'confirm');
 assert.strictEqual(I.tierFor(parse('{"kind":"clipboard-summarise"}')), 'confirm');
 assert.strictEqual(I.tierFor(parse('{"kind":"read-page","url":"https://example.com/a"}')), 'confirm');
-assert.strictEqual(I.tierFor(parse('{"kind":"remember-task","text":"call Alex"}')), 'confirm');
-assert.strictEqual(I.tierFor(parse('{"kind":"media-control","action":"next"}')), 'confirm');
-assert.strictEqual(I.tierFor(parse('{"kind":"lock-screen"}')), 'confirm');
+assert.strictEqual(I.tierFor(parse('{"kind":"remember-task","text":"call Alex"}')), 'auto');
+assert.strictEqual(I.tierFor(parse('{"kind":"media-control","action":"next"}')), 'auto');
+assert.strictEqual(I.tierFor(parse('{"kind":"lock-screen"}')), 'auto');
 assert.strictEqual(parse('{"kind":"research","query":"Example Mountain"}').type, 'research');
 assert.strictEqual(parse('{"kind":"find-file","query":"payslip"}').type, 'find-file');
 assert.deepStrictEqual(parse('{"kind":"media-control","action":"quit"}'), NONE);

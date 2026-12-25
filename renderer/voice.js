@@ -48,6 +48,14 @@
     } finally { clearTimeout(timer); }
   }
 
+  // USD per minute, OpenAI list prices checked 2026-12-25 (the mini one is billed by
+  // token, so its figure is rounded up).
+  const TRANSCRIBE_PRICES = { 'gpt-transcribe': 0.0045, 'gpt-4o-mini-transcribe': 0.006, 'whisper-1': 0.006 };
+  function transcribeCost(model, seconds) {
+    const s = Number(seconds);
+    return (TRANSCRIBE_PRICES[model] || 0.006) * (Number.isFinite(s) && s > 0 ? s : 60) / 60;
+  }
+
   async function transcribeAudio(opts) {
     if (!opts || !opts.blob || !opts.blob.size) throw new Error('I did not catch any audio' + you() + '. Tap Talk and speak a bit longer.');
     if (opts.blob.size > 25 * 1024 * 1024) throw new Error('That recording is too long to transcribe' + you() + '. Keep each turn under a minute or so.');
@@ -101,6 +109,9 @@
   // finished replies are read through the Realtime API (readaloud.js). Only the
   // mini model: a fallback must never move to a pricier one on its own.
   const TTS_MODELS = ['gpt-realtime-2.1-mini'];
+  // Priced before it is read, so that it can count toward the monthly ceiling: OpenAI
+  // audio is about 20 tokens a second at $20 a million. Rounded up; corrected afterwards.
+  function speechCost(chars) { return 0.001 + Math.max(0, Number(chars) || 0) * 0.00005; }
   const TTS_VOICE = 'cedar'; // Sovereign voice for classic replies
   const VOICE_PROFILES = { cedar: 'masculine', echo: 'masculine', marin: 'feminine', coral: 'feminine', sage: 'feminine', shimmer: 'feminine' };
   function normalizeVoiceProfile(value){return Object.hasOwn(VOICE_PROFILES,value)?value:'cedar';}
@@ -281,7 +292,7 @@
     };
   }
 
-  const api = { VOICE_PROFILES, isFeminineVoice, normalizeVoiceProfile, migrateVoiceSettings, TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, TTS_INSTRUCTIONS, TTS_FALLBACK_INSTRUCTIONS, ttsInstructions, extensionForMime, pickMimeType,
+  const api = { speechCost, transcribeCost, VOICE_PROFILES, isFeminineVoice, normalizeVoiceProfile, migrateVoiceSettings, TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, TTS_INSTRUCTIONS, TTS_FALLBACK_INSTRUCTIONS, ttsInstructions, extensionForMime, pickMimeType,
     transcribeAudio, synthesizeSpeech, synthesizeSpeechWithLocalFallback, cleanForSpeech, chunkForSpeech,
     createVoiceLoop, micDeniedMessage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

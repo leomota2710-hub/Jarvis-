@@ -122,19 +122,6 @@ test('single task cancelled before send settles zero, no provider request',async
   request:async()=>{requested++;}});
  assert.equal(requested,0);assert.equal(result.cost,0);assert.equal(result.error,'cancelled');
 });
-test('secondary paid routing asks for consent before provider request',async()=>{
- const source=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8');
- const start=source.indexOf('async function approvedRoutedBrain(o) {'),end=source.indexOf('async function powerBrainText',start);
- assert.ok(start>=0&&end>start);
- let approved=false,calls=0,asked=0,chosenTask;
- const context={lastLang:'en',confirm:msg=>{asked++;assert.match(msg,/Estimate, not a cap/);return approved;},
-  JarvisIntelligence:{estimateMessageCost:()=>0.023,formatCost:()=>'$0.023'},
-  JarvisBrain:{chooseBrain:(text,settings)=>{chosenTask=settings.__taskOverride;return {provider:'anthropic',model,label:'Claude'};},claudeMaxTokens:()=>2048,callBrainRouted:async()=>{calls++;return {text:'test'};}}};
- const vm=require('node:vm');vm.createContext(context);vm.runInContext(source.slice(start,end),context);
- const options={text:'test',settings:{},task:'reasoning',history:[],vaultNotes:[]};
- await assert.rejects(context.approvedRoutedBrain(options),/cancelled before sending/);assert.equal(calls,0);
- approved=true;await context.approvedRoutedBrain(options);assert.equal(calls,1);assert.equal(asked,2);assert.equal(chosenTask,'reasoning');
-});
 test('known provider rejection settles standalone reservation, unknown failure keeps it',async()=>{
  for(const status of [401,404,429,503]){
   let result;
@@ -179,17 +166,62 @@ test('review: plaintext left by a crash is removed, and nothing else is',()=>fix
  now=new Date(2026,11,26,10);s=M.createStore(dir,()=>now,fakeStorage());s.close();
  assert.equal(fs.existsSync(old),false);assert.equal(fs.existsSync(live),true);assert.equal(fs.readFileSync(legacy,'utf8'),'legacy');
 }));
-test('review: the chat asks once per opening, and again when the connected brains change',()=>{
- const source=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8'),start=source.indexOf("let chatApproved = '';"),end=source.indexOf('// Secondary paid paths',start);
+// The paid-request helpers of app.js, on a real store.
+function paidApp(dir,{answers=[],brains=['anthropic'],now=()=>new Date(2026,11,25,10)}={}){
+ const source=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8'),start=source.indexOf('// ---- Paid requests ----'),end=source.indexOf('async function powerBrainText',start);
  assert.ok(start>=0&&end>start);
- let answer=false,asked=0,brains=['anthropic'];
- const context={settings:{speakReplies:false,keys:{}},history:[],localVoiceSettings:()=>({enabled:false}),confirm:()=>{asked++;return answer;},
-  JarvisIntelligence:{estimateMessageCost:()=>0.01,formatCost:()=>'$0.01'},
-  JarvisBrain:{connectedBrains:()=>brains,normalizeKeys:()=>({keys:{}}),BRAIN_NAMES:{},claudeMaxTokens:()=>2048,chooseBrain:()=>({provider:'anthropic',model})}};
+ const s=M.createStore(dir,now),app={asked:[],calls:0,said:[],brains,brain:{provider:'anthropic',model,label:'Claude'},reply:async()=>({text:'ok',costUsd:0.02}),store:s};
+ const context={settings:{speakReplies:false,keys:{}},history:[],lastLang:'en',navigator:{onLine:true},TextEncoder,classicStarting:false,voiceLoop:{active:false},sirWord:()=>'',addMsg:(_,t)=>app.said.push(t),
+  localDateISO:()=>now().toISOString().slice(0,10),localVoiceSettings:()=>({enabled:false}),JarvisIntelligence:require('../renderer/intelligence'),JarvisHQ:{errorText:e=>e},
+  mnemonicCall:async(a,p)=>app.broken?{ok:false,error:'unavailable'}:s.dispatch(a,p),confirm:m=>{app.asked.push(m);return answers.length?answers.shift():false;},
+  JarvisBrain:{connectedBrains:()=>app.brains,normalizeKeys:()=>({keys:{}}),BRAIN_NAMES:{},claudeMaxTokens:()=>4096,chooseBrain:()=>app.brain,callBrainRouted:async()=>{app.calls++;return app.reply();}}};
  const vm=require('node:vm');vm.createContext(context);vm.runInContext(source.slice(start,end),context);
- assert.equal(context.approveChat('a'),false);answer=true;assert.equal(context.approveChat('a'),true);assert.equal(context.approveChat('b'),true);assert.equal(asked,2);
- brains=['anthropic','openai'];answer=false;assert.equal(context.approveChat('c'),false);assert.equal(asked,3);
+ return Object.assign(app,{answers,context,ask:()=>context.approvedRoutedBrain({text:'x',settings:{},history:[],vaultNotes:[]}),set:p=>s.dispatch('company-settings',p),spent:()=>s.dispatch('company-get').spent,
+  chat:()=>context.allow(context.textUse(app.brain,['x']),over=>context.approveTurn('x',{},over))});
+}
+const inApp=(fn,opts)=>()=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),'jarvis-paid-'));const app=paidApp(dir,opts);return Promise.resolve(fn(app)).finally(()=>{app.store.close();fs.rmSync(dir,{recursive:true,force:true});});};
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,a+' is not '+b);
+test('inside the monthly ceiling nothing is asked, and the real cost is what counts',inApp(async app=>{
+ app.set({ceiling:100});await app.ask();const h=await app.chat();await app.context.settle(h,0.01);
+ assert.equal(app.asked.length,0);assert.equal(app.calls,1);near(app.spent(),0.03);
+}));
+test('without a ceiling a request asks first, and a no sends nothing',inApp(async app=>{
+ await assert.rejects(app.ask(),/cancelled before sending/);assert.equal(app.calls,0);assert.equal(app.spent(),0);
+ app.answers.push(true);await app.ask();assert.equal(app.calls,1);assert.equal(app.asked.length,2);near(app.spent(),0.02);
+}));
+test('above the ceiling it always asks, saying so; the chat then goes on until the next day',async()=>{
+ let day=25;await inApp(async app=>{
+  app.set({ceiling:0.01});await assert.rejects(app.ask(),/cancelled/);assert.match(app.asked[0],/ABOVE THE AI SPENDING CEILING/);assert.equal(app.calls,0);
+  assert.equal(await app.chat(),null);app.answers.push(true);assert.ok((await app.chat()).ok);assert.ok((await app.chat()).ok);assert.equal(app.asked.length,3);
+  day=26;assert.equal(await app.chat(),null);assert.equal(app.asked.length,4);assert.match(app.asked[3],/ABOVE/);
+ },{now:()=>new Date(2026,11,day,10)})();
 });
+test('a brain with no known price still asks, once per opening, and again when the brains change',inApp(async app=>{
+ app.set({ceiling:100});app.brain={provider:'meta',model:'muse-spark-1.3',label:'Muse'};app.brains=['meta'];
+ app.answers.push(true);assert.ok((await app.chat()).ok);assert.ok((await app.chat()).ok);assert.equal(app.asked.length,1);
+ app.brains=['meta','openai'];assert.equal(await app.chat(),null);assert.equal(app.asked.length,2);
+}));
+test('a refused request costs nothing, an uncertain one stays charged',inApp(async app=>{
+ app.set({ceiling:100});app.reply=async()=>{throw Object.assign(Error('no'),{status:401});};await assert.rejects(app.ask());assert.equal(app.spent(),0);
+ app.reply=async()=>{throw Error('lost');};await assert.rejects(app.ask());assert.ok(app.spent()>0);
+}));
+test('if local storage does not open, it asks instead of spending in silence',inApp(async app=>{
+ app.broken=true;assert.equal(await app.chat(),null);assert.equal(app.asked.length,1);app.answers.push(true);assert.ok((await app.chat()).ok);
+}));
+test('a voice conversation starts without a question inside the ceiling only',inApp(async app=>{
+ assert.equal(await app.context.approveVoice(()=>'Start?'),null);app.set({ceiling:100});assert.equal((await app.context.approveVoice(()=>'Start?')).over,false);assert.equal(app.asked.length,1);
+ app.set({ceiling:0.05});app.answers.push(true);assert.equal((await app.context.approveVoice(()=>'Start?')).over,true);assert.match(app.asked[1],/ABOVE/);
+}));
+test('live voice counts toward the ceiling, and the pause stops agents but not his chat',()=>fixture(dir=>{
+ const s=M.createStore(dir),c=(...a)=>s.dispatch(...a);
+ try{
+  c('company-settings',{ceiling:1,paused:true});near(c('company-spend',{usd:0.4}).left,0.6);
+  for(const usd of [-1,NaN,'1',21,undefined])assert.equal(c('company-spend',{usd}).error,'invalid');
+  assert.equal(c('company-task-start',{usd:0.1}).error,'paused');const h=c('company-task-start',{use:true,usd:0.1});assert.ok(h.ok);
+  assert.equal(c('company-task-start',{use:true,usd:0.6}).error,'ceiling');assert.equal(c('company-task-start',{use:true,usd:0.6,confirmed:true}).error,'ceiling');
+  c('company-task-finish',{id:h.id,cost:0.05});near(c('company-get').spent,0.45);
+ }finally{s.close();}
+}));
 test('founder choice: inside the monthly ceiling missions start alone, above it only with an explicit yes',()=>fixture(dir=>{
  const s=M.createStore(dir),c=(...a)=>s.dispatch(...a),auto={...order,confirmed:false,auto:true};
  try{
