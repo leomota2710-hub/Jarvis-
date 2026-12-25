@@ -1,0 +1,107 @@
+/* The big scenes (cinema.js). Moving parts use only transform and opacity. */
+#cinema{position:fixed;inset:0;z-index:72;background:radial-gradient(120% 90% at 32% 45%,#081326 0,#03070f 48%,#010206 100%);color:var(--text);overflow:hidden;animation:cinIn .5s ease-out both}
+#cinema[hidden]{display:none}
+@keyframes cinIn{from{opacity:0}to{opacity:1}}
+body.stage-on :is(header:not(.cinHead),#sideNav,#rail,#left,#homeIntro,#panelView,#missionDock,#messages,#space,#showcaseCaption,#showcaseStatus){display:none!important}
+.cinHead{position:absolute;inset:0 0 auto 0;z-index:3;display:flex;align-items:center;gap:18px;padding:16px 28px 12px 84px;-webkit-app-region:drag}
+.cinHead button{-webkit-app-region:no-drag}
+body.showcase .cinHead{padding-top:54px}
+.cinState{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--soft);min-width:96px}
+.cinState::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 4px color-mix(in srgb,var(--gold) 20%,transparent)}
+#cinema[data-state=speaking] .cinState::before,#cinema[data-state=thinking] .cinState::before{animation:cinPulse 1.1s ease-in-out infinite alternate}
+#cinema[data-state=listening] .cinState::before{background:var(--accent)}
+@keyframes cinPulse{to{transform:scale(1.5)}}
+.cinTitle{flex:1;margin:0;font-size:15px;font-weight:600;color:var(--soft)}
+.cinActions{display:flex;gap:8px;flex-wrap:wrap}
+.cinButton,.cinClose{border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:13px;color:var(--soft);background:rgba(10,18,33,.72)}
+:is(.cinButton,.cinClose):hover{color:var(--text);border-color:var(--edge);background:var(--raised)}
+.cinClose{padding:8px 12px}
+.cinGlobe{position:absolute;z-index:1;left:0;top:58px;width:60%;height:calc(100% - 150px);transition:opacity .26s ease}
+.cinGlobe canvas{width:100%;height:100%;display:block;animation:cinGlobeIn 1s cubic-bezier(.2,.7,.2,1) both}
+@keyframes cinGlobeIn{from{transform:scale(.72);opacity:0}to{transform:none;opacity:1}}
+.cinGlobe.leaving{opacity:0}
+.cinGlobe.corner{left:auto;right:max(28px,calc(50vw - 610px));top:66px;width:300px;height:220px;pointer-events:none}
+body.showcase .cinGlobe.corner{top:100px}
+.cinGlobe.gone{display:none}
+#cinema.travelling .cinMain{opacity:0;transition:opacity .4s}
+#cinema.travelling .cinGlobe:not(.corner){left:20%;transition:left 1s cubic-bezier(.3,.1,.2,1),opacity .26s}
+.cinMain{position:absolute;z-index:2;inset:66px 0 96px 0;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+body.showcase .cinMain{top:100px}
+#cinema[data-scene=news] .cinMain{left:60%;padding:6px 28px 12px 0;overflow-y:auto}
+.cinList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.cinCard{border-radius:14px;opacity:.72;transition:opacity .3s,background .3s}
+.cinCard:hover{opacity:1}
+.cinCard.active{opacity:1;background:rgba(27,39,64,.78)}
+.cinStory{width:100%;display:flex;align-items:flex-start;gap:14px;text-align:left;padding:12px 14px;border-radius:14px}
+.cinNumber{flex:0 0 22px;font-size:15px;font-variant-numeric:tabular-nums;color:var(--glacier);padding-top:17px}
+.cinCard.active .cinNumber{color:var(--text);font-weight:650}
+.cinStoryText{flex:1;min-width:0}
+.cinStoryText small{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+.cinStoryText strong{display:block;font-size:15px;font-weight:500;line-height:1.38}
+.cinCard.active strong{font-size:17px}
+.cinThumb{flex:0 0 84px;width:84px;height:58px;object-fit:cover;border-radius:9px;background:var(--surface)}
+.cinNote{font-size:12px;line-height:1.5;color:var(--muted);margin:14px 14px 0}
+.cinCaption{position:absolute;z-index:3;left:28px;width:calc(60% - 56px);bottom:92px;margin:0;text-align:center;text-wrap:balance;font-size:clamp(18px,1.9vw,26px);line-height:1.38;color:#fff;text-shadow:0 1px 14px #010206,0 0 4px #010206;pointer-events:none}
+.cinCaption.user{color:var(--accent)}
+#cinema[data-scene=story] .cinCaption{display:none}
+#cinema[data-scene=story] .cinMain{overflow-y:auto;padding:0 28px}
+.cinReport{max-width:1220px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:48px;padding:14px 0 40px;animation:cinRise .6s cubic-bezier(.2,.7,.2,1) both}
+@keyframes cinRise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.cinKicker{margin:0 0 8px;font-size:13px;color:var(--accent)}
+.cinReport h1{margin:0 0 20px;font-size:clamp(25px,2.7vw,38px);font-weight:640;line-height:1.16;text-wrap:balance}
+.cinGallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:22px}
+.cinGallery:empty{display:none}
+.cinGallery figure{margin:0}
+.cinGallery:first-of-type figure{grid-column:1/-1}
+.cinGallery img{display:block;width:100%;height:150px;object-fit:cover;border-radius:14px;background:var(--surface)}
+.cinGallery:first-of-type img{height:clamp(170px,29vh,300px)}
+.cinGallery figcaption{font-size:12px;line-height:1.45;color:var(--muted);margin-top:6px}
+.cinText p{font-size:16px;line-height:1.66;color:var(--soft);max-width:68ch;margin:0 0 15px}
+.cinText .cinSummary{font-size:19px;line-height:1.55;color:var(--text)}
+.cinText .cinWarn{font-size:13px;color:var(--accent)}
+.cinText .cinWait{font-size:14px;color:var(--muted)}
+.cinLine{display:block;height:13px;max-width:62ch;border-radius:7px;background:var(--raised);margin:0 0 13px;animation:cinWait 1s ease-in-out infinite alternate}
+.cinLine.short{max-width:34ch}
+@keyframes cinWait{from{opacity:.35}to{opacity:.9}}
+.cinSide{padding-top:232px}
+.cinGlobe.gone~.cinMain .cinSide{padding-top:0}
+.cinSide h3{margin:0 0 12px;font-size:14px;font-weight:600;color:var(--text)}
+.cinFigures{margin-bottom:30px}
+.cinTiles{display:grid;grid-template-columns:1fr 1fr;gap:16px 18px;margin-bottom:20px}
+.cinTile b{display:block;font-size:23px;font-weight:620;line-height:1.15;overflow-wrap:anywhere}
+.cinTile span{display:block;font-size:12px;line-height:1.4;color:var(--muted);margin-top:3px}
+.cinChart{margin-bottom:20px}
+.cinChart h4{margin:0 0 10px;font-size:13px;font-weight:500;color:var(--soft)}
+.cinBar{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:12.5px;margin-bottom:10px}
+.cinBarLabel{color:var(--muted)}
+.cinBar b{font-weight:600;font-variant-numeric:tabular-nums}
+.cinTrack{grid-column:1/-1;height:8px}
+.cinTrack i{display:block;height:100%;background:var(--glacier);border-radius:0 4px 4px 0;transform-origin:0 50%;animation:cinGrow .8s cubic-bezier(.2,.7,.2,1) both}
+@keyframes cinGrow{from{transform:scaleX(0)}to{transform:none}}
+.cinProof{font-size:12px;color:var(--muted)}
+.cinProof summary{cursor:pointer;color:var(--accent)}
+.cinProof p{line-height:1.5;margin:8px 0}
+.cinProof b{color:var(--soft)}
+.cinSource{display:block;width:100%;text-align:left;padding:9px 0;border-bottom:1px solid var(--line)}
+.cinSource strong{display:block;font-size:13px;font-weight:600;color:var(--accent)}
+.cinSource span{display:block;font-size:12.5px;line-height:1.4;color:var(--muted)}
+.cinSource:hover span{color:var(--text)}
+.cinSide .cinNote{margin:14px 0 0}
+/* The message box stays in reach at the bottom of a scene. */
+body.stage-on main{position:relative;z-index:73;background:none!important;pointer-events:none}
+body.stage-on #centre{background:none!important}
+body.stage-on #chatPanel{pointer-events:auto}
+body.stage-on #chatPanel{display:block!important;position:fixed;z-index:73;left:50%;bottom:22px;width:min(720px,calc(100vw - 56px));max-width:none!important;max-height:none!important;transform:translateX(-50%);overflow:visible;padding:0;margin:0;background:none;border:0}
+body.stage-on :is(#memoryPanel,#voidFlow){display:none!important}
+body.stage-on #composer{display:flex!important}
+@media(max-width:1080px){.cinReport{grid-template-columns:minmax(0,1fr) 250px;gap:30px}.cinGlobe.corner{width:250px}.cinThumb{display:none}}
+@media(prefers-reduced-motion:reduce){#cinema,#cinema *{animation:none!important;transition:none!important}}
+body[data-effective-performance=eco] :is(.cinLine,.cinState::before){animation:none!important}
+/* Recording: the space fills the window behind JARVIS, and an open panel sits over it. */
+body.showcase #space{display:block;position:fixed;inset:0;z-index:0;width:100%;height:100%}
+body.showcase #centre{background:none}
+body.showcase #centre>:not(#space){position:relative;z-index:1}
+body.showcase #centre>#chatPanel{position:fixed;z-index:61}
+body.showcase #showcaseBackdrop{display:none}
+body.showcase:has(#panelView:not([hidden])) #left{flex:0 0 26%}
+body.showcase #cinema .cinHead{display:flex}

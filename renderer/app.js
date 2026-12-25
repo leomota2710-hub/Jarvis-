@@ -385,10 +385,12 @@ let showcaseState = (typeof JarvisShowcase !== 'undefined')
 function setOrb(state, label) {
   orb.className = state; orbState.textContent = label; $('#orbWrap').dataset.state = state;
   if (particleFace) particleFace.setState(state, label);
+  window.JarvisScenes?.orb(state);
   if (showcaseState.active && typeof JarvisShowcase !== 'undefined')
     $('#showcaseStatus').textContent = JarvisShowcase.statusLabel(state, label);
 }
 function setShowcaseCaption(role, text) {
+  JarvisStage.said(text, role); // the open scene follows the conversation
   if (!showcaseState.active || typeof JarvisShowcase === 'undefined') return;
   $('#showcaseCaption').textContent = JarvisShowcase.captionForShowcase(role, text);
 }
@@ -446,7 +448,7 @@ function refreshMemoryStatus(state) {
   if (state) { $('#memoryText').textContent = state; if (connected) btn.title = state; }
 }
 function addMsg(role, text, brainLabel, opts) {
-  if (!(opts && opts.background) && !showcaseState.active && !document.body.classList.contains('eclipse') && !document.body.classList.contains('panel-open')) setCommandView('chat');
+  if (!(opts && opts.background) && !showcaseState.active && !document.body.classList.contains('eclipse') && !document.body.classList.contains('panel-open') && !document.body.classList.contains('stage-on')) setCommandView('chat');
   const div = document.createElement('div');
   div.className = 'msg ' + (role === 'user' ? 'user' : 'jarvis');
   const sr = document.createElement('span'); sr.className = 'srOnly';
@@ -466,13 +468,13 @@ function addMsg(role, text, brainLabel, opts) {
   }
   const caption = (opts && opts.captionText) || text;
   if (particleFace) particleFace.setCaption(role, caption); // live caption line
-  setShowcaseCaption(role, caption); // big redacted caption in showcase
+  if (!(opts && opts.background)) setShowcaseCaption(role, caption); // big redacted caption in showcase
   $('#messages').append(div);
   $('#messages').scrollTop = $('#messages').scrollHeight;
 }
 
 function announceBridgeResults() {
-  if (bridgeNoticeBusy || typeof JarvisBridge === 'undefined') return;
+  if (JarvisLockIn.active() || bridgeNoticeBusy || typeof JarvisBridge === 'undefined') return;
   if (showcaseState.active) return;
   const note = JarvisBridge.findTasksNote(vaultNotes);
   if (!note) return;
@@ -902,6 +904,8 @@ async function aboutContext() {
   aboutNotes = r && r.ok && reflectionAllowed() ? r.notes : [];
   return aboutNotes;
 }
+// Everything said so far or, while he records, only what was said since it began.
+const brainHistory = () => window.JarvisScenes ? JarvisScenes.shareable(history) : history;
 async function ask(text, opts) {
   text = String(text || '').trim(); if (!text) return;
   voidTopic(text); voidFlow('Request received');
@@ -948,12 +952,12 @@ async function ask(text, opts) {
     const serious = (typeof JarvisPersonality !== 'undefined')
       ? JarvisPersonality.detectSensitiveTurn(text) : false;
     const selected=JarvisBrain.chooseBrain(text,settings);
-    const hold=selected.demo?null:await allow(textUse(selected,[history,notes]),over=>approveTurn(text,opts,over));
+    const hold=selected.demo?null:await allow(textUse(selected,[brainHistory(),notes]),over=>approveTurn(text,opts,over));
     if(!selected.demo&&!hold){
       history=history.filter(m=>m!==userTurn);addMsg('assistant','Request cancelled before sending.');setOrb('idle','Systems online');return;
     }
     voidFlow('Context prepared · requesting response');
-    const r = await metered(hold, () => JarvisBrain.callBrainRouted({ text, settings, history,
+    const r = await metered(hold, () => JarvisBrain.callBrainRouted({ text, settings, history: brainHistory(),
       vaultNotes: notes, serious, contextMeta: ctx }), x => x.costUsd);
     voidFlow(r.demo?'Demo response ready':'Response received');
     if (r.modelUsed && r.fellBackFrom) {
@@ -1262,7 +1266,7 @@ function realtimeInstructions() {
         traits: settings.personality, formalPersona: settings.formalPersona,
         replyLanguage: settings.replyLanguage, greatMen: settings.greatMen, feminine: feminineVoice() })
     : JarvisBrain.systemPromptFor(settings);
-  const notes = settings.useVault ? [...(reflectionAllowed() ? aboutNotes : []), ...JarvisBrain.memoryContext(vaultNotes, 'profile decisions briefing', 9000)] : [];
+  const notes = settings.useVault && !showcaseState.active ? [...(reflectionAllowed() ? aboutNotes : []), ...JarvisBrain.memoryContext(vaultNotes, 'profile decisions briefing', 9000)] : [];
   const rules = (typeof JarvisIntelligence !== 'undefined')
     ? '\n\n' + JarvisIntelligence.nowLine() + '\n\n' + JarvisIntelligence.STANDING_RULES : '';
   return base + '\n\n' + JarvisUser.promptLine(settings.formalPersona) + '\n\n' + JarvisIdentity.realtimePrompt(settings.formalPersona!==false, feminineVoice()) + '\nDelivery: ' + (feminineVoice()
@@ -1312,7 +1316,7 @@ async function startRealtime() {
       // Direct WebRTC output: avoid a silent Web Audio graph on Intel Macs.
       greet: activationGreeting(),
       instructions: realtimeInstructions(),
-      history: history.slice(-12),
+      history: brainHistory().slice(-12),
       tools: JarvisVoiceTools.DEFINITIONS,
       onToolCall: (name, args) => runVoiceTool(name, args),
       onUsage: (usage, model, cost) => { recordVoiceUsage(usage, model, cost); void chargeLive(client, cost ?? JarvisRealtime.highestCost(usage), grant.over); },
@@ -1348,6 +1352,7 @@ async function startRealtime() {
           }
           spokenOver = ''; liveEchoes = 0;
           applyLanguageRequest(clean);
+          if (JarvisScenes.read(clean)) { void JarvisScenes.command(clean, { live: true }); return; }
           const spoken = readOrder(clean);
           // An unsure one is left to the voice, whose order shows a card first.
           if (spoken && spoken.sure !== false) {
@@ -1745,6 +1750,8 @@ $('#diagRefresh')?.addEventListener('click',()=>void refreshDiagnostics());
 $('#diagPause')?.addEventListener('click',async()=>{const r=await stopAgents();await refreshDiagnostics();if(!r.ok)$('#diagStatus').textContent='Pause could not be saved. Quit JARVIS to stop remaining work.';});
 $('#diagResume')?.addEventListener('click',async()=>{await resumeAgents();await refreshDiagnostics();});
 $('#settingsBtn').addEventListener('click', async () => {
+  if (showcaseState.active) return; // keys and accounts never open on camera
+  JarvisScenes.fill();
   await credentialsReady;
   fillModels();
   void paintMailStatus();
@@ -1955,6 +1962,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
     : settings.avatar;
   settings.performanceMode = JarvisParticles.normalizePerformance($('#performanceMode').value);
   settings.homeSpace = JarvisSpace.scene($('#homeSpace').value);
+  JarvisScenes.save();
   JarvisSpace.show(settings.homeSpace);
   settings.proactiveEnabled = $('#proactiveEnabled').checked;
   applyPerformance();
@@ -2210,7 +2218,7 @@ async function powerBrainText(prompt, maxTokens, opts) {
       JarvisPersonality.detectSensitiveTurn)
     ? JarvisPersonality.detectSensitiveTurn(o.leoText || '') : undefined;
   const r = await (o.agentTask ? agentTaskBrain : approvedRoutedBrain)({ text: prompt, settings,
-    history: (o.withHistory ? history.slice(-6) : [])
+    history: (o.withHistory ? brainHistory().slice(-6) : [])
       .concat([{ role: 'user', content: prompt }]),
     vaultNotes: notes,
     serious, task: 'reasoning', maxTokens: maxTokens || 1024, ...(o.fetchImpl ? { fetchImpl: o.fetchImpl } : {}) });
@@ -3019,7 +3027,7 @@ function timerAlarm(timer) {
   history.push({ role: 'assistant', content: line });
   history = history.slice(-60); store.set('history', history);
   speak(line, true,{systemOnly:true});
-  window.jarvisAPI?.notify?.(line).catch(() => {});
+  window.jarvisAPI?.notify?.(line, 'reminder').catch(() => {});
   // Done card leaves on its own after a minute if not dismissed.
   setTimeout(() => {
     activeTimers = activeTimers.filter(t => t.id !== timer.id);
@@ -3060,7 +3068,7 @@ async function readRequest(text, hold) {
   if (!hold) return null;
   const clean = JarvisBrain.redactSecrets(text), limit = AbortSignal.timeout(6000);
   const ctx = { agents: ['JARVIS', ...JarvisCompany.roster(companyAgents)],
-    before: history.slice(-2).map(m => ({ role: m.role, content: JarvisBrain.redactSecrets(m.content) })) };
+    before: brainHistory().slice(-2).map(m => ({ role: m.role, content: JarvisBrain.redactSecrets(m.content) })) };
   const key = JarvisBrain.normalizeKeys(settings.keys).keys.anthropic;
   try {
     if (claudeReads()) {
@@ -3081,12 +3089,17 @@ async function tell(line, opts, spoken) {
   if (opts && opts.voice && !opts.quiet) await speak(spoken || line, true);
 }
 async function showNews(topic, opts) {
-  const r = await newsForVoice(topic), pt = lastLang === 'pt';
-  await tell(r.ok
-    ? (pt ? 'Notícias abertas' + sirWord() + '. A principal: ' : 'The news is open' + sirWord() + '. Leading: ') +
+  const pt = lastLang === 'pt', r = await JarvisStage.go('news', { topic }, { by: opts && opts.voice ? 'voice' : 'text' });
+  if (!r.ok) return tell(pt ? 'Não consegui buscar as manchetes agora' + sirWord() + '.' : 'I could not fetch the headlines just now' + sirWord() + '.', opts);
+  setOrb('thinking', 'Thinking');
+  const brief = await JarvisScenes.newsBrief(r.stories);
+  setOrb('idle', 'Systems online');
+  const line = brief.length ? brief.map(b => b.text).join(' ') + (pt ? ' Quer que eu analise alguma' + sirWord() + '?' : ' Shall I look into one of them' + sirWord() + '?')
+    : (pt ? 'Notícias abertas' + sirWord() + '. A principal: ' : 'The news is open' + sirWord() + '. Leading: ') +
       r.stories.slice(0, 3).map(n => n.title + ' (' + n.source + ')').join('; ') +
-      (pt ? '. Clique em uma para eu explicar.' : '. Choose one and I will explain it.')
-    : (pt ? 'Não consegui buscar as manchetes agora' + sirWord() + '.' : 'I could not fetch the headlines just now' + sirWord() + '.'), opts);
+      (pt ? '. Escolha uma para eu explicar.' : '. Choose one and I will explain it.');
+  addMsg('assistant', line); remember('assistant', line);
+  if (!(opts && opts.quiet)) await speak(line, !!(opts && opts.voice));
 }
 async function showHealth(opts) {
   await renderTopicPanel('training', lang2());
@@ -3133,7 +3146,7 @@ async function storyAction(a, opts) {
     return tell(r && r.ok ? (pt ? 'Matéria aberta no navegador: ' : 'Article open in the browser: ') + item.title
       : (pt ? 'Não consegui abrir essa matéria' + sirWord() + '.' : 'I could not open that article' + sirWord() + '.'), opts);
   }
-  const r = await explainStory(item, { tool: true });
+  const r = await JarvisStage.go('story', { item }, { by: opts && opts.voice ? 'voice' : 'text' });
   return tell(r.ok ? (pt ? 'Explicação na tela: ' : 'Explained on screen: ') + item.title : r.error, opts, r.ok ? r.summary + ' ' + r.explanation : r.error);
 }
 async function openSection(panel, opts) {
@@ -3219,6 +3232,7 @@ ask = async function (text, opts) {
       return;
     }
   }
+  if (await JarvisScenes.command(text, opts)) return;
   const askedLang = applyLanguageRequest(text);
   if (askedLang) {
     const formal = settings.formalPersona !== false;
@@ -3388,7 +3402,7 @@ ask = async function (text, opts) {
   }
   }
   // Personality beat: one gentle late-night comment per session, after 01:00.
-  if (!lateNightSaid && typeof JarvisRituals !== 'undefined') {
+  if (!lateNightSaid && !JarvisLockIn.active() && typeof JarvisRituals !== 'undefined') {
     const line = JarvisRituals.lateNightLine(new Date(), lastLang, settings.formalPersona);
     if (line) { lateNightSaid = true; addMsg('assistant', line); }
   }
@@ -3407,6 +3421,7 @@ function hudEl(tag, cls, text) {
 let panelGen = 0;
 function openPanel(title) {
   setEclipse(false);
+  window.JarvisScenes?.clear();
   const panel = $('#panelView'), body = $('#panelBody');
   $('#panelTitle').textContent = title;
   setCommandNav(JarvisCommandCenter.activeRoute(document.body.dataset.view, title));
@@ -3418,6 +3433,7 @@ function openPanel(title) {
   // (Talk/captions stay on camera); elsewhere it swaps the centre.
   if (!showcaseState.active) document.body.classList.add('panel-open');
   panel.scrollTop = 0;
+  window.JarvisScenes?.cover(title);
   return body;
 }
 function panelStale(body) {
@@ -4071,7 +4087,7 @@ async function firstUseOfDay() {
   const due = () => dailyBriefingOn() && store.get('dailyBriefingLast', '') !== JarvisDayBrief.dayKey(Date.now());
   // Never over a conversation, a recording, a demo or an open dialog; the
   // next time the window gets the focus it is offered again.
-  const free = () => document.hasFocus() && !showcaseState.active && !miniMode && !realtimeActive && !realtimeStarting &&
+  const free = () => document.hasFocus() && !showcaseState.active && !JarvisLockIn.active() && !miniMode && !realtimeActive && !realtimeStarting &&
     !voiceLoop.active && !classicStarting && !speakingNow && !pendingConfirm && !$('dialog[open]') && !$('#input').value.trim();
   if (dailyBriefingBusy || !due() || !free()) return;
   dailyBriefingBusy = true;
@@ -4095,7 +4111,7 @@ let remindersPanel = null; // the open list in the Calendar panel, if any
 async function refreshRinging() {
   const r = await mnemonicCall('reminder-list');
   // The briefing shows the same cards in place, so nothing is covered.
-  for (const box of [reminderBox(), ...document.querySelectorAll('.briefRinging')]) JarvisRemindersUI.ringing(box, r.ok ? r.ringing : [], { lang: lastLang, hidden: showcaseState.active,
+  for (const box of [reminderBox(), ...document.querySelectorAll('.briefRinging')]) JarvisRemindersUI.ringing(box, r.ok && !showcaseState.active ? r.ringing : [], { lang: lastLang, hidden: showcaseState.active,
     call: mnemonicCall, changed: () => { refreshRinging(); if (remindersPanel) remindersPanel.paint(); } });
 }
 async function reminderRang(rang) {
@@ -4103,6 +4119,8 @@ async function reminderRang(rang) {
   if (remindersPanel) remindersPanel.paint();
   if (showcaseState.active) return;
   const line = JarvisReminders.spokenLine(rang, lastLang, settings.formalPersona);
+  // Locked in: the card is enough, without sound or voice.
+  if (JarvisLockIn.active()) { for (const x of rang) JarvisLockIn.hold('reminders', x.text || x.title || ''); return; }
   playChime();
   addMsg('assistant', line, null, { background: true });
   history.push({ role: 'assistant', content: line });
@@ -4448,6 +4466,7 @@ async function refreshDock(){
 }
 function announceMission(m){
  if(m.status==='cancelled')return;
+ if(JarvisLockIn.hold('agents',orderedTo(m,m.lang)+': '+m.goal,()=>announceMission(m)))return;
  if(!document.hasFocus())window.jarvisAPI?.notify?.(orderedTo(m,m.lang)+': '+(m.report?(m.lang==='pt'?'resultado pronto.':'result ready.'):(m.lang==='pt'?'precisa de você.':'needs you.')))?.catch(()=>{});
  if(!showcaseState.active)tellMission(m);
 }
@@ -5214,7 +5233,7 @@ function dispatchShowcase(action) {
   if (action.type === 'wake') $('#orbWrap').dataset.wakeStart = String(performance.now());
   else if (!showcaseState.materialising) delete $('#orbWrap').dataset.wakeStart;
   applyShowcaseState();
-  if (wasActive !== showcaseState.active) $('#input')?.focus();
+  if (wasActive !== showcaseState.active) { JarvisScenes.recordingChanged(showcaseState.active); $('#input')?.focus(); }
   if (action.type === 'wake' && showcaseState.materialising) {
     const gen = ++materialiseGen;
     setTimeout(() => {
@@ -5262,9 +5281,9 @@ async function runShowcaseCommand(cmd, opts) {
   applyShowcaseCommandUi(cmd);
   let reply = null;
   if (cmd.type === 'enter') reply = pt
-    ? 'Modo cinema, senhor. Definições e chaves escondidas; a caixa de texto e o Talk ficam consigo. Esc para sair.'
-    : 'Showcase mode, Sir. Settings and keys hidden; the type box and Talk stay with you. Esc to exit.';
-  else if (cmd.type === 'exit') reply = pt ? 'Modo cinema fechado, senhor.' : 'Showcase closed, Sir.';
+    ? 'Modo de gravação ligado, senhor. Dados pessoais e avisos ficam fora da câmera. Esc para sair.'
+    : 'Recording mode, Sir. Personal data and notices stay off camera. Esc to exit.';
+  else if (cmd.type === 'exit') reply = pt ? 'Modo de gravação desligado, senhor.' : 'Recording mode off, Sir.';
   else if (cmd.type === 'guide') reply = showcaseState.active
     ? (pt ? (showcaseState.guide ? 'Guia 9:16 ligada.' : 'Guia 9:16 desligada.')
           : (showcaseState.guide ? '9:16 guide on.' : '9:16 guide off.'))
@@ -5305,6 +5324,7 @@ document.addEventListener('keydown', (e) => {
   // Esc/stop safety gate (handsmode.js): Esc exits showcase, closes
   // any open HUD panel and stops speech — nothing carries on.
   if (e.key === 'Escape' && !$('#drawer').hidden) setDrawer(false);
+  if (e.key === 'Escape' && JarvisScenes.escape()) return;
   if(e.key==='Escape'){
     if(classicStarting)stopClassicStart();
     if(realtimeActive||realtimeStarting)stopRealtime(true);
@@ -5725,9 +5745,9 @@ async function explainStory(item, opts) {
 let voiceStories = [];  // numbering of the latest list the voice was given
 let voiceRead = '';     // web text heard this turn: '' | 'headlines' | 'pages'
 const voiceOnce = JarvisVoiceTools.createLedger();
-async function newsForVoice(topic) {
+async function newsForVoice(topic, scene) {
   await refreshRail(false);
-  renderNewsPanel();
+  if (!scene) renderNewsPanel();
   const all = newsItems();
   if (!all.length) return { ok: false, error: 'No headlines available right now. The panel is open but empty.' };
   voiceStories = all;
@@ -5772,17 +5792,17 @@ const PANEL_OPENERS = {
   home: () => { closePanel(); setCommandView('home'); }
 };
 const runVoiceTool = JarvisVoiceTools.createDispatcher({
-  show_panel: async ({ panel }) => { await PANEL_OPENERS[panel](); return { ok: true, opened: panel }; },
+  show_panel: async ({ panel }) => panel === 'back' ? voiceOnce('back', 'tool', () => JarvisStage.go('back', {}, { by: 'voice' })) : JarvisStage.go(panel, {}, { by: 'voice' }),
   list_news: async ({ topic }) => {
     voiceRead = voiceRead || 'headlines';
     // A filtered request is its own result, not the plain list.
-    return topic ? newsForVoice(topic) : voiceOnce('news', 'tool', () => newsForVoice(''));
+    return topic ? JarvisStage.go('news', { topic }, { by: 'voice' }) : voiceOnce('news', 'tool', () => JarvisStage.go('news', {}, { by: 'voice' }));
   },
   explain_story: async ({ number }) => {
     const item = (voiceStories.length ? voiceStories : newsItems())[number - 1];
     if (!item) return { ok: false, error: 'No story with that number. Call list_news first.' };
     voiceRead = 'pages';
-    return explainStory(item, { tool: true });
+    return voiceOnce('story ' + item.link, 'tool', () => JarvisStage.go('story', { item }, { by: 'voice' }));
   },
   open_article: async ({ number }) => {
     const item = (voiceStories.length ? voiceStories : newsItems())[number - 1];
@@ -5811,6 +5831,10 @@ const runVoiceTool = JarvisVoiceTools.createDispatcher({
     if (action !== 'deliveries') { const r = await runOrder({ type: action }, lang2()); return { ok: r.ok, message: r.line }; }
     await showDeliveries(agent, { quiet: true });
     return { ok: true, opened: 'deliveries', message: history.at(-1).content };
+  },
+  lock_in: async args => {
+    if (voiceRead) return { ok: false, error: 'Ask User before starting Lock In after reading web content.' };
+    return voiceOnce('lockin ' + args.action, 'tool', () => JarvisStage.go('lockin', Object.assign({ voice: true }, args), { by: 'voice' }));
   },
   get_briefing: async () => voiceOnce('briefing', 'tool', briefingForVoice),
   get_health: async () => voiceOnce('health', 'tool', healthForVoice),

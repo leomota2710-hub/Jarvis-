@@ -7,6 +7,9 @@
   <true/>
   <key>com.apple.security.device.microphone</key>
   <true/>
+  <!-- Controlling Spotify (Lock In) and playback. -->
+  <key>com.apple.security.automation.apple-events</key>
+  <true/>
   <!-- Electron needs JIT + unsigned executable memory. -->
   <key>com.apple.security.cs.allow-jit</key>
   <true/>

@@ -26,7 +26,8 @@
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Jarvis uses the microphone so you can talk to your assistant."
+        "NSMicrophoneUsageDescription": "Jarvis uses the microphone so you can talk to your assistant.",
+        "NSAppleEventsUsageDescription": "Jarvis controls Spotify when you ask for music or Lock In."
       }
     }
   }

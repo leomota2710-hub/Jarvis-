@@ -88,7 +88,8 @@ function createWindow() {
   mainWin = win;
   win.loadFile(path.join(__dirname, 'renderer', 'index.html')); miniMode = false; fullBounds = null;
   fullWasMaximized = false; fullWasFullScreen = false;
-  win.on('closed', () => { systemVoice.stop(); if (mainWin === win) mainWin = null; });
+  win.webContents.on('did-start-loading', endQuiet);
+  win.on('closed', () => { endQuiet(); systemVoice.stop(); if (mainWin === win) mainWin = null; });
 }
 
 ipcMain.handle('window:setMini', async (e, on) => {
@@ -332,13 +333,35 @@ const notifyMac = require('./mac-notify').createNotifier({
   Notification, execFile: require('child_process').execFile,
   onClick: () => focusOrCreate(() => mainWin, createWindow)
 });
+// Lock In and the recording mode hold them back (quiet.js).
+const quiet = require('./quiet').createQuiet({ notify: notifyMac, execFile: require('child_process').execFile });
+const spotify = require('./spotify').createSpotify({ execFile: require('child_process').execFile,
+  front: () => { if (mainWin && !mainWin.isDestroyed() && mainWin.isVisible()) { app.focus({ steal: true }); mainWin.focus(); } } });
+ipcMain.handle('quiet:set', async (e, mode, active) => isOurSender(e) ? quiet.set(mode, active === true) : { ok: false });
+ipcMain.handle('quiet:focus', async (e, active) => isOurSender(e) ? quiet.macFocus(active === true) : { ok: false });
+ipcMain.handle('spotify:do', async (e, action, value) => {
+  if (!isOurSender(e)) return { ok: false, error: 'refused' };
+  switch (action) {
+    case 'play': return quiet.active('recording') ? { ok: false, error: 'recording' } : spotify.play(value || {});
+    case 'volume': return spotify.setVolume(value);
+    case 'duck': return spotify.duck(value === true);
+    case 'toggle': return spotify.toggle();
+    case 'next': return spotify.next();
+    case 'status': return spotify.installed() ? spotify.status() : { ok: false, error: 'missing' };
+    case 'rest': return spotify.rest();
+    default: return { ok: false, error: 'refused' };
+  }
+});
+// The window went away in the middle of a session: nothing may stay silenced.
+function endQuiet() { quiet.clear(); void quiet.macFocus(false); void spotify.rest(); }
+app.on('before-quit', endQuiet);
 const reminderClock = require('./reminder-scheduler').createScheduler({
-  reminders: () => memoryStore().reminders, notify: notifyMac,
+  reminders: () => memoryStore().reminders, notify: note => quiet.gate(note, 'reminder'),
   emit: rang => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('reminder:rang', rang); }
 });
 // Only a finished countdown or the test button; both send short plain text.
-ipcMain.handle('mac:notify', (e, body) => isOurSender(e) && typeof body === 'string' && body.trim()
-  ? { ok: notifyMac({ title: 'JARVIS', body: body.trim() }) } : { ok: false });
+ipcMain.handle('mac:notify', (e, body, kind) => isOurSender(e) && typeof body === 'string' && body.trim()
+  ? { ok: quiet.gate({ title: 'JARVIS', body: body.trim() }, kind) } : { ok: false });
 // Export: the user picks the destination in the native dialog; the renderer
 // never supplies a path and never receives the exported contents.
 ipcMain.handle('mnemosyne:export', async (e, lang) => {
@@ -774,7 +797,7 @@ ipcMain.handle('research:page', async (e, payload) => {
     const ex = power.extractPage(page.text, page.url);
     if (!ex || !ex.text || ex.text.length < 40)
       return { ok: false, error: 'No readable text on that page (it may need JavaScript or a login)' };
-    return { ok: true, title: ex.title, url: page.url, text: ex.text.slice(0, 12000) };
+    return { ok: true, title: ex.title, url: page.url, text: ex.text.slice(0, 12000), images: power.extractImages(page.text, page.url) };
   } catch (err) {
     return { ok: false, error: String((err && err.message) || err) };
   }

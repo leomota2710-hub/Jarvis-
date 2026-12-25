@@ -13,7 +13,7 @@
     return lang === 'pt' ? 'senhor' : 'Sir';
   }
   function looksPortuguese(text) {
-    return /\b(modo|cinema|apresentacao|acorda|desperta|boa noite|senhor|sair|guia|moldura|roteiro|demonstracao|proxima|onde|vives|moras)\b/.test(norm(text));
+    return /\b(modo|cinema|apresentacao|acorda|desperta|boa noite|senhor|sair|gravacao|gravar|guia|moldura|roteiro|demonstracao|proxima|onde|vives|moras)\b/.test(norm(text));
   }
 
   // ---------- command detection (EN + PT, anchored) ----------
@@ -44,18 +44,18 @@
     if (/^boa noite$/.test(bare) && hasJarvis)
       return { type: 'goodnight', lang: 'pt' };
 
-    if (/^(exit|leave|close|end|stop) (the )?(showcase|cinema|presentation)( mode)?$/.test(bare) ||
-        /^(showcase|cinema|presentation) mode off$/.test(bare))
+    if (/^(exit|leave|close|end|stop) (the )?(showcase|cinema|cinematic|presentation|recording)( mode)?$/.test(bare) ||
+        /^(showcase|cinema|cinematic|presentation|recording) mode off$/.test(bare))
       return { type: 'exit', lang: 'en' };
-    if (/^(sair|sai|fecha|fechar|termina|terminar)( do| de| o)? modo (cinema|apresentacao|showcase)$/.test(bare) ||
-        /^modo (cinema|apresentacao|showcase) (off|desliga|desligar)$/.test(bare))
+    if (/^(sair|sai|fecha|fechar|termina|terminar)( do| de| o)? modo (cinema|cinematografico|apresentacao|showcase|gravacao|de gravacao|gravar|camera)$/.test(bare) ||
+        /^modo (cinema|cinematografico|apresentacao|showcase|gravacao|de gravacao|gravar|camera) (off|desliga|desligar)$/.test(bare))
       return { type: 'exit', lang: 'pt' };
 
-    if (/^(showcase|cinema|presentation) mode( on)?$/.test(bare) ||
-        /^(enter|start|open) (the )?(showcase|cinema|presentation)( mode)?$/.test(bare))
+    if (/^(showcase|cinema|cinematic|presentation|recording) mode( on)?$/.test(bare) ||
+        /^(enter|start|open) (the )?(showcase|cinema|cinematic|presentation|recording)( mode)?$/.test(bare))
       return { type: 'enter', lang: 'en' };
-    if (/^modo (cinema|apresentacao|showcase)( ligado)?$/.test(bare) ||
-        /^(entra|entrar|abre|abrir|liga|ligar)( no| o)? modo (cinema|apresentacao|showcase)$/.test(bare))
+    if (/^modo (cinema|cinematografico|apresentacao|showcase|gravacao|de gravacao|gravar|camera)( ligado)?$/.test(bare) ||
+        /^(entra|entrar|abre|abrir|liga|ligar)( no| o)? modo (cinema|cinematografico|apresentacao|showcase|gravacao|de gravacao|gravar|camera)$/.test(bare))
       return { type: 'enter', lang: 'pt' };
 
     if (/^(toggle |show |hide )(9:16 |vertical )?(frame guide|safe frame|guide frame|guide)$/.test(bare) ||

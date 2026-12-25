@@ -11,6 +11,8 @@
 <link rel="stylesheet" href="hq.css">
 <link rel="stylesheet" href="health.css">
 <link rel="stylesheet" href="legacy.css">
+<link rel="stylesheet" href="cinema.css">
+<link rel="stylesheet" href="lockin.css">
 </head>
 <body data-view="home">
 <script src="awaken.js"></script>
@@ -46,7 +48,8 @@
     <button class="chip" data-chip="system">System check</button>
     <button class="chip" id="miniBtn" aria-pressed="false" title="Floating mini mode — compact, always on top, draggable">Mini</button>
     <button class="chip" id="connectionsBtn" title="What is connected in this app (honestly labelled)">Connections</button>
-    <button class="chip" id="showcaseBtn" title="Cinematic showcase mode for recording (Esc exits)">Showcase</button>
+    <button class="chip" id="showcaseBtn" title="Hides personal data and notices while you record (Esc exits)">Recording mode</button>
+    <button class="chip" data-lockin title="Focus session: calm screen, notices held, classical music">Lock In</button>
   </nav>
   <div id="brainBar" title="Jarvis chooses the best brain per task in Auto mode">
     <span>Brain:</span>
@@ -96,6 +99,7 @@
     <button type="button" class="navItem" data-panel="agents"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="8" r="3"/><circle cx="17" cy="8" r="3"/><path d="M2 20c1-3 3-4 5-4s4 1 5 4M12 20c1-3 3-4 5-4s4 1 5 4"/></svg><span>Agents</span></button>
     <button type="button" class="navItem" data-nav="deliveries"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l3-8h12l3 8v7H3zM3 13h5l1.5 3h5L16 13h5"/></svg><span>Deliveries</span></button>
     <div class="navSpacer"></div>
+    <button type="button" class="navItem" data-lockin title="Focus session: calm screen, notices held, classical music"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><span>Lock In</span></button>
     <button type="button" class="navItem" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="8"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg><span>Settings</span></button>
     <div class="navFoot"><i aria-hidden="true"></i><span>Local system</span></div>
   </nav>
@@ -200,6 +204,18 @@
     <label>Home background <select id="homeSpace"><option value="orbit">Orbit</option><option value="galaxy">Galaxy</option><option value="moon">Moon</option></select></label>
     <label>Graphics performance <select id="performanceMode"><option value="auto">Auto (adaptive)</option><option value="eco">Eco (Intel)</option><option value="balanced">Balanced</option><option value="cinematic">Cinematic</option></select></label>
     <p id="performanceStatus" class="hint" role="status">Graphics: adaptive target</p>
+    <label class="check"><input id="cinemaScenes" type="checkbox" checked> Cinematic scenes — the news you ask for opens on the holographic Earth (off: the plain list)</label>
+    <fieldset id="lockInSettings">
+      <legend>Lock In</legend>
+      <p class="hint">Say or type "lock in", or use the button. JARVIS holds its notices and plays this playlist in the Spotify app on this Mac.
+      The first time, macOS asks whether JARVIS may control Spotify. With Spotify Free, Spotify chooses the order and may play adverts.</p>
+      <label class="check"><input type="checkbox" id="lockMusic" checked> Play music on Spotify</label>
+      <label>Playlist, album or artist link <input id="lockPlaylist" type="text" placeholder="https://open.spotify.com/playlist/…" autocomplete="off" spellcheck="false"></label>
+      <label>Music volume <input id="lockVolume" type="range" min="5" max="100" step="5" value="45"></label>
+      <label class="check"><input type="checkbox" id="lockFocus" checked> Also switch on Do Not Disturb on the Mac</label>
+      <p class="hint">Apple lets no app do this directly. In the Shortcuts app, make two shortcuts with the action "Set Focus": one named exactly
+      <b>JARVIS Lock In</b> that turns Do Not Disturb on, and one named <b>JARVIS Lock Out</b> that turns it off. Without them, only the notices from JARVIS are held.</p>
+    </fieldset>
     <label class="check"><input id="proactiveEnabled" type="checkbox" checked> Show automatic local daily priority (no paid calls)</label>
     <label>Muse (Meta Model API) key <input id="key-meta" type="password" placeholder="dev.meta.ai key" autocomplete="off" spellcheck="false"></label>
     <label>Muse model <select id="model-meta"></select></label>
@@ -389,6 +405,13 @@
 <script src="neural-void.js"></script>
 <script src="horizon.js"></script>
 <script src="command-center.js"></script>
+<script src="world-grid.js"></script>
+<script src="places.js"></script>
+<script src="globe.js"></script>
+<script src="stage.js"></script>
+<script src="cinema.js"></script>
+<script src="lockin.js"></script>
 <script src="app.js"></script>
+<script src="scenes.js"></script>
 </body>
 </html>

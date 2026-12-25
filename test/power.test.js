@@ -8,7 +8,7 @@ const P = require('../renderer/power');
 
 // --- API surface is exactly the agreed set ---
 assert.deepStrictEqual(Object.keys(P).sort(), [
-  'cleanResearchAnswer', 'ensureCitations', 'extractPage', 'lockScript', 'mediaScript',
+  'cleanResearchAnswer', 'ensureCitations', 'extractImages', 'extractPage', 'lockScript', 'mediaScript',
   'parseBingRss', 'parseDuckResults', 'researchPrompt',
   'sanitizeFileQuery', 'shapeFileResults', 'summarisePrompt',
   'taskEntry', 'validMediaAction', 'visionPrompt'

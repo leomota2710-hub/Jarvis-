@@ -311,6 +311,26 @@
   const BLOCK_CLOSE = new Set(['p', 'div', 'section', 'article',
     'main', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'ul', 'ol',
     'tr', 'blockquote', 'pre', 'figure', 'figcaption', 'table']);
+  // Pictures the page itself shows for the story: its share image and those inside
+  // the article. The renderer still checks each address against the outlet's hosts.
+  function extractImages(html, url) {
+    if (typeof html !== 'string' || !html) return [];
+    const src = html.slice(0, 1000000), out = [], seen = new Set();
+    const add = (value, alt) => {
+      let u; try { u = new URL(String(value || ''), url); } catch { return; }
+      if (u.protocol !== 'https:' || out.length >= 6 || u.href.length > 2000) return;
+      const name = u.pathname.split('/').pop().toLowerCase();
+      if (!name || seen.has(name) || /\.svg$|logo|icon|sprite|placeholder|avatar|badge|pixel|blank/.test(u.pathname.toLowerCase())) return;
+      seen.add(name); out.push({ url: u.href, alt: clean(alt || '', 200) });
+    };
+    for (const m of src.matchAll(/<meta\b[^>]{0,2000}>/gi)) if (/(?:property|name)\s*=\s*["'](?:og:image|twitter:image)["']/i.test(m[0])) { add(attr(m[0], 'content'), ''); if (out.length) break; }
+    const lower = src.toLowerCase(), body = tagInner(src, lower, 'article') || tagInner(src, lower, 'main') || '';
+    for (const m of body.matchAll(/<img\b[^>]{0,4000}>/gi)) {
+      const width = Number(attr(m[0], 'width')); if (width && width < 200) continue;
+      add(attr(m[0], 'src') || attr(m[0], 'data-src'), attr(m[0], 'alt'));
+    }
+    return out;
+  }
   function extractPage(html, url) {
     void url;
     if (typeof html !== 'string' || !html) return { title: '', text: '' };
@@ -713,7 +733,7 @@
   }
 
   const api = {
-    parseDuckResults, parseBingRss, extractPage,
+    parseDuckResults, parseBingRss, extractPage, extractImages,
     researchPrompt, ensureCitations, cleanResearchAnswer, sanitizeFileQuery,
     shapeFileResults, taskEntry, validMediaAction, mediaScript,
     lockScript, visionPrompt, summarisePrompt

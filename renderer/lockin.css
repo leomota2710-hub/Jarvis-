@@ -1,0 +1,34 @@
+/* Lock In: almost nothing on screen, and almost nothing moving. */
+#lockin{position:fixed;inset:0;z-index:88;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:40px 24px;background:radial-gradient(70% 60% at 50% 42%,#0a1529 0,#040914 55%,#010205 100%);color:var(--text);animation:lockIn 1.4s ease-out both}
+@keyframes lockIn{from{opacity:0}to{opacity:1}}
+body.locked-in main,body.locked-in>header{visibility:hidden}
+body.locked-in main{display:none!important}
+.lockDial{position:relative;width:min(46vh,380px);aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.lockDial svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.lockDial circle{fill:none;stroke-width:1.4}
+.lockTrack{stroke:var(--line)}
+.lockProgress{stroke:var(--gold);stroke-width:2.2!important;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1}
+.lockGlow{position:absolute;inset:9%;border-radius:50%;background:radial-gradient(circle,rgba(240,197,132,.13) 0,rgba(240,197,132,.03) 48%,transparent 70%);animation:lockBreathe 9s ease-in-out infinite alternate}
+@keyframes lockBreathe{from{transform:scale(.9);opacity:.55}to{transform:scale(1.08);opacity:1}}
+.lockTime{position:relative;font-size:clamp(58px,12vh,98px);font-weight:300;line-height:1;font-variant-numeric:tabular-nums}
+.lockCount{position:relative;margin-top:12px;font-size:17px;color:var(--soft);font-variant-numeric:tabular-nums}
+.lockTask{width:min(620px,90vw);padding:10px 14px;text-align:center;font-size:21px;color:var(--text);background:transparent;border:1px solid transparent;border-radius:12px}
+.lockTask:is(:hover,:focus){border-color:var(--line);background:rgba(10,18,33,.6)}
+.lockTask::placeholder{color:var(--muted)}
+.lockNote{margin:0;max-width:56ch;min-height:20px;text-align:center;font-size:13.5px;line-height:1.5;color:var(--muted)}
+.lockMusic,.lockRow{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px}
+.lockMusic[hidden]{display:none}
+.lockSong{max-width:min(460px,80vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:var(--soft)}
+.lockMusic input{width:110px;accent-color:var(--accent)}
+.lockButton{border:1px solid var(--line);border-radius:11px;padding:9px 16px;font-size:13.5px;color:var(--soft)}
+.lockButton:hover{color:var(--text);background:var(--raised)}
+.lockButton.main{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+@media(prefers-reduced-motion:reduce){#lockin,.lockGlow{animation:none}}
+body[data-effective-performance=eco] .lockGlow{animation:none}
+.lockCaption{margin:0;max-width:60ch;min-height:26px;text-align:center;font-size:17px;line-height:1.5;color:var(--soft)}
+/* Recording: a panel that may be personal waits under a cover, and the pointer leaves. */
+#panelView.covered #panelBody{display:none}
+.recordCover{padding:34px 20px;text-align:center;color:var(--soft)}
+.recordCover p{margin:0 0 14px}
+.recordCover button{border:1px solid var(--line);border-radius:10px;padding:9px 16px;color:var(--text);background:var(--raised)}
+body.pointer-idle,body.pointer-idle *{cursor:none!important}

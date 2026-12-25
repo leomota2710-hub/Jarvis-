@@ -11,7 +11,10 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
     disconnect: () => ipcRenderer.invoke('mail:disconnect'),
     check: () => ipcRenderer.invoke('mail:check')
   },
-  notify: (body) => ipcRenderer.invoke('mac:notify', body),
+  quiet: (mode, active) => ipcRenderer.invoke('quiet:set', mode, active === true),
+  macFocus: (active) => ipcRenderer.invoke('quiet:focus', active === true),
+  spotify: (action, value) => ipcRenderer.invoke('spotify:do', action, value),
+  notify: (body, kind) => ipcRenderer.invoke('mac:notify', body, kind),
   onReminder: (fn) => { ipcRenderer.on('reminder:rang', (_e, rang) => fn(rang)); },
   recoverMemoryCopy:(name,lang)=>ipcRenderer.invoke('mnemosyne:recover-copy',name,lang),
   exportMemory: (lang) => ipcRenderer.invoke('mnemosyne:export', lang === 'pt' ? 'pt' : 'en'),

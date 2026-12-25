@@ -4,7 +4,7 @@
 (function (global) {
   'use strict';
 
-  const PANELS = ['news', 'briefing', 'calendar', 'health', 'memory', 'agents', 'projects', 'weather', 'deliveries', 'settings', 'home'];
+  const PANELS = ['news', 'briefing', 'calendar', 'health', 'memory', 'agents', 'projects', 'weather', 'deliveries', 'settings', 'home', 'back'];
   const tool = (name, description, properties, required) => ({
     type: 'function', name, description,
     parameters: { type: 'object', properties: properties || {}, required: required || [], additionalProperties: false }
@@ -13,7 +13,7 @@
     description: 'Number of the story in the latest list_news result.' };
 
   const DEFINITIONS = [
-    tool('show_panel', 'Open one of the app\'s panels on screen. For news use list_news instead, which also opens the panel.',
+    tool('show_panel', 'Open one of the app\'s panels on screen. For news use list_news instead, which also opens the panel. "back" returns to what was on screen before.',
       { panel: { type: 'string', enum: PANELS } }, ['panel']),
     tool('list_news', 'Open the news panel and get the current real headlines with their sources and ages. Use it whenever User asks for the news, headlines or what is happening. Free.',
       { topic: { type: 'string', description: 'Optional word to filter by, in English.' } }),
@@ -29,6 +29,8 @@
       { action: { type: 'string', enum: ['status', 'stop', 'deliveries'] }, agent: { type: 'string', description: 'For deliveries: the agent he named, if any.' } }, ['action']),
     tool('get_briefing', 'Open and get the briefing of User\'s day: important email, reminders, calendar, Garmin and training, headlines, weather, projects and agents. Use it when User says good morning (or "bom dia") or asks for the briefing or what today looks like. Free.'),
     tool('get_health', 'Get today\'s Garmin figures and the training verdict, and open the Health panel.'),
+    tool('lock_in', 'Start or end Lock In, User\'s focus session: calm screen, notices held, classical music on Spotify. Only when he asks for it. Starting it also ends this live conversation. Free.',
+      { action: { type: 'string', enum: ['start', 'stop'] }, minutes: { type: 'integer', minimum: 1, maximum: 720, description: 'Only if he gave a duration.' }, task: { type: 'string', description: 'What he said he will work on, if anything.' } }, ['action']),
     tool('get_weather', 'Get the current weather and forecast shown in the app.'),
     tool('mac_action', 'Do one everyday action on the Mac: open an app, site or folder, web search, timer, music, volume, note, find a file, set, list, snooze or cancel a reminder, lock the screen. Pass it as one short English command, for example "set a timer for 5 minutes", "open Spotify", "remind me tomorrow at 15:00 to call the bank", "remind me every weekday at 8:00 to stretch", "show my reminders" or "cancel reminder 2". A reminder needs a time: if User gave none, ask for it. Some actions wait for User to confirm on screen or by saying yes.',
       { command: { type: 'string' } }, ['command'])
@@ -42,6 +44,7 @@
     'Never say something is open, done, found or sent unless the tool result says ok. If it says ok false, say plainly what failed. ' +
     'If it says waiting_for_confirmation, ask User to confirm and do not call the tool again. ' +
     'News: call list_news, then give a spoken briefing of the three or four stories that matter most, in your own words and with their sources, and offer to explain one. Do not read the list out. ' +
+    'The screen follows you: the Earth turns to the place of the story you are telling, so tell one story at a time. ' +
     'When he picks a story, call explain_story and tell him what happened and why it matters; offer the article only at the end. ' +
     'Briefing: after get_briefing, start with the opening line it gives you, then brief him in about a minute, in your own words and in the order of the report: important email, reminders and calendar, sleep and training, two or three headlines, weather, projects, agents. End with its closing line. A little dry sarcasm is welcome, never about pain, illness or bad news. If small_hours is true, give only the opening, important email, reminders and the closing. Skip parts whose status is missing unless he asks, and say the date of anything marked saved. ' +
     'Interruptions: when he speaks over you, stop, deal with what he says, and then go back to what you had not finished if it still makes sense. If he says stop, stay quiet. ' +
@@ -77,6 +80,11 @@
       case 'agents_work':
         return ['status', 'stop', 'deliveries'].includes(a.action) ? { ok: true, args: { action: a.action, agent: text(a.agent, 60).replace(/:/g, '') } }
           : { ok: false, error: 'Use status, stop or deliveries.' };
+      case 'lock_in': {
+        if (!['start', 'stop'].includes(a.action)) return { ok: false, error: 'Use start or stop.' };
+        const m = Number(a.minutes);
+        return { ok: true, args: { action: a.action, minutes: Number.isInteger(m) && m >= 1 && m <= 720 ? m : null, task: text(a.task, 120) } };
+      }
       case 'get_health': case 'get_weather': case 'get_briefing': return { ok: true, args: {} };
       default: return { ok: false, error: 'Unknown tool: ' + String(name).slice(0, 40) };
     }
