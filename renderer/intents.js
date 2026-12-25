@@ -172,11 +172,18 @@
   }
 
   // ---------- tiers ----------
-  const CONFIRM_TYPES = new Set(['note', 'volume', 'cancel-timers', 'screen-look', 'clipboard-summarise', 'remember-task', 'media-control', 'lock-screen', 'read-page', 'agent-task', 'cancel-reminder', 'order']);
+  // What he asks for is done at once. A card is left only for what cannot be taken
+  // back: a picture of the screen or copied text leaving the Mac (no filter can tell
+  // what is in them), a deleted reminder, work handed to Muse, which acts with his
+  // accounts, and an order nobody could read with certainty.
+  const CONFIRM_TYPES = new Set(['screen-look', 'clipboard-summarise', 'cancel-reminder', 'order']);
+  const leavesForMuse = i => i.type === 'agent-task' && !!(i.bridge || i.heavy || i.needsOk);
+  // An address that a model wrote, not him, is shown before it is opened.
+  const modelAddress = i => i.via === 'brain' && ['open-url', 'search-open-first', 'read-page'].includes(i.type);
   function tierFor(intent) {
     if (!intent) return null;
     if (intent.type === 'denied') return 'denied';
-    return CONFIRM_TYPES.has(intent.type) ? 'confirm' : 'auto';
+    return CONFIRM_TYPES.has(intent.type) || leavesForMuse(intent) || modelAddress(intent) ? 'confirm' : 'auto';
   }
   function requiresConfirmation(intent) { return tierFor(intent) === 'confirm'; }
 

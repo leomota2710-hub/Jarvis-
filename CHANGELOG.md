@@ -1,5 +1,22 @@
 # Histórico de versões
 
+## v0.42.0 — 25/12/2026
+
+Na `main` desde 25/12/2026. Pedido do fundador: o JARVIS não deve pedir autorização para tudo.
+
+- **Dentro do teto mensal da Ficha, nada pergunta sobre dinheiro:** chat, pesquisa, conselho,
+  resumos, notícias, voz ao vivo, voz clássica, leitura em voz alta e agentes. Vale também depois
+  de reabrir o app.
+- **Tudo conta no teto:** antes, chat, pesquisa e voz ficavam de fora. A Ficha mostra o total.
+- **Ainda pergunta sobre dinheiro:** acima do teto, sem teto, ou com um cérebro de preço
+  desconhecido (Muse).
+- **Sem cartão de confirmação:** notas, volume, timers, música, bloquear a tela, tarefas no
+  briefing, ler uma página, tarefas simples de agentes e ordens em linguagem natural.
+- **Cartão mantido:** captura de tela, texto copiado, apagar lembrete, trabalho que vai para o
+  Muse, endereço escrito por um modelo e ordem que ninguém conseguiu ler com certeza.
+- Uma tarefa de agente que falha sem ter passado por um cartão fica na fila deste Mac, em vez de
+  seguir sozinha para o Muse.
+
 ## v0.41.0 — 25/12/2026
 
 Reúne quatro trabalhos em uma versão, na `main` desde 25/12/2026: o novo design, a segurança da v0.38.2, a conversa

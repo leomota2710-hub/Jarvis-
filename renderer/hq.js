@@ -8,7 +8,7 @@
   const NAMES = { 'claude-sonnet-5-6': 'Claude Sonnet 5.6', 'claude-opus-5-6': 'Claude Opus 5.6', 'claude-haiku-5-5': 'Claude Haiku 5.5' };
   const ERRORS = {
     budget: ['O limite de gasto da missão foi atingido.', 'The mission reached its spending limit.'],
-    ceiling: ['O teto diário ou mensal não comporta esta missão.', 'The daily or monthly ceiling has no room for this mission.'],
+    ceiling: ['O teto diário ou mensal de gasto com IA não tem espaço para isto.', 'The daily or monthly AI spending ceiling has no room for this.'],
     paused: ['Agentes pausados. Retome manualmente em Settings.', 'Agents paused. Resume manually under Settings.'],
     approval: ['Falta autorizar o gasto. Confirme na tela.', 'The cost needs approval. Confirm on screen.'],
     credit: ['A conta da Anthropic está sem créditos. Adicione créditos em console.anthropic.com e dê a ordem de novo.', 'The Anthropic account is out of credits. Add credits at console.anthropic.com and give the order again.'],
@@ -322,7 +322,7 @@
     // ---- Single tasks: one agent, any connected brain, each run approved by hand ----
     function singleTasks() {
       const box = fold('single', l('Tarefas avulsas, com qualquer cérebro', 'Single tasks, with any brain') + (data.jobs.length ? ' · ' + data.jobs.length : ''));
-      box.append(e('p', 'hqNote', l('Uma tarefa por vez, sem ferramentas. Cada execução pede a sua autorização.', 'One task at a time, without tools. Each run asks for your approval.')));
+      box.append(e('p', 'hqNote', l('Uma tarefa por vez, sem ferramentas. Dentro do teto mensal, o botão já executa; sem teto, há uma confirmação.', 'One task at a time, without tools. Inside the monthly ceiling the button runs it; without one, it asks first.')));
       const f = e('form', 'hqGrid'), [aw, agent] = choose(l('Agente', 'Agent'), data.agents.map(a => [a.id, a.name]), drafts.jobAgent || data.agents[0].id), accepted = data.jobs.filter(j => j.status === 'accepted');
       const [pw, parent] = choose(l('Usar entrega aprovada', 'Use an accepted deliverable'), [['', l('Nenhuma', 'None')], ...accepted.map(j => [j.id, j.agent.name + ' · ' + j.task.slice(0, 80)])], ''), [tw, task] = field('textarea', l('Tarefa', 'Task'), drafts.job || '', 600);
       task.required = true; task.rows = 2; tw.classList.add('wide'); task.oninput = () => { drafts.job = task.value; }; agent.onchange = () => { drafts.jobAgent = agent.value; };
@@ -340,10 +340,11 @@
       if (j.error) box.append(e('p', 'hqWarn', errorText(j.error, o.lang)));
       if (j.status === 'queued') {
         const providers = o.providers(), [w, p] = choose(l('Cérebro', 'Brain'), providers.map(v => [v.provider, v.label + ' · ' + v.model]), providers[0] && providers[0].provider);
-        const run = button(l('Autorizar e executar', 'Authorise and run'), async () => {
+        const run = button(l('Executar', 'Run'), async () => {
           const pick = providers.find(v => v.provider === p.value); if (busy || !pick) return;
           const cap = pick.provider === 'anthropic' ? global.JarvisBrain.claudeMaxTokens(Core.MAX_OUTPUT) : Core.MAX_OUTPUT, guess = Core.estimateReserve(pick.model, pick.provider, Core.prompt(j, prior));
-          if (!confirm(l('Autorizar uma consulta paga a ', 'Authorise one paid request to ') + pick.label + ' / ' + pick.model + '?\n\n' + l('Estimativa, não teto: ', 'Estimate, not a ceiling: ') + global.JarvisIntelligence.formatCost(guess) + '. ' + l('Até ' + cap + ' tokens de saída. Vão a tarefa, a missão do agente e a entrega anterior escolhida. A Ficha e as suas notas não são enviadas.', 'Up to ' + cap + ' output tokens. The task, the agent’s mission and the chosen earlier deliverable are sent. The company card and your notes are not.'))) return;
+          const fits = card.settings.ceiling > 0 && guess !== null && guess <= card.left;
+          if (!fits && !confirm(l('Autorizar uma consulta paga a ', 'Authorise one paid request to ') + pick.label + ' / ' + pick.model + '?\n\n' + l('Estimativa, não teto: ', 'Estimate, not a ceiling: ') + global.JarvisIntelligence.formatCost(guess) + '. ' + l('Até ' + cap + ' tokens de saída. Vão a tarefa, a missão do agente e a entrega anterior escolhida. A Ficha e as suas notas não são enviadas.', 'Up to ' + cap + ' output tokens. The task, the agent’s mission and the chosen earlier deliverable are sent. The company card and your notes are not.'))) return;
           busy = true; run.disabled = true;
           try { const r = await o.run(j.id, pick, () => { say(l('Agente trabalhando…', 'Agent working…')); void load(); }); if (root.isConnected) say(r.ok ? l('Terminou. Confira a entrega.', 'Finished. Check the deliverable.') : errorText(r.error, o.lang), !r.ok); }
           finally { busy = false; if (root.isConnected) { stamp = ''; await load(); } }
@@ -370,7 +371,7 @@
       const [cw, ceiling] = field('input', l('Teto por mês, em US$', 'Monthly ceiling, in US$'), s.ceiling || ''); ceiling.type = 'number'; ceiling.min = '0'; ceiling.max = '1000'; ceiling.step = '1'; ceiling.placeholder = l('sem teto', 'none');
       const [dw, daily] = field('input', l('Teto por dia, em US$', 'Daily ceiling, in US$'), s.dailyCeiling || ''); daily.type='number'; daily.min='0'; daily.max='1000'; daily.step='0.01';
       const keep = e('button', 'hqBtn', l('Salvar tetos', 'Save ceilings')); keep.type = 'submit'; money.onsubmit = ev => { ev.preventDefault(); ceiling.blur(); daily.blur(); void act('company-settings', { ceiling: Number(ceiling.value) || 0, dailyCeiling: Number(daily.value) || 0 }, l('Tetos salvos.', 'Ceilings saved.')); };
-      money.append(e('h4', '', l('Estimativas e reservas dos agentes neste mês', 'Agents’ estimated spending and holds this month')), e('p', 'hqBig', usd(card.spent)), bar, e('p', 'hqNote', (s.ceiling > 0 ? l('Dentro do teto mensal, missões e tarefas dos agentes começam sem perguntar; acima dele, o JARVIS pergunta. ', 'Within the monthly ceiling, missions and agent tasks start without asking; above it, JARVIS asks. ') : l('Sem teto mensal, cada missão pede a sua autorização. ', 'Without a monthly ceiling, each mission asks for approval. ')) + l('Tetos são estimativas dos agentes, não limites do provedor.', 'Ceilings are agent estimates, not provider limits.')), e('p','hqNote',l('Hoje: ', 'Today: ')+usd(card.dailySpent||0)), cw, dw, keep);
+      money.append(e('h4', '', l('Gasto estimado com IA neste mês', 'Estimated AI spending this month')), e('p', 'hqBig', usd(card.spent)), bar, e('p', 'hqNote', (s.ceiling > 0 ? l('Conta agentes, chat, pesquisa e voz. Dentro do teto mensal, o JARVIS trabalha sem perguntar; acima dele, pergunta. ', 'Counts agents, chat, research and voice. Within the monthly ceiling JARVIS works without asking; above it, it asks. ') : l('Sem teto mensal, o JARVIS pede a sua autorização antes de gastar. ', 'Without a monthly ceiling, JARVIS asks before it spends. ')) + l('Os valores são estimativas, não limites do provedor.', 'The figures are estimates, not provider limits.')), e('p','hqNote',l('Hoje: ', 'Today: ')+usd(card.dailySpent||0)), cw, dw, keep);
       side.append(money);
       const form = e('form', 'hqGrid'), [kw, kind] = choose(l('Tipo', 'Kind'), Company.KINDS.map(k => [k, KIND[k]]), drafts.kind || 'priority'), [sw, scope] = choose(l('Quem lê', 'Who reads it'), Object.keys(Company.SCOPES).map(k => [k, SCOPE[k]]), drafts.scope || 'all'), [tw, text] = field('input', l('O que a equipe deve saber', 'What the team should know'), drafts.item || '', Company.LIMITS.item);
       text.required = true; tw.classList.add('wide'); text.oninput = () => { drafts.item = text.value; }; kind.onchange = () => { drafts.kind = kind.value; }; scope.onchange = () => { drafts.scope = scope.value; };

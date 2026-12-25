@@ -16,8 +16,9 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 - [ ] v0.36.0: briefing do dia e lembretes (na `main`; falta confirmar cada item no Mac)
 - [ ] v0.37.0: briefing personalizado, Gmail, projetos e treinos (na `main`; falta confirmar cada item no Mac)
 
-- [ ] Reduzir os pedidos de autorização do app (em andamento, Claude)
-- [ ] Revisão independente das versões da `main` listadas em `HANDOFF.md` (ChatGPT)
+- [ ] v0.42.0: menos pedidos de autorização (na `main`; o fundador aprovou, sem detalhar cada item)
+- [ ] Ordem por voz: executar o que o usuário disse, não a versão do modelo (achado do PR #12, Claude)
+- [ ] Revisão independente das versões da `main` listadas em `HANDOFF.md` (ChatGPT; v0.39.0 e v0.41.0 no PR #12)
 
 ## Próximas fases
 

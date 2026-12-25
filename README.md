@@ -1,6 +1,6 @@
 # JARVIS — personal desktop assistant
 
-## v0.41.0 — One version with everything
+## v0.42.0 — Fewer questions
 
 Full source distribution for macOS. This release combines the Claude model
 migration, encrypted credential storage, Agent Core, Observatory, the company of agents and a new visual identity.
@@ -95,11 +95,14 @@ Do not select a public repository as the destination.
 - Automatic briefing stays on by default (it can be turned off in the panel); it uses no
   paid API and its speech uses the local Mac voice, as do
   automatic reminder/timer alerts. Manually started live/classic voice is still
-  paid where configured. Transcription attempts are logged with unknown cost
-  until reliable rate/usage accounting is added. Typed chat asks once each time the app opens, and that covers command classification and
-  reading replies aloud. Secondary text calls (research, council,
-  article/file summaries) ask for approval and show a local estimate before sending.
-  Screen capture also asks before capture/transmission; image charges may vary.
+  paid where configured. Transcription is counted at its list price per minute.
+- With a monthly ceiling on the Card, chat, research, council, summaries, agents and
+  voice run without a question, also after the app is reopened, and all of them count
+  toward the ceiling. JARVIS asks above it, without one, or for a brain whose price is
+  unknown (Muse). Above the ceiling replies are spoken with the free Mac voice, and a
+  live conversation ends when the ceiling is reached.
+- A card remains for the screen, copied text, deleting a reminder, work handed to
+  Muse, web addresses written by a model and orders that could not be read clearly.
   None of these estimates is a provider-enforced cap. Normal non-Claude chat
   still uses provider-default output limits; the estimate is not a worst case.
 - No live API probe, performance benchmark, encrypted memory restore in place,

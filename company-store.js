@@ -30,18 +30,22 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     return limits.length ? Math.min(...limits) : null;
   };
   const paused = () => settings().paused === true;
-  // His monthly ceiling is his standing approval for agent work that fits in it.
+  // His monthly ceiling is his standing approval for the AI use that fits in it:
+  // agents, chat, research and voice all count toward it.
   const auto = () => settings().ceiling > 0;
-  // Agent tasks ordered in the chat share the ceilings. The estimate is charged
+  // Every paid request outside the missions shares the ceilings. The estimate is charged
   // before the request and corrected after it; if the app dies, it stays charged.
+  // use: his own conversation, which the pause of the agents does not stop.
+  // usd: the estimate itself, for voice, which is not priced per text token.
   const holds = new Map();
   function taskStart(p) {
-    if (paused()) return fail('paused');
+    if (p?.use !== true && paused()) return fail('paused');
     const n = v => Number.isInteger(v) && v >= 0;
-    if (!n(p?.inputTokens) || !n(p?.outputTokens)) return fail('invalid');
-    const reserve = Brain.intelligence.costFor(String(p.model || ''), { inputTokens: p.inputTokens, outputTokens: p.outputTokens }), room = left();
-    if (p.confirmed !== true && (!auto() || reserve === null)) return fail('approval');
+    const byPrice = p?.usd !== undefined;
+    if (byPrice ? !validCharge(p.usd) : !n(p?.inputTokens) || !n(p?.outputTokens)) return fail('invalid');
+    const reserve = byPrice ? p.usd : Brain.intelligence.costFor(String(p.model || ''), { inputTokens: p.inputTokens, outputTokens: p.outputTokens }), room = left();
     if (room !== null && (room <= 0 || reserve > room) && !(p.confirmed === true && p.over === true)) return fail('ceiling');
+    if (p.confirmed !== true && (!auto() || reserve === null)) return fail('approval');
     const id = crypto.randomUUID(); holds.set(id, { usd: reserve || 0, month: month(), day: day() }); spend(reserve);
     return { ok: true, id };
   }
@@ -57,6 +61,13 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
       }
     }
     return { ok: true };
+  }
+  // Live voice reports its price only after each reply, so it is added then.
+  const validCharge = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 20;
+  function charge(p) {
+    if (!validCharge(p?.usd)) return fail('invalid');
+    spend(p.usd);
+    return { ok: true, left: left() };
   }
   const validCeiling = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1000;
   function cleanManual(value) {
@@ -110,6 +121,7 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     if (action === 'company-context') return { ok: true, card: context() };
     if (action === 'company-task-start') return taskStart(p);
     if (action === 'company-task-finish') return taskFinish(p);
+    if (action === 'company-spend') return charge(p);
     if (action === 'company-item-save') return saveItem(p);
     if (action === 'company-item-remove') return db.prepare('DELETE FROM company_items WHERE id=?').run(String(p?.id || '')).changes ? { ok: true } : fail('not-found');
     if (action === 'company-settings') {

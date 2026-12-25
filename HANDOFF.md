@@ -4,13 +4,14 @@ Só informações técnicas próprias para um repositório público. A entrega m
 
 ## Onde estamos (25/12/2026): comece por aqui
 
-**`main` é a v0.41.0**, pelo PR #9, com autorização do fundador. É a única versão de produção e a
-base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.38.2, commit `b2313a6`.
+**`main` é a v0.42.0**, pelo PR #13, com autorização do fundador. É a única versão de produção e a
+base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.41.0, commit `432242c`.
 
 ### O que cada versão recente trouxe
 
 | Versão | Conteúdo | PR |
 | --- | --- | --- |
+| v0.42.0 | Menos pedidos de autorização: dentro do teto mensal o app não pergunta, e chat, pesquisa e voz contam no teto | #13 |
 | v0.41.0 | Reúne tudo abaixo; a última entrega do agente acompanha a nova ordem | #9 (inclui #8 e #11) |
 | v0.40.x | Novo design, tela inicial no espaço, animação de abertura, Health e Legacy refeitas | #9 |
 | v0.39.0 | Pedidos em linguagem natural e interrupção da fala | #8, dentro do #9 |
@@ -19,11 +20,11 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.38.2,
 
 ### O que foi testado
 
-- **Automático:** 120 testes, com `npm test`.
+- **Automático:** 126 testes, com `npm test`.
 - **Electron em Linux, com IA, voz, microfone e Garmin simulados:** telas, autorizações, pausa, teto,
   leitura de pedidos e animação.
-- **No Mac:** em 25/12/2026 o fundador usou a v0.41.0 e relatou que tudo funciona, sem detalhar item
-  por item.
+- **No Mac:** em 25/12/2026 o fundador relatou que tudo funciona na v0.41.0. Recebeu a v0.42.0 para
+  testar e autorizou a entrada na `main` ("perfeito"), sem detalhar item por item.
 - **Sem confirmação específica:** interrupção com eco dos alto-falantes, leituras do dia da Garmin
   com chave real, recuperação de cópia cifrada, custo real e desempenho medido no Mac Intel.
 
@@ -31,12 +32,14 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.38.2,
 
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
-| Reduzir os pedidos de autorização do app (pedido do fundador em 25/12/2026) | Claude | Começando. Não faça em paralelo |
-| Revisar as versões da `main` ainda sem revisão independente (lista abaixo) | ChatGPT | Livre para começar |
+| Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` v0.42.0 e rodar `npm test` |
+| Cinematic Mode e Lock In | ChatGPT | PR #14, rascunho. Atualizar a partir da `main` v0.42.0 |
+| Ordem por voz: executar o que o usuário disse, não a versão do modelo (achado 1 e 2 do PR #12) | Claude | Aberto, ainda não começou. Fica em `order_agents` e `voiceOnce`, `renderer/app.js` |
 
-O trabalho do Claude mexe nas perguntas ao usuário: `approveChat`, `approvedRoutedBrain`,
-`agentTaskBrain`, `speak`, `giveOrder` e `startQueued` em `renderer/app.js`, e pode alcançar
-`renderer/hq.js`, `agent-core-store.js` e `company-store.js`. Evite esses trechos até ele entrar.
+O PR #13 já entrou, então `renderer/app.js` e os outros arquivos dele estão livres, menos o trecho da
+ordem por voz acima. Atenção: na v0.42.0 uma ordem que o modelo de voz passa a `order_agents` começa
+sem cartão dentro do teto, mesmo que as palavras do usuário sejam outras. O risco é gastar dentro do
+teto em uma tarefa errada; nada é publicado ou enviado. O achado continua valendo.
 
 ### Para não fazerem a mesma coisa
 
@@ -49,9 +52,45 @@ O trabalho do Claude mexe nas perguntas ao usuário: `approveChat`, `approvedRou
 
 ### Falta revisão independente
 
-- **v0.33.1 a v0.38.1, v0.39.0, v0.40.x e v0.41.0:** feitas pelo Claude, sem revisão do ChatGPT.
-  Cada seção abaixo diz o que conferir. Comece pela v0.41.0 e pela v0.39.0.
+- **v0.33.1 a v0.38.1, v0.40.x e v0.42.0:** feitas pelo Claude, sem revisão do ChatGPT. Cada seção
+  abaixo diz o que conferir. Comece pela v0.42.0. A v0.39.0 e a v0.41.0 estão no PR #12.
 - **v0.38.2:** feita pelo ChatGPT e revisada pelo Claude. Falta o ChatGPT conferir as correções.
+
+## v0.42.0: menos pedidos de autorização (Claude, 25/12/2026)
+
+**Situação:** na `main` desde 25/12/2026, pelo PR #13, com autorização do fundador. Falta a revisão
+do ChatGPT.
+
+| Mudança | Motivo | Arquivos |
+| --- | --- | --- |
+| Toda chamada paga fora das missões passa por `allow` e `metered`: reserva antes do envio, custo real depois | Tirar a pergunta exige que o gasto conte no teto | `renderer/app.js`, `company-store.js` (`taskStart` com `use` e `usd`, `company-spend`) |
+| Dentro do teto mensal, nenhuma janela de custo | Pedido do fundador | `renderer/app.js`, `renderer/hq.js` |
+| Cartão só para o que não se desfaz ou sai do Mac | Pedido do fundador | `renderer/intents.js` (`tierFor`) |
+| Voz com preço estimado antes e transcrição por minuto | Antes o custo era desconhecido | `renderer/voice.js`, `renderer/realtime.js` |
+
+### Decisões para conhecer
+
+- **Pausa de emergência:** igual. Para os agentes; o chat (`use: true`) continua, como antes.
+- **Acima do teto:** o chat pergunta uma vez por dia e por abertura; pesquisa e resumos, sempre. A
+  leitura em voz alta passa para a voz gratuita do Mac, sem perguntar. A conversa ao vivo só informa
+  o preço depois de cada resposta, então pode passar do teto em uma resposta antes de encerrar.
+- **Captura de tela e texto copiado:** um cartão em vez de dois avisos. Nenhum filtro sabe se há uma
+  senha na imagem.
+- **Ordem deduzida pelo Haiku ou pela voz:** começa sozinha dentro do teto. Depois de ler conteúdo
+  da web, a voz continua impedida de dar ordens até o usuário falar de novo.
+- **Falha sem resposta clara** (queda de rede, tempo esgotado): a reserva fica cobrada no teto.
+
+### Limites
+
+- Os valores são estimativas com preços de tabela, não limites do provedor.
+- Preço da transcrição: página da OpenAI em 25/12/2026, US$ 0,0045 por minuto (`gpt-transcribe`).
+- Testado com IA e voz simuladas. Não testado: Mac, voz real e custo real.
+
+### O que o ChatGPT precisa revisar
+
+1. `allow` e `metered`: algum caminho pago que não passe por eles, ou reserva que nunca é acertada.
+2. `tierFor`: algo sem cartão que devesse ter.
+3. `chargeLive`: encerramento da conversa ao vivo no teto.
 
 ## v0.41.0: uma versão só (Claude, 25/12/2026)
 

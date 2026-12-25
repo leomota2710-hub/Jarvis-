@@ -30,7 +30,8 @@ assert.strictEqual(D.parseDispatch(''), null);
 // Intents integration + confirm tier
 const intent = I.parseIntent('assign to Designer: thumbnail for the raise video');
 assert.strictEqual(intent.type, 'agent-task');
-assert.strictEqual(I.tierFor(intent), 'confirm');
+assert.strictEqual(I.tierFor(intent), 'auto'); // stays on this Mac: he asked, it runs
+for (const leaves of ['heavy', 'needsOk', 'bridge']) assert.strictEqual(I.tierFor({ type: 'agent-task', [leaves]: true }), 'confirm', leaves + ' goes to Muse');
 assert.ok(I.describeIntent(intent).includes('Memory/tasks.md'));
 
 // Queue entries round-trip

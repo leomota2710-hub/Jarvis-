@@ -7,6 +7,7 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-25', title: 'v0.42.0 Fewer questions: inside the monthly ceiling JARVIS chats, researches, talks and orders agents without asking; all of it counts toward the ceiling, and above it he asks.' },
     { date: '2026-12-25', title: 'v0.41.0 One version with everything: the new look, the v0.38.2 protections, requests in your own words, speaking over JARVIS, and agents that remember their last delivery.' },
     { date: '2026-12-24', title: 'v0.40.1 A new look: blue palette with gold kept for JARVIS, one typeface; a black home in space and a wake-up scene once a day; Health with rings, day curves, sleep stages and heart-rate zones; Legacy draws every goal as a peak whose route is its steps.' },
     { date: '2026-12-25', title: 'v0.38.2 candidate: explicit agent approvals, spending controls, emergency pause, encrypted safety copies and local diagnostics; review pending.' },
