@@ -51,6 +51,7 @@ body.showcase .cinMain{top:100px}
 .cinReport h1{margin:0 0 20px;font-size:clamp(25px,2.7vw,38px);font-weight:640;line-height:1.16;text-wrap:balance}
 .cinGallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:22px}
 .cinGallery:empty{display:none}
+.cinText+.cinGallery{margin-top:22px}
 .cinGallery figure{margin:0}
 .cinGallery:first-of-type figure{grid-column:1/-1}
 .cinGallery img{display:block;width:100%;height:150px;object-fit:cover;border-radius:14px;background:var(--surface)}
