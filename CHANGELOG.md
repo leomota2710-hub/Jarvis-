@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## Depois da v0.38.2
+
+- A última entrega do mesmo agente ou equipe (até 3 dias) volta a acompanhar uma nova ordem, como na v0.38.1: "deixe mais curto" funciona. O filtro recusa buscas que repitam trechos dela.
+
 ## v0.38.2 — candidata, 25/12/2026
 
 - Missões e tarefas de agentes começam sozinhas dentro do teto mensal e perguntam acima dele (escolha do fundador); pausa persistente e tetos diário/mensal estimados de agentes. Reservas de consultas ficam registradas antes do envio; falhas incertas não repetem automaticamente.

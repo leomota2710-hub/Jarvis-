@@ -3963,8 +3963,8 @@ async function launchMission(mission,card){
  try{
   const list=await mnemonicCall('core-list');
   const m=await JarvisCommander.run({mission,agents:list.ok?list.agents:companyAgents,card,signal:abort.signal,
-   // Prior deliveries may include private data. Do not silently attach them.
-   previous:'',
+   // The last delivery of the same agent or team, so "make it shorter" works.
+   previous:list.ok?JarvisCommander.latestWork(list.missions.filter(x=>x.id!==mission.id),mission.to,Date.now()):'',
    save:async m=>{mark(m);const r=await mnemonicCall('core-mission-save',{mission:m});saved=r.ok;void refreshDock();return r;},
    request:async body=>{
     const r=await JarvisBrain.claudeMessage({apiKey:key,body,fetchImpl:(url,init)=>window.fetch(url,{...init,signal:AbortSignal.any([abort.signal,AbortSignal.timeout(180000)])})});
