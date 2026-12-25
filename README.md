@@ -92,9 +92,9 @@ Do not select a public repository as the destination.
   remove it, and names inside projects or training are only caught as part of a
   longer quote. The last delivery of the same agent or team, up to three days old, goes
   along with a new order, and the filter also refuses searches that quote it.
-- Automatic briefing stays on by default (it can be turned off in the panel); it uses no
-  paid API and its speech uses the local Mac voice, as do
-  automatic reminder/timer alerts. Manually started live/classic voice is still
+- Automatic briefing stays on by default (it can be turned off in the panel); its
+  speech, like reminder/timer alerts and the end of Lock In, uses the chosen (paid) voice
+  inside the monthly ceiling, and the free Mac voice without a ceiling or above it. Manually started live/classic voice is still
   paid where configured. Transcription is counted at its list price per minute.
 - With a monthly ceiling on the Card, chat, research, council, summaries, agents and
   voice run without a question, also after the app is reopened, and all of them count

@@ -306,7 +306,7 @@ Nenhuma função foi retirada e o banco de metas não mudou.
   outros casos vale o caminho da v0.38.2. "Para a missão" agora pausa todos os agentes.
 - Só se interrompe por voz onde uma chamada paga de voz ou o chat foi autorizado; os textos dessas
   autorizações citam a transcrição do trecho, que entra na conta como custo desconhecido.
-- O briefing automático e os lembretes usam a voz do Mac e, por isso, não ouvem interrupções. O
+- O briefing automático e os lembretes não ouvem interrupções (usavam a voz do Mac até a v0.42). O
   briefing pedido pelo usuário, com a voz paga autorizada, ouve.
 - `needsBrain` e `classifyWithBrain` ficam em `intentbrain.js`, com testes, mas o app não os usa mais.
 
