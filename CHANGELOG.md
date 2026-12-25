@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## v0.44.2 — 25/12/2026
+
+Em pull request, com a v0.44.0. Pedido do fundador depois de testar a v0.44.1 no Mac.
+
+- **Poeira de estrelas:** em repouso, o JARVIS agora é uma esfera 3D de pontos que gira devagar, e não mais uma
+  galáxia. A frente é mais clara e maior que o fundo. O desenho pelo processador tem a mesma forma, com mais pontos.
+- **Modo humanoide:** aceita uma figura de frente e nasce da mesma esfera.
+
 ## v0.44.1 — 25/12/2026
 
 Em pull request, com a v0.44.0. Correção após o primeiro teste no Mac.

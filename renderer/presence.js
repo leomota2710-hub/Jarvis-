@@ -31,7 +31,7 @@
     return wrap.dataset.state || 'idle';
   }
   const busy = s => /speaking|listening|thinking|working/.test(s) || (on() && dust.state.open < .97) || (showing() && figure.state.gather % 1 > 0);
-  // The subject stays for a while after the answer, then he is a galaxy again.
+  // The subject stays for a while after the answer, then he is the globe of dust again.
   function topic(s) { if (/speaking|thinking/.test(s)) busyUntil = performance.now() + 20000; return performance.now() < busyUntil ? wrap.dataset.voidMode : 'neural'; }
   function streams() {
     const c = typeof realtimeClient === 'object' ? realtimeClient : null;
@@ -47,7 +47,7 @@
     probePen.clearRect(0, 0, 48, 30); probePen.drawImage(shown, 0, 0, 48, 30); const d = probePen.getImageData(0, 0, 48, 30).data; let best = 0, sum = 0; for (let i = 0; i < d.length; i += 4) { const v = Math.max(d[i], d[i + 1], d[i + 2]) * d[i + 3] / 255; best = Math.max(best, v); sum += v; } return best > 40 && sum > 600;
   }
   function processor(why) { if (soft) return; soft = true; console.info('JARVIS is drawn by the processor: ' + why); if (figure && figureImage) { const was = figure.state; figure = JarvisFigure.simple(figureImage); if (figure) Object.assign(figure.state, was); } dust = processorDust(dust?.state); tellHow(); }
-  function processorDust(was) { spots = spots || D.places(5200, grid ? (a, b) => grid.at(a, b) > 0 : () => true); const st = was || D.start(); let share = 1; return { state: st, soft: true, share: n => { share = n; }, step: (a, b, c, d) => D.step(st, a, b, c, d), draw: zoom => D.flat(pen, spots, st, zoom, Math.round(5200 * Math.max(.6, share))) }; }
+  function processorDust(was) { spots = spots || D.places(7600, grid ? (a, b) => grid.at(a, b) > 0 : () => true); const st = was || D.start(); let share = 1; return { state: st, soft: true, share: n => { share = n; }, step: (a, b, c, d) => D.step(st, a, b, c, d), draw: zoom => D.flat(pen, spots, st, zoom, Math.round(5200 * Math.max(.6, share))) }; }
   function paint(dt) {
     const s = state(), q = D.quality(performance_(), busy(s)); let heard = null; try { heard = sound.now(s, streams(), clock); } catch { /* the light can do without the sound */ }
     if (showing()) {

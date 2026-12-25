@@ -81,6 +81,9 @@ provável, não confirmada no Mac: os shaders escreviam cor com opacidade zero, 
 macOS pode descartar. A v0.44.1 escreve a opacidade, copia o desenho para um canvas 2D, confere se há luz e, se
 não houver, desenha pelo processador (`JarvisStardust.flat`, `JarvisFigure.simple`).
 
+**Segundo teste no Mac (25/12/2026):** com a v0.44.1 os dois aparecem. A v0.44.2 troca a galáxia do repouso por
+uma esfera 3D, a pedido do fundador. Ainda não testada no Mac.
+
 **O que conferir:** perda do contexto WebGL, `figure:choose` com arquivos estranhos, `JarvisFit` com arquivos
 FIT truncados e se algum dado pessoal aparece nas cenas durante a gravação.
 

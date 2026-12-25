@@ -21,7 +21,8 @@
     const put = (x, y, kind, light, lx, ly) => { const m = at(1, clamp(Math.round(x), 0, w - 1), clamp(Math.round(y), 0, h - 1)); place.push(x / w, y / h, pixels[m] / 255, pixels[m + 2] / 255); shade.push(light, kind, lx || 0, ly || 0); luck.push(rnd(), rnd(), rnd(), rnd()); };
     for (let n = 0; n < count; n++) { const p = pick(), x = p % w, y = (p - x) / w, i = at(0, x, y); put(x + rnd() - .5, y + rnd() - .5, 0, Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) / 255); }
     // Each spark of the picture keeps its place on average and flies away from the head.
-    const eyes = [[0, 0, 0], [0, 0, 0]]; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (pixels[at(1, x, y) + 1] > 150) { const e = eyes[x < w * .6 ? 0 : 1]; e[0] += x; e[1] += y; e[2]++; }
+    const bright = [], eyes = [[0, 0, 0], [0, 0, 0]]; let middle = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (pixels[at(1, x, y) + 1] > 150) { bright.push([x, y]); middle += x; }
+    middle /= bright.length || 1; for (const [x, y] of bright) { const e = eyes[x < middle ? 0 : 1]; e[0] += x; e[1] += y; e[2]++; }
     const eye = eyes.map((e, i) => e[2] ? [e[0] / e[2] / w, e[1] / e[2] / h] : [i ? .7 : .4, .4]);
     const sparks = [], reach = Math.max(1, Math.round(h / 700));
     for (let y = reach; y < h - reach; y++) for (let x = reach; x < w - reach; x++) {
@@ -72,8 +73,8 @@ float ripple(vec2 u){float d=min(length((u-eyeA)*vec2(shape,1.)),length((u-eyeB)
  if(kind<.5){light*=(.24+.6*k.y*k.y)*(1.-.9*smoothstep(.35,.85,w.x));light*=(.4+.6*sin(time*(.7+2.*k.z)+k.w*40.))*step(.55,k.z);p.z+=.012*k.y*sin(time*.7+k.w*30.);size=1.5+1.2*k.y;light=mix(.34+.5*w.x,light,smoothstep(.75,1.,gather));light+=.5*ripple(u)*w.x;}
  else{life=fract(k.x+time*(.055+.075*k.y)*(1.+.8*voice));float far=(life-.5)*(kind<1.5?.10:.22);p.xy+=vec2(w.z*shape,-w.w)*far*(.6+k.z)+.012*vec2(sin(time*.9+k.w*30.),cos(time*.7+k.z*30.))*life;
   light*=min(1.,3.*min(life,1.-life))*(kind<1.5?1.9:1.1+.9*voice);size=(1.6+3.*w.x)*(.75+.5*k.z);}
- // Before and after, she is the galaxy that JARVIS is at rest.
- float r=.02+.64*pow(k.y,.85),a=k.x*6.283+r*7.-time*.10/(r+.2);vec3 home=vec3(cos(a)*r,sin(a)*r*.41+(k.z-.5)*.05,sin(a)*r*.6);
+ // Before and after, she is the globe of dust that JARVIS is at rest.
+ float hy=1.-2.*k.y,r=.30*sqrt(1.-hy*hy),a=k.x*251.3+time*.2;vec3 home=vec3(cos(a)*r+.04*shape,hy*.30+.12,sin(a)*r);
  p=mix(home,p,g)+sin(g*3.1416)*.10*vec3(sin(k.z*40.+time),cos(k.w*30.-time*.7),.3);
  gl_Position=place(p);gl_PointSize=max(1.,H/900.*size*zoom*2.6/(2.6-p.z));
  vec3 cold=mix(vec3(.62,.78,1.),vec3(1.),w.x),dust=mix(vec3(1.,.66,.28),vec3(1.,.90,.70),k.w);float d=min(length((u-eyeA)*vec2(shape,1.)),length((u-eyeB)*vec2(shape,1.)));
@@ -100,7 +101,7 @@ float ripple(vec2 u){float d=min(length((u-eyeA)*vec2(shape,1.)),length((u-eyeB)
       for (let i = 0; i < grains.count; i++) {
         const j = i * 4, kind = S[j + 1]; if (kind < .5 && solid >= 1) continue; let x = P[j] * wide, y = P[j + 1] * tall, light = S[j];
         if (kind > .5) { const life = (K[j] + t * (.055 + .075 * K[j + 1])) % 1, far = (life - .5) * (kind < 1.5 ? .10 : .22) * (.6 + K[j + 2]) * tall; x += S[j + 2] * far; y += S[j + 3] * far; light *= Math.min(1, 3 * Math.min(life, 1 - life)) * 1.5; } else light = (.4 + .6 * light) * (1 - solid);
-        const u = clamp((g - K[j] * .5) / .5, 0, 1), e = u * u * (3 - 2 * u); if (e < 1) { const r = (.02 + .64 * Math.pow(K[j + 1], .85)) * tall, b = K[j] * 6.283 + r / tall * 7 - t * .3; x = x * e + (.46 * wide + Math.cos(b) * r) * (1 - e); y = y * e + (.50 * tall - Math.sin(b) * r * .41) * (1 - e); light = light * e + .4 * (1 - e); }
+        const u = clamp((g - K[j] * .5) / .5, 0, 1), e = u * u * (3 - 2 * u); if (e < 1) { const hy = 1 - 2 * K[j + 1], r = .30 * tall * Math.sqrt(1 - hy * hy), b = K[j] * 251.3 + t * .2; x = x * e + (.5 * wide + Math.cos(b) * r) * (1 - e); y = y * e + (.5 - .30 * hy) * tall * (1 - e); light = light * e + .4 * (1 - e); }
         if (light < .05) continue; ctx.globalAlpha = Math.min(1, light * (kind < .5 ? 1.7 : 1)) * clamp(g * 14, 0, 1); ctx.fillStyle = e < .5 ? '#ffd592' : '#dcebff'; const z = Math.max(1, ch / 900 * (1.4 + 1.3 * K[j + 1])); ctx.fillRect(x, y, z, z);
       }
       ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
