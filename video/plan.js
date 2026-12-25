@@ -106,10 +106,12 @@ function applyScript(words, written) {
     words.splice(from, size, ...made);
     for (const q of pairs.slice(p)) q[0] += made.length - size;
   }
-  // "não o precisa": a letter the recogniser invented between two words of the script.
+  // "não o precisa": a letter the recogniser invented between two words that
+  // are together in the script, also when the line was started twice.
+  const side = new Set(written.slice(1).map((x, j) => key(written[j]) + ' ' + key(x)));
   for (let i = words.length - 2; i > 0; i--) {
     const [a, w, b] = [words[i - 1], words[i], words[i + 1]];
-    if (w.w === undefined && key(w.t).length <= 2 && a.w !== undefined && b.w === a.w + 1 && w.s - a.e < 0.1 && b.s - w.e < 0.1) { a.e = w.e; words.splice(i, 1); }
+    if (w.w === undefined && key(w.t).length <= 2 && key(a.t) !== key(w.t) && key(w.t) !== key(b.t) && side.has(key(a.t) + ' ' + key(b.t)) && w.s - a.e < 0.1 && b.s - w.e < 0.1) { a.e = w.e; words.splice(i, 1); }
   }
   return at;
 }
