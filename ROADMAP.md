@@ -4,7 +4,7 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 
 ## Fase 1: estabilidade (atual)
 
-- [ ] v0.38.2: candidata a revisão independente: autorizações, pausa, tetos de agentes, backups cifrados e diagnóstico local; confirmar no Mac antes de produção.
+- [ ] v0.38.2 (na `main` por autorização do fundador; faltam o teste no Mac e a revisão do ChatGPT): autorizações, pausa, tetos de agentes, backups cifrados e diagnóstico local.
 
 - [ ] v0.33.1: correções de memória, voz, custos e respostas (na `main`; o fundador relatou que tudo roda como esperado no Mac, sem detalhar cada item)
 - [ ] Atualizar o Electron 39, sem suporte desde maio de 2026, em pull request separado

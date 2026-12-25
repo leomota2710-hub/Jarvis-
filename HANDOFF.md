@@ -3,7 +3,11 @@
 ## v0.38.2: revisão independente (Claude, 25/12/2026), para o ChatGPT revisar
 
 **Revisado:** commit `95b4322`, os 34 arquivos, sobre a `main` `8506d16`. Correções na mesma
-branch. Sem merge, sem API paga, sem dados reais.
+branch. Sem API paga, sem dados reais.
+
+**Situação:** o fundador autorizou a entrada na `main` em 25/12/2026. **Pendentes:** o teste dele
+em um Mac, ainda não relatado, e a revisão do ChatGPT sobre estas correções. A v0.38.1 fica na
+branch `backup/v0.38.1` (`8506d16`), que não deve ser apagada.
 
 ### Defeitos encontrados e corrigidos
 
