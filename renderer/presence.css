@@ -2,7 +2,7 @@
 #stardust,#figure{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #stardust{transition:opacity .9s ease}
 #horizonOrbit{transition:opacity .9s ease}
-body.figureOn :is(#stardust,#horizonOrbit){opacity:0}
+body.figureOn :is(#stardust,#horizonOrbit){opacity:0!important}
 body.figure[data-view=home]:not(.panel-open):not(.mini):not(.showcase) #homeIntro{visibility:hidden}
 #figureBtn{min-height:42px;padding:9px 18px;border:1px solid var(--edge);border-radius:12px;background:color-mix(in srgb,var(--field) 70%,transparent);color:var(--text);font-size:14px}
 #figureBtn:hover{border-color:var(--accent)}
