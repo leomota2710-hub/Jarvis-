@@ -127,7 +127,14 @@
   const orderLang = (goal, lang) => lang === 'pt' || /[ãõç]/i.test(String(goal)) || (fold(goal).match(PT) || []).length >= 2 ? 'pt' : 'en';
   // The first word of a piece of work: "pesquisar", "escreva", "find". Anything else
   // after an agent's name ("fique mais bonito", "que eu to doente") may be a remark.
-  const WORK = /^(?:(?:please|por favor|me|nos|to)\s+)*(?:pesquis|investig|analis|analys|escrev|reescrev|cri(?:a|e|ar|em)\b|fa(?:z|ca|cam|zer)\b|prepar|mont|edit|revis|rev(?:er|eja|ê)\b|corrij|corrig|compar|list|resum|busc|procur|ach(?:a|e|ar)\b|encontr|levant|sug(?:ir|er)|planej|planei|organiz|calcul|estud|explic|melhor(?:a|e|ar)\b|desenh|verific|traduz|trag|traz|mostr|dar?\b|mand(?:a|e|ar)\b|defin|avali|otimiz|gera|gere|write|rewrite|make|creat|research|design|plan|draft|check|review|build|find|look|give|cut|explain|study|suggest|improve|summar|translat|get|bring|show|turn|develop|outline|estimate|optimi)/;
+  // Exact command/infinitive forms, never a prefix of a past tense or noun.
+  const WORK = /^(?:(?:please|por favor|me|nos|to)\s+)*(?:pesquise|pesquisa|pesquisar|investigue|investiga|investigar|analise|analisa|analisar|escreva|escreve|escrever|reescreva|reescreve|reescrever|crie|cria|criar|faca|faz|fazer|prepare|prepara|preparar|monte|monta|montar|edite|edita|editar|revise|revisa|revisar|reveja|reve|rever|corrija|corrige|corrigir|compare|compara|comparar|liste|lista|listar|resuma|resume|resumir|busque|busca|buscar|procure|procura|procurar|ache|acha|achar|encontre|encontra|encontrar|levante|levanta|levantar|sugira|sugere|sugerir|planeje|planeja|planejar|planeie|planear|organize|organiza|organizar|calcule|calcula|calcular|estude|estuda|estudar|explique|explica|explicar|melhore|melhora|melhorar|desenhe|desenha|desenhar|verifique|verifica|verificar|traduza|traduz|traduzir|traga|traz|trazer|mostre|mostra|mostrar|da|de|dar|mande|manda|mandar|defina|define|definir|avalie|avalia|avaliar|otimize|otimiza|otimizar|gere|gera|gerar|corte|corta|cortar|write|rewrite|make|create|research|design|plan|draft|check|review|build|find|look|give|cut|explain|study|suggest|improve|summarize|summarise|translate|get|bring|show|turn|develop|outline|estimate|optimize|optimise|analyze|analyse|edit)\b/;
+  // Addressing an agent is not sufficient when the rest is discussion,
+  // speculation or a request to wait. Direct shorthand ("Scout: bitcoin")
+  // remains supported, but ambiguous phrases never auto-start.
+  const DISCUSSION = /\b(?:talvez|maybe|sera que|what if|not now|nao agora|nao ainda|not yet|ainda nao|outra hora|later on|antes de (?:fazer|comecar)|before (?:doing|starting)|o que (?:voce|vc) acha|what do you think)\b/i;
+  const COMMENT = /^(?:(?:voce|vc|you)\s+)?(?:gostei|ficou bom|ficou otimo|good job|obrigado|obrigada|thanks|perfeito|beleza|legal|valeu|great|nice|perfect|pesquisou|escreveu|editou|fez|criou|researched|wrote|edited|created|did you)\b/i;
+  const uncertain = goal => DISCUSSION.test(goal) || COMMENT.test(goal) || (goal.includes('?') && !WORK.test(goal));
   // Returns {type:'order', to, label, goal, sure}, {type:'stop'}, {type:'status'} or null.
   // sure false: he named an agent, but maybe without asking for paid work.
   function parseOrder(text, agents) {
@@ -140,7 +147,10 @@
     if (/^(?:(?:qual (?:e )?o |me da o |what is the |what's the )?(?:status|estado|andamento) (?:da |das |dos |of the )(?:missao|missoes|agentes|empresa|mission|missions|agents|company)|mission status|agent status|(?:o que|que) (?:os agentes|a equipe) (?:estao|esta) fazendo|what are the agents (?:doing|working on)|como (?:esta|vai|anda) a missao)[?.!]*$/.test(flat)) return { type: 'status' };
     if (/^(?:(?:me )?(?:mostra|mostre|abre|abra|ver|show|open|see)(?: me)? )?(?:(?:as |os |the |my |minhas |meus )?(?:ultimas |ultimos |latest )?)(?:entregas|resultados|deliveries|results)(?: (?:dos agentes|da equipe|da empresa|of the agents|of the company))?[.!?]*$/.test(flat)) return { type: 'deliveries' };
     const reel = /^reel\s*:\s*/.exec(flat);
-    if (reel) return { type: 'order', to: '', label: 'JARVIS', sure: true, goal: 'Prepare a complete Reel for my channel, ready to record and edit, from this idea: ' + raw.slice(reel[0].length).trim() };
+    if (reel) {
+      const idea = raw.slice(reel[0].length).trim();
+      return idea.length >= 3 ? { type: 'order', to: '', label: 'JARVIS', sure: !uncertain(flatten(idea)), goal: 'Prepare a complete Reel for my channel, ready to record and edit, from this idea: ' + idea } : null;
+    }
     const all = names(agents), N = '(' + all.map(n => esc(n.name)).join('|') + ')';
     const forms = [
       '^(?:o |a |the )?' + N + '\\s*:\\s*', '^@' + N + '[,:]?\\s+',
@@ -154,7 +164,7 @@
       const hit = all.find(n => n.name === m[1]), goal = raw.slice(m[0].length).trim();
       if (hit && goal.length >= 3) {
         if (/^(?:nao|not|never|don't|do not|dont|no (?:more|need|longer)|sem|without|avoid|evite|stop|pare|deixe|wait|espere)\b/i.test(fold(goal))) return null;
-        return { type: 'order', to: hit.to, label: hit.label, goal, sure: i < 2 || WORK.test(flatten(goal)) };
+        return { type: 'order', to: hit.to, label: hit.label, goal, sure: !uncertain(flatten(goal)) && (i < 2 || WORK.test(flatten(goal))) };
       }
     }
     return null;

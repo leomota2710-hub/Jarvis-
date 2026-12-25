@@ -194,10 +194,17 @@
   }
   // The last thing the same agent or team delivered, so "make it shorter" works.
   function latestWork(missions, to, now) {
-    const recent = missions.filter(m => m.finished && (to || !m.to) && now - Date.parse(m.finished) < 3 * 86400000);
+    // Match the addressed recipient, not a team that merely contributed to a
+    // mixed company's report. Never silently propagate another team's context.
+    const recent = missions.filter(m => {
+      const age = now - Date.parse(m.finished);
+      return (m.to || '') === (to || '') && ['done', 'partial'].includes(m.status) &&
+        Number.isFinite(age) && age >= 0 && age < 3 * 86400000;
+    }).sort((a,b) => Date.parse(b.finished) - Date.parse(a.finished));
     for (const m of recent) {
-      const text = !to || to.startsWith('team:') ? ((!to || (m.teams || []).some(t => 'team:' + t.id === to)) && m.report) : (m.tasks.filter(t => t.agent.id === to && t.result).at(-1) || {}).result;
-      if (text) return 'Order: ' + m.goal.slice(0, 400) + '\n' + text;
+      const text = !to || to.startsWith('team:') ? m.report
+        : (m.tasks || []).filter(t => t.agent?.id === to && t.result && ['accepted','review'].includes(t.status)).at(-1)?.result;
+      if (typeof text === 'string' && text.trim()) return 'Order: ' + String(m.goal || '').slice(0, 400) + '\n' + text;
     }
     return '';
   }

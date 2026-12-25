@@ -12,6 +12,12 @@ natural da v0.39.0 e a memória da última entrega dos agentes.
   mais curto" funciona. O filtro recusa buscas que repitam trechos dela.
 - O diagnóstico da v0.38.2 usa o novo visual.
 
+**Revisão independente (PR #12, candidata, não publicada na main):** correções de
+ordens ambíguas, eventos de voz atrasados/duplicados, espera de microfone,
+destinatário da entrega anterior, validação de dados Garmin e dia da abertura.
+129 testes locais aprovados; pendente coordenação do handler de ordens da voz
+com o PR #13 e validação no Mac. Detalhes em REVIEW-v0.41.0-v0.39.0.md.
+
 ## v0.40.1 — 24/12/2026
 
 Ajustes depois do primeiro teste do fundador, no mesmo pull request da v0.40.0.

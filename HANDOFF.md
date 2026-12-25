@@ -17,6 +17,16 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.38.2,
 | v0.38.2 | Pausa dos agentes, tetos, autorizações, cópias cifradas, diagnóstico | #10 |
 | v0.38.0 e v0.38.1 | Empresa de agentes e página Entregas | #7 |
 
+### Revisão independente da v0.41.0 / v0.39.0 (ChatGPT)
+
+PR #12 em rascunho sobre 432242c; relatório: REVIEW-v0.41.0-v0.39.0.md.
+Baseline: 120 testes. Candidato: 129 testes aprovados, sem API real.
+Correções em módulos isolados: eventos tardios da voz, retomada/eco,
+ordens ambíguas, destinatário da entrega anterior, leituras Garmin e
+abertura do dia. Ainda há um achado alto em order_agents de app.js:
+a ordem executada pode divergir do que a transcrição autorizou. Coordenar
+com Claude no PR #13 antes de editar esse trecho. Nada entrou na main.
+
 ### O que foi testado
 
 - **Automático:** 120 testes, com `npm test`.

@@ -156,7 +156,7 @@
     return SYSTEM + '\nReply with JSON only, no other words: {"actions":[{"do":"...","what":"...","when":"...","to":"..."}]}\n' + buildInput(text, ctx);
   }
 
-  const say = (v, max) => { const s = typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : ''; return s.length > max ? null : s; };
+  const say = (v, max) => { if (typeof v !== 'string') return null; const s = v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim(); return s.length > max ? null : s; };
   // One action of the model -> something the app can do, or null.
   function readOne(a) {
     if (!a || typeof a !== 'object' || Array.isArray(a) || !Object.hasOwn(ACTIONS, a.do)) return null;
@@ -177,7 +177,10 @@
       case 'mission_status': return { type: 'mission-status' };
       case 'stop_mission': return { type: 'stop-mission' };
       case 'show_deliveries': return { type: 'deliveries', to };
-      case 'order_agent': return what.length >= 3 ? { type: 'order', to: to.replace(/:/g, '') || 'JARVIS', task: what } : null;
+      case 'order_agent': {
+        const recipient = to.replace(/:\s*$/, '').trim();
+        return what.length >= 3 && recipient && !/:/.test(recipient) ? { type: 'order', to: recipient, task: what } : null;
+      }
       case 'reminder': {
         const r = what && what.length <= 200 && R.parse('remind me ' + (when ? when + ' ' : '') + 'to ' + what);
         return r ? { type: 'intent', intent: I.reminderIntent(r, 'en') } : null;
@@ -213,7 +216,7 @@
       if (!s || s.length > 8000) return null;
       try { o = JSON.parse(s); } catch { return null; }
     }
-    if (!o || typeof o !== 'object' || !Array.isArray(o.actions)) return null;
+    if (!o || typeof o !== 'object' || Array.isArray(o) || Object.keys(o).some(k => k !== 'actions') || !Array.isArray(o.actions)) return null;
     const out = [];
     for (const a of o.actions.slice(0, 3)) {
       const r = readOne(a);

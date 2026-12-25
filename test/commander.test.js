@@ -72,8 +72,8 @@ test('an order to one agent or director skips the plan of JARVIS and remembers t
   for (const a of agents) if (a.id !== 'chief') { m = await harness({}).go(mission({ to: a.id })); assert.equal(m.status, 'done', a.id); assert.equal(m.tasks[0].agent.id, a.id); }
   for (const t of Company.TEAMS) { m = await harness({ team: () => text({ ...TEAM, tasks: t.members.map(agent => ({ agent, task: 'Do', done_when: '', needs: [] })) }) }).go(mission({ to: 'team:' + t.id, budget: 2 })); assert.ok(m.tasks.every(x => t.members.includes(x.agent.id)) && m.tasks.length, t.id); }
   m = await harness({}).go(mission({ to: 'gone' })); assert.equal(m.error, 'no-tasks');
-  const done = (o) => ({ finished: '2026-12-24T10:00:00Z', goal: 'g', tasks: [], teams: [], to: '', report: '', ...o }), now = Date.parse('2026-12-24T12:00:00Z');
-  assert.match(C.latestWork([done({ to: 'writer', tasks: [{ agent: { id: 'writer' }, result: 'mine' }] })], 'writer', now), /mine/);
+  const done = (o) => ({ status: 'done', finished: '2026-12-24T10:00:00Z', goal: 'g', tasks: [], teams: [], to: '', report: '', ...o }), now = Date.parse('2026-12-24T12:00:00Z');
+  assert.match(C.latestWork([done({ to: 'writer', tasks: [{ agent: { id: 'writer' }, status: 'accepted', result: 'mine' }] })], 'writer', now), /mine/);
   assert.equal(C.latestWork([done({ to: 'team:performance', report: 'health' })], '', now), '', 'the report of one team does not leak to the whole company');
   assert.equal(C.latestWork([done({ report: 'old' })], '', now + 9 * 86400000), '');
 });
