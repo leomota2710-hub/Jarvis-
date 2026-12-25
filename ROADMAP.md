@@ -4,6 +4,8 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 
 ## Fase 1: estabilidade (atual)
 
+- [ ] v0.38.2 (na `main` por autorização do fundador; faltam o teste no Mac e a revisão do ChatGPT): autorizações, pausa, tetos de agentes, backups cifrados e diagnóstico local.
+
 - [ ] v0.33.1: correções de memória, voz, custos e respostas (na `main`; o fundador relatou que tudo roda como esperado no Mac, sem detalhar cada item)
 - [ ] Atualizar o Electron 39, sem suporte desde maio de 2026, em pull request separado
 - [ ] Validar Claude, ChatGPT, memória e War Room com contas reais
@@ -24,7 +26,7 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 5. **Estúdio de conteúdo:** agentes de pesquisa, roteiro, edição e análise.
 6. **Autonomia avançada:** agentes coordenados, com supervisão humana.
    - [ ] v0.35.0: Claude no comando dos agentes (na `main`; falta revisão e confirmar no Mac)
-   - [ ] v0.38.0: empresa de agentes, com diretores, Ficha, teto e ordens pelo chat (na `main`; o fundador testou missões reais no Mac)
-   - [ ] v0.38.1: página Entregas e aviso em toda tela (na `main`)
+   - [ ] v0.38.0: empresa de agentes, com diretores, Ficha, teto e ordens pelo chat (na main desde o PR #7; o fundador testou no Mac)
+   - [ ] v0.38.1: página Entregas e aviso em toda tela (na main desde o PR #7)
    - [ ] Edição real de vídeo no Mac (próxima fase da empresa)
    - [ ] Dados reais para Performance e Operações

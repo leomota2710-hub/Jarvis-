@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const B=require('./renderer/brain'),I=require('./renderer/intelligence'),R=require('./renderer/reflection');
-const Backup=require('./memory-backup');
+const Backup=require('./memory-backup'),Sealed=require('./memory-sealed');
 const TYPES=['personal','episodic','strategic','operational','reflective'];
 const MAX=600;
 function cleanText(value){
@@ -25,7 +25,7 @@ function candidate(text){
  ];
  const hit=rules.find(([_,re])=>re.test(plain));return hit?{kind:hit[0],text:s}:null;
 }
-function createStore(dir,now=()=>new Date()){
+function createStore(dir,now=()=>new Date(),secureStorage=null){
  // Electron bundles Node 22+. Lazy require, so unsupported installs keep the
  // previous vault functionality; never fall back to writing unprotected files.
  const {DatabaseSync}=require('node:sqlite');
@@ -41,16 +41,17 @@ function createStore(dir,now=()=>new Date()){
  // Safety copy before any schema statement or write of this session, then one
  // per day while the app stays open. A failed copy never blocks the memory.
  const backupFolder=path.join(folder,'backups');
- let backupDay='',backupError=false;
+ let backupDay='',backupError=false,lastBackupAttempt=0;
  function safetyCopy(){
   const at=now(),day=Backup.dayKey(at);
   if(day===backupDay)return;
-  backupDay=day;
-  try{Backup.backupDaily(db,backupFolder,at);backupError=false;}catch{backupError=true;}
+  if(backupError&&Date.now()-lastBackupAttempt<60000)return;
+  lastBackupAttempt=Date.now();
+  try{if(secureStorage)Sealed.backupDaily(db,backupFolder,secureStorage,at);else Backup.backupDaily(db,backupFolder,at);backupDay=day;backupError=false;}catch{backupError=true;}
  }
  function backupStatus(){
-  const all=Backup.listBackups(backupFolder),last=all.at(-1);
-  return {ok:true,count:all.length,last:last?last.slice(7,17):null,failed:backupError};
+  const legacy=Backup.listBackups(backupFolder),sealed=secureStorage?Sealed.list(backupFolder):[],all=secureStorage?sealed:legacy,last=all.at(-1);
+  return {ok:true,count:all.length,last:last?last.slice(7,17):null,failed:backupError,...(secureStorage?{encrypted:true,legacyCount:legacy.length,files:sealed}: {})};
  }
  safetyCopy();
  db.exec(`PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON;
@@ -141,6 +142,6 @@ function createStore(dir,now=()=>new Date()){
   if(action==='retrieve')return {ok:true,notes:retrieve(payload?.query,payload?.maxChars)};
   return fail('invalid');
  }
- return {dispatch,reminders,about,company,exportData:()=>Backup.exportData(db,now()),close:()=>db.close()};
+ return {dispatch,reminders,about,company,exportData:()=>Backup.exportData(db,now()),recoverCopy:(file,destination)=>Sealed.recoverCopy(backupFolder,file,destination,secureStorage),close:()=>db.close()};
 }
 module.exports={createStore,candidate,cleanText,TYPES};

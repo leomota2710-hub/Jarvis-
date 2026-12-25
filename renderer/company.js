@@ -129,6 +129,8 @@
   function parseOrder(text, agents) {
     const raw = String(text || '').normalize('NFC').trim().replace(/^(?:hey\s+|ei\s+|ol[aá]\s+|oi\s+)?jarvis[,:]?\s+/i, '').replace(/^(?:por favor|please)[,:]?\s+/i, '');
     if (!raw || raw.length > 2200) return null;
+    // Negative or hypothetical phrasing is never interpreted as an implicit order.
+    // The form still requires explicit confirmation, even for an unambiguous order.
     const flat = flatten(raw).replace(/\n/g, ' ');
     if (/^(?:para|pare|parar|cancela|cancele|cancelar|interrompe|interrompa|stop|cancel|abort)\s+(?:a |as |o |os |the |all )?(?:missao|missoes|agentes|mission|missions|agents)(?: atual| agora| now)?[.!]*$/.test(flat)) return { type: 'stop' };
     if (/^(?:(?:qual (?:e )?o |me da o |what is the |what's the )?(?:status|estado|andamento) (?:da |das |dos |of the )(?:missao|missoes|agentes|empresa|mission|missions|agents|company)|mission status|agent status|(?:o que|que) (?:os agentes|a equipe) (?:estao|esta) fazendo|what are the agents (?:doing|working on)|como (?:esta|vai|anda) a missao)[?.!]*$/.test(flat)) return { type: 'status' };
@@ -146,7 +148,10 @@
       const m = new RegExp(form).exec(flat);
       if (!m) continue;
       const hit = all.find(n => n.name === m[1]), goal = raw.slice(m[0].length).trim();
-      if (hit && goal.length >= 3) return { type: 'order', to: hit.to, label: hit.label, goal };
+      if (hit && goal.length >= 3) {
+        if (/^(?:nao|not|never|don't|do not|dont|no (?:more|need|longer)|sem|without|avoid|evite|stop|pare|deixe|wait|espere)\b/i.test(fold(goal))) return null;
+        return { type: 'order', to: hit.to, label: hit.label, goal };
+      }
     }
     return null;
   }

@@ -53,6 +53,19 @@ function mount(root,opts){
    else if(r?.error!=='cancelled')status.textContent=l('Não foi possível exportar a memória.','Could not export the memory.');
   });
   box.append(e('p','dashMeta',line),out,e('p','dashMeta',l('As cópias diárias incluem memórias, objetivos, reflexões e tarefas dos agentes. Um item excluído continua nas cópias antigas até elas serem substituídas (14 cópias).','Daily copies include memories, goals, reflections and agent tasks. A deleted item stays in older copies until they rotate out (14 copies).')));
+  if(backup?.encrypted){
+   box.append(e('p','dashMeta',l('Novas cópias são cifradas pelo armazenamento seguro deste Mac. Cópias antigas sem criptografia preservadas: ','New copies use this Mac’s secure storage. Preserved unencrypted legacy copies: ')+backup.legacyCount));
+   if(backup.files?.length){
+    const pick=e('select','dashInput');pick.setAttribute('aria-label',l('Cópia para recuperação','Backup to recover'));
+    for(const name of backup.files.slice().reverse()){const op=e('option','',name.slice(7,17));op.value=name;pick.append(op);}
+    const recover=button(l('Preparar cópia para recuperação','Prepare recovery copy'),async()=>{
+      recover.disabled=true;const r=await Promise.resolve(opts.recoverCopy?.(pick.value)).catch(()=>null);
+      if(!root.isConnected)return;recover.disabled=false;
+      status.textContent=r?.ok?l('Cópia verificada criada. Memória atual intacta.','Verified copy created. Active memory untouched.'):l('Não foi possível criar a cópia (ou operação cancelada).','Could not create copy (or operation cancelled).');
+    });
+    box.append(pick,recover,e('p','dashMeta',l('A recuperação gera um novo arquivo SQLite para inspeção/restauração manual; não substitui a memória ativa.','Recovery creates a new SQLite file for inspection/manual restore; it never replaces active memory.')));
+   }
+  }
   return box;
  }
  refresh();
