@@ -15,6 +15,16 @@ de gravação. Inclui a v0.42.1.
   guardados e um resumo do que chegou ao sair.
 - **Modo de gravação** (antigo Showcase): painéis pessoais abrem cobertos, Settings não abre, avisos e
   lembretes ficam guardados, o ponteiro some e o cérebro só recebe o que foi dito desde o início.
+- **Chamar pelo nome:** com o botão “Jarvis” ligado (vem desligado), dizer “Jarvis” começa a conversa, com
+  o pedido na mesma frase ou depois. O nome é reconhecido no próprio Mac: antes dele nenhum som sai do
+  computador e nada é cobrado. Um indicador mostra quando o microfone está aberto.
+- **A conversa termina sozinha:** depois de 30 segundos de silêncio (ajustável) ou de “é só isso”.
+- **Vozes:** nove, femininas e masculinas, com amostra em Settings. “Muda para uma voz masculina” também
+  funciona no meio da conversa. A voz já escolhida e o inglês britânico continuam como estavam.
+- **Jeito de falar:** respostas mais curtas e variadas, sarcasmo com medida e sem frases de atendimento.
+- **Corridas da semana:** “como foi minha corrida esta semana?” e “compara com a semana passada” abrem
+  Health com os números do Garmin, sempre contra os mesmos dias da semana anterior.
+- **Custo da conversa longa:** as partes mais antigas deixam de ser reenviadas a cada resposta.
 - **Corrigido:** desde a v0.40 o modo Showcase empurrava o JARVIS e os painéis para fora da janela.
 
 ## v0.42.1 — 25/12/2026

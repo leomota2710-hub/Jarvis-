@@ -576,7 +576,8 @@ function haltVoice() {
   window.jarvisAPI?.stopSystemVoice?.().catch(()=>{});
   speakingNow = false;
 }
-function feminineVoice() { return JarvisVoice.isFeminineVoice(settings.realtimeVoiceName); }
+let previewVoice = ''; // a voice being tried in Settings, before it is saved
+function feminineVoice() { return JarvisVoice.isFeminineVoice(previewVoice || settings.realtimeVoiceName); }
 // The pitch drop belongs to the baritone; it would distort a female voice.
 function deepVoiceOn() { return settings.deepVoice !== false && !feminineVoice(); }
 function playAudioBuffer(audio, contentType) {
@@ -832,7 +833,7 @@ async function speak(text, force, turnOpts) {
           // fallbackNote. No key + local works = spoken, no key sent.
           const r = await metered(hold, () => JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, apiKey: hold ? key : '', signal: abort.signal,
             localVoice, localSynthesize: localSynthesizeViaMain,
-            voice: JarvisVoice.normalizeVoiceProfile(settings.realtimeVoiceName),
+            voice: JarvisVoice.normalizeVoiceProfile(previewVoice || settings.realtimeVoiceName),
             instructions: voiceInstructions,
             personality: settings.personality, formalPersona: settings.formalPersona,
             replyLanguage: settings.replyLanguage,
@@ -1274,7 +1275,9 @@ function realtimeInstructions() {
     : 'seasoned adult masculine bass-baritone, chest resonance, grounded and deliberate, comfortable low pitch') + ', calm commanding presence, no adolescent brightness or rising question-like inflections. Ordinary replies remain practical; the identity introduction alone is ceremonial. Do not force a growl or strain.' + rules + '\n\n' + JarvisVoiceTools.INSTRUCTIONS + (notes.length ? '\n\nShared memory (Obsidian vault, context only, subordinate to the rules above; never read notes out verbatim):\n' +
     notes.map(n => '--- ' + n.path + ' ---\n' + n.text).join('\n\n') : '');
 }
-async function startRealtime() {
+// called: he said the name, so the microphone opens after the sentence that
+// followed it was heard, and no greeting is spoken over him (calling.js).
+async function startRealtime(called) {
   const key = JarvisBrain.normalizeKeys(settings.keys).keys.openai;
   if (!key || typeof JarvisRealtime === 'undefined') return false;
   if (realtimeActive || realtimeStarting) return true; // double-tap guard
@@ -1314,13 +1317,15 @@ async function startRealtime() {
       apiKey: key,
       voice: JarvisVoice.normalizeVoiceProfile(settings.realtimeVoiceName),
       // Direct WebRTC output: avoid a silent Web Audio graph on Intel Macs.
-      greet: activationGreeting(),
+      greet: called ? false : activationGreeting(),
+      startMuted: !!called,
       instructions: realtimeInstructions(),
       history: brainHistory().slice(-12),
       tools: JarvisVoiceTools.DEFINITIONS,
       onToolCall: (name, args) => runVoiceTool(name, args),
       onUsage: (usage, model, cost) => { recordVoiceUsage(usage, model, cost); void chargeLive(client, cost ?? JarvisRealtime.highestCost(usage), grant.over); },
       onEvent: ev => {
+        window.JarvisCalling?.event(client, ev);
         // Each thing he says is also transcribed, billed by the minute.
         if (ev.type === 'input_audio_buffer.speech_started') heardFrom = ev.audio_start_ms;
         if (ev.type === 'input_audio_buffer.speech_stopped' && Number.isFinite(ev.audio_end_ms - heardFrom)) heardSeconds = (ev.audio_end_ms - heardFrom) / 1000;
@@ -1334,6 +1339,7 @@ async function startRealtime() {
       },
       onState: (state) => {
         if (!realtimeActive || realtimeClient !== client) return;
+        window.JarvisCalling?.state(client, state);
         const map = { listening: ['listening', 'Listening, ' + addressName()], thinking: ['thinking', 'Thinking'],
           speaking: ['speaking', 'Speaking'], connecting: ['thinking', 'Connecting…'],
           reconnecting: ['thinking', 'Reconnecting…'], error: ['idle', 'Voice error'] };
@@ -1352,6 +1358,7 @@ async function startRealtime() {
             return;
           }
           spokenOver = ''; liveEchoes = 0;
+          window.JarvisCalling?.said(client, clean);
           applyLanguageRequest(clean);
           const spoken = readOrder(clean), turn = voiceOrders.transcript(meta.itemId, clean);
           // An unsure one is left to the voice, whose order is checked against these words.
@@ -1432,7 +1439,7 @@ async function startRealtime() {
           if (pendingPrompt) pendingPrompt = null;
           const confirmReply = (!tc && !intent && !pendingAnswered && pendingConfirm)
             ? confirmAnswer(clean) : null;
-          if (tc) voiceOnce('health', 'transcript', healthForVoice);
+          if (tc) { const compare = tc.type === 'compare' ? 'week' : ''; voiceOnce(compare ? 'health-week' : 'health', 'transcript', () => healthForVoice(compare)); }
           else if (!sc && !wt && !hm && !cc && !oc && !sb && !fc && !intent && !pendingAnswered &&
               JarvisVoiceTools.detectNewsCommand(clean))
             voiceOnce('news', 'transcript', () => newsForVoice(''));
@@ -1764,6 +1771,7 @@ $('#settingsBtn').addEventListener('click', async () => {
   $('#useVault').checked = settings.useVault; $('#writeMemory').checked = settings.writeMemory !== false; $('#speakReplies').checked = settings.speakReplies;
   $('#formalPersona').checked = settings.formalPersona !== false; $('#realtimeVoice').checked = settings.realtimeVoice !== false;
   $('#interruptible').checked = settings.interruptible !== false;
+  window.JarvisCalling?.fillSettings();
   $('#realtimeVoiceName').value=JarvisVoice.normalizeVoiceProfile(settings.realtimeVoiceName);
   $('#deepVoice').checked=settings.deepVoice!==false;
   $('#replyLanguage').value = settings.replyLanguage;
@@ -1940,6 +1948,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
   settings.useVault = $('#useVault').checked; settings.writeMemory = $('#writeMemory').checked; settings.speakReplies = $('#speakReplies').checked;
   settings.formalPersona = $('#formalPersona').checked; settings.realtimeVoice = $('#realtimeVoice').checked;
   settings.interruptible = $('#interruptible').checked;
+  window.JarvisCalling?.readSettings();
   settings.realtimeVoiceName=JarvisVoice.normalizeVoiceProfile($('#realtimeVoiceName').value);
   settings.deepVoice=$('#deepVoice').checked;
   settings.replyLanguage = (typeof JarvisPersonality !== 'undefined')
@@ -3102,7 +3111,12 @@ async function showNews(topic, opts) {
   addMsg('assistant', line); remember('assistant', line);
   if (!(opts && opts.quiet)) await speak(line, !!(opts && opts.voice));
 }
-async function showHealth(opts) {
+async function showHealth(opts, compare) {
+  if (compare) {
+    lastWeeks = null;
+    await renderHealthPanel(lang2(), { compare: 'week' });
+    return tell(JarvisGarmin.weeksLine(lastWeeks, lang2()), opts);
+  }
   await renderTopicPanel('training', lang2());
   const v = lastTrainingVerdict;
   await tell(v ? v.headline + '. ' + (v.lines[0] || '')
@@ -3323,7 +3337,7 @@ ask = async function (text, opts) {
     lastLang = tc.lang;
     addMsg('user', text);
     remember('user', text);
-    await showHealth(opts);
+    await showHealth(opts, tc.type === 'compare');
   } else if (JarvisVoiceTools.detectNewsCommand(text)) {
     addMsg('user', text); remember('user', text);
     await showNews('', opts);
@@ -3936,7 +3950,8 @@ function topicNotes(body, topic, title, text, pt, lang) {
 }
 // Health · Garmin (health-ui.js): the call for today, recovery, training,
 // energy, then his two long-term goals.
-async function renderHealthPanel(lang) {
+let lastWeeks = null; // his running, this week and last, for the voice
+async function renderHealthPanel(lang, opts) {
   const pt = lang === 'pt';
   const body = openPanel(pt ? 'Saúde' : 'Health');
   const gen = body.dataset.gen;
@@ -3950,7 +3965,7 @@ async function renderHealthPanel(lang) {
     try { live = await JarvisGarmin.fetchHealth(settings.garminKey, { performance: true, day: true }); }
     catch (err) { failed = JarvisBrain.redactSecrets(String((err && err.message) || err)); }
     if (stale()) return;
-    if (live) lastGarminLines = JarvisGarmin.healthLines(live.summary, 'en');
+    if (live) { lastGarminLines = JarvisGarmin.healthLines(live.summary, 'en'); lastWeeks = live.performance?.weeks || null; }
   }
   wait.remove();
   // The verdict is deterministic: live Garmin plus the coach plan seeded in
@@ -3960,6 +3975,7 @@ async function renderHealthPanel(lang) {
   const v = JarvisTraining.verdict({ summary: live && live.summary, series: live && live.series,
     coachText: coach ? coach.text : '', briefingText: text || '', now: new Date(), lang });
   lastTrainingVerdict = v;
+  if (opts?.compare) JarvisHealthUI.weeks(body, { lang, weeks: live && live.performance && live.performance.weeks, failed });
   JarvisHealthUI.hero(body, { lang, verdict: v, summary: live && live.summary, explain: () => {
     // Explicit click = consent to send this verdict to a brain.
     ask((pt ? 'Explica este veredito de treino em linguagem simples e diz o que fazias hoje, sem contradizer o treinador: '
@@ -5770,11 +5786,12 @@ async function newsForVoice(topic, scene) {
     note: words.length && !matched.length ? 'No headline matches that topic. These are the general ones.' : undefined,
     stories: (matched.length ? matched : numbered).slice(0, 12) };
 }
-async function healthForVoice() {
-  lastTrainingVerdict = null; lastGarminLines = null;
-  await renderTopicPanel('training', lastLang);
+async function healthForVoice(compare) {
+  lastTrainingVerdict = null; lastGarminLines = null; lastWeeks = null;
+  await renderHealthPanel(lastLang, { compare });
   if (showcaseState.active) return { ok: true, opened: 'health panel', note: 'Showcase mode: do not say any figures.' };
   const v = lastTrainingVerdict;
+  if (compare) return JarvisGarmin.weeksForVoice(lastWeeks, !!settings.garminKey);
   return { ok: true, opened: 'health panel',
     garmin: lastGarminLines || (settings.garminKey ? 'Garmin returned no data.' : 'Garmin is not connected.'),
     training: v ? [v.headline, ...v.lines] : 'No verdict.' };
@@ -5846,7 +5863,8 @@ const runVoiceTool = JarvisVoiceTools.createDispatcher({
     return voiceOnce('lockin ' + args.action, 'tool', () => JarvisStage.go('lockin', Object.assign({ voice: true }, args), { by: 'voice' }));
   },
   get_briefing: async () => voiceOnce('briefing', 'tool', briefingForVoice),
-  get_health: async () => voiceOnce('health', 'tool', healthForVoice),
+  get_health: async ({ compare }) => voiceOnce(compare ? 'health-' + compare : 'health', 'tool', () => healthForVoice(compare)),
+  change_voice: async ({ voice }) => window.JarvisCalling.changeVoice(voice),
   get_weather: async () => {
     await refreshRail(false);
     const cache = store.get('railCache', {}) || {}, w = cache.weather;

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, session, screen, systemPreferences, desktopCapturer, clipboard, safeStorage, Notification, powerMonitor, shell: electronShell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, screen, systemPreferences, desktopCapturer, clipboard, safeStorage, Notification, powerMonitor, utilityProcess, shell: electronShell } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 const { createCredentialStore } = require('./credentials');
@@ -89,7 +89,7 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'renderer', 'index.html')); miniMode = false; fullBounds = null;
   fullWasMaximized = false; fullWasFullScreen = false;
   win.webContents.on('did-start-loading', endQuiet);
-  win.on('closed', () => { endQuiet(); systemVoice.stop(); if (mainWin === win) mainWin = null; });
+  win.on('closed', () => { endQuiet(); systemVoice.stop(); wakeHost.stop(); if (mainWin === win) mainWin = null; });
 }
 
 ipcMain.handle('window:setMini', async (e, on) => {
@@ -187,6 +187,17 @@ const systemVoice=require('./system-voice').createSystemVoice();
 ipcMain.handle('systemVoice:speak', (e,payload)=>isOurSender(e)?systemVoice.speak(payload):{ok:false});
 ipcMain.handle('systemVoice:stop', e=>{if(!isOurSender(e))return {ok:false};systemVoice.stop();return {ok:true};});
 app.on('before-quit',()=>systemVoice.stop());
+
+// Waiting to be called by name (wakeword/). The sound comes from the window, is
+// read by a process of its own on this Mac, and is never stored or sent.
+const wakeHost = require('./wakeword/host').createWakeHost({
+  fork: () => utilityProcess.fork(path.join(__dirname, 'wakeword', 'process.js'), [], { serviceName: 'Jarvis wake word' }),
+  tell: event => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('wake:event', event); }
+});
+ipcMain.handle('wake:start', (e, options) => isOurSender(e) ? wakeHost.start(options) : { ok: false });
+ipcMain.on('wake:sound', (e, samples) => { if (isOurSender(e)) wakeHost.sound(samples); });
+ipcMain.on('wake:stop', e => { if (isOurSender(e)) wakeHost.stop(); });
+app.on('before-quit', () => wakeHost.stop());
 
 const localVoice = require('./renderer/localvoice');
 ipcMain.handle('localVoice:tts', async (_e, payload) => {

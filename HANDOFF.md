@@ -34,7 +34,7 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.41.0,
 | --- | --- | --- |
 | Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` v0.42.0 e rodar `npm test` |
 | Cinematic Mode, Lock In e modo de gravação | Claude, por decisão do fundador em 25/12/2026 | v0.43.0, em pull request. O escopo do PR #14 foi aproveitado; ele não tinha código. Não continue o PR #14 |
-| Voz natural (palavra de ativação, conversa contínua, vozes) | Claude | Em andamento. Entra na mesma v0.43.0 |
+| Voz natural (palavra de ativação, conversa contínua, vozes) | Claude | v0.43.0, em pull request, junto com o Cinematic. Seção própria abaixo |
 | v0.42.1, ordem por voz igual ao que o usuário disse (achados 1 e 2 do PR #12) | Claude | Em pull request, aguardando teste no Mac, revisão e autorização. Não faça em paralelo |
 
 A v0.42.1 mexe na ordem por voz em `renderer/app.js` (`order_agents`, `onEvent` e `onUserTranscript` da
@@ -98,6 +98,45 @@ O PR #12 toca os dois últimos arquivos em outros trechos. O resto está livre.
 1. `checkFigures` e `numbersIn`: algum número errado que passe na conferência.
 2. `places.js`: nomes ambíguos que acendam o país errado.
 3. `shareable` e `cover` em `scenes.js`: algum dado pessoal que ainda chegue à câmera ou ao cérebro.
+
+## v0.43.0: voz natural e chamar pelo nome (Claude, 25/12/2026)
+
+**Situação:** em pull request, na mesma versão das cenas. Falta teste no Mac, revisão e autorização.
+
+| Parte | O que faz | Arquivos |
+| --- | --- | --- |
+| Detector do nome | Reconhece "Jarvis" no próprio computador, em processo separado | `wakeword/` (origem, licenças e medições no `README.md` de lá) |
+| Escuta | Abre o microfone, ignora silêncio, guarda a frase que vem com o nome | `renderer/wakeword.js` |
+| Chamada e fim da conversa | Liga a escuta à conversa ao vivo, fecha no silêncio ou na despedida, troca de voz, Settings | `renderer/calling.js` |
+| Conversa ao vivo | `startMuted`, `hear(texto)` e limite do histórico reenviado (`truncation`) | `renderer/realtime.js` |
+| Corridas da semana | `get_health` com `compare: "week"`, sempre contra os mesmos dias da semana anterior | `renderer/garmin.js`, `health-ui.js`, `training.js` |
+| Jeito de falar | Regras de conversa e medida do sarcasmo | `renderer/personality.js` |
+
+### Decisões para conhecer
+
+- **Vem desligado.** Um clique em “Jarvis” liga e pede o microfone. Funciona com o app aberto.
+- **Antes do nome, nada sai do computador.** Depois dele, a frase vai para a transcrição e a conversa ao
+  vivo começa, dentro do teto mensal. Fora do teto, há uma pergunta antes de qualquer envio.
+- **Microfone do Mac antes do fone Bluetooth**, porque abrir o do fone piora o som dele no macOS.
+- **Fim da conversa:** 30 segundos de silêncio, ou despedida curta. Sem o nome ligado, 2 minutos.
+- **Custo estimado por hora de conversa** (preço de tabela, modelo mini, não medido): US$ 0,70 a 0,92
+  calma, 1,69 a 2,21 normal e 2,84 a 3,65 intensa, com 95 a 100% do histórico em cache. Com 80%, até
+  US$ 6,09. Esperar pelo nome não custa nada.
+
+### Verificado e limites
+
+- **Verificado:** `npm test`; Electron em Linux com um arquivo de áudio no lugar do microfone e a conversa ao
+  vivo simulada: o nome foi reconhecido, a pergunta chegou inteira, Health abriu com a comparação, a voz
+  trocou, a despedida fechou a conversa e a escuta voltou.
+- **Detector:** 79 de 96 frases sintéticas em português e nenhum alarme falso em 1,5 hora de fala lida.
+- **Não testado:** voz real, microfone, alto-falantes e bateria do Mac; conversa ao vivo real com a OpenAI,
+  incluindo `truncation`; Garmin real; qualidade das vozes novas em português.
+
+### O que o ChatGPT precisa revisar
+
+1. `calling.js`: caminhos em que o microfone possa ficar aberto por duas partes ao mesmo tempo.
+2. `wakeword.js`: `Gate` e `Request` em sala com barulho.
+3. `truncation` em `realtime.js`: se 12.000 tokens guardam contexto suficiente em conversa longa.
 
 ## v0.42.1: ordem por voz igual ao que o usuário disse (Claude, 25/12/2026)
 

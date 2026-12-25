@@ -237,3 +237,15 @@ body.awakening #space{animation:spaceIn 4.4s ease-in both}
 body.awake :is(header,#sideNav,#rail,#homeIntro,#voidMode,#orbState,#talkRow,#chatPanel){animation:roomIn 1.1s ease-out both}
 @keyframes spaceIn{0%,25%{opacity:0}}
 @keyframes roomIn{0%{opacity:0}}
+
+/* Waiting to be called by name: the dot is lit only while the microphone is open */
+#wakeBtn{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:9px 16px;border:1px solid var(--edge);border-radius:12px;background:color-mix(in srgb,var(--ground) 70%,transparent);color:var(--soft);font-size:14px;cursor:pointer}
+#wakeBtn:hover{color:var(--text);border-color:var(--glacier)}
+#wakeBtn i{width:8px;height:8px;border-radius:50%;border:1px solid var(--muted)}
+#wakeBtn[data-state=waiting] i,#wakeBtn[data-state=hearing] i,#wakeBtn[data-state=live] i{border-color:var(--pine);background:var(--pine);box-shadow:0 0 0 3px color-mix(in srgb,var(--pine) 28%,transparent)}
+#wakeBtn[data-state=unavailable] i{border-color:var(--gold)}
+body[data-view=chat] #wakeBtn{min-height:34px;padding:5px 12px;font-size:13px}
+body:is(.mini,.showcase) #wakeBtn span{display:none}
+body:is(.mini,.showcase) #wakeBtn{padding:9px 12px}
+#composerMic{position:relative}
+body:is([data-wake=waiting],[data-wake=hearing],[data-wake=live]) #composerMic::after{content:'';position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--pine)}

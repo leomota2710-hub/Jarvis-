@@ -113,7 +113,7 @@
   // audio is about 20 tokens a second at $20 a million. Rounded up; corrected afterwards.
   function speechCost(chars) { return 0.001 + Math.max(0, Number(chars) || 0) * 0.00005; }
   const TTS_VOICE = 'cedar'; // Sovereign voice for classic replies
-  const VOICE_PROFILES = { cedar: 'masculine', echo: 'masculine', marin: 'feminine', coral: 'feminine', sage: 'feminine', shimmer: 'feminine' };
+  const VOICE_PROFILES = { cedar: 'masculine', ash: 'masculine', ballad: 'masculine', echo: 'masculine', verse: 'masculine', marin: 'feminine', coral: 'feminine', sage: 'feminine', shimmer: 'feminine' };
   function normalizeVoiceProfile(value){return Object.hasOwn(VOICE_PROFILES,value)?value:'cedar';}
   function isFeminineVoice(value){return VOICE_PROFILES[normalizeVoiceProfile(value)]==='feminine';}
   function migrateVoiceSettings(settings){

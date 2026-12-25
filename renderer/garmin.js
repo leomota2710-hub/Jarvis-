@@ -264,6 +264,46 @@
     const days=[];for(let i=0;i<7;i++){const d=new Date(date+'T12:00:00');d.setDate(d.getDate()+i);const k=isoDate(d);if(k>end)break;days.push({date:k,km:complete?running.filter(a=>a.startTimeLocal.slice(0,10)===k).reduce((s,a)=>s+a.distance/1000,0):null});}
     return {weekStart:date,runKm:complete?running.reduce((s,a)=>s+a.distance/1000,0):null,strengthDays:rows?new Set(strength.map(a=>a.startTimeLocal.slice(0,10))).size:null,strengthSessions:rows?strength.length:null,latest,history,days};
   }
+  // His running and strength between two dates, both included. A figure Garmin did
+  // not send for every run is null: a total with a gap in it is not a total.
+  function trainingBetween(rows, from, to) {
+    const type = a => String(a.activityType?.typeKey || '').toLowerCase(), on = a => a.startTimeLocal.slice(0, 10);
+    const all = rows.filter(a => a && typeof a.startTimeLocal === 'string' && !a.isParent && on(a) >= from && on(a) <= to);
+    const runs = all.filter(a => /running|^run$/.test(type(a)));
+    const total = (key, least) => runs.every(a => num(a[key]) !== null && a[key] >= least) ? runs.reduce((s, a) => s + a[key], 0) : null;
+    const metres = total('distance', 0), seconds = total('duration', 1), beats = runs.length && seconds && total('averageHR', 30) !== null
+      ? runs.reduce((s, a) => s + a.averageHR * a.duration, 0) / seconds : null;
+    return { from, to, runs: runs.length, km: metres === null ? null : metres / 1000, seconds,
+      pace: metres > 0 && seconds ? seconds / (metres / 1000) : null, heart: beats, longestKm: metres === null ? null : Math.max(0, ...runs.map(a => a.distance)) / 1000,
+      strengthDays: new Set(all.filter(a => /strength_training|^strength$/.test(type(a))).map(on)).size };
+  }
+  // This week so far against the same days of last week, and all of last week.
+  function compareWeeks(rows, now) {
+    if (!Array.isArray(rows)) return null;
+    const start = monday(now), day = (from, n) => { const d = new Date(from + 'T12:00:00'); d.setDate(d.getDate() + n); return isoDate(d); };
+    const today = isoDate(now || Date.now()), before = day(start, -7);
+    return { thisWeek: trainingBetween(rows, start, today), sameDays: trainingBetween(rows, before, day(today, -7)), lastWeek: trainingBetween(rows, before, day(start, -1)) };
+  }
+  const paceText = s => { const n = Math.round(s); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
+  function weekWords(w) {
+    const one = n => Math.round(n * 10) / 10;
+    return { from: w.from, to: w.to, runs: w.runs, km: w.km === null ? 'unknown' : one(w.km), minutes: w.seconds === null ? 'unknown' : Math.round(w.seconds / 60),
+      pace_per_km: w.pace ? paceText(w.pace) : 'unknown', average_heart_rate: w.heart ? Math.round(w.heart) : 'unknown',
+      longest_run_km: w.longestKm === null ? 'unknown' : one(w.longestKm), strength_days: w.strengthDays };
+  }
+  function weeksForVoice(weeks, connected) {
+    if (!weeks) return { ok: false, opened: 'health panel', error: connected ? 'Garmin did not return his activities, so there is no comparison.' : 'Garmin is not connected.' };
+    return { ok: true, opened: 'health panel, with the comparison at the top', this_week_so_far: weekWords(weeks.thisWeek),
+      same_days_last_week: weekWords(weeks.sameDays), all_of_last_week: weekWords(weeks.lastWeek),
+      note: 'Compare this week so far with the same days of last week; mention all of last week only as context. A lower pace is faster. Never state a figure marked unknown.' };
+  }
+  function weeksLine(weeks, lang) {
+    const pt = lang === 'pt', n = v => v.toLocaleString(pt ? 'pt-BR' : 'en-GB', { maximumFractionDigits: 1 });
+    if (!weeks || weeks.thisWeek.km === null || weeks.sameDays.km === null) return pt ? 'O Garmin não devolveu todas as suas corridas, então não há comparação.' : 'Garmin did not return all your runs, so there is no comparison.';
+    const a = weeks.thisWeek, b = weeks.sameDays, pace = w => w.pace ? (pt ? ', ritmo ' : ', pace ') + paceText(w.pace) + ' /km' : '';
+    return pt ? 'Esta semana: ' + n(a.km) + ' km em ' + a.runs + (a.runs === 1 ? ' corrida' : ' corridas') + pace(a) + '. Nos mesmos dias da semana passada: ' + n(b.km) + ' km' + pace(b) + '.'
+      : 'This week: ' + n(a.km) + ' km in ' + a.runs + (a.runs === 1 ? ' run' : ' runs') + pace(a) + '. The same days last week: ' + n(b.km) + ' km' + pace(b) + '.';
+  }
   async function fetchPerformance(token,o) {
     const now=o.now||Date.now(),today=isoDate(now),start=daysAgo(90,now);
     const result=await Promise.allSettled([
@@ -274,7 +314,7 @@
     const list=Array.isArray(acts)?acts:Array.isArray(acts?.data)?acts.data:null;
     // A full result page may truncate the week; do not report an incomplete total.
     const normalized=list&&list.length<100?list:null;
-    return performanceData(normalized,result[1].status==='fulfilled'?result[1].value:null,now);
+    return {...performanceData(normalized,result[1].status==='fulfilled'?result[1].value:null,now),weeks:compareWeeks(normalized,now)};
   }
   async function fetchHealth(apiKey, opts) {
     const o = opts || {};
@@ -298,7 +338,7 @@
     return { summary: summarise(data), series: series(data), data, diagnostics, performance, day };
   }
   const api = { BASE, TOKEN_URL, KEY_PAGE, UNAVAILABLE, isoDate, endpoints,
-    obtainToken, getJson, summarise, healthLines, fetchHealth, unwrapList, series, performanceData, monday, readings, zoneFloors, zoneSeconds };
+    obtainToken, getJson, summarise, healthLines, fetchHealth, unwrapList, series, performanceData, compareWeeks, weeksForVoice, weeksLine, paceText, monday, readings, zoneFloors, zoneSeconds };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisGarmin = api;
 })(typeof window !== 'undefined' ? window : globalThis);

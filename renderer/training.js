@@ -17,6 +17,12 @@
       return { type: 'training', lang: 'en' };
     if (/^(agente de treino|veredito do treino|devo treinar( hoje)?|treino hoje|qual e o treino de hoje|o que (o )?(meu )?treinador (disse|planeou|planejou)|plano do treinador)$/.test(t))
       return { type: 'training', lang: 'pt' };
+    // His running, this week against last. Without the word for running it could be
+    // about anything, so "compare with last week" alone stays with whoever answers.
+    if (/^(?:how (?:was|is|did|were) my (?:running|runs?|running performance|performance (?:in|on) (?:the |my )?runs?|performance running)(?: go| going)? (?:this|so far this) week|compare my (?:running|runs)(?: this week)? (?:with|to|and|against) last week)$/.test(t))
+      return { type: 'compare', lang: 'en' };
+    if (/^(?:como (?:foi|esta|vai|foram|estao) (?:o )?(?:a |as )?(?:meu |minha |minhas )?(?:desempenho (?:na|nas|de) )?(?:corridas?|corrida)(?: d?esta| nesta| dessa| essa| nessa) semana|compar[ae]r? (?:a |as )?(?:minha |minhas )?corridas?(?: d?esta semana| dessa semana)? (?:com|e) (?:a |as )?(?:da )?semana passada)$/.test(t))
+      return { type: 'compare', lang: 'pt' };
     return null;
   }
 

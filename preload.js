@@ -32,6 +32,12 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   stopSystemVoice: () => ipcRenderer.invoke('systemVoice:stop'),
   localVoiceTts: (payload) => ipcRenderer.invoke('localVoice:tts', payload),
   localVoiceProbe: (payload) => ipcRenderer.invoke('localVoice:probe', payload),
+  wake: {
+    start: (options) => ipcRenderer.invoke('wake:start', options),
+    sound: (samples) => ipcRenderer.send('wake:sound', samples),
+    stop: () => ipcRenderer.send('wake:stop'),
+    onEvent: (fn) => { ipcRenderer.on('wake:event', (_e, event) => fn(event)); }
+  },
   setMiniMode: (on) => ipcRenderer.invoke('window:setMini', on === true),
   railNews: () => ipcRenderer.invoke('rail:news'),
   appendBriefingTask: (payload) => ipcRenderer.invoke('vault:appendBriefingTask', payload),

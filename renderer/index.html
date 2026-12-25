@@ -126,6 +126,7 @@
       <div id="talkRow">
         <button type="button" id="eclipseBtn" aria-pressed="false">Eclipse</button>
         <button type="button" id="talkBtn" data-mode="idle" aria-pressed="false" title="Start voice conversation"><span class="talkSymbol" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="talkLabel">Talk to JARVIS</span></button>
+        <button type="button" id="wakeBtn" aria-pressed="false" data-state="off"><i aria-hidden="true"></i><span>Say “Jarvis”: off</span></button>
         <button type="button" id="miniExpandBtn" title="Back to full Jarvis" hidden>⤢ Full</button>
       </div>
     </div>
@@ -231,7 +232,16 @@
     <label class="check"><input type="checkbox" id="writeMemory" checked> Shared memory: journal each conversation to Memory/journal/ (all brains read it)</label>
     <label class="check"><input type="checkbox" id="realtimeVoice" checked> Real-time voice (interruptible, can act in the app) — falls back to classic Talk if unavailable</label>
     <label class="check"><input type="checkbox" id="interruptible" checked> Let me interrupt spoken replies — the microphone listens while JARVIS speaks; only what I say over him is sent for transcription</label>
-    <label>Voice profile <select id="realtimeVoiceName"><option value="cedar">Cedar — Sovereign</option><option value="echo">Echo — Previous voice</option><option value="marin">Marin — Female, British accent</option><option value="coral">Coral — Female, British accent</option><option value="sage">Sage — Female, British accent</option><option value="shimmer">Shimmer — Female, British accent</option></select></label>
+    <label>Voice, in English (British accent) and in Portuguese
+      <span class="row"><select id="realtimeVoiceName">
+        <optgroup label="Women"><option value="marin">Marin</option><option value="coral">Coral</option><option value="sage">Sage</option><option value="shimmer">Shimmer</option></optgroup>
+        <optgroup label="Men"><option value="cedar">Cedar</option><option value="ash">Ash</option><option value="ballad">Ballad</option><option value="echo">Echo</option><option value="verse">Verse</option></optgroup>
+      </select><button type="button" id="previewVoice">Hear it</button></span></label>
+    <label class="check"><input type="checkbox" id="wakeWord"> Answer when I say “Jarvis” — while the app is open, the microphone listens for the name on this Mac only; nothing is sent before it is heard</label>
+    <label>How easily the name is heard <span class="row"><select id="wakeSensitivity"><option value="low">Low: fewer false calls</option><option value="normal">Normal</option><option value="high">High: hears me from further away</option></select>
+      <button type="button" id="wakeTest">Test my voice (free)</button></span></label>
+    <p class="hint" id="wakeTestStatus" aria-live="polite"></p>
+    <label>End a live conversation after a silence of <select id="liveQuiet"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option></select></label>
     <label class="check"><input type="checkbox" id="deepVoice" checked> Cinematic voice — deeper pitch on classic audio, male voices only (live voice uses its natural timbre)</label>
     <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (deep voice if available)</label>
     <fieldset id="localVoiceSettings">
@@ -351,6 +361,7 @@
 <script src="voice-depth.js"></script>
 <script src="identity.js"></script>
 <script src="bargein.js"></script>
+<script src="wakeword.js"></script>
 <script src="realtime.js"></script>
 <script src="changelog.js"></script>
 <script src="rituals.js"></script>
@@ -413,5 +424,6 @@
 <script src="lockin.js"></script>
 <script src="app.js"></script>
 <script src="scenes.js"></script>
+<script src="calling.js"></script>
 </body>
 </html>

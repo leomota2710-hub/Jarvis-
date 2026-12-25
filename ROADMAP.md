@@ -28,6 +28,7 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
    - [ ] Cenas para os outros painéis (saúde, agenda, projetos)
    - [ ] v0.40.1: nova identidade visual, tela inicial no espaço, Health e Legacy redesenhadas (na `main`, dentro da v0.41.0; o fundador relatou que tudo funciona no Mac, sem detalhar cada item)
 3. **Voz e comunicação:** voz feminina britânica, conversa em tempo real e ativação por voz.
+   - [ ] v0.43.0: chamar pelo nome, vozes, conversa que termina sozinha e corridas da semana (em pull request; falta testar no Mac)
    - [ ] v0.39.0: pedidos em linguagem natural e interrupção da fala (na `main`, dentro da v0.41.0; o fundador relatou que tudo funciona no Mac, sem detalhar cada item)
 4. **Aplicativo nativo para Mac:** ícone, abertura sem Terminal e atualizações simples.
 5. **Estúdio de conteúdo:** agentes de pesquisa, roteiro, edição e análise.
