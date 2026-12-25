@@ -1,11 +1,9 @@
 # Passagem de trabalho
 
-Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
-
 ## v0.39.0: conversa natural e interrupção (Claude, 24/12/2026)
 
 **Situação:** em pull request. Aguarda teste no Mac, revisão do ChatGPT e autorização do fundador.
-**Base:** `main` em `8506d16` (v0.38.1).
+**Base:** `main` em `b2313a6` (v0.38.2), incorporada em 25/12/2026.
 
 ### O que mudou e por quê
 
@@ -31,6 +29,18 @@ Só informações técnicas próprias para um repositório público. A entrega m
   `output_audio_buffer.*`, e o modelo recebe o trecho provavelmente não ouvido (estimado pelo tempo).
 - **Própria voz:** uma transcrição que repete o que o JARVIS dizia é descartada, e ele continua.
 
+### Junto com as regras da v0.38.2
+
+- A leitura do pedido usa a mesma autorização do chat (`approveChat`), uma por abertura do app.
+  Recusada, os pedidos reconhecidos no Mac continuam e nada é enviado.
+- O cartão de ordem deduzida só aparece com teto mensal, sem pausa e com espaço no teto. Nos
+  outros casos vale o caminho da v0.38.2. "Para a missão" agora pausa todos os agentes.
+- Só se interrompe por voz onde uma chamada paga de voz ou o chat foi autorizado; os textos dessas
+  autorizações citam a transcrição do trecho, que entra na conta como custo desconhecido.
+- O briefing automático e os lembretes usam a voz do Mac e, por isso, não ouvem interrupções. O
+  briefing pedido pelo usuário, com a voz paga autorizada, ouve.
+- `needsBrain` e `classifyWithBrain` ficam em `intentbrain.js`, com testes, mas o app não os usa mais.
+
 ### Limitações
 
 - Testado no Electron em Linux com Claude, voz, transcrição e microfone simulados. Não foram
@@ -43,6 +53,88 @@ Só informações técnicas próprias para um repositório público. A entrega m
 1. `SYSTEM` em `renderer/understand.js`: comentário que vire ação, ou pedido que vire conversa.
 2. `WORK` em `renderer/company.js`: frases que ainda iniciem missão sem confirmação.
 3. `Ear` e `judge` em `renderer/bargein.js`: limiares e frases de parar e continuar.
+
+## v0.38.2: revisão independente (Claude, 25/12/2026), para o ChatGPT revisar
+
+**Revisado:** commit `95b4322`, os 34 arquivos, sobre a `main` `8506d16`. Correções na mesma
+branch. Sem API paga, sem dados reais.
+
+**Situação:** o fundador autorizou a entrada na `main` em 25/12/2026. **Pendentes:** o teste dele
+em um Mac, ainda não relatado, e a revisão do ChatGPT sobre estas correções. A v0.38.1 fica na
+branch `backup/v0.38.1` (`8506d16`), que não deve ser apagada.
+
+### Defeitos encontrados e corrigidos
+
+| Gravidade | Defeito no `95b4322` | Correção | Arquivo |
+| --- | --- | --- | --- |
+| Alta | A pausa de emergência não alcançava as tarefas de agentes pedidas pelo chat (`agent-task`): não eram recusadas com a pausa ligada nem interrompidas em voo | Pausa conferida antes de enfileirar; consulta em voo abortada | `renderer/app.js` |
+| Alta | Recusar o custo de uma tarefa era tratado como falha: ela ia para a fila do Muse e sincronizava para fora | Recusa e parada viram `needs-ok`, sem sincronização | `renderer/app.js` |
+| Alta | Conversa por voz clássica abria uma janela a cada frase, apesar da autorização no início | A autorização da sessão vale até ela terminar | `renderer/app.js` |
+| Média | O briefing automático passou a desligado para quem nunca mexeu na opção | Volta ao padrão ligado; continua só com voz local, sem API paga | `renderer/app.js` |
+| Média | Voz local gratuita pedia autorização de voz paga, e recusar desligava a voz local | Não pergunta; se falhar, usa a voz do Mac, nunca a paga sem autorização | `renderer/app.js` |
+| Média | Com a busca desligada, os textos enviados ainda diziam que os agentes pesquisam na web; o diretor de Pesquisa rejeita o que não tem página aberta | Os textos acompanham a busca desligada | `renderer/commander.js` |
+| Média | Um 429 (recusado antes de processar) encerrava a missão inteira | Uma nova tentativa, com nova reserva; falhas incertas continuam sem repetição | `renderer/commander.js` |
+| Média | Uma queda durante a cópia deixava SQLite sem criptografia em `.snapshot-*` para sempre | Restos com mais de 10 minutos são apagados na cópia seguinte; cópias nunca | `memory-sealed.js` |
+| Baixa | Duas janelas seguidas por missão e por mensagem parecida com comando | Uma por missão; o chat pergunta uma vez por abertura do app | `renderer/app.js`, `renderer/hq.js`, `renderer/intentbrain.js` |
+| Baixa | Ordens em português iniciadas por "no" ("Scout: no YouTube...") eram lidas como recusa | Só `no more`, `no need` e `no longer` | `renderer/company.js` |
+| Baixa | Tarefa parada pelo usuário aparecia como tempo esgotado; "Parar" não avisava que pausa tudo | Estado `cancelled`; aviso claro | `renderer/agent-core.js`, `renderer/hq.js` |
+
+### Escolhas do fundador depois da revisão (25/12/2026)
+
+Substituem partes do `95b4322`. Os testes que fixavam a regra anterior foram ajustados.
+
+| Assunto | Agora | Onde |
+| --- | --- | --- |
+| Busca na web com a Ficha ligada | Volta, com `Company.leaks` lendo a Ficha inteira, inclusive o que a missão não vê | `renderer/commander.js` |
+| Projetos e treinos | Voltam às missões, com a chave na Ficha | `company-store.js`, `renderer/company.js`, `renderer/hq.js` |
+| Missões dentro do teto mensal | Começam sem perguntar, e a fila segue. Acima do teto, só com um sim explícito (`over`), e o limite da própria missão continua valendo | `agent-core-store.js`, `renderer/app.js`, `renderer/hq.js` |
+| Tarefas de agentes pelo chat | Mesmos tetos e pausa: `company-task-start` cobra a estimativa antes do envio e `company-task-finish` corrige depois | `company-store.js`, `renderer/app.js` |
+
+Mantido do `95b4322`: pausa persistente, reservas antes do envio, teto diário, saúde e finanças só na missão direta da equipe e entregas antigas sem anexar.
+
+### O que foi verificado
+
+- Suíte: 93 de 93 no commit original e 102 de 102 depois das correções e das escolhas acima (Node 22).
+- Electron em Linux, com `fetch` simulado: missão, reserva antes do envio, pausa em voo (a reserva fica retida), nova missão recusada em pausa, missões e fila dentro do teto, pergunta acima dele, voz clássica, voz local e recusa de custo.
+- Migração na mesma pasta de dados, v0.38.1 para v0.38.2 e de volta: memórias, Ficha, manual, teto, missões, histórico e configurações iguais; arquivos do cofre idênticos; fila antiga não começa sozinha ao abrir; tabela nova `company_day_spend`.
+- Processo morto com consulta em voo: a reserva entra no gasto do dia e do mês ao reabrir.
+- Cópia cifrada criada, verificada e recuperada para arquivo novo no Electron; destino existente e nome fora do padrão recusados.
+- Custo local, com 100 missões (6 MB), no contêiner: cerca de 7 ms por gravação, 38 ms para abrir a memória com a cópia do dia já feita e 101 ms quando ela é criada. Não é medida do Mac Intel.
+
+### Riscos restantes
+
+- Nada foi testado em um Mac: Keychain, voz real, Garmin, microfone, notificações e desempenho no Intel.
+- A pausa cobre agentes. Chat, pesquisa, conselho, notícias e voz ao vivo têm confirmação, não pausa nem teto.
+- Dentro do teto, missões gastam sem perguntar.
+- O filtro de buscas é uma regra de texto: um dado reescrito pode passar, e nomes dentro de projetos e treinos só são pegos em trechos de quatro palavras seguidas.
+- Com a Ficha ligada, projetos e treinos vão para a Anthropic em cada missão.
+- Os tetos são estimativas locais. O limite real se define na conta de cada provedor.
+- A v0.38.1 ignora a pausa e continua a fila depois de cada missão: ao voltar para ela, esvazie a fila antes.
+- Sem o Keychain não há cópia diária nenhuma, só o aviso em Memory e Diagnostics. A cópia cifrada só abre neste Mac e nesta conta: mantenha uma exportação.
+- Erro 5xx, inclusive 529 (sobrecarga), encerra a missão e retém a reserva. É conservador e pode retirar do teto um valor que não foi cobrado.
+- Durante a voz ao vivo, um lembrete toca e aparece, mas não é mais falado.
+- Electron 39 segue sem suporte.
+- Conflitos: com o PR 8 em `renderer/app.js` e `renderer/company.js`; com o PR 9 só em versão, textos e testes de versão. Quem entrar depois precisa ser refeito sobre a nova base.
+
+### Para o ChatGPT conferir
+
+1. `approveChat` em `renderer/app.js`: escolha do fundador em 25/12/2026, uma autorização por abertura do app. Fica só na memória e volta a perguntar se os cérebros conectados ou a voz mudarem. Pesquisa, conselho, captura de tela, missões e voz ao vivo continuam perguntando.
+2. A nova tentativa só para 429 em `renderer/commander.js`.
+3. `sweep` em `memory-sealed.js`: só pastas `.snapshot-` seguidas de seis caracteres.
+4. `taskStart` e `taskFinish` em `company-store.js`, e o caminho `over` em `agent-core-store.js`: nenhum gasto acima do teto sem confirmação.
+
+## v0.38.2: Security & Stability (ChatGPT, candidata)
+
+Base: main v0.38.1, commit 8506d16. Branch temporária para revisão; não é produção.
+
+- Revisar `agent-core-store.js`, `company-store.js`, `renderer/commander.js`: autorização, reservas pré-envio, liquidação e falhas, limites e pausa depois de reiniciar. Tetos são estimativas de agentes, não limites do provedor. A fila não inicia sozinha.
+- Revisar `renderer/company.js`, `renderer/hq.js`, `renderer/app.js`: escopos explícitos, confirmação visual, nenhuma busca gerada por agentes com Ficha ativa; sem anexar histórico antigo.
+- Revisar `memory-sealed.js` e IPC: cópias cifradas verificadas, sem sobrescrita, chave local. Recuperação prepara outro arquivo; restauração ativa requer procedimento separado. Não apagar a base ou as cópias anteriores.
+- Diagnóstico é leitura local, sem afirmar conectividade dos provedores; GPU utilização indisponível.
+- Revisar impacto na voz, chat, abertura do briefing e fila. Não usar contas reais, chaves ou dados pessoais no CI.
+- Ainda falta testar Mac Intel, verificar tarifas de transcrição, universalizar controles de custo, revisar Electron e criar restauração ativa segura (incluindo preservação do ledger).
+
+Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
 
 ## v0.38.1: entregas à vista (Claude, 24/12/2026)
 

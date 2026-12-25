@@ -300,6 +300,14 @@
       <p class="hint" id="costMeter">No API replies yet this install. Costs are estimates from token counts and list prices — your provider balance is the truth. Auto routing uses the cheapest brain for quick/personal messages and Claude only for reasoning, writing and code, to protect small credits.</p>
       <span class="row"><button type="button" id="resetCosts">Reset cost meter</button></span>
     </fieldset>
+    <fieldset id="diagnosticsSettings">
+      <legend>System Diagnostics</legend>
+      <p class="hint">Local snapshot only. Configured services are not a live API test. No paid calls.</p>
+      <div class="diagMetrics" id="diagMetrics" role="status">Not measured</div>
+      <dl class="diagList" id="diagList"></dl>
+      <p class="hint" id="diagStatus" aria-live="polite"></p>
+      <span class="row"><button type="button" id="diagRefresh">Refresh diagnostics</button><button type="button" id="diagPause" class="diagDanger">Emergency pause agents</button><button type="button" id="diagResume">Resume agents</button></span>
+    </fieldset>
     <span class="row"><button type="button" id="syncVault">Sync memory now</button></span>
     <p class="hint" id="vaultStatus"></p>
     <div class="row end">

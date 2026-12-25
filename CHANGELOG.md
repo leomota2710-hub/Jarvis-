@@ -1,6 +1,6 @@
 # Histórico de versões
 
-## v0.39.0 — 24/12/2026
+## v0.39.0 — 25/12/2026
 
 - **Pedidos do seu jeito:** por texto ou voz, sem frase decorada, com gírias, erros de digitação e
   sem acentos. Vale para painéis, notícias, briefing, lembretes, ações no Mac, ordens aos agentes
@@ -10,9 +10,19 @@
   espera o seu sim, que pode ser "pode sim" ou "manda ver".
 - **Interrupção:** fale por cima e o JARVIS para na hora, escuta, responde e retoma o que dizia, se
   ainda fizer sentido. "Aham" não o interrompe, e "para" encerra. Vale para respostas faladas,
-  briefing e conversa ao vivo. Pode ser desligada em Settings.
+  briefing que você pede e conversa ao vivo, com a voz paga autorizada; o briefing automático usa a
+  voz do Mac e não ouve. Pode ser desligada em Settings.
 - **Conversa ao vivo:** abre também Entregas e Settings, e consulta ou para a missão dos agentes.
 - **Correção:** "põe as notícias na tela" abria o Spotify.
+
+## v0.38.2 — candidata, 25/12/2026
+
+- Missões e tarefas de agentes começam sozinhas dentro do teto mensal e perguntam acima dele (escolha do fundador); pausa persistente e tetos diário/mensal estimados de agentes. Reservas de consultas ficam registradas antes do envio; falhas incertas não repetem automaticamente.
+- Agentes pesquisam na web com a Ficha ligada, com filtro de dados pessoais, e recebem projetos e treinos, como na v0.38.1. Entregas antigas e itens de saúde e finanças de outras equipes deixam de seguir automaticamente.
+- Backups novos cifrados pelo armazenamento seguro do Mac, sem apagar cópias antigas; recuperação para novo arquivo, sem substituir a memória ativa.
+- Diagnóstico local e estimativa antes de chat; briefing automático com voz local, ligado por padrão como antes; transcrição contabilizada como custo desconhecido.
+- Revisão independente (Claude): a pausa alcança também as tarefas de agentes pedidas pelo chat; recusar um custo não envia mais a tarefa ao Muse; o chat pede autorização uma vez por abertura do app (escolha do fundador); nenhuma confirmação a cada frase da conversa por voz já autorizada; voz local gratuita não pede autorização; restos de cópia sem criptografia são apagados. Detalhes em HANDOFF.md.
+- Candidata a revisão, ainda sem teste real no Mac.
 
 ## v0.38.1 — 24/12/2026
 

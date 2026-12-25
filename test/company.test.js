@@ -62,11 +62,11 @@ test('a mission whose worker broke is closed, so the queue goes on', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'company-test-')), db = M.createStore(dir), c = (...a) => db.dispatch(...a);
   try {
     c('company-settings', { ceiling: 100 });
-    const order = { goal: 'write a short script', lang: 'en', to: 'writer', model: 'claude-sonnet-5-6', budget: 0.5, auto: true, queue: true };
+    const order = { goal: 'write a short script', lang: 'en', to: 'writer', model: 'claude-sonnet-5-6', budget: 0.5, confirmed: true, queue: true };
     const { mission } = c('core-mission-create', order), next = c('core-mission-create', order).mission;
     assert.equal(next.status, 'queued'); assert.equal(c('core-mission-close', { id: mission.id, runToken: 'x' }).ok, false);
     const closed = c('core-mission-close', { id: mission.id, runToken: mission.runToken }).mission;
     assert.deepEqual([closed.status, closed.error, closed.runToken], ['failed', 'internal', undefined]); assert.ok(closed.finished);
-    assert.equal(c('core-mission-start', { id: next.id }).ok, true);
+    assert.equal(c('core-mission-start', { id: next.id, confirmed:true }).ok, true);
   } finally { db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

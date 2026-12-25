@@ -262,15 +262,11 @@
       ['shell', 'delete', 'send', 'brightness', 'scheme', 'url', 'path'].includes(local.reason);
   }
 
-  // classifyWithBrain(text, callBrain) -> Promise<intent>.
-  // callBrain(prompt) must resolve to the model's raw reply
-  // string. Any failure (bad input, brain throw, malformed or
-  // unsafe JSON) resolves to {type:'none', via:'brain'} — this
-  // never rejects, so the parent can always fall through to chat.
-  async function classifyWithBrain(text, callBrain) {
+  // Whether the text would reach the brain at all, so nobody is asked to
+  // approve a request that will not be made.
+  function needsBrain(text) {
     const raw = typeof text === 'string' ? text.trim() : '';
-    if (!raw || raw.length > 600 || typeof callBrain !== 'function' || !I)
-      return none();
+    if (!raw || raw.length > 600 || !I) return false;
     // Dangerous denied reasons never reach the brain. Benign
     // ones (open-unknown phrasing variants, missing duration/
     // query) are exactly what this fallback exists to resolve —
@@ -280,15 +276,24 @@
     // never reclassify e.g. a confirm-tier "lock screen" into
     // an auto-tier action. Only phrasing the parser missed
     // (null, or a benign denied such as open-unknown) reaches it.
-    if (local && local.type !== 'denied') return none();
-    if (isBlocked(raw)) return none();
+    if (local && local.type !== 'denied') return false;
+    return !isBlocked(raw);
+  }
+  // classifyWithBrain(text, callBrain) -> Promise<intent>.
+  // callBrain(prompt) must resolve to the model's raw reply
+  // string. Any failure (bad input, brain throw, malformed or
+  // unsafe JSON) resolves to {type:'none', via:'brain'} — this
+  // never rejects, so the parent can always fall through to chat.
+  async function classifyWithBrain(text, callBrain) {
+    if (typeof callBrain !== 'function' || !needsBrain(text)) return none();
+    const raw = text.trim();
     let reply;
     try { reply = await callBrain(buildPrompt(raw)); }
     catch { return none(); }
     return parseBrainIntent(reply);
   }
 
-  const api = { KINDS, buildPrompt, parseBrainIntent, isBlocked, classifyWithBrain };
+  const api = { KINDS, buildPrompt, parseBrainIntent, isBlocked, needsBrain, classifyWithBrain };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisIntentBrain = api;
 })(typeof window !== 'undefined' ? window : globalThis);

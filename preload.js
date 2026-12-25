@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('jarvisAPI', {
+  diagnostics:()=>ipcRenderer.invoke('system:diagnostics'),
   localProfile: () => ipcRenderer.sendSync('profile:read'),
   loadCredentials: () => ipcRenderer.invoke('credentials:load'),
   saveCredentials: (values) => ipcRenderer.invoke('credentials:save', values),
@@ -12,6 +13,7 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   },
   notify: (body) => ipcRenderer.invoke('mac:notify', body),
   onReminder: (fn) => { ipcRenderer.on('reminder:rang', (_e, rang) => fn(rang)); },
+  recoverMemoryCopy:(name,lang)=>ipcRenderer.invoke('mnemosyne:recover-copy',name,lang),
   exportMemory: (lang) => ipcRenderer.invoke('mnemosyne:export', lang === 'pt' ? 'pt' : 'en'),
   pickVault: () => ipcRenderer.invoke('vault:pick'),
   readVault: (vaultPath) => ipcRenderer.invoke('vault:read', vaultPath),

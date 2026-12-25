@@ -25,7 +25,7 @@
       { query: { type: 'string' } }, ['query']),
     tool('order_agents', 'Give a task to User\'s company of AI agents: one agent, one director, or JARVIS for the whole company. Paid, within the monthly ceiling he set. Only when he asks for the work itself: a remark, a wish or a question about an agent is not an order. The delivery arrives later in the chat.',
       { to: { type: 'string', description: 'Name of the agent or director exactly as he said it, or "JARVIS".' }, task: { type: 'string', description: 'His request in his own words and language.' } }, ['to', 'task']),
-    tool('agents_work', 'See how the agents\' mission is going, stop it, or open what they delivered. Free.',
+    tool('agents_work', 'See how the agents\' mission is going, stop it, or open what they delivered. Stopping also pauses all agents until User resumes them in Settings. Free.',
       { action: { type: 'string', enum: ['status', 'stop', 'deliveries'] }, agent: { type: 'string', description: 'For deliveries: the agent he named, if any.' } }, ['action']),
     tool('get_briefing', 'Open and get the briefing of User\'s day: important email, reminders, calendar, Garmin and training, headlines, weather, projects and agents. Use it when User says good morning (or "bom dia") or asks for the briefing or what today looks like. Free.'),
     tool('get_health', 'Get today\'s Garmin figures and the training verdict, and open the Health panel.'),

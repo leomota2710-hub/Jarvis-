@@ -5,22 +5,59 @@
 const crypto = require('node:crypto'), fs = require('node:fs');
 const Brain = require('./renderer/brain'), Company = require('./renderer/company'), I = require('./renderer/intelligence');
 const { dayKey } = require('./memory-backup');
-const START = { enabled: false, projects: true, ceiling: 0, manual: '' };
+const START = { enabled: false, projects: true, ceiling: 0, dailyCeiling: 0, paused: false, manual: '' };
 function createCompany(db, cleanText, sources, now = () => new Date()) {
   db.exec('CREATE TABLE IF NOT EXISTS company_items(id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS company_settings(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL); ' +
-    'CREATE TABLE IF NOT EXISTS company_spend(month TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_imports(hash TEXT PRIMARY KEY, imported TEXT NOT NULL)');
+    'CREATE TABLE IF NOT EXISTS company_spend(month TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_day_spend(day TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_imports(hash TEXT PRIMARY KEY, imported TEXT NOT NULL)');
   const fail = error => ({ ok: false, error });
   const items = () => db.prepare('SELECT data FROM company_items ORDER BY rowid').all().map(r => JSON.parse(r.data));
   const settings = () => { const r = db.prepare('SELECT data FROM company_settings WHERE id=1').get(); return { ...START, ...(r ? JSON.parse(r.data) : {}) }; };
   const write = data => db.prepare('INSERT INTO company_settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(JSON.stringify(data));
   const month = () => Company.monthKey(now());
   const spent = () => db.prepare('SELECT usd FROM company_spend WHERE month=?').get(month())?.usd || 0;
-  // Deleting a mission never gives its money back, so spending has its own row.
+  const day = () => dayKey(now());
+  const dailySpent = () => db.prepare('SELECT usd FROM company_day_spend WHERE day=?').get(day())?.usd || 0;
+  // Deleting an agent or mission never refunds its recorded usage. Daily
+  // accounting starts with v0.38.2; the historic monthly total is retained.
   function spend(usd) {
-    if (typeof usd === 'number' && Number.isFinite(usd) && usd > 0)
+    if (typeof usd === 'number' && Number.isFinite(usd) && usd > 0) {
       db.prepare('INSERT INTO company_spend VALUES(?,?) ON CONFLICT(month) DO UPDATE SET usd=usd+excluded.usd').run(month(), usd);
+      db.prepare('INSERT INTO company_day_spend VALUES(?,?) ON CONFLICT(day) DO UPDATE SET usd=usd+excluded.usd').run(day(), usd);
+    }
   }
-  const left = () => Company.meter(settings().ceiling, spent()).left;
+  const left = () => {
+    const s = settings(), limits = [Company.meter(s.ceiling, spent()).left, Company.meter(s.dailyCeiling, dailySpent()).left].filter(n => n !== null);
+    return limits.length ? Math.min(...limits) : null;
+  };
+  const paused = () => settings().paused === true;
+  // His monthly ceiling is his standing approval for agent work that fits in it.
+  const auto = () => settings().ceiling > 0;
+  // Agent tasks ordered in the chat share the ceilings. The estimate is charged
+  // before the request and corrected after it; if the app dies, it stays charged.
+  const holds = new Map();
+  function taskStart(p) {
+    if (paused()) return fail('paused');
+    const n = v => Number.isInteger(v) && v >= 0;
+    if (!n(p?.inputTokens) || !n(p?.outputTokens)) return fail('invalid');
+    const reserve = Brain.intelligence.costFor(String(p.model || ''), { inputTokens: p.inputTokens, outputTokens: p.outputTokens }), room = left();
+    if (p.confirmed !== true && (!auto() || reserve === null)) return fail('approval');
+    if (room !== null && (room <= 0 || reserve > room) && !(p.confirmed === true && p.over === true)) return fail('ceiling');
+    const id = crypto.randomUUID(); holds.set(id, { usd: reserve || 0, month: month(), day: day() }); spend(reserve);
+    return { ok: true, id };
+  }
+  function taskFinish(p) {
+    const hold = holds.get(p?.id); if (!hold) return fail('not-found');
+    holds.delete(p.id);
+    if (typeof p.cost === 'number' && Number.isFinite(p.cost) && p.cost >= 0) {
+      const change = p.cost - hold.usd;
+      if (!hold.usd) spend(p.cost);
+      else {
+        db.prepare('UPDATE company_spend SET usd=max(0,usd+?) WHERE month=?').run(change, hold.month);
+        db.prepare('UPDATE company_day_spend SET usd=max(0,usd+?) WHERE day=?').run(change, hold.day);
+      }
+    }
+    return { ok: true };
+  }
   const validCeiling = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1000;
   function cleanManual(value) {
     if (typeof value !== 'string') return null;
@@ -65,18 +102,20 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     } catch (err) { db.exec('ROLLBACK'); throw err; }
     return { ok: true, added };
   }
-  return { importFile, spend, left, dispatch(action, p = {}) {
+  return { importFile, spend, left, paused, auto, dispatch(action, p = {}) {
     if (action === 'company-get') {
       const s = settings(), usd = spent();
-      return { ok: true, items: items(), settings: s, projects: sources.projects(), allowed: sources.allowed(), spent: usd, ...Company.meter(s.ceiling, usd) };
+      return { ok: true, items: items(), settings: s, projects: sources.projects(), allowed: sources.allowed(), spent: usd, dailySpent: dailySpent(), ...Company.meter(s.ceiling, usd), left: left() };
     }
     if (action === 'company-context') return { ok: true, card: context() };
+    if (action === 'company-task-start') return taskStart(p);
+    if (action === 'company-task-finish') return taskFinish(p);
     if (action === 'company-item-save') return saveItem(p);
     if (action === 'company-item-remove') return db.prepare('DELETE FROM company_items WHERE id=?').run(String(p?.id || '')).changes ? { ok: true } : fail('not-found');
     if (action === 'company-settings') {
       const s = settings(), next = { ...s };
-      for (const k of ['enabled', 'projects']) if (p?.[k] !== undefined) { if (typeof p[k] !== 'boolean') return fail('invalid'); next[k] = p[k]; }
-      if (p?.ceiling !== undefined) { if (!validCeiling(p.ceiling)) return fail('invalid'); next.ceiling = p.ceiling; }
+      for (const k of ['enabled', 'projects', 'paused']) if (p?.[k] !== undefined) { if (typeof p[k] !== 'boolean') return fail('invalid'); next[k] = p[k]; }
+      for (const k of ['ceiling', 'dailyCeiling']) if (p?.[k] !== undefined) { if (!validCeiling(p[k])) return fail('invalid'); next[k] = p[k]; }
       if (p?.manual !== undefined) { const m = cleanManual(p.manual); if (m === null) return fail('invalid'); next.manual = m; }
       write(next); return { ok: true, settings: next };
     }

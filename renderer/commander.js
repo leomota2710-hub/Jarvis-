@@ -39,7 +39,7 @@
     security: { web: true, how: 'List risks to security and privacy by severity, each with how it could happen, the correction and how to check it. Never ask for or repeat passwords or keys.' }
   };
   const home = agent => (Company.teamOf(agent) || {}).id || '';
-  const canSearch = agent => !!(agent && agent.builtin && PLAYBOOK[agent.id] && PLAYBOOK[agent.id].web);
+  const canSearch = agent => !!(agent && !agent.webOff && agent.builtin && PLAYBOOK[agent.id] && PLAYBOOK[agent.id].web);
   // The commander holds the Chief of Staff post, so it never delegates to it.
   const team = agents => agents.filter(a => a.id !== 'chief');
   // His own agent may replace a built-in one with the same name; it stays out of the teams.
@@ -220,8 +220,17 @@
   // o: {mission, agents, save(mission), request(params) -> {data, costUsd},
   //     search(query) -> [{title,url,text}], card, previous, signal, now, wait}
   async function run(o) {
-    const m = o.mission, card = o.card, lastWork = previousText(o.previous), now = o.now || (() => new Date().toISOString());
+    const m = o.mission, originalCard = o.card, lastWork = previousText(o.previous), now = o.now || (() => new Date().toISOString());
     const wait = o.wait || (ms => new Promise(r => setTimeout(r, ms)));
+    // Restricted data may be used for a single explicitly addressed team only.
+    // A company-wide plan can otherwise propagate it via deliverables.
+    const audience = m.to?.startsWith('team:') ? m.to.slice(5) : home(o.agents.find(a => a.id === m.to));
+    const card = originalCard?.enabled ? { ...originalCard, items: (originalCard.items || []).filter(i => i.scope === 'all' || (audience && Company.SCOPES[i.scope] === audience)) } : originalCard;
+    // Searches go through Company.leaks, which reads the whole card, even the parts
+    // this mission does not see. Older work has no such filter, so it turns them off.
+    const webAllowed = !lastWork;
+    // Plans and agents must not count on a search that is off in this mission.
+    if (!webAllowed) o = { ...o, agents: o.agents.map(a => ({ ...a, webOff: true })) };
     const save = async () => { const r = await o.save(m); if (!r || !r.ok) throw new Stop('unavailable'); };
     const stopped = () => { if (o.signal && o.signal.aborted) throw new Stop('cancelled'); };
 
@@ -232,18 +241,27 @@
       for (let attempt = 0; ; attempt++) {
         stopped();
         if (m.spent + m.held + most + (kind === 'report' ? 0 : reserve(m.model)) > m.budget) throw new Stop('budget');
+        m.inFlight = most;
+        // Persist before the request. A crash or uncertain provider response keeps
+        // this estimate reserved; a known response settles the actual usage.
+        const reserved = await o.save(m);
+        if (!reserved?.ok) { m.inFlight = 0; throw new Stop(reserved?.error === 'ceiling' ? 'budget' : reserved?.error === 'paused' ? 'cancelled' : 'unavailable'); }
+        if(o.signal?.aborted){m.inFlight=0;await save();throw new Stop('cancelled');}
         let r;
         try { r = await o.request(body); } catch (err) {
           // No HTTP status: it may have been billed, so its ceiling stays held.
-          if (!err || !err.status) m.held += most;
+          if (!err || !err.status || err.status >= 500) m.held += most;
+          m.inFlight = 0; await save();
           stopped();
           const reason = reasonOf(err);
-          if (attempt || !['rate', 'overloaded'].includes(reason)) { m.errorDetail = flat(err && err.detail, 300); throw new Stop(reason); }
-          await wait(3000); continue;
+          // 429 was refused before any work, so nothing was billed: one new try,
+          // with its own reservation. Uncertain failures are never repeated.
+          if (reason === 'rate' && !attempt) { await wait(3000); continue; }
+          m.errorDetail = flat(err && err.detail, 300); throw new Stop(reason);
         }
-        const paid = typeof r.costUsd === 'number' && r.costUsd >= 0 ? r.costUsd : null;
+        const paid = Number.isFinite(r.costUsd) && r.costUsd >= 0 ? r.costUsd : null;
         if (paid === null) m.held += most; else { m.spent += paid; if (owner) owner.cost += paid; else m.commandCost += paid; }
-        if (r.data.stop_reason === 'schema_enforcement_failed' && !attempt) continue;
+        m.inFlight = 0; await save();
         return r.data;
       }
     }
@@ -256,7 +274,7 @@
     async function work(t, messages, budget) {
       for (let round = 0; round < LIMITS.rounds; round++) {
         const d = await ask('agent', t, { system: withCard(agentSystem(t.agent, m.lang), card, home(t.agent), home(t.agent) === 'content'), messages, output_config: { effort: 'medium' },
-          ...(canSearch(t.agent) ? { tools: [WEB_TOOL] } : {}) });
+          ...(webAllowed && canSearch(t.agent) ? { tools: [WEB_TOOL] } : {}) });
         if (d.stop_reason === 'max_tokens') return { cut: true };
         if (d.stop_reason === 'refusal') return { error: 'refused' };
         const calls = d.stop_reason === 'tool_use' ? d.content.filter(b => b.type === 'tool_use') : [];
@@ -269,7 +287,8 @@
           const query = flat(c.input && c.input.query, 200);
           let content = 'Search limit reached. Write the deliverable now with what you have.', failed = true;
           if (c.name !== 'search_web' || query.length < 2) content = 'Invalid search.';
-          else if (Company.leaks(query, card, m.goal)) content = 'Refused: the query carries private details of the owner or the company card. Search the subject in general terms.';
+          else if (!webAllowed) content = 'Refused: earlier work is in the context, so web search is off.';
+          else if (Company.leaks(query, originalCard, m.goal)) content = 'Refused: the query carries private details of the owner or the company card. Search the subject in general terms.';
           else if (budget.searches > 0) {
             budget.searches--; stopped();
             const found = (await o.search(Brain.redactSecrets(query)).catch(() => null) || []).slice(0, 4);

@@ -57,22 +57,59 @@ senders and subjects to the voice provider.
 ### Local memory: backup, export and restore
 
 Approved memories, goals, reflections, reminders and agent tasks live in one SQLite file:
-`~/Library/Application Support/jarvis/mnemosyne/memory-v1.sqlite`. JARVIS copies
-it once a day into the `backups` folder beside it, checks each copy and keeps the
-14 newest. These copies protect against a damaged file or a bad update, not
-against losing the Mac: use Memory → Export memory and keep that file somewhere
-private. Copies and exports are not encrypted, and a deleted item stays in older
-copies until they rotate out.
+`~/Library/Application Support/jarvis/mnemosyne/memory-v1.sqlite`. In the desktop app,
+new daily snapshots are verified and encrypted with Electron's OS-backed secure
+storage, at most 14 encrypted copies. If encryption is unavailable, the snapshot
+fails instead of creating a plaintext backup. Legacy plaintext copies are left
+untouched; active SQLite, Obsidian, older copies and manual JSON exports are not
+encrypted by this update. Secure storage binds encrypted copies to the Mac/account;
+keep a separate private, appropriately protected off-device export. A crash during
+snapshot creation may leave a temporary private plaintext SQLite file.
 
-To restore a copy, quit JARVIS, rename `memory-v1.sqlite` to keep it, then copy
-the chosen `backups/memory-YYYY-MM-DD.sqlite` to `memory-v1.sqlite`. There is no
-restore button yet.
+Memory → Prepare recovery copy decrypts a selected verified encrypted snapshot to
+a **new** private SQLite file, never overwriting the running database. A live restore
+is not implemented: quit JARVIS, preserve the current database, and obtain guidance
+before replacing it (restoring older state also restores historic agent ledgers).
+Do not select a public repository as the destination.
+
+### Security & Diagnostics
+
+- With a monthly ceiling set, agent missions and agent tasks from the chat that fit in it
+  start without asking, and queued missions follow one another. Above the monthly or
+  daily ceiling, or with no monthly ceiling, each one asks first. The queue never starts
+  when the app opens or while the agents are paused. The daily ledger starts with
+  v0.38.2; prior monthly totals are preserved. Provider billing is authoritative, and
+  ceilings cover agent work, not chat, research or voice spend.
+- Settings → System Diagnostics shows local measurements (sum of app-process CPU
+  and RAM), GPU acceleration state, key presence (not an API health check), backup
+  and queue status. Pause prevents new agent work; aborting a sent request cannot
+  guarantee a refund. Resume does not start queued work by itself.
+- With the card on, missions receive his projects and training (a switch on the Card
+  turns this off); vault notes are not sent. Health and finance items are permitted
+  only for an explicitly addressed matching specialist/team. Agents may search the
+  web with the card on: each query passes a local filter that refuses card text and
+  names. The filter lowers the risk of a private detail in a search; it cannot
+  remove it, and names inside projects or training are only caught as part of a
+  longer quote. Prior work is not silently reattached; quote the relevant non-sensitive excerpt in the new task.
+- Automatic briefing stays on by default (it can be turned off in the panel); it uses no
+  paid API and its speech uses the local Mac voice, as do
+  automatic reminder/timer alerts. Manually started live/classic voice is still
+  paid where configured. Transcription attempts are logged with unknown cost
+  until reliable rate/usage accounting is added. Typed chat asks once each time the app opens, and that covers command classification and
+  reading replies aloud. Secondary text calls (research, council,
+  article/file summaries) ask for approval and show a local estimate before sending.
+  Screen capture also asks before capture/transmission; image charges may vary.
+  None of these estimates is a provider-enforced cap. Normal non-Claude chat
+  still uses provider-default output limits; the estimate is not a worst case.
+- No live API probe, performance benchmark, encrypted memory restore in place,
+  Electron upgrade or universal chat/voice cost enforcement is claimed by this
+  candidate.
 
 ### Features
 
 - Daily briefing: opening line for the hour, important Gmail, reminders, calendar, Garmin
   and training, headlines, weather, projects, agents and a closing line, in one live report, spoken on "good morning" and on the first use of the day (can be turned off in
-  the panel). Reading the sources uses no AI model; speaking uses the configured voice.
+  the panel). Reading the sources uses no AI model; manual speaking uses the configured voice; automatic speaking is local.
 - Reminders: "remind me every weekday at 8:00 to stretch". They ring with a macOS
   notification while JARVIS is open, even with its window closed; anything due while it
   was quit appears at the next start. Calendar → Test alert checks the permission.
