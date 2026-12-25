@@ -481,6 +481,49 @@ ipcMain.handle('editor:probe', async (e) => {
     video: pickedVideoPath ? path.basename(pickedVideoPath) : null, duration };
 });
 
+// The video editor (video/). The window sends choices, never paths: every file
+// and folder comes from a dialog opened here.
+let videoEditor = null;
+const video = () => videoEditor ||= require('./video/editor').createEditor({
+  dataDir: path.join(app.getPath('userData'), 'video'), outDir: path.join(app.getPath('videos'), 'JARVIS'),
+  tell: event => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('video:event', event); }
+});
+app.on('before-quit', () => videoEditor?.cancel());
+ipcMain.handle('video:do', async (e, action, data) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  const v = video(), d = data && typeof data === 'object' ? data : {};
+  const pick = async (title, name, extensions) => {
+    const r = await dialog.showOpenDialog(mainWin, { title, properties: [extensions ? 'openFile' : 'openDirectory'], ...(extensions ? { filters: [{ name, extensions }] } : {}) });
+    return r.canceled ? null : r.filePaths[0] || null;
+  };
+  const chosen = async (file, use) => file ? use(file) : { ok: false, error: 'dismissed' };
+  const films = ['mp4', 'mov', 'm4v', 'webm', 'mkv'], stills = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'];
+  try {
+    switch (action) {
+      case 'status': return v.status();
+      case 'install': return await v.install();
+      case 'cancel': return v.cancel();
+      case 'start': return await chosen(await pick('Choose the video to edit', 'Video', films), f => v.start(f, typeof d.script === 'string' ? d.script : ''));
+      case 'edit': return v.edit(d);
+      case 'asset': return await chosen(await pick('Choose the B-roll', 'Video or picture', [...films, ...stills]), f => v.setAsset(d.cue, f));
+      case 'folder': return await chosen(await pick('Choose the folder with your B-roll'), f => v.setFolder(f));
+      case 'music': return await chosen(await pick('Choose the music', 'Music', ['mp3', 'm4a', 'wav', 'aac', 'ogg', 'oga', 'flac', 'opus']), f => v.setMusic(f));
+      case 'search': return await v.search(d.kind === 'audio' ? 'audio' : 'image', d.query);
+      case 'choose': return await v.choose(d.n, d.cue);
+      case 'preview': return await v.preview(d.t);
+      case 'export': return await v.exportVideo();
+      case 'cover': return await v.nextCover();
+      case 'play': case 'reveal': {
+        const dir = v.outputDir(); if (!dir) return { ok: false, error: 'none' };
+        const file = path.join(dir, 'video.mp4');
+        if (action === 'reveal') { electronShell.showItemInFolder(file); return { ok: true }; }
+        const err = await electronShell.openPath(file); return err ? { ok: false, error: 'failed', detail: err } : { ok: true };
+      }
+      default: return { ok: false, error: 'invalid' };
+    }
+  } catch (err) { return { ok: false, error: 'failed', detail: String((err && err.message) || err).slice(0, 300) }; }
+});
+
 ipcMain.handle('vault:appendBriefingTask', async (e, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const { vaultPath, entry } = payload || {};

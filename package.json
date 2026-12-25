@@ -30,5 +30,8 @@
         "NSAppleEventsUsageDescription": "Jarvis controls Spotify when you ask for music or Lock In."
       }
     }
+  },
+  "dependencies": {
+    "sherpa-onnx-node": "2.0.4"
   }
 }

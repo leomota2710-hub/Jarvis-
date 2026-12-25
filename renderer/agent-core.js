@@ -3,7 +3,7 @@
 const DEFAULTS=[
  ['chief','Chief of Staff','Organizar tarefas e prioridades.','Plano de execução com responsáveis e próximos passos.'],
  ['scout','Scout','Estruturar pesquisas a partir das informações fornecidas.','Resumo de hipóteses, lacunas e perguntas para pesquisa.'],
- ['editor','Editor','Planejar edições de vídeos originais do usuário; não processar mídia nesta versão.','Plano de cortes, legendas e exportação.'],
+ ['editor','Editor','Planejar edições de vídeos originais do usuário. A edição do arquivo é feita na tela Video editor do JARVIS, não nesta tarefa.','Plano de cortes, legendas e exportação.'],
  ['writer','Scriptwriter','Escrever roteiros originais para os vídeos do usuário.','Roteiro com gancho, desenvolvimento e fechamento.'],
  ['analyst','Analyst','Analisar os dados fornecidos sem inventar métricas.','Análise, limitações e recomendações.'],
  ['builder','Builder','Planejar funcionalidades de software; não executar código.','Especificação, riscos e testes de aceitação.'],
