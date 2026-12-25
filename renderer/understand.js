@@ -99,6 +99,7 @@
     open_article: 'open the original article of a headline in the browser; what = position as digits, or words from it',
     briefing: 'brief them on their day',
     health: 'their sleep, recovery, Garmin or training figures',
+    show_run: 'show their last run on screen with its route',
     weather: 'weather now or forecast',
     reminder: 'alert them; what = the thing to do, when = only the time, in English, like: tomorrow at 15:00, in 2 hours, every day at 08:00, or empty if they gave none',
     list_reminders: '',
@@ -174,6 +175,7 @@
       case 'show_news': return { type: 'news', topic: what.slice(0, 60) };
       case 'explain_story': case 'open_article': return what ? { type: a.do === 'open_article' ? 'open-article' : 'explain-story', which: what.slice(0, 120) } : null;
       case 'briefing': case 'health': case 'weather': return { type: a.do };
+      case 'show_run': return { type: 'run' };
       case 'mission_status': return { type: 'mission-status' };
       case 'stop_mission': return { type: 'stop-mission' };
       case 'show_deliveries': return { type: 'deliveries', to };

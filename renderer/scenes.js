@@ -74,6 +74,54 @@ window.JarvisScenes = (() => {
   for (const [name, open] of Object.entries(PANEL_OPENERS)) if (!JarvisStage.has(name))
     JarvisStage.define(name, async () => { if (name === 'home') clear(); const r = await open(); return r && typeof r === 'object' && 'ok' in r ? r : { ok: true, opened: name }; });
 
+  // ---------- His runs ----------
+  let runs = null, runAt = 0;
+  async function openRun(args, ctx) {
+    if (!wantsScene(ctx) && ctx.by !== 'click') return healthForVoice('week');
+    if (!settings.garminKey) return { ok: false, error: L('O Garmin não está conectado' + sirWord() + '. Coloque a sua chave em Settings.', 'Garmin is not connected' + sirWord() + '. Add your key in Settings.') };
+    const lang = lastLang, hidden = recording();
+    if (args.which !== 'older' && args.which !== 'newer' || !runs || cinema.scene() !== 'run') {
+      try { runs = await JarvisGarmin.openRuns(settings.garminKey); runAt = 0; }
+      catch (err) { return { ok: false, error: JarvisBrain.redactSecrets(String((err && err.message) || err)) }; }
+      if (args.id) runAt = Math.max(0, runs.list.findIndex(r => r.id === args.id));
+    } else {
+      const to = runAt + (args.which === 'older' ? 1 : -1);
+      if (!runs.list[to]) return { ok: false, error: args.which === 'older' ? L('Não há corrida mais antiga nos últimos meses' + sirWord() + '.', 'There is no earlier run in the last months' + sirWord() + '.') : L('Esta já é a mais recente' + sirWord() + '.', 'This is already the latest one' + sirWord() + '.') };
+      runAt = to;
+    }
+    if (ctx.latest && !ctx.latest()) return { ok: true };
+    const run = runs.list[runAt], source = runs;
+    if (!run) return { ok: false, error: L('O Garmin não mostra nenhuma corrida nos últimos quatro meses' + sirWord() + '.', 'Garmin shows no run in the last four months' + sirWord() + '.') };
+    args.id = run.id; makeRoom();
+    let current = () => false;
+    // On camera the route is always trimmed; uncovering is only about the figures.
+    const put = covered => {
+      const scene = JarvisRunScene.build({ run, lang, trim: hidden, covered, performance: mode, reveal: () => put(false) });
+      const step = which => { void go('run', { which }, { by: 'scene' }).then(r => { if (!r.ok) scene.fail(r.error); }); };
+      current = cinema.show({ name: 'run', lang, title: L('Corrida', 'Run'), node: scene.node, stop: scene.stop,
+        buttons: [...(runs.list[runAt + 1] ? [[L('← Anterior', '← Earlier'), () => step('older')]] : []), ...(runAt ? [[L('Mais recente →', 'Later →'), () => step('newer')]] : []), [L('Saúde', 'Health'), () => { close(); void renderHealthPanel(lang2()); }]] });
+      void load(scene);
+    };
+    const load = async scene => {
+      try { run.records = run.records || JarvisFit.records(await JarvisFit.open(await source.file(run.id))); if (current()) scene.route(run.records); }
+      catch (err) { console.warn('Route unavailable:', JarvisBrain.redactSecrets(String((err && err.message) || err))); scene.fail(L('O Garmin não entregou o trajeto desta corrida. Os números são do resumo dela.', 'Garmin did not deliver the route of this run. The figures are from its summary.')); }
+    };
+    put(hidden);
+    if (hidden) return { ok: true, opened: 'his run on screen, figures covered', note: 'He is recording: do not say any figure, date or place.' };
+    const known = v => v === null ? 'unknown' : v;
+    return { ok: true, opened: 'his run on screen, with the route if the watch recorded one', date: run.start.slice(0, 10), km: run.km === null ? 'unknown' : Math.round(run.km * 100) / 100, minutes: run.seconds === null ? 'unknown' : Math.round(run.seconds / 60),
+      pace_per_km: run.pace ? JarvisGarmin.paceText(run.pace) : 'unknown', average_heart_rate: known(run.heart), climb_m: known(run.climb), note: 'One or two figures are enough, the rest is on screen. Never state a figure marked unknown, and never name a place.' };
+  }
+  JarvisStage.define('run', openRun);
+  async function showRun(which, opts) {
+    const r = await go('run', { which }, { by: opts && opts.voice ? 'voice' : 'text' });
+    const n = v => v.toLocaleString(lastLang === 'pt' ? 'pt-BR' : 'en-GB', { maximumFractionDigits: 1 });
+    const line = !r.ok ? r.error : r.km === undefined ? L('Na tela' + sirWord() + '. Os números ficam cobertos durante a gravação.', 'On screen' + sirWord() + '. The figures stay covered while you record.')
+      : typeof r.km !== 'number' ? L('Sua corrida está na tela' + sirWord() + '.', 'Your run is on screen' + sirWord() + '.')
+      : L(n(r.km) + ' km' + (r.pace_per_km === 'unknown' ? '' : ', a ' + r.pace_per_km + ' por quilômetro') + sirWord() + '. O resto está na tela.', n(r.km) + ' km' + (r.pace_per_km === 'unknown' ? '' : ', at ' + r.pace_per_km + ' per kilometre') + sirWord() + '. The rest is on screen.');
+    return tell(line, opts);
+  }
+
   // ---------- The spoken summary ----------
   let brief = { key: '', lines: [] };
   // Typed news, or classic voice: a short summary, written only inside the monthly ceiling.
@@ -182,6 +230,7 @@ window.JarvisScenes = (() => {
   function read(text) {
     const lock = JarvisLockIn.detect(text, { active: JarvisLockIn.active() });
     if (lock) return { lock };
+    const run = JarvisRoute.asks(text, cinema.scene() === 'run'); if (run && cinemaOn()) return { run };
     const step = cinema.isOpen() ? JarvisStage.detect(text) : null;
     if (step) return { step };
     // With the list on screen, choosing one of its stories needs no paid reading.
@@ -196,6 +245,7 @@ window.JarvisScenes = (() => {
     // Heard live, the voice may also ask for it through a tool: the second one is dropped.
     const once = (kind, run) => live ? voiceOnce(kind, 'transcript', run) : run();
     if (c.lock) { await once('lockin ' + c.lock.action, () => c.lock.action === 'stop' ? leave({ voice }) : go('lockin', Object.assign({ voice }, c.lock), { by: voice ? 'voice' : 'text' })); return true; }
+    if (c.run) { if (live) await once('run ' + c.run, () => go('run', { which: c.run }, { by: 'voice' })); else await showRun(c.run, opts); return true; }
     if (c.item) {
       // The live voice reads the report out itself; the ledger keeps its own tool call from preparing it twice.
       const r = await once('story ' + c.item.link, () => go('story', { item: c.item }, { by: voice ? 'voice' : 'text' }));
@@ -271,5 +321,5 @@ window.JarvisScenes = (() => {
     if (cinema.isOpen()) { stopSpeaking(); close(); return true; }
     return false;
   }
-  return { cinema, clear, close, command, read, newsBrief, recordingChanged, cover, shareable, fill, save, orb, escape, enter, leave };
+  return { cinema, showRun, clear, close, command, read, newsBrief, recordingChanged, cover, shareable, fill, save, orb, escape, enter, leave };
 })();

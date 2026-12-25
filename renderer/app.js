@@ -3193,6 +3193,7 @@ async function doAction(a, opts) {
     case 'news': return showNews(a.topic, opts);
     case 'explain-story': case 'open-article': return storyAction(a, opts);
     case 'briefing': return runBriefing(lang2(), opts);
+    case 'run': return JarvisScenes.showRun('latest', opts);
     case 'health': case 'weather': return openSection(a.type, opts);
     case 'mission-status': return tell((await runOrder({ type: 'status' }, lang2())).line, opts);
     case 'stop-mission': return tell((await runOrder({ type: 'stop' }, lang2())).line, opts);
@@ -3982,6 +3983,11 @@ async function renderHealthPanel(lang, opts) {
   const v = JarvisTraining.verdict({ summary: live && live.summary, series: live && live.series,
     coachText: coach ? coach.text : '', briefingText: text || '', now: new Date(), lang });
   lastTrainingVerdict = v;
+  if (live && live.performance?.latest) {
+    const see = hudEl('button', 'dashButton', pt ? 'Ver o trajeto da última corrida' : 'See the route of the last run');
+    see.type = 'button'; see.addEventListener('click', async () => { see.disabled = true; const r = await JarvisStage.go('run', { which: 'latest' }, { by: 'click' }); see.disabled = false; if (!r.ok) see.textContent = r.error; });
+    body.append(see);
+  }
   if (opts?.compare) JarvisHealthUI.weeks(body, { lang, weeks: live && live.performance && live.performance.weeks, failed });
   JarvisHealthUI.hero(body, { lang, verdict: v, summary: live && live.summary, explain: () => {
     // Explicit click = consent to send this verdict to a brain.
@@ -5871,6 +5877,7 @@ const runVoiceTool = JarvisVoiceTools.createDispatcher({
   },
   get_briefing: async () => voiceOnce('briefing', 'tool', briefingForVoice),
   get_health: async ({ compare }) => voiceOnce(compare ? 'health-' + compare : 'health', 'tool', () => healthForVoice(compare)),
+  show_run: async ({ which }) => voiceOnce('run ' + which, 'tool', () => JarvisStage.go('run', { which }, { by: 'voice' })),
   change_voice: async ({ voice }) => window.JarvisCalling.changeVoice(voice),
   get_weather: async () => {
     await refreshRail(false);
