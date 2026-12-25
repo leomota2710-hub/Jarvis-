@@ -242,6 +242,7 @@
       this._speakingSince = null; this._playing = null; this._said = ''; this._speakingOver = false; this._userPartial = ''; this._asstPartial = '';
       this._attempt = 0;
       this._seenUserDone = new Set(); this._seenAsstDone = new Set();
+      this._seenResponseDone = new Set(); this._seenResponseUsage = new Set(); this._interruptedResponses = new Set(); this._cancelPending = null;
       this._connectedAt = 0; this._flaps = 0; this._disconnectTimer = null;
       this._userSpeaking = false; this._toolRounds = 0; this._replyQueued = false;
       this._ownsAudio = false; this._voiceEffect = null; this._trackGeneration=0;
@@ -441,7 +442,7 @@
         dc.onerror = () => { clearTimeout(timer); reject(new Error('Realtime data channel error.')); };
       });
       dcOpen.catch(() => {}); // SDP may fail before we await it; no unhandled rejection
-      dc.onmessage = (ev) => this._onMessage(ev.data);
+      dc.onmessage = (ev) => { if (!this._closed && dc === this._dc) this._onMessage(ev.data); };
       dc.onclose = () => {
         if (!this._closed && dc === this._dc && this.state !== 'connecting' &&
             this.state !== 'reconnecting')
@@ -514,6 +515,13 @@
         this._dc.send(JSON.stringify(obj));
     }
 
+    // Keep a bounded ledger: late transcript/buffer events belong to the
+    // response that was cancelled, never to the next turn.
+    _rememberResponse(set, id) {
+      if (!id) return;
+      set.add(id); if (set.size > 256) set.delete(set.values().next().value);
+    }
+
     interrupt() {
       const said = this._said, playing = this._playing;
       if (!this._activeResponseId && this.state !== 'speaking' && !playing) return false;
@@ -523,7 +531,12 @@
           item_id: this._assistantItemId, content_index: 0,
           audio_end_ms: played });
       }
-      if (this._activeResponseId) this._send({ type: 'response.cancel', response_id: this._activeResponseId });
+      this._rememberResponse(this._interruptedResponses, this._activeResponseId);
+      if (typeof playing === 'string') this._rememberResponse(this._interruptedResponses, playing);
+      if (this._activeResponseId) {
+        this._cancelPending = this._activeResponseId;
+        this._send({ type: 'response.cancel', response_id: this._activeResponseId });
+      }
       else if (!playing) this._send({ type: 'response.cancel' });
       if (this._audio) this._audio.muted = true; // clear buffered speech
       this._activeResponseId = null; this._speakingSince = null; this._playing = null;
@@ -676,6 +689,8 @@
           break;
         }
         case 'response_created':
+          if (p.responseId && (this._interruptedResponses.has(p.responseId) || this._seenResponseDone.has(p.responseId))) break;
+          if (p.responseId && p.responseId === this._activeResponseId) break;
           this._userSpeaking = false; // the server answers his turn itself
           this._activeResponseId = p.responseId;
           this._assistantItemId = null;
@@ -684,6 +699,8 @@
           if (this.state !== 'speaking') this._setState('thinking');
           break;
         case 'assistant_transcript': {
+          if (p.responseId && (this._interruptedResponses.has(p.responseId) || this._seenResponseDone.has(p.responseId) ||
+              (this._activeResponseId && this._activeResponseId !== p.responseId))) break;
           if (p.itemId) this._assistantItemId = p.itemId;
           if (p.responseId) this._activeResponseId = p.responseId;
           if (p.done) {
@@ -708,8 +725,23 @@
           break;
         }
         case 'response_done':
-          if (p.usage) this._call(this.opts.onUsage, p.usage, this.model, costForUsage(this.model, p.usage));
-          // Late end of a reply he already interrupted: a newer one is running.
+          // Billing is recorded once even for a cancelled response, but stale
+          // final events must not run tools, reset the orb or cancel a new turn.
+          if (p.usage && (!p.responseId || !this._seenResponseUsage.has(p.responseId))) {
+            this._rememberResponse(this._seenResponseUsage, p.responseId);
+            this._call(this.opts.onUsage, p.usage, this.model, costForUsage(this.model, p.usage));
+          }
+          if (p.responseId && this._seenResponseDone.has(p.responseId)) break;
+          this._rememberResponse(this._seenResponseDone, p.responseId);
+          if (p.responseId && this._interruptedResponses.has(p.responseId)) {
+            if (this._cancelPending === p.responseId) {
+              this._cancelPending = null;
+              if (this._replyQueued && !this._activeResponseId && !this._userSpeaking) {
+                this._replyQueued = false; this._replyAfterTools();
+              }
+            }
+            break;
+          }
           if (p.responseId && this._activeResponseId && p.responseId !== this._activeResponseId) break;
           this._activeResponseId = null;
           if (!this._playing) { this._speakingSince = null; this._said = ''; }
@@ -723,6 +755,8 @@
           if (this._replyQueued) { this._replyQueued = false; this._replyAfterTools(); }
           break;
         case 'audio_started':
+          if (p.responseId && (this._interruptedResponses.has(p.responseId) ||
+              (this._activeResponseId && this._activeResponseId !== p.responseId))) break;
           this._playing = p.responseId || true; this._speakingSince = this._now();
           if (!this._userSpeaking) this._setState('speaking');
           break;
@@ -750,7 +784,8 @@
       try { if (this._pc) this._pc.close(); } catch {}
       this._dc = null; this._pc = null;
       this._activeResponseId = null; this._speakingSince = null; this._playing = null; this._said = '';
-      this._userSpeaking = false; this._replyQueued = false;
+      this._userSpeaking = false; this._replyQueued = false; this._cancelPending = null;
+      this._seenResponseDone.clear(); this._seenResponseUsage.clear(); this._interruptedResponses.clear();
       if (this._audio) {
         this._audio.srcObject = null; this._audio.muted = false;
         if (stopMic && this._ownsAudio && this._audio.remove) this._audio.remove();

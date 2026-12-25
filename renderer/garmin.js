@@ -140,8 +140,10 @@
   // name, because Garmin describes them beside the rows.
   function readings(rows, descriptors, indexKey, nameKey, wanted, range) {
     if (!Array.isArray(rows)) return [];
-    const at = (re, fallback) => { const d = (Array.isArray(descriptors) ? descriptors : []).find(x => x && re.test(String(x[nameKey] || ''))); return d && Number.isInteger(d[indexKey]) ? d[indexKey] : fallback; };
+    const columns = Array.isArray(descriptors) && descriptors.length ? descriptors : null;
+    const at = (re, fallback) => { if (!columns) return fallback; const d = columns.find(x => x && re.test(String(x[nameKey] || ''))); return d && Number.isInteger(d[indexKey]) && d[indexKey] >= 0 ? d[indexKey] : -1; };
     const ti = at(/^timestamp/i, 0), vi = at(wanted, 1);
+    if (ti < 0 || vi < 0 || ti === vi) return [];
     const stamp = v => typeof v === 'number' ? v : typeof v === 'string' ? Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(v) ? v : v + 'Z') : NaN;
     return rows.filter(Array.isArray).map(r => ({ t: stamp(r[ti]), v: num(r[vi]) }))
       .filter(p => Number.isFinite(p.t) && p.v !== null && p.v >= range[0] && p.v <= range[1]).sort((a, b) => a.t - b.t);
@@ -152,15 +154,15 @@
   // Lower limits of zones 1 to 5: his running zones, else the general ones.
   function zoneFloors(list, running) {
     const rows = unwrapList(list).filter(z => z && typeof z === 'object');
-    const z = (running && rows.find(r => r.sport === 'RUNNING')) || rows.find(r => r.sport === 'DEFAULT') || rows[0];
+    const z = (running && rows.find(r => String(r.sport).toUpperCase() === 'RUNNING')) || rows.find(r => String(r.sport).toUpperCase() === 'DEFAULT');
     const f = z ? [1,2,3,4,5].map(n => pick(z, ['zone' + n + 'Floor'], [30, 240])) : [];
     return f.length === 5 && f.every((v, i) => v !== null && (!i || v > f[i - 1])) ? f : null;
   }
   // Seconds in each zone between two instants. Garmin has no zone times in
   // this API, so they come from the readings of the day: an approximation.
   function zoneSeconds(points, floors, from, to) {
-    if (!floors) return null;
-    const inside = points.filter(p => p.t >= from && p.t <= to), out = [0, 0, 0, 0, 0];
+    if (!Array.isArray(floors) || floors.length !== 5 || !floors.every((v,i)=>Number.isFinite(v) && (!i || v > floors[i-1])) || !Number.isFinite(from) || !Number.isFinite(to) || to <= from) return null;
+    const inside = [...new Map(points.filter(p => Number.isFinite(p.t) && Number.isFinite(p.v) && p.v >= 25 && p.v <= 240 && p.t >= from && p.t <= to).map(p=>[p.t,p])).values()].sort((a,b)=>a.t-b.t), out = [0, 0, 0, 0, 0];
     if (inside.length < 3) return null;
     inside.forEach((p, i) => {
       const next = i + 1 < inside.length ? inside[i + 1].t : to, zone = floors.filter(f => p.v >= f).length;
@@ -183,7 +185,11 @@
       read('zones', '/biometric-service/heartRateZones/v2'), on && on !== today ? heartOf(on) : null]);
     day.heart = heartReadings(heart); day.battery = batteryReadings(unwrapList(battery)[0]);
     day.floors = zoneFloors(zones);
-    const from = Date.parse(start), secs = latestActivity?.duration;
+    // Prefer the actual GMT instant when supplied: startTimeLocal is a
+    // wall clock and may be from another time zone (e.g. while travelling).
+    const gmt = String(latestActivity?.startTimeGMT || '').replace(' ', 'T');
+    const absolute = gmt ? Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(gmt) ? gmt : gmt + 'Z') : NaN;
+    const from = Number.isFinite(absolute) ? absolute : Date.parse(start), secs = latestActivity?.duration;
     if (Number.isFinite(from) && secs > 0) day.zones = zoneSeconds(on === today ? day.heart : heartReadings(other),
       zoneFloors(zones, /running/.test(latestActivity.activityType?.typeKey || '')), from, from + secs * 1000);
     return day;

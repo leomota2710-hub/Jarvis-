@@ -5,7 +5,7 @@
 'use strict';
 const KEY='awakenedOn',LENGTH=4500;
 // A day turns at 04:00, as it does for the briefing.
-function dayKey(now){const d=new Date(now-4*3600000);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function dayKey(now){const d=new Date(now);if(d.getHours()<4)d.setDate(d.getDate()-1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function due(last,now,still){return !still&&last!==dayKey(now);}
 let finish=()=>{};
 const done=new Promise(resolve=>{finish=resolve;});

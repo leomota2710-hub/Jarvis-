@@ -58,7 +58,7 @@
           : { ok: false, error: 'Unknown panel. Use one of: ' + PANELS.join(', ') };
       case 'list_news': return { ok: true, args: { topic: text(a.topic, 60) } };
       case 'explain_story': case 'open_article': {
-        const n = Number(a.number);
+        const n = a.number;
         return Number.isInteger(n) && n >= 1 && n <= 40 ? { ok: true, args: { number: n } }
           : { ok: false, error: 'Give the story number from list_news.' };
       }
@@ -67,8 +67,8 @@
         return query.length >= 2 ? { ok: true, args: { query } } : { ok: false, error: 'Empty query.' };
       }
       case 'order_agents': {
-        const to = text(a.to, 60).replace(/:/g, ''), task = text(a.task, 1500);
-        return to && task.length >= 3 ? { ok: true, args: { to, task } } : { ok: false, error: 'Say who and what.' };
+        const to = text(a.to, 60).replace(/:\s*$/, '').trim(), task = text(a.task, 1500);
+        return typeof a.to === 'string' && typeof a.task === 'string' && a.to.trim().length <= 60 && a.task.trim().length <= 1500 && to && !/:/.test(to) && task.length >= 3 ? { ok: true, args: { to, task } } : { ok: false, error: 'Say who and what.' };
       }
       case 'mac_action': {
         const command = text(a.command, 300);

@@ -23,7 +23,14 @@
     listen({ playing = false, timeoutMs = 0, onStart, owner } = {}) {
       this.cancel();
       if (this.closed) return Promise.resolve(null);
-      return new Promise(done => { this.job = { playing, onStart, owner, done, limit: timeoutMs ? Math.round(timeoutMs / MS) : 0, seen: 0, base: null, hot: 0, frames: null, quiet: 0, peak: 0 }; });
+      return new Promise(resolve => {
+        let timer = null;
+        const job = this.job = { playing, onStart, owner,
+          done: result => { clearTimeout(timer); resolve(result); },
+          arm: ms => { clearTimeout(timer); timer = setTimeout(() => { if (this.job === job) this.cancel(); }, ms); timer?.unref?.(); },
+          limit: timeoutMs ? Math.max(1, Math.round(timeoutMs / MS)) : 0, seen: 0, base: null, hot: 0, frames: null, quiet: 0, peak: 0 };
+        if (timeoutMs > 0) job.arm(timeoutMs);
+      });
     }
     cancel(owner) {
       if (!this.job || (owner && this.job.owner !== owner)) return;
@@ -31,7 +38,7 @@
     }
     close() { this.closed = true; this.cancel(); }
     // After a false alarm, ask for a clearer voice.
-    stricter() { this.strict *= 1.6; }
+    stricter() { this.strict = Math.min(1.6 ** 3, this.strict * 1.6); }
     push(frame) {
       const level = loudness(frame), j = this.job;
       this.recent.push(toPcm(frame)); if (this.recent.length > KEEP) this.recent.shift();
@@ -43,12 +50,12 @@
         return;
       }
       j.seen++;
-      const need = Math.max(j.playing ? 0.02 : 0.01, (j.base || 0) * 3) * this.strict;
+      const need = Math.max(j.playing ? 0.02 : 0.01, (j.base || 0) * 3) * (j.playing ? this.strict : 1);
       if (j.base === null) j.base = level;
       else if (level < need) j.base += (level - j.base) * (level < j.base ? 0.3 : 0.1);
       const settled = j.seen > (j.playing ? 5 : 1);
       j.hot = settled && level >= need ? j.hot + 1 : Math.max(0, j.hot - 1);
-      if (j.hot >= START) { j.frames = this.recent.slice(); j.peak = level; if (j.onStart) j.onStart(); }
+      if (j.hot >= START) { j.frames = this.recent.slice(); j.peak = level; j.arm(32000); if (j.onStart) j.onStart(); }
       else if (j.limit && !j.hot && j.seen >= j.limit) { this.job = null; j.done(null); }
     }
   }
@@ -72,7 +79,9 @@
     if (words.length >= 3 && said.length > 2) {
       let pairs = 0;
       for (let i = 1; i < words.length; i++) if (said.includes(' ' + words[i - 1] + ' ' + words[i] + ' ')) pairs++;
-      if (pairs / (words.length - 1) >= 0.6) return 'echo';
+      const exact = said.includes(' ' + t + ' ');
+      const question = /\?|\b(?:why|how|what|when|who|where|por que|porque|como|quando|quem|onde|qual)\b/i.test(String(text));
+      if (exact || (!question && pairs / (words.length - 1) >= 0.6)) return 'echo';
     }
     if (/^(?:ei |hey |oi )?jarvis$/.test(t)) return 'request';
     if (!asking && ONLY_GO.test(t)) return 'continue';
