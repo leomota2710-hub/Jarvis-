@@ -36,6 +36,7 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.42.0,
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
 | Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` v0.43.0 e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
+| Fase 1: contexto do negócio na Ficha, agente Argos, playbooks do Roteirista e do Editor (v0.46.0) | Claude | Em andamento, branch `claude/project-thread-bvb1gm` |
 | Revisão da v0.43.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
 
 O PR #14 (Cinematic e Lock In) foi substituído pela v0.43.0: ele só tinha o escopo, já aproveitado. Não
