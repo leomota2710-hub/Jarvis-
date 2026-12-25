@@ -36,5 +36,5 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
    - [ ] v0.35.0: Claude no comando dos agentes (na `main`; falta revisão e confirmar no Mac)
    - [ ] v0.38.0: empresa de agentes, com diretores, Ficha, teto e ordens pelo chat (na main desde o PR #7; o fundador testou no Mac)
    - [ ] v0.38.1: página Entregas e aviso em toda tela (na main desde o PR #7)
-   - [ ] Edição real de vídeo no Mac (próxima fase da empresa)
+   - [ ] v0.45.0: edição real de vídeo no Mac (PR #19, em teste)
    - [ ] Dados reais para Performance e Operações

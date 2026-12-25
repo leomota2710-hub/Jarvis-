@@ -1,5 +1,11 @@
 # JARVIS — personal desktop assistant
 
+## v0.45.0 — Video editor
+
+Open **Video editor** in the menu, or ask JARVIS to edit your video. Paste the ready script (with `[B-ROLL: ...]` and
+`[TEXTO NA TELA: ...]` marks), choose the recording from the phone, check the lines and export. Everything runs on
+this Mac; the first time it downloads its tools (about 130 MB). Files go to Movies/JARVIS. See `video/README.md`.
+
 ## v0.43.0 — Cinematic, Lock In and natural voice
 
 Full source distribution for macOS. This release combines the Claude model

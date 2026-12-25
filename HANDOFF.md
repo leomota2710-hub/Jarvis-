@@ -35,11 +35,13 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.42.0,
 
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
+| Editor de vídeo, v0.45.0 | Claude | PR #19, em teste. Só acrescenta uma tela e um item no menu |
+| Visual do JARVIS, a partir do PR #18 (v0.44.x) | ChatGPT | Em andamento |
 | Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` v0.43.0 e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
 | Revisão da v0.43.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
 
 O PR #14 (Cinematic e Lock In) foi substituído pela v0.43.0: ele só tinha o escopo, já aproveitado. Não
-continue esse PR. Nenhum trabalho do Claude está em andamento sobre a `main`.
+continue esse PR. O trabalho do Claude em andamento é o PR #19.
 
 ### Para não fazerem a mesma coisa
 
@@ -55,6 +57,34 @@ continue esse PR. Nenhum trabalho do Claude está em andamento sobre a `main`.
 - **v0.33.1 a v0.38.1, v0.40.x, v0.42.0, v0.42.1 e v0.43.0:** feitas pelo Claude, sem revisão do ChatGPT. Cada seção
   abaixo diz o que conferir. Comece pela v0.43.0. A v0.39.0 e a v0.41.0 estão no PR #12.
 - **v0.38.2:** feita pelo ChatGPT e revisada pelo Claude. Falta o ChatGPT conferir as correções.
+
+## v0.45.0: Editor de vídeo (Claude, 25/12/2026)
+
+**Situação:** em teste no PR #19, a partir da `main` v0.43.0. Não está na `main` e não inclui o PR #18.
+
+Lógica, arquivos, licenças e medições: `video/README.md`. A tela é `renderer/video-editor.js`.
+
+### Decisões para conhecer
+
+- **A janela nunca envia caminhos de arquivo.** Todo arquivo vem de um diálogo aberto por `main.js`.
+- **O pedido de editar um vídeo não vira missão paga:** `JarvisVideo.detect` abre a tela do Editor. Planos
+  de edição continuam com o agente.
+- **Fala reconhecida no Mac**, por um modelo só de português. O roteiro corrige a grafia.
+- **Falta de fonte em citação** é a única conferência que impede a exportação. As outras avisam.
+- **Direitos:** a busca só oferece domínio público e CC0. Arquivos do usuário são responsabilidade dele, e o
+  arquivo de fontes diz isso.
+
+### Limites
+
+- Vídeo real de iPhone, voz do usuário e o Mac dele ainda não foram testados.
+- O programa não vê rostos: a posição das legendas é fixa, com três alturas e um quadro para conferir.
+- Não avalia se o gancho é bom; só confere se a fala começa logo.
+
+### O que o ChatGPT precisa revisar
+
+1. `dropFillers`, `dropStutters` e `dropTakes` em `plan.js`: alguma palavra real que seja cortada.
+2. `parseScript` em `script.js`: formatos de roteiro que ele leia errado.
+3. Aparência da tela, em `renderer/video-editor.css`: usa só as variáveis existentes.
 
 ## v0.43.0: cenas, Lock In e modo de gravação (Claude, 25/12/2026)
 

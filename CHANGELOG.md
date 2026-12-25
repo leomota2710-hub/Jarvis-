@@ -1,5 +1,23 @@
 # Histórico de versões
 
+## v0.45.0 — 25/12/2026
+
+Em teste, PR #19, a partir da v0.43.0. Não inclui o novo visual (v0.44.x, PR #18).
+
+- **Editor de vídeo:** no menu, ou por "edita meu vídeo", "Editor: edite o vídeo que gravei" e por voz.
+  Recebe a gravação do celular e o roteiro pronto e entrega um vídeo vertical de 1080x1920.
+- **Cortes:** pausas, hesitações, começos errados e repetições saem. Entre cortes, um enquadramento um
+  pouco mais próximo mantém a imagem mudando a cada 3 segundos, no máximo.
+- **Na tela:** título fixo, legendas palavra por palavra com a palavra-chave em amarelo, textos e listas
+  do roteiro sincronizados com a fala e a pergunta final escrita. O roteiro corrige a grafia.
+- **Citações:** só com autor e obra. Sem fonte, a exportação para e pergunta.
+- **B-roll:** arquivos do usuário, um a um ou por pasta, ou imagens em domínio público e CC0.
+- **Som e cor:** menos ruído, volume de rede social, música que abaixa na fala, cor quente e escura. Vídeo
+  HDR do iPhone vira cor comum.
+- **Entrega:** vídeo, capa, fontes de cada imagem, passo a passo para o CapCut, legendas e materiais. Uma
+  conferência mostra duração, ritmo, título, citações e direitos antes de exportar.
+- **Neste Mac:** sem custo por vídeo. As ferramentas, cerca de 130 MB, são baixadas uma vez.
+
 ## v0.43.0 — 25/12/2026
 
 Na `main` pelo PR #16. Pedido do fundador: a interface acompanha a conversa, com um modo de foco e um modo
