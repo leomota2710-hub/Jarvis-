@@ -37,10 +37,11 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.42.0,
 | --- | --- | --- |
 | Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` v0.43.0 e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
 | Revisão da v0.43.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
-| v0.44.0: novo visual, modo humanoide, cenas de corrida, metas e agentes | Claude | Em pull request, branch `claude/project-thread-up7l03`. Falta o teste do fundador no Mac |
+| Design visual do JARVIS, inclusive o modo humanoide | ChatGPT | Passado pelo fundador em 25/12/2026. Comece por "Design: passagem para o ChatGPT", abaixo |
+| v0.44.x: base técnica do visual, cenas de corrida, metas e agentes | Claude | PR #18, aberto, branch `claude/project-thread-up7l03`. O Claude parou o trabalho de design |
 
 O PR #14 (Cinematic e Lock In) foi substituído pela v0.43.0: ele só tinha o escopo, já aproveitado. Não
-continue esse PR. O trabalho do Claude em andamento é a v0.44.0.
+continue esse PR. O trabalho mais recente do Claude é a v0.44.2, no PR #18.
 
 ### Para não fazerem a mesma coisa
 
@@ -56,6 +57,85 @@ continue esse PR. O trabalho do Claude em andamento é a v0.44.0.
 - **v0.33.1 a v0.38.1, v0.40.x, v0.42.0, v0.42.1 e v0.43.0:** feitas pelo Claude, sem revisão do ChatGPT. Cada seção
   abaixo diz o que conferir. Comece pela v0.43.0. A v0.39.0 e a v0.41.0 estão no PR #12.
 - **v0.38.2:** feita pelo ChatGPT e revisada pelo Claude. Falta o ChatGPT conferir as correções.
+
+## Design: passagem para o ChatGPT (25/12/2026)
+
+O fundador passou o design ao ChatGPT depois de recusar a última amostra do humanoide. O Claude entende que
+isso vale para todo o visual do JARVIS. O código da v0.44.x não está na `main`: crie a sua branch a partir de
+`claude/project-thread-up7l03` e abra um PR próprio. Não envie commits para a branch do Claude.
+
+### O que o fundador já disse
+
+| Tema | Resposta |
+| --- | --- |
+| Uso | É um assistante diário e também aparece em vídeo. Nada pode atrapalhar o uso. Sem formato 9:16 |
+| App | Quer o dia a dia bonito, cinematográfico e fluido, com animações |
+| Reações do corpo (ao ser chamado, ouvir, pensar e falar) | Gostou |
+| Eclipse, um disco escuro com borda de luz | Recusou a forma de disco escuro |
+| Poeira de estrelas, na amostra em vídeo | Gostou |
+| Galáxia em repouso (v0.44.0 e v0.44.1) | Pediu um círculo 3D no lugar |
+| Esfera 3D em repouso (v0.44.2) | Sem resposta ainda |
+| Humanoide | Pediu uma mulher formada só por pontos, nada realista, de frente para quem olha |
+| Humanoide, duas versões modeladas em 3D | Recusou as duas |
+| Humanoide a partir de uma imagem de referência | Funcionou no Mac, mas a figura fica de lado |
+| Humanoide de frente, remontado da mesma referência | Recusou, sem dizer o motivo |
+
+Antes, sobre a tela inicial: quase toda preta, inspirada no espaço. Dourado só no JARVIS, não no resto do app.
+
+A imagem de referência é de outra pessoa. Peça-a ao fundador. Ela e qualquer dado feito dela não entram neste
+repositório nem no histórico. Um produto à venda precisa de rosto próprio ou da permissão do autor.
+
+### O que funciona no Mac
+
+- **v0.44.1:** a poeira e o humanoide aparecem. Não sabemos se quem desenha lá é a placa de vídeo ou o
+  processador: Settings mostra isso abaixo de "JARVIS's look".
+- **Ainda não confirmado no Mac:** a v0.44.2, o desempenho, a reação à voz real, as cenas de metas e agentes e o
+  trajeto com um arquivo real da Garmin.
+
+### Como o visual é desenhado
+
+1. `renderer/presence.js` decide quando desenhar, a quantos quadros por segundo e com qual som. Para quando
+   ninguém vê a tela. Coloca `#stardust` e `#figure` dentro de `#blackHoleArt`.
+2. `renderer/stardust.js` é o corpo. `shapeOf(estado, assunto)` escolhe a forma: `ball`, `whirl`, `earth` ou
+   `hill`. `places()` diz onde fica cada ponto, `step()` avança o tempo, `create()` desenha em WebGL e `flat()`
+   desenha pelo processador.
+3. `renderer/figure.js` é o humanoide. `create()` usa WebGL e `simple()` usa o processador.
+4. `renderer/loudness.js` entrega o volume e as faixas de som, de 0 a 1.
+5. `renderer/presence.css` cuida das posições; as cores do app são variáveis em `renderer/styles.css`.
+
+### Onde encaixar um visual novo
+
+- **Nova forma para a poeira:** acrescente-a em `SHAPES`, `start()`, `shapeOf()` e `places()`, no shader `DUST` e
+  em `flat()`. As duas versões precisam ter a mesma forma.
+- **Outro corpo:** exporte um objeto com `state`, `size(w, h)`, `share(n)`, `step(estado, som, dt, assunto)` e
+  `draw(zoom)`, como o de `JarvisStardust.create`. Troque a criação em `sync()` e em `processorDust()`, em
+  `presence.js`. `presence.js` lê `state.open`, de 0 a 1. Para oferecer uma escolha em Settings, inclua o nome em
+  `LOOKS` e em `#bodyLook`, no `index.html`, e trate-o em `on()`.
+- **Outro humanoide, sem mudar código:** faça um PNG com três partes do mesmo tamanho, lado a lado: a figura
+  sobre preto; o mapa (vermelho é o relevo, verde os olhos, azul o queixo); e só as faíscas. Limites em
+  `figure:choose`, no `main.js`: largura divisível por 3, largura de pelo menos 1,2 vez a altura, até
+  12000 × 6000 e 24 MB. O usuário escolhe o arquivo em Settings, "Humanoid mode".
+- **Outro humanoide, com código:** a mesma interface, com `step(estado, som, dt, presente)` e `state.gather`, de
+  0 (poeira) a 1 (formado). Troque em `take()` e em `processor()`, em `presence.js`. Uma figura 3D própria pode
+  virar a cabeça; uma imagem plana só alguns graus.
+
+### O problema de desenho no macOS
+
+Na v0.44.0 o WebGL não aparecia no Mac Intel, embora funcionasse em Linux. A causa provável, não confirmada, é
+cor escrita com opacidade zero. Por isso, em qualquer desenho novo:
+
+- escreva a opacidade como o maior valor entre vermelho, verde e azul;
+- desenhe fora da página e copie para um canvas 2D, como faz `copy()`;
+- mantenha uma versão pelo processador. `lit()` confere uma vez se há luz na cópia; se não houver, se o WebGL
+  faltar, falhar ou perder o contexto, `processor()` assume;
+- não considere pronto pelo teste em Linux. Só o Mac do fundador confirma.
+
+### Antes de entregar
+
+- Mostre uma amostra ao fundador antes de colocar um humanoide novo no app.
+- Mantenha os modos de desempenho, `prefers-reduced-motion` e o app funcionando sem o arquivo do humanoide.
+- Rode `npm test`. Os testes do visual estão em `test/look.test.js`.
+- Só o fundador autoriza a entrada na `main`.
 
 ## v0.44.0: novo visual e novas cenas (Claude, 25/12/2026)
 
@@ -82,7 +162,7 @@ macOS pode descartar. A v0.44.1 escreve a opacidade, copia o desenho para um can
 não houver, desenha pelo processador (`JarvisStardust.flat`, `JarvisFigure.simple`).
 
 **Segundo teste no Mac (25/12/2026):** com a v0.44.1 os dois aparecem. A v0.44.2 troca a galáxia do repouso por
-uma esfera 3D, a pedido do fundador. Ainda não testada no Mac.
+uma esfera 3D, a pedido do fundador. Ele ainda não comentou a esfera.
 
 **O que conferir:** perda do contexto WebGL, `figure:choose` com arquivos estranhos, `JarvisFit` com arquivos
 FIT truncados e se algum dado pessoal aparece nas cenas durante a gravação.
