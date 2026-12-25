@@ -25,6 +25,8 @@ de gravação. Inclui a v0.42.1.
 - **Corridas da semana:** “como foi minha corrida esta semana?” e “compara com a semana passada” abrem
   Health com os números do Garmin, sempre contra os mesmos dias da semana anterior.
 - **Custo da conversa longa:** as partes mais antigas deixam de ser reenviadas a cada resposta.
+- **Voz e telas juntas:** pedir as notícias falando também abre a Terra; na gravação, os números de saúde
+  não são ditos; no Lock In, um ponto verde mostra que o microfone espera o nome.
 - **Corrigido:** desde a v0.40 o modo Showcase empurrava o JARVIS e os painéis para fora da janela.
 
 ## v0.42.1 — 25/12/2026

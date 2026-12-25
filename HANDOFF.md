@@ -84,6 +84,9 @@ O PR #12 toca os dois últimos arquivos em outros trechos. O resto está livre.
 ### Verificado
 
 - `npm test`, com testes novos em `test/cinema.test.js` e `test/lockin.test.js`.
+- Voz e cenas juntas, em Electron no Linux: o detector real ouviu "Jarvis" em um arquivo de áudio; a
+  transcrição e a conversa ao vivo eram simuladas. Entrar e sair do Lock In, notícias, relatório e Health,
+  também durante a gravação.
 - Electron em Linux com notícias, IA, voz do Mac e Spotify simulados. O desenho do globo custou cerca de
   1 ms por quadro, a 20 quadros por segundo; no modo Eco ele só se move quando muda de lugar.
 

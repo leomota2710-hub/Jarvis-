@@ -1,6 +1,6 @@
 # JARVIS — personal desktop assistant
 
-## v0.43.0 — Cinematic and Lock In
+## v0.43.0 — Cinematic, Lock In and natural voice
 
 Full source distribution for macOS. This release combines the Claude model
 migration, encrypted credential storage, Agent Core, Observatory, the company of agents and a new visual identity.

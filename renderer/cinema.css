@@ -24,6 +24,7 @@ body.showcase .cinHead{padding-top:54px}
 body.showcase .cinGlobe.corner{top:100px}
 .cinGlobe.gone{display:none}
 #cinema.travelling .cinMain{opacity:0;transition:opacity .4s}
+#cinema.travelling .cinGlobe:not(.corner) canvas{-webkit-mask-image:radial-gradient(closest-side,#000 62%,transparent);mask-image:radial-gradient(closest-side,#000 62%,transparent)}
 #cinema.travelling .cinGlobe:not(.corner){left:20%;transition:left 1s cubic-bezier(.3,.1,.2,1),opacity .26s}
 .cinMain{position:absolute;z-index:2;inset:66px 0 96px 0;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
 body.showcase .cinMain{top:100px}

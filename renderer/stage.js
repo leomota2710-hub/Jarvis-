@@ -59,7 +59,10 @@
       .replace(/^(?:(?:wait|stop|hold on|espera|para|pera|e|and|ok|hey|jarvis|please|por favor|can you|could you|pode|voce pode|me|now|agora|quero que voce|i want you to) )+/, '').replace(/(?: (?:jarvis|please|por favor|sir|pra mim|para mim|for me))+$/, '');
     if (t.length > 90) return null;
     const m = /^(?:explain|analy[sz]e|open|show me|look into|go into|dig into|tell me(?: more)? about|more (?:on|about)|more details on|explica|explique|explicar|analisa|analise|analisar|abre|abra|mostra|mostre|detalha|detalhe|aprofunda|fala(?: mais)? (?:sobre|d[aeo])|fale(?: mais)? (?:sobre|d[aeo])|conta(?: mais)? (?:sobre|d[aeo])|mais (?:sobre|detalhes d[aeo])|quero (?:saber|ver)(?: mais)?(?: sobre| d[aeo])?|quero a analise d[aeo]) (.+)$/.exec(t);
-    if (!m) return null;
+    if (!m) { // "the second one", "a segunda", "número 2": the choice alone
+      const only = /^(?:(?:the|a|number|numero|a numero|the number|headline|noticia|story) )(\w+)(?: (?:one|story|headline|noticia|manchete))?$/.exec(t), w = only && only[1];
+      return !w ? null : w in ORDER ? String(ORDER[w]) : /^(?:number|numero|a numero|the number|headline|noticia|story) /.test(t) ? (/^\d{1,2}$/.test(w) ? w : w in WORDS ? String(WORDS[w]) : null) : null;
+    }
     const rest = m[1].replace(/^(?:(?:the|a|o|essa|esta|that|this|story|news|headline|noticia|materia|manchete|numero|number|sobre|about|of|on|da|do|de) )+/, '').replace(/ (?:one|story|news|noticia|materia|manchete)$/, '');
     if (/^\d{1,2}$/.test(rest)) return rest;
     if (rest in ORDER) return String(ORDER[rest]);

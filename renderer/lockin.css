@@ -32,3 +32,5 @@ body[data-effective-performance=eco] .lockGlow{animation:none}
 .recordCover p{margin:0 0 14px}
 .recordCover button{border:1px solid var(--line);border-radius:10px;padding:9px 16px;color:var(--text);background:var(--raised)}
 body.pointer-idle,body.pointer-idle *{cursor:none!important}
+/* The Jarvis button is behind this screen: the open microphone shows here instead. */
+body:is([data-wake=waiting],[data-wake=hearing],[data-wake=live]) .lockRow .lockButton:first-child::before{content:'';display:inline-block;width:7px;height:7px;margin-right:8px;border-radius:50%;background:var(--pine);vertical-align:1px}

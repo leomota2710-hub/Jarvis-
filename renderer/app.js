@@ -1442,7 +1442,7 @@ async function startRealtime(called) {
           if (tc) { const compare = tc.type === 'compare' ? 'week' : ''; voiceOnce(compare ? 'health-week' : 'health', 'transcript', () => healthForVoice(compare)); }
           else if (!sc && !wt && !hm && !cc && !oc && !sb && !fc && !intent && !pendingAnswered &&
               JarvisVoiceTools.detectNewsCommand(clean))
-            voiceOnce('news', 'transcript', () => newsForVoice(''));
+            voiceOnce('news', 'transcript', () => JarvisStage.go('news', {}, { by: 'voice' }));
           else if (!sc && !wt && !hm && !cc && !oc && !sb && !fc && !intent && !pendingAnswered &&
               JarvisRituals.detectCommand(clean)?.type === 'briefing')
             voiceOnce('briefing', 'transcript', briefingForVoice);
@@ -3112,6 +3112,10 @@ async function showNews(topic, opts) {
   if (!(opts && opts.quiet)) await speak(line, !!(opts && opts.voice));
 }
 async function showHealth(opts, compare) {
+  if (showcaseState.active) { // the panel opens covered, so its figures stay unsaid too
+    await renderHealthPanel(lang2(), compare ? { compare: 'week' } : undefined);
+    return tell(lastLang === 'pt' ? 'Painel aberto e coberto' + sirWord() + '. Não digo os números durante a gravação.' : 'The panel is open and covered' + sirWord() + '. I shall not say the figures while you are recording.', opts);
+  }
   if (compare) {
     lastWeeks = null;
     await renderHealthPanel(lang2(), { compare: 'week' });

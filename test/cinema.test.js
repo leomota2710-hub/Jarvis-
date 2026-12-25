@@ -66,11 +66,18 @@ test('stage: names open scenes, back returns, a late scene does not take over', 
   assert.equal(S.detect('volta'), 'back'); assert.equal(S.detect('próxima notícia'), 'next'); assert.equal(S.detect('close the deal'), null);
 });
 test('choosing a story from the list on screen', () => {
-  for (const [t, w] of [['explain the second one', '2'], ['Espera, analisa a primeira', '1'], ['me fala mais sobre a do Japão', 'japao'], ['analyse number 3', '3'], ['explica essa', 'this'], ['tell me more about Brazil', 'brazil'], ['how are you', null], ['what time is it', null]]) assert.equal(S.pick(t), w, t);
+  for (const [t, w] of [['explain the second one', '2'], ['Espera, analisa a primeira', '1'], ['me fala mais sobre a do Japão', 'japao'], ['analyse number 3', '3'], ['explica essa', 'this'], ['tell me more about Brazil', 'brazil'], ['the second one', '2'], ['a segunda', '2'], ['número 3', '3'], ['the last story', '-1'], ['segunda', null], ['a 2', null], ['a corrida', null], ['how are you', null], ['what time is it', null]]) assert.equal(S.pick(t), w, t);
 });
 test('page: the scenes load in order and stay within the content policy', () => {
   const html = read('renderer/index.html'), at = f => html.indexOf('src="' + f + '"');
   for (const f of ['world-grid.js', 'places.js', 'globe.js', 'stage.js', 'cinema.js', 'lockin.js']) assert.ok(at(f) > 0 && at(f) < at('app.js'), f);
   assert.ok(at('scenes.js') > at('app.js'));
   assert.doesNotMatch(read('renderer/cinema.js') + read('renderer/lockin.js') + read('renderer/scenes.js'), /innerHTML|insertAdjacentHTML/);
+});
+
+test('the scene opens however the live voice hears the request, and no figure is said on camera', () => {
+  const app = require('node:fs').readFileSync(require('node:path').join(__dirname, '../renderer/app.js'), 'utf8');
+  assert.match(app, /voiceOnce\('news', 'transcript', \(\) => JarvisStage\.go\('news'/);
+  const health = app.slice(app.indexOf('async function showHealth('), app.indexOf('async function showHealth(') + 700);
+  assert.ok(health.indexOf('showcaseState.active') > 0 && health.indexOf('showcaseState.active') < health.indexOf('weeksLine'));
 });
