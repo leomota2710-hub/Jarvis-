@@ -328,7 +328,7 @@ function setEclipse(on) {
   if(on){closePanel();setCommandView('home');}
   document.body.classList.toggle('eclipse',!!on);
   $('#eclipseBtn').setAttribute('aria-pressed',String(!!on));
-  $('#eclipseBtn').textContent=on?'Exit Eclipse':'Eclipse';
+  $('#eclipseBtn').textContent=on?'Exit full view':'Full view';
 }
 $('#eclipseBtn').addEventListener('click',()=>setEclipse(!document.body.classList.contains('eclipse')));
 document.addEventListener('keydown',e=>{if(e.key==='Escape')setEclipse(false);});

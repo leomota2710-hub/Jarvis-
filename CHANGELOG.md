@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## v0.44.1 — 25/12/2026
+
+Em pull request, com a v0.44.0. Correção após o primeiro teste no Mac.
+
+- **JARVIS e humanoide não apareciam no Mac Intel:** a poeira e a figura agora são copiadas para uma tela comum.
+  Se a placa de vídeo devolver uma imagem vazia ou parar, o processador desenha o mesmo visual com menos
+  pontos. Settings diz qual dos dois está em uso.
+- O JARVIS ficou maior na tela inicial. O botão "Eclipse" agora se chama "Full view" (só o JARVIS na tela).
+- Os botões da tela inicial não quebram mais em duas linhas.
+
 ## v0.44.0 — 25/12/2026
 
 Em pull request, ainda fora da `main`. Pedido do fundador: um JARVIS mais bonito no vídeo e no dia a dia,

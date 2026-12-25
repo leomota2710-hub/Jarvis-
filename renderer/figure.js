@@ -65,7 +65,7 @@ float ripple(vec2 u){float d=min(length((u-eyeA)*vec2(shape,1.)),length((u-eyeB)
  float room=1.-.85*smoothstep(.35,.95,l);c*=alive*(1.+(1.1*voice*near+1.2*ripple(u))*room);
  c=mix(c,l*mix(warm,vec3(1.,.95,.84),smoothstep(.55,1.,l)),gold*clamp(near*1.15,0.,1.)*.85);c=mix(c,l*mix(blue,vec3(.90,.97,1.),smoothstep(.6,1.,l)),min(1.,ear*1.1)*.75);
  c+=e*mix(vec3(.75,.88,1.),vec3(1.,.72,.34),gold)*(.42*voice+.14*ear);
- gl_FragColor=vec4(c*smoothstep(.72,1.,gather),0.);}`;
+ c=clamp(c*smoothstep(.72,1.,gather),0.,1.);gl_FragColor=vec4(c,max(c.r,max(c.g,c.b)));}`;
   const DUST_V = `attribute vec4 q,w,k;varying vec3 col;void main(){
  vec2 u=q.xy;float g=smoothstep(k.x*.5,k.x*.5+.5,gather),kind=w.y,life=0.,light=w.x,size;
  vec3 p=stand(u,q.z);p.y-=q.w*voice*.0075;
@@ -79,7 +79,34 @@ float ripple(vec2 u){float d=min(length((u-eyeA)*vec2(shape,1.)),length((u-eyeB)
  vec3 cold=mix(vec3(.62,.78,1.),vec3(1.),w.x),dust=mix(vec3(1.,.66,.28),vec3(1.,.90,.70),k.w);float d=min(length((u-eyeA)*vec2(shape,1.)),length((u-eyeB)*vec2(shape,1.)));
  cold=mix(cold,vec3(1.,.80,.48),gold*exp(-d*d*30.));cold=mix(cold,vec3(.45,.72,1.),ear*.7);
  col=mix(dust*(.22+.5*k.z*k.z),cold*light,smoothstep(.2,.9,g))*smoothstep(0.,.06,gather);}`;
-  const DUST_F = 'precision mediump float;varying vec3 col;void main(){float r=length(gl_PointCoord-.5);gl_FragColor=vec4(col*smoothstep(.5,.12,r),0.);}';
+  const DUST_F = 'precision mediump float;varying vec3 col;void main(){float r=length(gl_PointCoord-.5);vec3 c=clamp(col*smoothstep(.5,.12,r),0.,1.);gl_FragColor=vec4(c,max(c.r,max(c.g,c.b)));}';
+
+  // The figure without the graphics chip: the picture itself, breathing, with her
+  // light and sparks over it. Used when the chip gives back an empty picture.
+  function simple(source, options) {
+    const o = options || {}, W = Math.floor((source.naturalWidth || source.width) / 3), H = source.naturalHeight || source.height; if (!(W > 60 && H > 60)) return null;
+    const h = Math.min(H, 850), w = Math.round(W * h / H), all = document.createElement('canvas'); all.width = w * 3; all.height = h; const a = all.getContext('2d', { willReadFrequently: true }); a.imageSmoothingQuality = 'high'; a.drawImage(source, 0, 0, W * 3, H, 0, 0, w * 3, h);
+    const image = a.getImageData(0, 0, w * 3, h), grains = read(image.data, w, h, { grains: 7000, stream: 500 }); if (!grains) return null;
+    const make = colour => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), out = x.createImageData(w, h); for (let y = 0; y < h; y++) for (let k = 0; k < w; k++) { const i = (y * w * 3 + k) * 4, q = (y * w + k) * 4, l = Math.max(image.data[i], image.data[i + 1], image.data[i + 2]); if (!l) continue; for (let d = 0; d < 3; d++) out.data[q + d] = colour ? colour[d] : image.data[i + d] * 255 / l; out.data[q + 3] = l; } x.putImageData(out, 0, 0); return c; };
+    const skin = make(null), blue = make([125, 185, 255]), s = start();
+    function draw(ctx, zoom) {
+      const cw = ctx.canvas.width, ch = ctx.canvas.height, t = s.time, tall = ch * zoom, wide = tall * w / h, cx = cw / 2 + (.46 - .5) * wide, cy = ch / 2 + .12 * tall, g = s.gather, solid = clamp((g - .72) / .28, 0, 1), breath = 1 + .004 * Math.sin(t * 1.15);
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.clearRect(0, 0, cw, ch); ctx.save(); ctx.translate(cx, cy + .31 * tall); ctx.rotate(s.roll * 1.4); ctx.transform(breath, 0, s.yaw * .30, breath, 0, 0); ctx.translate(-.46 * wide, -.93 * tall); ctx.globalCompositeOperation = 'lighter';
+      if (solid) {
+        ctx.globalAlpha = solid; ctx.drawImage(skin, 0, 0, wide, tall); if (s.ear > .03) { ctx.globalAlpha = solid * s.ear * .55; ctx.drawImage(blue, 0, 0, wide, tall); }
+        if (s.gold > .03) for (const e of grains.eyes) { const r = tall * (.10 + .05 * s.voice), x = e[0] * wide, y = e[1] * tall, f = ctx.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, 'rgba(255,176,84,.9)'); f.addColorStop(1, 'rgba(255,150,60,0)'); ctx.globalAlpha = solid * s.gold * (.22 + .38 * s.voice); ctx.fillStyle = f; ctx.fillRect(x - r, y - r, r * 2, r * 2); }
+      }
+      const P = grains.place, S = grains.shade, K = grains.luck;
+      for (let i = 0; i < grains.count; i++) {
+        const j = i * 4, kind = S[j + 1]; if (kind < .5 && solid >= 1) continue; let x = P[j] * wide, y = P[j + 1] * tall, light = S[j];
+        if (kind > .5) { const life = (K[j] + t * (.055 + .075 * K[j + 1])) % 1, far = (life - .5) * (kind < 1.5 ? .10 : .22) * (.6 + K[j + 2]) * tall; x += S[j + 2] * far; y += S[j + 3] * far; light *= Math.min(1, 3 * Math.min(life, 1 - life)) * 1.5; } else light = (.4 + .6 * light) * (1 - solid);
+        const u = clamp((g - K[j] * .5) / .5, 0, 1), e = u * u * (3 - 2 * u); if (e < 1) { const r = (.02 + .64 * Math.pow(K[j + 1], .85)) * tall, b = K[j] * 6.283 + r / tall * 7 - t * .3; x = x * e + (.46 * wide + Math.cos(b) * r) * (1 - e); y = y * e + (.50 * tall - Math.sin(b) * r * .41) * (1 - e); light = light * e + .4 * (1 - e); }
+        if (light < .05) continue; ctx.globalAlpha = Math.min(1, light * (kind < .5 ? 1.7 : 1)) * clamp(g * 14, 0, 1); ctx.fillStyle = e < .5 ? '#ffd592' : '#dcebff'; const z = Math.max(1, ch / 900 * (1.4 + 1.3 * K[j + 1])); ctx.fillRect(x, y, z, z);
+      }
+      ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    }
+    return { state: s, draw, grains, share() {}, step: (state, sound, dt, present) => move(s, state, sound, dt, present) };
+  }
 
   // source: an image element of the file, already loaded. Returns null when it cannot be shown.
   function create(canvas, source, options) {
@@ -129,7 +156,7 @@ float ripple(vec2 u){float d=min(length((u-eyeA)*vec2(shape,1.)),length((u-eyeB)
     if (isOn && /^(?:(?:go )?back to (?:the )?(?:stardust|normal)|volta(?:r)? (?:ao normal|para (?:a )?poeira(?: de estrelas)?))$/.test(t)) return 'off';
     return null;
   }
-  const api = { GRAINS, asks, read, start, move, create };
+  const api = { GRAINS, asks, read, start, move, simple, create };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisFigure = api;
 })(typeof window !== 'undefined' ? window : globalThis);

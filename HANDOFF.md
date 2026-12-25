@@ -76,6 +76,11 @@ salvo, não vai para nenhuma IA e não usa serviço de mapa. Sem GPS, o app diz 
 arquivo real da Garmin com a chave do fundador e o peso na placa de vídeo. Em Linux o vídeo é feito por
 software: o tempo de script em repouso caiu de cerca de 3% para 1%, mas isso não mede a placa do Mac.
 
+**Primeiro teste no Mac (25/12/2026):** a poeira e o humanoide não apareceram; o resto da tela sim. Causa
+provável, não confirmada no Mac: os shaders escreviam cor com opacidade zero, que o Linux soma ao fundo e o
+macOS pode descartar. A v0.44.1 escreve a opacidade, copia o desenho para um canvas 2D, confere se há luz e, se
+não houver, desenha pelo processador (`JarvisStardust.flat`, `JarvisFigure.simple`).
+
 **O que conferir:** perda do contexto WebGL, `figure:choose` com arquivos estranhos, `JarvisFit` com arquivos
 FIT truncados e se algum dado pessoal aparece nas cenas durante a gravação.
 

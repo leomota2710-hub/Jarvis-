@@ -50,3 +50,13 @@ test('voice and natural requests reach the new scenes', () => {
   assert.deepEqual(VT.checkArgs('humanoid_mode', { on: false }), { ok: true, args: { on: false } });
   assert.deepEqual(VT.checkArgs('show_panel', { panel: 'goals' }), { ok: true, args: { panel: 'goals' } });
 });
+test('light is written so that macOS can show it, and an empty picture is noticed', () => {
+  // Colour without opacity vanished on the founder's Mac: every shader states both.
+  for (const f of ['renderer/stardust.js', 'renderer/figure.js']) for (const m of read(f).match(/gl_FragColor=vec4\([^;]+;/g)) assert.match(m, /max\(c\.r,max\(c\.g,c\.b\)\)/, f + ' ' + m);
+  const p = read('renderer/presence.js'); assert.match(p, /D\.create\(chip,/); assert.match(p, /JarvisFigure\.create\(chipFigure,/); assert.equal((p.match(/if \(!lit\(/g) || []).length, 2);
+});
+test('the processor can draw every shape with sane numbers', () => {
+  const spots = D.places(400, () => true), s = D.start(); let drawn = 0;
+  const ctx = { canvas: { width: 800, height: 500 }, clearRect() {}, createRadialGradient: () => ({ addColorStop() {} }), fillRect(x, y, w) { assert.ok(Number.isFinite(x + y + w)); drawn++; } };
+  for (const [state, topic] of [['idle', 'neural'], ['listening', 'neural'], ['thinking', 'neural'], ['speaking', 'globe'], ['speaking', 'health']]) { for (let i = 0; i < 40; i++) D.step(s, state, null, .1, topic); drawn = 0; D.flat(ctx, spots, s, .7, 400); assert.ok(drawn > 150, state + ' ' + topic + ' ' + drawn); }
+});

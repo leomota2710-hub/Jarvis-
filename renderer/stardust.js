@@ -108,7 +108,7 @@ void main(){
  float light=(.26+.52*depth*depth)*(.8+.45*voice+.35*b*max(0.,ripple))*seen*(.35+.65*born)+big*.18;
  float below=smoothstep(.9,-.9,p.y);tone=mix(tone,${BLUE},clamp(ear*1.2*below,0.,.95));light*=1.+ear*1.1*below;
  col=tone*light*smoothstep(0.,.25,open)+${PALE}*flash*flash*.4*exp(-length(p)*1.4);}`;
-  const DOT = 'precision mediump float;varying vec3 col;void main(){vec2 d=gl_PointCoord*2.-1.;float r=dot(d,d);if(r>1.)discard;gl_FragColor=vec4(col*(exp(-r*9.)+.16*(1.-r)*(1.-r)),0.);}';
+  const DOT = 'precision mediump float;varying vec3 col;void main(){vec2 d=gl_PointCoord*2.-1.;float r=dot(d,d);if(r>1.)discard;vec3 c=min(vec3(1.),col*(exp(-r*9.)+.16*(1.-r)*(1.-r)));gl_FragColor=vec4(c,max(c.r,max(c.g,c.b)));}';
   // The living core: a small warm sun and the haze around it.
   const HAZE = 'attribute vec2 a;uniform float asp,zoom;varying vec2 p;void main(){p=a;gl_Position=vec4(a.x*2.6*zoom/asp,a.y*2.6*zoom,0.,1.);}';
   const SUN = `precision mediump float;varying vec2 p;uniform float open,voice,ear,flash,core,pulse;
@@ -116,9 +116,35 @@ float h(vec2 q){return fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5453);}
 void main(){float r=length(p);if(r>1.)discard;float g=pow(1.-r,2.6),o=max(0.,1.-r*1.9);
  vec3 c=mix(vec3(1.,.56,.2),vec3(.25,.5,1.),ear*.8)*g*(.055+.16*voice+.05*ear)*open+vec3(1.,.8,.5)*flash*flash*(g*.35+.02/(r*r*8.+.03)*(1.-r));
  c+=mix(vec3(1.,.74,.40),vec3(.55,.76,1.),ear*.7)*(.0065/(r*r+.012)*core*(.55+1.1*voice+.35*ear+.25*pulse)*o*o)*open;
- gl_FragColor=vec4(max(vec3(0.),c+(h(gl_FragCoord.xy)-.5)/200.*step(.004,c.r+c.b)),0.);}`;
+ c=clamp(c+(h(gl_FragCoord.xy)-.5)/200.*step(.004,c.r+c.b),0.,1.);gl_FragColor=vec4(c,max(c.r,max(c.g,c.b)));}`;
 
-  // Returns null where the graphics chip cannot draw it; the caller keeps the older look.
+  // The same cloud drawn by the processor, with fewer points, for a Mac whose
+  // graphics chip gives back an empty picture. ctx: 2D; s: the state of step().
+  function flat(ctx, spots, s, zoom, count) {
+    const W = ctx.canvas.width, H = ctx.canvas.height, w = s.shape, n = Math.min(count, spots.luck.length / 2), half = H / 2 * zoom, t = s.time, sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+    ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, W, H); ctx.globalCompositeOperation = 'lighter';
+    const sun = 1 - .85 * Math.max(w.earth, w.hill), glow = (r, c, a) => { const g = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, r); g.addColorStop(0, 'rgba(' + c + ',' + a + ')'); g.addColorStop(.35, 'rgba(' + c + ',' + a * .3 + ')'); g.addColorStop(1, 'rgba(' + c + ',0)'); ctx.fillStyle = g; ctx.fillRect(W / 2 - r, H / 2 - r, r * 2, r * 2); };
+    const tone = s.ear > .4 ? '120,170,255' : '255,170,80'; glow(half * 1.5, tone, (.10 + .25 * s.voice) * s.open); glow(half * .34, s.ear > .4 ? '190,215,255' : '255,214,150', Math.min(1, (.75 + .4 * s.voice) * sun * s.open)); if (s.flash > .02) glow(half * 1.8, '255,225,170', s.flash * s.flash * .8);
+    const own = (x, k) => sm(k * .55, k * .55 + .45, x), turn = s.slow * .12, spin = .5 - s.earthAge * .16, c12 = Math.cos(turn), s12 = Math.sin(turn), ce = Math.cos(spin), se = Math.sin(spin), cr = Math.cos(t * .05), sr = Math.sin(t * .05), LEVELS = 12;
+    const lists = Array.from({ length: LEVELS * 2 }, () => []);
+    for (let i = 0; i < n; i++) {
+      const j = i * 3, k = spots.luck[i * 2], l = spots.luck[i * 2 + 1], a = own(w.ball, k), c = own(w.disc, k), e = own(w.earth, k), m = own(w.hill, k), v = own(w.whirl, k), all = a + c + e + m + v + .0001; let x = 0, y = 0, z = 0;
+      if (a) { const bx = spots.ball[j], by = spots.ball[j + 1], bz = spots.ball[j + 2], b = s.bands[Math.min(BANDS - 1, Math.floor(Math.abs(by) * BANDS))], ring = .5 + .5 * Math.sin(Math.hypot(bx, by + .2) * 11 - t * 10); let r = .80 + .05 * Math.sin(bx * 3 + s.slow * .9) * Math.sin(by * 4 - s.slow * .7) * Math.sin(bz * 3 + s.slow * .5) + .30 * b * ring + .10 * s.voice; if (l > .86) r *= .35 + .75 * k; x += (bx * c12 + bz * s12) * r * a; y += by * r * a; z += (bz * c12 - bx * s12) * r * a; }
+      if (c) { const dx = spots.disc[j], dy = spots.disc[j + 1], dz = spots.disc[j + 2], q = -s.slow * .22 / (Math.hypot(dx, dy, dz) + .25), cq = Math.cos(q), sq = Math.sin(q), gx = dx * cq + dz * sq, gz = dz * cq - dx * sq, gy = dy + .03 * Math.sin(s.slow + dx * 5); x += gx * c; y += (gy * .913 - gz * .408) * c; z += (gy * .408 + gz * .913) * c; }
+      if (v) { const vr = .25 + 1.05 * ((k - t * .16) % 1 + 1) % 1, va = l * 18.85 + 5 / (vr + .25) - t * 1.6, gx = Math.cos(va) * vr, gy = (l - .5) * .34 * vr, gz = Math.sin(va) * vr; x += gx * v; y += (gy * .913 - gz * .408) * v; z += (gy * .408 + gz * .913) * v; }
+      let seen = 1; if (e) { const q = i * 4, ex = spots.earth[q], ey = spots.earth[q + 1], ez = spots.earth[q + 2], wz = (ez * ce - ex * se) * .95; x += (ex * ce + ez * se) * .95 * e; y += ey * .95 * e; z += wz * e; seen = 1 + (sm(-.05, .35, wz) * (spots.earth[q + 3] > .5 ? 1.7 : .35) - 1) * e / all; }
+      if (m) { x += spots.hill[j] * m; y += spots.hill[j + 1] * m; z += spots.hill[j + 2] * m; }
+      x /= all; y /= all; z /= all; const loose = (1 - Math.max(a, c, e, m, v) / all) * .9; if (loose > .01) { x += loose * Math.sin(k * 40 + t); y += loose * Math.cos(l * 37 - t * .8); z += loose * Math.sin(k * 23 + l * 31); }
+      const born = sm(k * .7, k * .7 + .3, s.open * 1.4); if (born < 1) { const far = 2.6 + l * 2; x = spots.ball[j] * far * 1.2 * (1 - born) + x * born; y = spots.ball[j + 1] * far * .6 * (1 - born) + y * born; z = spots.ball[j + 2] * far * (1 - born) + z * born; }
+      if (e + m < .5) { const ox = x; x = x * cr + z * sr; z = z * cr - ox * sr; }
+      const near = 4.2 / (4.2 - z), depth = sm(-1, 1, z), big = l * 57.3 % 1 > .965, light = Math.min(1, ((.34 + .66 * depth * depth) * (.85 + .45 * s.voice) * seen * (.35 + .65 * born) + (big ? .3 : 0)) * sm(0, .25, s.open)); if (light < .04) continue;
+      lists[Math.min(LEVELS - 1, Math.floor(light * LEVELS)) + (s.ear > .15 && y < .2 ? LEVELS : 0)].push(W / 2 + x * near * half, H / 2 - y * near * half, H / 900 * near * (big ? 3.4 : 1.35 + .95 * k));
+    }
+    lists.forEach((list, i) => { if (!list.length) return; const u = (i % LEVELS + 1) / LEVELS, blue = i >= LEVELS; ctx.fillStyle = blue ? 'rgba(' + Math.round(110 + 110 * u) + ',' + Math.round(165 + 70 * u) + ',255,' + u + ')' : 'rgba(255,' + Math.round(165 + 75 * u) + ',' + Math.round(72 + 130 * u) + ',' + u + ')'; for (let p = 0; p < list.length; p += 3) { const r = list[p + 2]; ctx.fillRect(list[p] - r / 2, list[p + 1] - r / 2, r, r); } });
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // Returns null where the graphics chip cannot draw it; the caller then uses flat().
   function create(canvas, options) {
     const o = options || {}, count = o.count || POINTS;
     const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: o.keep === true });
@@ -155,7 +181,7 @@ void main(){float r=length(p);if(r>1.)discard;float g=pow(1.-r,2.6),o=max(0.,1.-
     }
     return { state: s, draw, share: n => { share = Math.min(1, Math.max(.1, n)); }, size: (w, h) => { if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } }, step: (state, sound, dt, topic) => step(s, state, sound, dt, topic), rebuild: build, gl };
   }
-  const api = { BANDS, POINTS, SHAPES, pose, shapeOf, start, step, bandsFrom, quality, places, create };
+  const api = { BANDS, POINTS, SHAPES, pose, shapeOf, start, step, bandsFrom, quality, places, flat, create };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisStardust = api;
 })(typeof window !== 'undefined' ? window : globalThis);

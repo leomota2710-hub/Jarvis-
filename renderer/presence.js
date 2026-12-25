@@ -6,17 +6,24 @@
   const LOOKS = ['stardust', 'mind'], wrap = $('#orbWrap'), art = $('#blackHoleArt'), still = matchMedia('(prefers-reduced-motion: reduce)');
   if (!LOOKS.includes(settings.look)) settings.look = 'stardust';
   const canvas = document.createElement('canvas'); canvas.id = 'stardust'; canvas.setAttribute('aria-hidden', 'true');
+  // What he sees are plain canvases. The graphics chip draws out of sight and is
+  // copied here, because macOS showed nothing of its own canvases. If the copy
+  // is empty too, the processor draws the same thing with fewer points.
+  const pen = canvas.getContext('2d'), chip = document.createElement('canvas'), chipFigure = document.createElement('canvas');
+  const probe = document.createElement('canvas'); probe.width = 48; probe.height = 30; const probePen = probe.getContext('2d', { willReadFrequently: true });
   const D = JarvisStardust, grid = window.JarvisWorldGrid;
-  let dust = null, failed = false, lost = false, figureLost = false, frame = 0, last = 0, clock = 0, seen = true, slowness = 0, relief = 1;
+  let dust = null, frame = 0, last = 0, clock = 0, seen = true, slowness = 0, relief = 1;
   // The figure: his own picture, shown only when he asks for it.
   const figureCanvas = document.createElement('canvas'); figureCanvas.id = 'figure'; figureCanvas.setAttribute('aria-hidden', 'true');
+  const figurePen = figureCanvas.getContext('2d');
+  let spots = null, soft = false, dustSeen = 0, figureSeen = 0, figureImage = null;
   let figure = null, wanted = false, stored = false, busyUntil = 0;
   const sound = JarvisLoudness.create({ Context: window.AudioContext, Offline: window.OfflineAudioContext, bandsFrom: D.bandsFrom });
   window.JarvisLight = sound;
 
   const performance_ = () => document.body.dataset.effectivePerformance || settings.performanceMode || 'balanced';
-  const on = () => settings.look === 'stardust' && !failed && !lost;
-  const showing = () => !!figure && !figureLost && (wanted || figure.state.gather > .001);
+  const on = () => settings.look === 'stardust';
+  const showing = () => !!figure && (wanted || figure.state.gather > .001);
   const visible = () => (on() || showing()) && seen && !document.hidden && art.getClientRects().length > 0 && !document.body.classList.contains('mini');
   function state() {
     const waking = document.body.classList.contains('awakening') || document.body.classList.contains('materialising');
@@ -30,15 +37,28 @@
     const c = typeof realtimeClient === 'object' ? realtimeClient : null;
     return { voice: c?._audio?.srcObject || null, ear: c?._mic || (typeof recStream === 'object' ? recStream : null) };
   }
-  function fit(body, sharp) {
-    const k = Math.min(window.devicePixelRatio || 1, sharp) * relief, w = art.clientWidth, h = art.clientHeight;
-    body.size(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))); return w / Math.max(1, h);
+  function fit(shown, sharp) {
+    const k = Math.min(window.devicePixelRatio || 1, sharp) * relief, w = art.clientWidth, h = art.clientHeight, a = Math.max(1, Math.round(w * k)), b = Math.max(1, Math.round(h * k));
+    if (shown.width !== a || shown.height !== b) { shown.width = a; shown.height = b; } return w / Math.max(1, h);
   }
+  function copy(body, from, to, zoom) { body.size(to.canvas.width, to.canvas.height); body.draw(zoom); to.clearRect(0, 0, to.canvas.width, to.canvas.height); to.drawImage(from, 0, 0); }
+  // Is there any light in what was just put on the page?
+  function lit(shown) {
+    probePen.clearRect(0, 0, 48, 30); probePen.drawImage(shown, 0, 0, 48, 30); const d = probePen.getImageData(0, 0, 48, 30).data; let best = 0, sum = 0; for (let i = 0; i < d.length; i += 4) { const v = Math.max(d[i], d[i + 1], d[i + 2]) * d[i + 3] / 255; best = Math.max(best, v); sum += v; } return best > 40 && sum > 600;
+  }
+  function processor(why) { if (soft) return; soft = true; console.info('JARVIS is drawn by the processor: ' + why); if (figure && figureImage) { const was = figure.state; figure = JarvisFigure.simple(figureImage); if (figure) Object.assign(figure.state, was); } dust = processorDust(dust?.state); tellHow(); }
+  function processorDust(was) { spots = spots || D.places(5200, grid ? (a, b) => grid.at(a, b) > 0 : () => true); const st = was || D.start(); let share = 1; return { state: st, soft: true, share: n => { share = n; }, step: (a, b, c, d) => D.step(st, a, b, c, d), draw: zoom => D.flat(pen, spots, st, zoom, Math.round(5200 * Math.max(.6, share))) }; }
   function paint(dt) {
-    const s = state(), q = D.quality(performance_(), busy(s)), heard = sound.now(s, streams(), clock);
-    if (showing()) { figure.share(q.share); figure.step(s, heard, dt, wanted); const wide = fit(figure, q.sharp); figure.draw(Math.min(1.04, wide * 1.35)); }
+    const s = state(), q = D.quality(performance_(), busy(s)); let heard = null; try { heard = sound.now(s, streams(), clock); } catch { /* the light can do without the sound */ }
+    if (showing()) {
+      figure.share(q.share); figure.step(s, heard, dt, wanted); const zoom = Math.min(1.04, fit(figureCanvas, q.sharp) * 1.35);
+      if (soft) figure.draw(figurePen, zoom); else { copy(figure, chipFigure, figurePen, zoom); if (!figureSeen && figure.state.gather >= 1) { figureSeen = 1; if (!lit(figureCanvas)) processor('the figure came back empty'); } }
+    }
     // While she stands there the stardust rests; it is what she is made of.
-    if (on() && dust && !(showing() && wanted)) { dust.share(q.share); dust.step(s, heard, dt, topic(s)); const wide = fit(dust, q.sharp); dust.draw(art.clientHeight < 120 ? .8 : Math.min(.62, .36 * wide)); }
+    if (on() && dust && !(showing() && wanted)) {
+      dust.share(q.share); dust.step(s, heard, dt, topic(s)); const wide = fit(canvas, q.sharp), zoom = art.clientHeight < 120 ? .8 : Math.min(.74, .45 * wide);
+      if (soft) dust.draw(zoom); else { copy(dust, chip, pen, zoom); if (!dustSeen && dust.state.open > .9) { dustSeen = 1; if (!lit(canvas)) processor('the stardust came back empty'); } }
+    }
     if (figure && !showing() && figureCanvas.isConnected) { figureCanvas.remove(); document.body.classList.remove('figure'); }
   }
   // A still picture of where the movement would have led.
@@ -48,7 +68,8 @@
     const fps = D.quality(performance_(), busy(state())).fps;
     if (!fps || still.matches) { settle(); rest(); return; }
     if (now - last >= 1000 / fps - 4) {
-      const gap = last ? now - last : 0, dt = Math.min(.1, gap / 1000); last = now; clock += dt; paint(dt);
+      const gap = last ? now - last : 0, dt = Math.min(.1, gap / 1000); last = now; clock += dt;
+      try { paint(dt); } catch (err) { if (soft) throw err; processor(String(err && err.message || err)); }
       // Where pictures keep coming late, fewer pixels are drawn before anything stutters.
       slowness = gap > 1900 / fps ? slowness + 1 : Math.max(0, slowness - .2); if (slowness > 25 && relief > .5) { relief -= .2; slowness = 0; }
     }
@@ -59,28 +80,27 @@
     document.body.classList.toggle('stardust', on());
     if (on() && !canvas.isConnected) art.prepend(canvas); else if (!on()) canvas.remove();
     if (!on() && !showing()) { rest(); return; }
-    if (on() && !dust) { dust = D.create(canvas, { land: grid ? (a, b) => grid.at(a, b) > 0 : null }); if (!dust) { failed = true; sync(); return; } }
+    if (on() && !dust) { dust = soft ? processorDust() : D.create(chip, { land: grid ? (a, b) => grid.at(a, b) > 0 : null }); if (!dust) processor('no WebGL'); tellHow(); }
     if (!frame && visible()) frame = requestAnimationFrame(loop);
   }
-  // The graphics card can drop a canvas at any time: the drawn look takes over
-  // until it comes back, never an empty box.
-  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; sync(); });
-  canvas.addEventListener('webglcontextrestored', () => { lost = false; try { dust.rebuild(); } catch { failed = true; } sync(); });
-  figureCanvas.addEventListener('webglcontextlost', e => { e.preventDefault(); figureLost = true; figureCanvas.remove(); document.body.classList.remove('figure', 'figureOn'); sync(); });
-  figureCanvas.addEventListener('webglcontextrestored', () => { figureLost = false; try { figure?.rebuild(); } catch { figure = null; wanted = false; } if (figure && wanted) { document.body.classList.add('figure', 'figureOn'); art.append(figureCanvas); } sync(); });
+  // The graphics chip can drop its canvases at any time: the processor takes over.
+  for (const c of [chip, chipFigure]) c.addEventListener('webglcontextlost', () => { processor('the graphics chip stopped'); sync(); });
   new MutationObserver(sync).observe(wrap, { attributes: true, attributeFilter: ['data-state', 'data-void-mode', 'data-wake-start', 'class'] });
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class', 'data-view', 'data-performance', 'data-effective-performance'] });
   new IntersectionObserver(e => { seen = e[e.length - 1].isIntersecting; sync(); }).observe(art);
   new ResizeObserver(() => { if (!frame) sync(); }).observe(art);
   document.addEventListener('visibilitychange', sync); still.addEventListener?.('change', sync);
 
+  function tellHow() { const el = $('#bodyHow'); if (el) el.textContent = 'Drawn by the ' + (soft ? 'processor' : 'graphics chip') + '.'; }
+
   // ---------- The figure ----------
   const pt = () => lastLang === 'pt', api = window.jarvisAPI?.figure;
   const load = url => new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = () => reject(new Error('unreadable')); im.src = url; });
   function known(is) { stored = is; $('#figureBtn').hidden = !is; $('#figureForget').hidden = !is; $('#figureChoose').textContent = is ? 'Choose another file' : 'Choose its file'; }
   async function take(url) {
-    const next = JarvisFigure.create(figureCanvas, await load(url)); if (!next) return false;
-    figure = next; return true;
+    figureImage = await load(url); let next = soft ? null : JarvisFigure.create(chipFigure, figureImage);
+    if (!next && !soft) { if (!JarvisFigure.simple(figureImage)) return false; processor('no WebGL for the figure'); }
+    next = next || JarvisFigure.simple(figureImage); if (!next) return false; figureSeen = 0; figure = next; return true;
   }
   async function showFigure(want) {
     if (want && !figure) {
@@ -107,6 +127,6 @@
   const plain = () => document.body.classList.toggle('plain', settings.smooth === false); plain();
   function fill() { $('#bodyLook').value = settings.look; $('#smoothUi').checked = settings.smooth !== false; }
   function save() { settings.smooth = $('#smoothUi').checked; plain(); settings.look = LOOKS.includes($('#bodyLook').value) ? $('#bodyLook').value : 'stardust'; sync(); }
-  window.JarvisPresence = { sync, on, fill, save, LOOKS, showFigure, figureOn: () => wanted, get running() { return !!frame; }, get sharpness() { return relief; } };
+  window.JarvisPresence = { sync, on, fill, save, LOOKS, showFigure, figureOn: () => wanted, get running() { return !!frame; }, get sharpness() { return relief; }, get soft() { return soft; } };
   sync();
 })();

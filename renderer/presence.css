@@ -10,8 +10,8 @@ body.figure[data-view=home]:not(.panel-open):not(.mini):not(.showcase) #homeIntr
 #figureRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
 #figureRow p{flex-basis:100%;margin:0}
 @media (prefers-reduced-motion:reduce){#stardust{transition:none}}
-body[data-view=chat]:not(.mini) #talkRow{width:max-content;max-width:none}
-body[data-view=chat]:not(.mini) #talkRow button{white-space:nowrap}
+body:not(.mini):not(.showcase) #talkRow{width:max-content;max-width:none}
+body:not(.mini):not(.showcase) #talkRow button{white-space:nowrap}
 
 /* Everyday movement: short, never in the way. Everything can be used while it
    plays, and "Smooth transitions" in Settings turns all of it off. */
