@@ -39,7 +39,7 @@
     security: { web: true, how: 'List risks to security and privacy by severity, each with how it could happen, the correction and how to check it. Never ask for or repeat passwords or keys.' }
   };
   const home = agent => (Company.teamOf(agent) || {}).id || '';
-  const canSearch = agent => !!(agent && agent.builtin && PLAYBOOK[agent.id] && PLAYBOOK[agent.id].web);
+  const canSearch = agent => !!(agent && !agent.webOff && agent.builtin && PLAYBOOK[agent.id] && PLAYBOOK[agent.id].web);
   // The commander holds the Chief of Staff post, so it never delegates to it.
   const team = agents => agents.filter(a => a.id !== 'chief');
   // His own agent may replace a built-in one with the same name; it stays out of the teams.
@@ -226,10 +226,11 @@
     // A company-wide plan can otherwise propagate it via deliverables.
     const audience = m.to?.startsWith('team:') ? m.to.slice(5) : home(o.agents.find(a => a.id === m.to));
     const card = originalCard?.enabled ? { ...originalCard, items: (originalCard.items || []).filter(i => i.scope === 'all' || (audience && Company.SCOPES[i.scope] === audience)) } : originalCard;
-    // What a search may not carry: the whole card, even the parts this mission
-    // does not see, and any passage of the earlier delivery attached to it.
-    const secret = { ...(originalCard?.enabled ? originalCard : {}), enabled: true,
-      manual: [originalCard?.enabled && originalCard.manual, o.previous].filter(Boolean).join('\n') };
+    // Searches go through Company.leaks, which reads the whole card, even the parts
+    // this mission does not see. Older work has no such filter, so it turns them off.
+    const webAllowed = !lastWork;
+    // Plans and agents must not count on a search that is off in this mission.
+    if (!webAllowed) o = { ...o, agents: o.agents.map(a => ({ ...a, webOff: true })) };
     const save = async () => { const r = await o.save(m); if (!r || !r.ok) throw new Stop('unavailable'); };
     const stopped = () => { if (o.signal && o.signal.aborted) throw new Stop('cancelled'); };
 
@@ -273,7 +274,7 @@
     async function work(t, messages, budget) {
       for (let round = 0; round < LIMITS.rounds; round++) {
         const d = await ask('agent', t, { system: withCard(agentSystem(t.agent, m.lang), card, home(t.agent), home(t.agent) === 'content'), messages, output_config: { effort: 'medium' },
-          ...(canSearch(t.agent) ? { tools: [WEB_TOOL] } : {}) });
+          ...(webAllowed && canSearch(t.agent) ? { tools: [WEB_TOOL] } : {}) });
         if (d.stop_reason === 'max_tokens') return { cut: true };
         if (d.stop_reason === 'refusal') return { error: 'refused' };
         const calls = d.stop_reason === 'tool_use' ? d.content.filter(b => b.type === 'tool_use') : [];
@@ -286,7 +287,8 @@
           const query = flat(c.input && c.input.query, 200);
           let content = 'Search limit reached. Write the deliverable now with what you have.', failed = true;
           if (c.name !== 'search_web' || query.length < 2) content = 'Invalid search.';
-          else if (Company.leaks(query, secret, m.goal)) content = 'Refused: the query carries private details of the owner, the company card or an earlier deliverable. Search the subject in general terms.';
+          else if (!webAllowed) content = 'Refused: earlier work is in the context, so web search is off.';
+          else if (Company.leaks(query, originalCard, m.goal)) content = 'Refused: the query carries private details of the owner or the company card. Search the subject in general terms.';
           else if (budget.searches > 0) {
             budget.searches--; stopped();
             const found = (await o.search(Brain.redactSecrets(query)).catch(() => null) || []).slice(0, 4);

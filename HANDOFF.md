@@ -14,7 +14,7 @@ branch. Sem merge, sem API paga, sem dados reais.
 | Alta | Conversa por voz clássica abria uma janela a cada frase, apesar da autorização no início | A autorização da sessão vale até ela terminar | `renderer/app.js` |
 | Média | O briefing automático passou a desligado para quem nunca mexeu na opção | Volta ao padrão ligado; continua só com voz local, sem API paga | `renderer/app.js` |
 | Média | Voz local gratuita pedia autorização de voz paga, e recusar desligava a voz local | Não pergunta; se falhar, usa a voz do Mac, nunca a paga sem autorização | `renderer/app.js` |
-| Média | Com a busca desligada, os textos enviados ainda diziam que os agentes pesquisam na web; o diretor de Pesquisa rejeita o que não tem página aberta | Resolvido com a volta da busca (veja as escolhas do fundador) | `renderer/commander.js` |
+| Média | Com a busca desligada, os textos enviados ainda diziam que os agentes pesquisam na web; o diretor de Pesquisa rejeita o que não tem página aberta | Os textos acompanham a busca desligada | `renderer/commander.js` |
 | Média | Um 429 (recusado antes de processar) encerrava a missão inteira | Uma nova tentativa, com nova reserva; falhas incertas continuam sem repetição | `renderer/commander.js` |
 | Média | Uma queda durante a cópia deixava SQLite sem criptografia em `.snapshot-*` para sempre | Restos com mais de 10 minutos são apagados na cópia seguinte; cópias nunca | `memory-sealed.js` |
 | Baixa | Duas janelas seguidas por missão e por mensagem parecida com comando | Uma por missão; o chat pergunta uma vez por abertura do app | `renderer/app.js`, `renderer/hq.js`, `renderer/intentbrain.js` |
@@ -29,11 +29,10 @@ Substituem partes do `95b4322`. Os testes que fixavam a regra anterior foram aju
 | --- | --- | --- |
 | Busca na web com a Ficha ligada | Volta, com `Company.leaks` lendo a Ficha inteira, inclusive o que a missão não vê | `renderer/commander.js` |
 | Projetos e treinos | Voltam às missões, com a chave na Ficha | `company-store.js`, `renderer/company.js`, `renderer/hq.js` |
-| Entrega anterior | Volta a acompanhar a nova ordem do mesmo agente ou equipe (até 3 dias), e o filtro recusa buscas que repitam quatro palavras seguidas dela | `renderer/commander.js`, `renderer/app.js` |
 | Missões dentro do teto mensal | Começam sem perguntar, e a fila segue. Acima do teto, só com um sim explícito (`over`), e o limite da própria missão continua valendo | `agent-core-store.js`, `renderer/app.js`, `renderer/hq.js` |
 | Tarefas de agentes pelo chat | Mesmos tetos e pausa: `company-task-start` cobra a estimativa antes do envio e `company-task-finish` corrige depois | `company-store.js`, `renderer/app.js` |
 
-Mantido do `95b4322`: pausa persistente, reservas antes do envio, teto diário e saúde e finanças só na missão direta da equipe.
+Mantido do `95b4322`: pausa persistente, reservas antes do envio, teto diário, saúde e finanças só na missão direta da equipe e entregas antigas sem anexar.
 
 ### O que foi verificado
 
