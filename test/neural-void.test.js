@@ -10,7 +10,7 @@ const points=N.notes(ctx,1,data);assert.equal(points.length,2);assert.equal(poin
 assert.equal(C.routeForTitle('Legacy & projects'),'channel');
 const html=fs.readFileSync(require.resolve('../renderer/index.html'),'utf8'),app=fs.readFileSync(require.resolve('../renderer/app.js'),'utf8');
 assert.ok(html.indexOf('src="neural-void.js"')<html.indexOf('src="horizon.js"'));
-assert.ok(html.includes('id="eclipseBtn"')&&html.includes('v0.38.2'));
+assert.ok(html.includes('id="eclipseBtn"')&&html.includes('v0.41.0'));
 assert.ok(app.indexOf("voidFlow('Context prepared")<app.indexOf('const r = await JarvisBrain.callBrainRouted'));
 assert.ok(app.includes("voidFlow(r.demo?'Demo response ready':'Response received')"));
 for(const phase of [0,2,40])N.sculpture(ctx,phase,true);

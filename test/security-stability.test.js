@@ -150,12 +150,13 @@ test('review: the Portuguese "no" is not a refusal, a real refusal still is',()=
  assert.equal(C.parseOrder('Scout: no YouTube, veja os canais de filosofia',Core.DEFAULTS).goal,'no YouTube, veja os canais de filosofia');
  for(const t of ['Scout: não faça nada','Scout: no more research','Scout: do not search'])assert.equal(C.parseOrder(t,Core.DEFAULTS),null);
 });
-test('review: prompts promise a web search only when the mission has one',async()=>{
- const run=async(card,previous)=>{const seen=[];await Commander.run({mission:{...oneTask(),to:'team:research'},agents:Core.DEFAULTS,card,previous,save:async()=>({ok:true}),search:async()=>[],
-  request:async b=>{seen.push(JSON.stringify(b));return b.output_config.format&&seen.length===1?{costUsd:0.001,data:{stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify({approach:'a',objection:'',better_goal:'',tasks:[{agent:'scout',task:'Find facts',done_when:'ok',needs:[]}]})}]}}:answers(b);}});return seen;};
- const web=/an search the web|read-only web search/;
- const off=await run({enabled:false},'earlier work'),on=await run({enabled:true,items:[],manual:''});
- assert.ok(off.length>1&&off.every(b=>!web.test(b)));assert.ok(on.some(b=>web.test(b)));
+test('founder choice: the earlier delivery goes along, and no search may quote it',async()=>{
+ for(const card of [{enabled:false},{enabled:true,items:[],manual:''}]){
+  const sent=[],seen=[];let n=0;
+  await Commander.run({mission:{...oneTask(),to:'scout',goal:'Make it shorter please'},agents:Core.DEFAULTS,card,previous:'Order: x\nThe runner sleeps badly before every race',save:async()=>({ok:true}),search:async q=>{sent.push(q);return[];},
+   request:async b=>{seen.push(JSON.stringify(b));if(!b.output_config.format&&n++<2)return {costUsd:0.001,data:{stop_reason:'tool_use',content:[{type:'tool_use',id:'t'+n,name:'search_web',input:{query:n===1?'runner sleeps badly before race day':'sleep tips for athletes'}}]}};return answers(b);}});
+  assert.match(seen[0],/sleeps badly before every race/);assert.deepEqual(sent,['sleep tips for athletes']);
+ }
 });
 test('review: a refused 429 is tried once more with a new reservation; it costs nothing',async()=>{
  let n=0,waits=0,holds=0;const m=oneTask();

@@ -102,5 +102,7 @@ const rec = G.summarise({
   bodyBattery: [{date:'2026-12-22',bodyBatteryValuesArray:[[1,70],[2,84],[3,-1]]}] });
 assert.strictEqual(rec.bodyBattery, 84, 'endpoint current wins, sentinel tail skipped');
 const appSrc2 = require('fs').readFileSync(require('path').join(__dirname,'..','renderer','app.js'),'utf8');
-assert.ok(appSrc2.includes('let connectingNote = null;'), 'connectingNote hoisted out of try');
+const healthPanel = appSrc2.slice(appSrc2.indexOf('async function renderHealthPanel'), appSrc2.indexOf('async function renderMemoryPanel'));
+assert.ok(healthPanel.indexOf("const wait = hudEl('p'") > 0 && healthPanel.indexOf("const wait = hudEl('p'") < healthPanel.indexOf('try {') && healthPanel.indexOf('wait.remove()') > healthPanel.indexOf('catch (err)'),
+  'the waiting note is made before the try and removed on success and on failure');
 console.log('bb recency ok');

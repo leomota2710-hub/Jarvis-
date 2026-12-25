@@ -1,303 +1,239 @@
-
+/* The shell of the app: title bar, menu, home, chat, side column and panels.
+   Tokens live in styles.css. Gold belongs to JARVIS; everything else is ice and blue.
+   The light behind the Legacy range follows the hour (sky.js). */
+body{--sky:#4c6db8;--sky-low:#2c3f77}
+body[data-sky=dawn]{--sky:#e79a86;--sky-low:#6d5a94}
+body[data-sky=day]{--sky:#7fb0df;--sky-low:#3f6ca6}
+body[data-sky=dusk]{--sky:#eba566;--sky-low:#8a4f78}
 #homeIntro{display:none}
+
 body:not(.mini):not(.showcase){
-  --text:#e5edf5;--muted:#8395a9;--line:#253544;
-  --surface:#0d1722;--surface-raised:#131f2c;--accent:#8ad9eb;
-  background:#070b11;color:var(--text);font-size:14px
+  background:var(--ground);color:var(--text);font-size:14px;line-height:1.5;
+  scrollbar-color:var(--edge) transparent;
+  &::before,&::after{display:none}
+  & :is(#starfield,#vignette){display:none}
+  & ::selection{background:var(--accent);color:var(--accent-ink)}
+
+  /* Title bar */
+  & header{height:56px;gap:10px;padding:0 20px 0 84px;background:var(--deep);border-bottom:1px solid var(--line);
+    &::after{display:none}}
+  & .brand{gap:11px;font-size:16px;font-weight:650;font-stretch:122%;letter-spacing:.09em;color:var(--text);
+    & .brandWord{letter-spacing:inherit}
+    & .dot{width:20px;height:20px;border:1px solid color-mix(in srgb,var(--gold) 55%,transparent);border-radius:50%;box-shadow:none;animation:none;
+      background:radial-gradient(circle,#fff3dc 0 18%,var(--gold) 20% 34%,transparent 37%)}}
+  & .buildVersion{font-size:12px;font-weight:400;font-stretch:100%;letter-spacing:0;color:var(--muted)}
+  & .headerStatus{min-width:0;display:flex;align-items:center;gap:14px;overflow:hidden;margin-left:10px;
+    & .badge{font-size:12px;max-width:190px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+  & #onlinePill{border:0;background:none;padding:0;gap:7px;font-size:12px;letter-spacing:0;color:var(--soft);
+    & i{width:7px;height:7px;background:var(--pine);box-shadow:none;animation:none}}
+  & :is(#memoryBtn,#menuBtn,#settingsBtn){padding:7px 13px;font-size:13px;color:var(--soft);background:transparent;border:1px solid transparent;border-radius:10px;white-space:nowrap;
+    &:hover,&[aria-expanded=true]{color:var(--text);background:var(--raised)}}
+  & #memoryBtn{display:flex;align-items:center;gap:8px;
+    &::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent)}
+    &.live::before{background:var(--pine)}}
+
+  & main{height:calc(100vh - 56px);padding:0;gap:0;justify-content:stretch}
+
+  /* Menu */
+  & #sideNav{flex:0 0 204px;min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:2px;margin:0;padding:18px 12px 14px;
+    background:var(--deep);border:0;border-right:1px solid var(--line);border-radius:0;box-shadow:none;overflow-y:auto;scrollbar-width:thin}
+  & .navLabel{display:block;padding:4px 11px 6px;font-size:12px;letter-spacing:0;text-transform:none;color:var(--muted);white-space:nowrap}
+  & .navGroup{margin-top:16px}
+  & .navItem{flex-shrink:0;width:100%;min-height:38px;padding:8px 11px;gap:12px;justify-content:flex-start;border:0;border-radius:10px;
+    font-size:14px;font-weight:450;color:var(--soft);background:none;box-shadow:none;transition:background .15s,color .15s;
+    & svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;color:var(--muted)}
+    & span{display:inline}
+    &::before{display:none}
+    &:hover{background:var(--veil);color:var(--text)}
+    &.active{background:var(--raised);color:var(--text);font-weight:600;
+      & svg{color:var(--accent)}}}
+  & .navSpacer{flex:1;min-height:12px}
+  & .navFoot{padding:10px 11px 0;border-top:1px solid var(--line);font-size:12px;letter-spacing:0;text-transform:none;color:var(--muted);
+    & span{display:inline}
+    & i{width:7px;height:7px;background:var(--pine);box-shadow:none;animation:none}}
+
+  /* Centre */
+  & #centre{position:relative;flex:1 1 0;min-width:0;max-width:none;padding:26px 32px 20px;overflow:hidden;isolation:isolate;background:none}
+  /* Home: JARVIS in space (space.js) */
+  & #space{display:none}
+  &[data-view=home]:not(.panel-open){
+    & #centre{background:#010206}
+    & #space{display:block;position:absolute;inset:0;z-index:-1;width:100%;height:100%}
+    & :is(header,#sideNav,#rail){background:#04060b}
+  }
+  &[data-view=home]:not(.panel-open) #homeIntro{display:block;flex:none;width:100%;z-index:5;pointer-events:none;text-align:left}
+  & #homeDate{margin:0 0 4px;font-size:14px;color:var(--soft)}
+  & #homeGreeting{margin:0;font-size:clamp(30px,3.6vw,50px);font-weight:560;font-stretch:118%;line-height:1.08;letter-spacing:-.025em;color:var(--text)}
+  &[data-view=home]:not(.panel-open) #left{flex:1 1 0;width:100%;min-height:0;justify-content:center}
+  & #orbWrap{transition:none}
+  &[data-view=home] #orbWrap{width:100%;max-width:none;height:100%;min-height:0;padding:0;gap:12px}
+  &[data-view=chat] #orbWrap{width:260px;height:clamp(106px,21vh,175px);gap:6px}
+  & #orbWrap:not(.art-failed) #blackHoleArt{display:block;position:relative;flex:1 1 0;width:100%;height:auto;min-width:0;min-height:0;overflow:hidden;background:none;container-type:normal}
+  &[data-view=home] #blackHoleArt{margin-top:-10px}
+  & #orbWrap:not(.art-failed) #horizonOrbit{opacity:1}
+  &[data-view=home] #horizonOrbit{transform:scale(1.09);transform-origin:center}
+  & #orbState{display:flex;align-items:center;justify-content:center;gap:8px;margin:0;padding:0;min-height:18px;font-size:13px;font-weight:450;letter-spacing:0;text-transform:none;color:var(--soft);
+    &::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--gold)}}
+  & #orbWrap[data-state=listening] #orbState::before{background:var(--pine)}
+  & #talkRow{margin:0 0 6px;gap:10px}
+  & #talkBtn{display:inline-flex;align-items:center;gap:10px;min-height:42px;padding:9px 22px;border:0;border-radius:12px;background:var(--gold);color:var(--gold-ink);font-size:14px;font-weight:620;
+    &:hover{background:#f9d9a5}
+    &[data-mode=active]{background:var(--text);color:var(--accent-ink)}}
+  &[data-view=chat] #talkBtn{min-height:34px;padding:5px 16px;font-size:13px}
+  & #eclipseBtn{min-height:42px;padding:9px 18px;border:1px solid var(--edge);border-radius:12px;background:color-mix(in srgb,var(--ground) 70%,transparent);color:var(--soft);font-size:14px;
+    &:hover{color:var(--text);border-color:var(--glacier)}}
+  &[data-view=chat] #eclipseBtn{min-height:34px;padding:5px 14px;font-size:13px}
+
+  /* Chat */
+  & #chatPanel{max-width:900px;min-height:0;padding:8px 0 0}
+  &[data-view=home] #chatPanel{flex:0 0 auto;max-height:48%;overflow:auto}
+  &[data-view=home] #messages{display:none}
+  & #messages{padding:20px 6px;gap:20px;
+    &:empty::before{font-size:17px;letter-spacing:0;color:var(--muted)}}
+  & .msg{opacity:1!important;font-size:15px;line-height:1.65}
+  & .msg.user{padding:10px 16px;background:var(--raised);border:0;border-radius:16px 16px 4px 16px;color:var(--text)}
+  & .msg.jarvis{padding:2px 0 2px 18px;background:none;border:0;border-left:2px solid var(--gold);border-radius:0;color:var(--text)}
+  & #composer{flex:none;min-height:58px;margin:0;padding:8px;gap:12px;background:var(--surface);border:1px solid var(--edge);border-radius:16px;
+    &:focus-within{border-color:var(--accent)}}
+  & #composerMic{width:42px;height:42px;border:0;border-radius:11px;background:var(--raised);color:var(--accent);
+    &:hover{background:var(--lift);color:var(--accent)}}
+  & #input{min-width:0;padding:10px 0;font-size:15px;
+    &::placeholder{color:var(--muted)}}
+  & .waveBars i{width:2px;background:var(--muted)}
+  & #sendBtn{padding:11px 20px;border:0;border-radius:11px;background:var(--accent);color:var(--accent-ink);font-size:14px;font-weight:620;
+    &:hover{background:#cfe2fb}}
+
+  /* Side column: one surface, no boxes */
+  & #rail{flex:0 0 272px;display:flex;flex-direction:column;gap:0;padding:22px 22px 18px;background:var(--deep);border-left:1px solid var(--line);overflow-y:auto}
+  & .railHead{display:none}
+  & .railCard{flex-shrink:0;overflow:visible;padding:18px 0;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;
+    &::before{display:none}
+    &:last-child{border-bottom:0}
+    & h3{margin:0 0 10px;font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text);
+      &::before{display:none}
+      &::after{color:var(--muted)}}
+    &.railClickable:hover h3{color:var(--accent)}}
+  & #todayCard{padding-top:0;
+    & h3{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+  & .railToday{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--soft);
+    & strong{font-size:56px;line-height:1;font-weight:300;font-stretch:118%;letter-spacing:-.045em;color:var(--text);font-variant-numeric:tabular-nums}}
+  & #railPriority{margin-top:12px;font-size:13px;color:var(--accent)}
+  & #railPriority:empty{display:none}
+  & .railTemp{font-size:36px;font-weight:300;font-stretch:115%;letter-spacing:-.04em}
+  & .railNote{font-size:12.5px;line-height:1.5;color:var(--muted)}
+  & .statusLinks{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  & .statusLink{margin:0;padding:9px 11px;border:0;border-radius:10px;background:var(--surface);font-size:13px;color:var(--soft);text-transform:none;letter-spacing:0;
+    &:hover{background:var(--raised);color:var(--text)}
+    &.briefingLink{grid-column:1/-1;margin:0;padding:9px 11px;border:0;border-radius:10px;font-size:13px;letter-spacing:0;text-transform:none;color:var(--text);background:var(--raised)}}
+  & .statusLink:not(.briefingLink) [aria-hidden]{display:none}
+  & #railNews{& .railHeadline{border-color:var(--line)} & .hlMeta{color:var(--muted);font-size:12px} & .hlTitle{font-size:13px}}
+  & .railAgent{font-size:13px;color:var(--soft);
+    & .agentDot{background:var(--edge)}
+    &.working .agentDot{background:var(--accent);box-shadow:none}}
+
+  /* Panels */
+  &.panel-open #rail{display:none}
+  &.panel-open #centre{padding:0 32px 18px}
+  & #panelView{max-width:1180px;padding:0 10px 24px 0;margin-bottom:12px;background:none;border:0;border-radius:0;box-shadow:none;animation:none;scrollbar-color:var(--edge) transparent}
+  & .panelHead{position:sticky;top:0;z-index:6;margin:0 0 18px;padding:22px 0 14px;gap:14px;background:var(--ground);border:0}
+  & #panelTitle{font-size:clamp(26px,3vw,38px);line-height:1.1;font-weight:580;font-stretch:118%;letter-spacing:-.025em;text-transform:none;color:var(--text)}
+  & :is(#panelBack,#panelClose){padding:8px 12px;border:0;border-radius:10px;background:var(--surface);color:var(--soft);font-size:13px;
+    &:hover{background:var(--raised);color:var(--text)}}
+  & #panelBody{font-size:14px;
+    & :is(.dashCard,.chartCard,.bridgeSection,.agentCard,.agentNode,.modeCard,.approvalCard,.card,.hudSection){padding:20px;background:var(--surface);border:0;border-radius:16px;box-shadow:none;
+      &::before{display:none}}
+    & :is(.dashCard,.dashCard .dashCard) .dashCard{padding:14px 0;background:none}
+    & .hudSection{& h3{margin:0 0 8px;font-size:15px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text)} & ul{margin:0;padding-left:18px;color:var(--soft)}}
+    & .briefHero{padding:28px 30px;border:0;border-radius:20px;
+      background:radial-gradient(90% 150% at 100% 100%,color-mix(in srgb,var(--glacier) 22%,transparent),transparent 70%),var(--surface)}
+    & :is(.dashHeading,.memoryTitle,.briefHero) h2{font-size:clamp(23px,2.6vw,32px);font-weight:560;font-stretch:115%;letter-spacing:-.025em}
+    & .briefGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px;
+      & .dashCard{border:0!important}}
+    & .dashCard h3{font-size:15px;font-weight:600}
+    & .calendarDay{min-height:62px;background:var(--surface);border:1px solid transparent;border-radius:10px;
+      &.outside{background:none}
+      &.today{border-color:var(--accent)}
+      &.selected{background:var(--lift);border-color:transparent}}
+    & .memoryHero{padding:24px;background:var(--surface);border:0}
+    & .neuralGraph{max-width:680px;width:100%;height:auto}
+    & .newsGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px}
+    & .newsTile{padding:14px;background:var(--surface);border:0;border-radius:16px;
+      &:hover{background:var(--raised)}
+      &.leadStory{min-height:170px;background:var(--surface);
+        & h3{font-stretch:112%;font-weight:560;letter-spacing:-.02em}}}
+  }
+
+  /* Drawer and settings */
+  & #drawer{top:62px;right:14px;width:330px;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 60px #0009;
+    & #chips{display:grid;grid-template-columns:1fr 1fr;gap:4px;
+      & .chip{min-width:0;padding:9px 11px;border:0;border-radius:10px;font-size:13px;color:var(--soft);white-space:normal;
+        &:hover{background:var(--veil)}
+        &.active{background:var(--raised);color:var(--text)}}}}
+  & .drawerHead{font-size:15px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text)}
+  & .brainBtn{border:0;border-radius:9px;padding:6px 11px;font-size:13px;color:var(--soft);
+    &:hover{background:var(--veil)}
+    &.active{background:var(--accent);color:var(--accent-ink);font-weight:600}}
+  & .card h3{font-size:15px;letter-spacing:0;text-transform:none;color:var(--text)}
+  & #settings{padding:28px 32px;background:var(--surface);border:1px solid var(--line);border-radius:22px;
+    &::backdrop{background:#050912cc}
+    & h2{margin-top:0;font-size:28px;font-weight:580;font-stretch:118%;letter-spacing:-.025em;text-transform:none;color:var(--text)}
+    & fieldset{padding:14px 18px;border:1px solid var(--line);border-radius:14px}
+    & legend{font-size:15px;font-weight:600;color:var(--text)}
+    & :is(input[type=text],input[type=password],select){background:var(--field);border:1px solid var(--edge);border-radius:10px}
+    & :is(input[type=checkbox],input[type=range]){accent-color:var(--accent)}
+    & #saveSettings{border:0;background:var(--accent);color:var(--accent-ink);font-weight:620;
+      &:hover{background:#cfe2fb}}}
+  & #timerOverlay .timerCard,& .reminderCard,& .confirmCard,& #memoryPanel{background:var(--surface);border:1px solid var(--edge);border-radius:16px}
+  & .reminderCard{border-color:var(--accent)}
+  & .confirmYes{background:var(--accent);border:0;color:var(--accent-ink)}
 }
-body:not(.mini):not(.showcase)::after{display:none}
-body:not(.mini):not(.showcase) #starfield{opacity:.34}
-body:not(.mini):not(.showcase) #vignette{opacity:.45}
-body:not(.mini):not(.showcase) header{
-  height:59px;gap:12px;padding:8px 20px 8px 82px;background:#090e16;
-  border-bottom:1px solid #202e3b
-}
-body:not(.mini):not(.showcase) header::after{display:none}
-body:not(.mini):not(.showcase) .brand{gap:12px;letter-spacing:0;font-size:17px;font-weight:650;text-shadow:none}
-body:not(.mini):not(.showcase) .brandWord{letter-spacing:.28em}
-body:not(.mini):not(.showcase) .brand .dot{
-  width:29px;height:29px;position:relative;display:grid;place-items:center;
-  border:1px solid #649cb4;background:conic-gradient(from 25deg,#162d3d,#88ccd8 22%,#172b3b 42%,#08121c 75%,#73bfd2);
-  box-shadow:0 0 11px #4ba9d12c;transform:rotate(-18deg);border-radius:50%
-}
-body:not(.mini):not(.showcase) .brand .dot::after{content:"";width:20px;height:20px;border-radius:50%;background:#090e16;box-shadow:inset 0 0 0 1px #365268}
-.headerStatus{min-width:0;display:flex;align-items:center;gap:9px;overflow:hidden}
-body:not(.mini):not(.showcase) #onlinePill{border:none;background:none;letter-spacing:.06em;font-size:10px;padding:0;color:#a6b8bf;white-space:nowrap}
-body:not(.mini):not(.showcase) #onlinePill i{width:7px;height:7px;box-shadow:0 0 6px #49d9a8}
-body:not(.mini):not(.showcase) .headerStatus .badge{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-body:not(.mini):not(.showcase) #memoryBtn,
-body:not(.mini):not(.showcase) #menuBtn,
-body:not(.mini):not(.showcase) #settingsBtn{border-radius:8px;padding:8px 12px;font-size:12px;border-color:#26394a;background:#111b26;white-space:nowrap;box-shadow:none}
-body:not(.mini):not(.showcase) #memoryBtn:not(.live){color:#e4c28a;border-color:#5a4b35;background:#211c17}
-body:not(.mini):not(.showcase) #memoryBtn.live{color:#a7edd3;background:#10251f;border-color:#254c40}
-body:not(.mini):not(.showcase) #memoryBtn:hover,
-body:not(.mini):not(.showcase) #menuBtn:hover,
-body:not(.mini):not(.showcase) #settingsBtn:hover{background:#1b2c39}
-body:not(.mini):not(.showcase) main{
-  height:calc(100vh - 59px);padding:0;gap:0;justify-content:stretch
-}
-body:not(.mini):not(.showcase) #sideNav{
-  flex:0 0 192px;min-width:0;display:flex;flex-direction:column;gap:3px;
-  padding:22px 12px 14px;background:#0b111a;border-right:1px solid #1e2b37;
-  border-radius:0;margin:0;box-shadow:none;scrollbar-width:thin
-}
-body:not(.mini):not(.showcase) .navLabel{font-size:9px;letter-spacing:.13em;text-transform:uppercase;color:#697f92;padding:6px 11px 8px;white-space:nowrap;font-weight:650}
-body:not(.mini):not(.showcase) .navGroup{margin-top:11px}
-body:not(.mini):not(.showcase) .navItem{
-  flex-shrink:0;min-height:37px;width:100%;padding:9px 10px;gap:11px;position:relative;
-  border:1px solid transparent;border-radius:9px;color:#99acbd;font-size:13px;font-weight:500;
-  background:transparent;box-shadow:none
-}
-body:not(.mini):not(.showcase) .navItem svg{
-  stroke:currentColor;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;
-  width:18px;height:18px;flex-shrink:0;color:#8daabc
-}
-body:not(.mini):not(.showcase) .navItem:hover{color:#e4f2fa;background:#172330}
-body:not(.mini):not(.showcase) .navItem.active{
-  color:#e4f8ff;background:linear-gradient(90deg,#1d3746,#142633 86%);
-  border-color:#324d5e;box-shadow:inset 0 0 0 1px #ffffff04
-}
-body:not(.mini):not(.showcase) .navItem.active svg{color:#8ce5f4}
-body:not(.mini):not(.showcase) .navItem.active::before{display:block;position:absolute;content:"";left:0;top:8px;bottom:8px;width:2px;background:#85e7f7;border-radius:3px;box-shadow:none}
-body:not(.mini):not(.showcase) .navSpacer{min-height:12px}
-body:not(.mini):not(.showcase) .navFoot{padding:9px 10px;border-top:1px solid #263442;color:#7e92a5;font-size:10px}
-body:not(.mini):not(.showcase) #centre{
-  background:radial-gradient(ellipse at 49% 46%,#101e2d77,transparent 65%);min-width:0;
-  flex:1 1 0;padding:24px 24px 19px;max-width:none;position:relative;overflow:hidden
-}
-body:not(.mini):not(.showcase):not(.panel-open)[data-view="home"] #homeIntro{
-  display:block;text-align:left;width:100%;z-index:5;pointer-events:none;padding:6px 4px 0;flex:0 0 auto
-}
-#homeDate{font-size:11px;color:#7b9ab2;letter-spacing:.11em;text-transform:uppercase;margin:0 0 8px;font-weight:550}
-#homeGreeting{font-size:clamp(28px,3.2vw,45px);line-height:1.12;letter-spacing:-.045em;font-weight:520;margin:0;color:#eaf3fa}
-body:not(.mini):not(.showcase):not(.panel-open)[data-view="home"] #left{min-height:0;width:100%;flex:1 1 0}
-body:not(.mini):not(.showcase)[data-view="home"] #orbWrap{
-  padding:0;width:100%;height:100%;gap:11px;max-width:none
-}
-body:not(.mini):not(.showcase) #orbWrap:not(.art-failed) #blackHoleArt{
-  background:radial-gradient(ellipse 75% 65% at 53% 52%,#1d334b6e 0%,#101c2a22 54%,transparent 80%);
-  flex:1 1 0;min-height:0;overflow:hidden
-}
-body:not(.mini):not(.showcase)[data-view="home"] .horizonScene{width:min(134cqw,172cqh)}
-body:not(.mini):not(.showcase)[data-view="home"] #blackHoleArt .horizonScene img{
-  mask-image:radial-gradient(ellipse 52% 50% at center,#000 45%,#000e 64%,#0008 79%,transparent 99%);
-  -webkit-mask-image:radial-gradient(ellipse 52% 50% at center,#000 45%,#000e 64%,#0008 79%,transparent 99%);
-  object-fit:fill
-}
-body:not(.mini):not(.showcase) #orbState{
-  align-self:center;display:flex;align-items:center;justify-content:center;gap:7px;
-  font-size:10px;font-weight:600;letter-spacing:.14em;color:#a7cedc;text-shadow:none;margin:0;padding:0;min-height:15px
-}
-body:not(.mini):not(.showcase) #orbState::before{content:"";width:6px;height:6px;border-radius:50%;background:#74cbdd;box-shadow:0 0 8px #6fb9d8}
-body:not(.mini):not(.showcase) #orbWrap[data-state="listening"] #orbState::before{background:#7de3aa}
-body:not(.mini):not(.showcase) #talkRow{margin:0 0 3px}
-body:not(.mini):not(.showcase) #talkBtn{
-  background:#182d3a;border:1px solid #33586a;border-radius:999px;padding:9px 24px;
-  color:#d5f4fb;font-size:12px;font-weight:600;box-shadow:0 4px 14px #0004;letter-spacing:0
-}
-body:not(.mini):not(.showcase) #talkBtn:hover{background:#244858;border-color:#6cabbc}
-body:not(.mini):not(.showcase) #chatPanel{max-width:970px;padding:7px 0 0;min-height:0}
-body:not(.mini):not(.showcase) #composer{
-  background:#101a25;border:1px solid #344959;border-radius:13px;margin:0;
-  box-shadow:0 8px 24px #0004;padding:8px;gap:12px;min-height:57px
-}
-body:not(.mini):not(.showcase) #composer:focus-within{border-color:#6cbbd0;box-shadow:0 0 0 2px #73c3d41c}
-body:not(.mini):not(.showcase) #composerMic{background:#1c2a38;border-radius:9px;border:0;width:42px;height:39px;min-width:42px;color:#b1d5e5}
-body:not(.mini):not(.showcase) #composerMic:hover{background:#294659}
-body:not(.mini):not(.showcase) #input{min-width:0;font-size:14px;padding:10px 0}
-body:not(.mini):not(.showcase) #sendBtn{background:#8cdaea;color:#09222c;border:none;border-radius:9px;padding:10px 19px;font-size:13px;font-weight:700;box-shadow:none}
-body:not(.mini):not(.showcase) #sendBtn:hover{background:#b3f0fc}
-body:not(.mini):not(.showcase)[data-view="chat"] #orbWrap{height:clamp(106px,21vh,175px);width:260px;gap:5px}
-body:not(.mini):not(.showcase)[data-view="chat"] #talkBtn{padding:4px 17px}
-body:not(.mini):not(.showcase) #messages{padding:20px 10px;gap:17px}
-body:not(.mini):not(.showcase) .msg{opacity:1!important;line-height:1.7}
-body:not(.mini):not(.showcase) .msg.user{background:#1e3443;border:1px solid #2e4554;border-radius:15px 15px 4px 15px}
-body:not(.mini):not(.showcase) .msg.jarvis{color:#e0e9f1;padding:2px 6px}
-body:not(.mini):not(.showcase) #rail{
-  flex:0 0 258px;display:flex;flex-direction:column;padding:23px 15px 18px;gap:12px;
-  background:#0b1119;border-left:1px solid #202e3b;overflow-y:auto
-}
-body:not(.mini):not(.showcase) .railHead{font-size:10px;text-transform:uppercase;letter-spacing:.14em;color:#8ea8bb;padding:3px 4px 8px}
-body:not(.mini):not(.showcase) .railHead i{opacity:.6}
-body:not(.mini):not(.showcase) .railCard{
-  background:#111c28;border:1px solid #223443;border-radius:12px;padding:15px 14px;
-  box-shadow:none;flex-shrink:0
-}
-body:not(.mini):not(.showcase) .railCard h3{font-size:10px;font-weight:650;color:#8eb3c8;letter-spacing:.13em;margin-bottom:12px}
-body:not(.mini):not(.showcase) .railCard.railClickable:hover{border-color:#466575;background:#152331}
-body:not(.mini):not(.showcase) #todayCard{background:linear-gradient(140deg,#1a2e3e,#121d2b)}
-body:not(.mini):not(.showcase) .railToday{display:flex;flex-direction:column;gap:5px;font-size:12px}
-body:not(.mini):not(.showcase) .railToday strong{font-size:37px;line-height:1;letter-spacing:-.055em;font-weight:400;color:#eff8ff;text-shadow:none}
-body:not(.mini):not(.showcase) #railPriority{font-size:12px;color:#b9d8e6;border-top:1px solid #314657;padding-top:9px;margin-top:10px}
-body:not(.mini):not(.showcase) .railTemp{font-weight:400;font-size:34px;letter-spacing:-.04em}
-body:not(.mini):not(.showcase) .railNote{font-size:11px;color:#8ea2b6;line-height:1.5}
-body:not(.mini):not(.showcase) .statusLinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:9px}
-body:not(.mini):not(.showcase) .statusLink{background:#162632;border:1px solid #2b4353;border-radius:7px;font-size:11px;color:#a9c5d5;padding:8px 9px;margin:0}
-body:not(.mini):not(.showcase) .statusLink.briefingLink{grid-column:span 2;text-transform:none;font-weight:600;color:#d4eef5;background:#1c3947}
-body:not(.mini):not(.showcase) .statusLink:hover{background:#285265}
-body:not(.mini):not(.showcase) .railMore{border-color:#314a5c;background:#162835;border-radius:8px}
-body:not(.mini):not(.showcase).panel-open #rail{display:none}
-body:not(.mini):not(.showcase).panel-open #centre{padding:22px 30px 19px;background:#0a1018}
-body:not(.mini):not(.showcase) #panelView{
-  background:transparent;border:0;border-radius:0;box-shadow:none;animation:none;
-  padding:0 8px 18px;max-width:1120px;scrollbar-color:#325160 transparent
-}
-body:not(.mini):not(.showcase) .panelHead{
-  position:sticky;top:0;z-index:6;background:#0a1018;padding:12px 0 16px;
-  border-bottom:1px solid #2a3845;margin-bottom:19px;gap:12px
-}
-body:not(.mini):not(.showcase) #panelTitle{font-size:clamp(23px,3vw,34px);line-height:1.16;font-weight:520;letter-spacing:-.035em;text-transform:none;color:#edf5fb}
-body:not(.mini):not(.showcase) #panelBack,body:not(.mini):not(.showcase) #panelClose{border:1px solid #2c4051;border-radius:9px;background:#111d2a;color:#a9c2d3;padding:8px 12px;font-size:12px}
-body:not(.mini):not(.showcase) #panelBack:hover,body:not(.mini):not(.showcase) #panelClose:hover{background:#1d3445}
-body:not(.mini):not(.showcase) #panelBody{font-size:14px}
-body:not(.mini):not(.showcase) #panelBody :is(.dashCard,.chartCard,.bridgeSection,.agentCard,.modeCard,.approvalCard,.card){
-  background:#111c28;border:1px solid #253747;border-radius:13px;box-shadow:none
-}
-body:not(.mini):not(.showcase) #panelBody :is(.dashCard,.chartCard,.bridgeSection,.agentCard,.modeCard,.approvalCard,.card){padding:17px}
-body:not(.mini):not(.showcase) #panelBody .briefHero{background:radial-gradient(ellipse at 95% 0%,#294b5f,transparent 65%),#142433;border-color:#375061;border-radius:15px;padding:24px 26px}
-body:not(.mini):not(.showcase) #panelBody .briefGrid,
-body:not(.mini):not(.showcase) #panelBody .newsGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px}
-body:not(.mini):not(.showcase) #panelBody .dashCard h3{font-size:14px}
-body:not(.mini):not(.showcase) #panelBody :is(.dashButton,.brainBtn,.approvalBtn){border-radius:8px;color:#aec9d9;background:#152632;border:1px solid #304658}
-body:not(.mini):not(.showcase) #panelBody .dashButton.selected{background:#254b5e;color:#e0f7ff;border-color:#5f98b0}
-body:not(.mini):not(.showcase) #panelBody .memoryHero{background:radial-gradient(ellipse at 50% 70%,#1c3e51,#101e2b 62%);padding:24px}
-body:not(.mini):not(.showcase) #panelBody .neuralGraph{max-width:560px}
-body:not(.mini):not(.showcase) #panelBody .calendarDay{min-height:62px;background:#101b27;border-color:#263b4b}
-body:not(.mini):not(.showcase) #panelBody .calendarDay.selected{background:#285364;border-color:#77c7dc}
-body:not(.mini):not(.showcase) #panelBody .calendarDay.today{border-color:#8ad7e9}
-body:not(.mini):not(.showcase) #panelBody .newsTile{background:#152331;border-color:#2b4051;border-radius:12px}
-body:not(.mini):not(.showcase) #panelBody .newsTile.leadStory{background:radial-gradient(ellipse at 95% 0%,#2b4a60,transparent 75%),#172c3c;min-height:170px}
-body:not(.mini):not(.showcase) #panelBody .hudSection{padding:16px;background:#101b27;border:1px solid #243747;border-radius:12px}
-body:not(.mini):not(.showcase) #panelBody .hudSection h3{font-size:12px;color:#9bc6da;letter-spacing:.08em;margin-top:0}
-body:not(.mini):not(.showcase) #drawer{top:64px;right:15px;background:#101b27;border-color:#365061;border-radius:13px;box-shadow:0 16px 50px #0008}
-body:not(.mini):not(.showcase) #drawer #chips{display:grid;grid-template-columns:1fr 1fr;gap:5px}
-body:not(.mini):not(.showcase) #drawer #chips .chip{font-size:12px;min-width:0;border-radius:8px;white-space:normal;padding:9px}
-body:not(.mini):not(.showcase) #settings{background:#101b27;border:1px solid #314656;border-radius:15px}
-body:not(.mini):not(.showcase) #settings h2{color:#e6edf5;font-size:22px;letter-spacing:-.03em;text-transform:none}
-body:not(.mini):not(.showcase) #settings fieldset{border-color:#283c4c;border-radius:11px}
-body:not(.mini):not(.showcase) #settings :is(input[type=text],input[type=password],select){background:#0b141f;border-color:#324758;border-radius:8px}
-body:not(.mini):not(.showcase) #settings button{border-radius:8px;background:#1a2e3e;border-color:#354f62}
-body:not(.mini):not(.showcase) #settings #saveSettings{background:#8dd9e9;color:#09222c;font-weight:650}
-@media(min-width:1450px){
-  body:not(.mini):not(.showcase) #sideNav{flex-basis:218px;padding-left:17px;padding-right:17px}
-  body:not(.mini):not(.showcase) #rail{flex-basis:287px;padding-left:19px;padding-right:19px}
-  body:not(.mini):not(.showcase) #centre{padding-left:34px;padding-right:34px}
+
+/* Controls, everywhere. Gold is for the one main action; the rest stay quiet. */
+.dashButton,.brainBtn,.approvalBtn,.verdictExplain,.railMore,.row button,.demoRow button,.confirmRow button,.timerControls button,.reminderActions button,#settings button,#memoryPanel button,#memoryOrbitSummary,#openingMusicRetry,.hqBtn{
+  padding:8px 14px;border:1px solid transparent;border-radius:10px;background:var(--raised);color:var(--text);font-size:13px;font-weight:520;letter-spacing:0;transition:background .15s}
+:is(.dashButton,.approvalBtn,.verdictExplain,.railMore,.row button,.demoRow button,.confirmRow button,.timerControls button,.reminderActions button,#settings button,#memoryPanel button,#memoryOrbitSummary,#openingMusicRetry):hover{background:var(--lift);color:var(--text)}
+.dashCard .dashButton,.briefHero .dashButton{background:var(--lift)}
+.dashCard .dashButton:hover,.briefHero .dashButton:hover{background:#2e4062}
+.dashButton.selected{background:var(--lift);color:var(--text);box-shadow:inset 0 0 0 1px var(--accent)}
+.dashButton.primary,.dashButton[type=submit],.verdictExplain{background:var(--accent);color:var(--accent-ink);font-weight:620;box-shadow:none}
+.dashButton.primary:hover,.dashButton[type=submit]:hover,.verdictExplain:hover{background:#cfe2fb;color:var(--accent-ink)}
+.dashButton.quiet{background:none;color:var(--muted)}.dashButton.quiet:hover{background:var(--veil);color:var(--text)}
+.dashInput{padding:10px 12px;border:1px solid var(--edge);border-radius:10px;background:var(--field);color:var(--text)}
+.dashInput::placeholder{color:var(--muted)}
+.dashButton:focus-visible,.dashInput:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input:is([type=checkbox],[type=radio]){accent-color:var(--accent)}
+.dashEyebrow{font-size:13px;letter-spacing:0;text-transform:none;color:var(--muted)}
+.dashMeta{font-size:12px;color:var(--muted)}
+.dashDetails summary,.healthDetails summary{color:var(--soft);cursor:pointer}
+.eventTime,.newsSource{color:var(--accent);font-size:12px;letter-spacing:0;text-transform:none}
+.dashCount{background:var(--veil);color:var(--soft)}
+.neuralLegend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 20px;max-width:680px;margin:0 auto}
+.neuralLegendItem{display:flex;align-items:center;gap:9px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:13px;color:var(--soft)}
+.neuralLegendItem i{display:block;width:8px;height:8px;border-radius:50%;flex:none}
+.neuralLegendItem strong{margin-left:auto;color:var(--text);font-size:15px;font-weight:560}
+#memoryOrbitSummary[hidden],#openingMusicRetry[hidden],body:is(.mini,.showcase) :is(#memoryOrbitSummary,#openingMusicRetry),body[data-view="chat"] #memoryOrbitSummary{display:none!important}
+#horizonOrbit{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+
+@media(min-width:1500px){
+  body:not(.mini):not(.showcase){& #sideNav{flex-basis:224px;padding-inline:16px} & #rail{flex-basis:300px} & #centre,&.panel-open #centre{padding-inline:44px}}
 }
 @media(max-width:1180px){
-  body:not(.mini):not(.showcase) #sideNav{flex-basis:165px;padding:18px 9px 12px}
-  body:not(.mini):not(.showcase) #rail{flex-basis:221px;padding:18px 11px 12px}
-  body:not(.mini):not(.showcase) #centre{padding:20px 18px 16px}
-  .headerStatus #contextBadge,.headerStatus #costBadge{display:none}
+  body:not(.mini):not(.showcase){& #sideNav{flex-basis:178px;padding-inline:9px} & #rail{flex-basis:236px;padding-inline:16px} & #centre,&.panel-open #centre{padding-inline:22px}}
+  .headerStatus :is(#contextBadge,#costBadge){display:none}
 }
-@media(max-width:1050px){
-  body:not(.mini):not(.showcase) #rail{display:none}
-  body:not(.mini):not(.showcase) #centre{padding:22px 25px 17px}
-  body:not(.mini):not(.showcase) #sideNav{flex-basis:177px}
-}
+@media(max-width:1050px){body:not(.mini):not(.showcase) #rail{display:none}}
 @media(max-width:930px){
-  body:not(.mini):not(.showcase) header{gap:8px;padding-right:12px;padding-left:78px}
-  .headerStatus .badge{display:none}
-  body:not(.mini):not(.showcase) #sideNav{flex-basis:152px;padding:15px 7px}
-  body:not(.mini):not(.showcase) .navItem{font-size:12px;padding:8px 7px;gap:8px}
-  body:not(.mini):not(.showcase) #centre{padding:16px 15px 13px}
-  body:not(.mini):not(.showcase).panel-open #centre{padding:14px 18px}
+  body:not(.mini):not(.showcase){& #sideNav{display:flex;flex-basis:160px} & .navItem{font-size:13px;gap:9px} & .headerStatus .badge{display:none}}
+  .neuralLegend{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-height:725px){
-  body:not(.mini):not(.showcase) #sideNav{padding-top:10px;padding-bottom:8px;gap:1px}
-  body:not(.mini):not(.showcase) .navGroup{margin-top:5px}
-  body:not(.mini):not(.showcase) .navItem{min-height:33px;padding-top:6px;padding-bottom:6px}
-  body:not(.mini):not(.showcase) .navLabel{padding-top:3px;padding-bottom:5px}
-  body:not(.mini):not(.showcase) #homeGreeting{font-size:33px}
-  body:not(.mini):not(.showcase) #centre{padding-top:14px;padding-bottom:12px}
-  body:not(.mini):not(.showcase)[data-view="home"] #orbWrap{gap:7px}
+  body:not(.mini):not(.showcase){& #sideNav{padding-block:10px 8px;gap:0} & .navItem{min-height:33px;padding-block:6px} & .navGroup{margin-top:8px} & #homeGreeting{font-size:32px} & #centre{padding-top:16px}}
 }
 
-
-body:not(.mini):not(.showcase){--bg:#000;--panel:#0b0c0e;--line:#262b30;--muted:#9a9fa7;--surface:#090a0b;--surface-raised:#101113;background:#000}
-body:not(.mini):not(.showcase) #starfield{opacity:.13}
-body:not(.mini):not(.showcase) #vignette{display:none}
-body:not(.mini):not(.showcase) header{background:#050506;border-color:#232528}
-body:not(.mini):not(.showcase) #sideNav,
-body:not(.mini):not(.showcase) #rail{background:#070809;border-color:#232528}
-body:not(.mini):not(.showcase) #centre,
-body:not(.mini):not(.showcase).panel-open #centre{background:#000}
-body:not(.mini):not(.showcase) #orbWrap:not(.art-failed) #blackHoleArt,
-body:not(.mini):not(.showcase) #orbWrap[data-state="thinking"] #blackHoleArt,
-body:not(.mini):not(.showcase) #orbWrap[data-state="speaking"] #blackHoleArt{
-  display:block;position:relative;min-height:0;min-width:0;flex:1 1 0;width:100%;height:auto;
-  background:transparent;overflow:hidden;container-type:normal;
-}
-#horizonOrbit{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:1}
-body:not(.mini):not(.showcase) #orbWrap:not(.art-failed) #horizonOrbit{opacity:1}
-#memoryOrbitSummary,#openingMusicRetry{flex:0 0 auto;color:#a8b7c0;font-size:11px;letter-spacing:.04em;border:1px solid #252b2e;border-radius:20px;padding:5px 12px;background:#08090a}
-#memoryOrbitSummary:hover,#openingMusicRetry:hover{border-color:#8399aa;color:#e5edf0}
-#memoryOrbitSummary[hidden],#openingMusicRetry[hidden],body.mini #memoryOrbitSummary,body.showcase #memoryOrbitSummary,body.mini #openingMusicRetry,body.showcase #openingMusicRetry,body[data-view="chat"] #memoryOrbitSummary{display:none!important}
-body:not(.mini):not(.showcase) .navItem.active{background:#141719;border-color:#353b41;color:#f1f3f5}
-body:not(.mini):not(.showcase) .navItem:hover{background:#111316}
-body:not(.mini):not(.showcase) .brand .dot::after{background:#000}
-body:not(.mini):not(.showcase) #memoryBtn,
-body:not(.mini):not(.showcase) #menuBtn,
-body:not(.mini):not(.showcase) #settingsBtn{background:#0e1012;border-color:#2b3034}
-body:not(.mini):not(.showcase) #memoryBtn.live{background:#0b1711;border-color:#254535}
-body:not(.mini):not(.showcase) #memoryBtn:not(.live){background:#211b12;border-color:#5a4b35}
-body:not(.mini):not(.showcase) #composer{background:#0d0e10;border-color:#30363d;box-shadow:none}
-body:not(.mini):not(.showcase) #composerMic,
-body:not(.mini):not(.showcase) #talkBtn{background:#151719;border-color:#31373d}
-body:not(.mini):not(.showcase) #sendBtn{background:#e5ecf0;color:#101419}
-body:not(.mini):not(.showcase) .msg.user{background:#141719;border-color:#2d3338}
-body:not(.mini):not(.showcase) .railCard,
-body:not(.mini):not(.showcase) #todayCard{background:#0c0e10;border-color:#252a2e}
-body:not(.mini):not(.showcase) .railCard.railClickable:hover{background:#141719;border-color:#3c454d}
-body:not(.mini):not(.showcase) .statusLink,
-body:not(.mini):not(.showcase) .statusLink.briefingLink,
-body:not(.mini):not(.showcase) .railMore{background:#141719;border-color:#30363b}
-body:not(.mini):not(.showcase) .statusLink:hover{background:#1b2227}
-body:not(.mini):not(.showcase) .panelHead{background:#000;border-color:#282b2f}
-body:not(.mini):not(.showcase) #panelBack,
-body:not(.mini):not(.showcase) #panelClose,
-body:not(.mini):not(.showcase) #panelBody :is(.dashCard,.chartCard,.bridgeSection,.agentCard,.modeCard,.approvalCard,.card,.hudSection),
-body:not(.mini):not(.showcase) #panelBody :is(.briefHero,.memoryHero,.newsTile,.newsTile.leadStory,.calendarDay){background:#0a0b0d;border-color:#282d31}
-body:not(.mini):not(.showcase) #panelBody :is(.dashButton,.brainBtn,.approvalBtn,.dashInput){background:#121416;border-color:#353b40}
-body:not(.mini):not(.showcase) #panelBody :is(.dashButton.selected,.calendarDay.selected){background:#1d2b30;border-color:#7bb5c3}
-body:not(.mini):not(.showcase) #panelBody .memoryHero{background:#050607}
-body:not(.mini):not(.showcase) #panelBody .neuralGraph{max-width:680px;width:100%;height:auto}
-.neuralLegend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;max-width:680px;margin:0 auto}
-.neuralLegendItem{display:flex;align-items:center;gap:8px;background:#0d0f11;border:1px solid #282d31;border-radius:8px;padding:10px;font-size:12px;color:#aeb9c4}
-.neuralLegendItem i{display:block;width:7px;height:7px;border-radius:50%;flex:none}
-.neuralLegendItem strong{margin-left:auto;color:#e8edf1;font-size:15px;font-weight:500}
-body:not(.mini):not(.showcase) #drawer,
-body:not(.mini):not(.showcase) #settings{background:#0a0b0d;border-color:#303438}
-body:not(.mini):not(.showcase) #settings fieldset{border-color:#2a2d31}
-body:not(.mini):not(.showcase) #settings :is(input[type=text],input[type=password],select),
-body:not(.mini):not(.showcase) #settings button{background:#121416;border-color:#33383c}
-body:not(.mini):not(.showcase) #settings #saveSettings{background:#e1e9ed;color:#111419}
-@media(max-width:900px){.neuralLegend{grid-template-columns:repeat(2,minmax(0,1fr))}}
-
-
-body:not(.mini):not(.showcase) #homeGreeting{font-family:"Baskerville","Georgia",serif;font-size:clamp(34px,4vw,55px);font-weight:400;letter-spacing:-.035em;color:#e4e0d9;text-shadow:none}
-body:not(.mini):not(.showcase) #homeDate{font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;font-size:10px;font-weight:450;letter-spacing:.18em;color:#99a5ad}
-body:not(.mini):not(.showcase)[data-view="home"] #horizonOrbit{object-fit:contain}
-body:not(.mini):not(.showcase)[data-view="home"] #blackHoleArt{margin-top:-6px}
-.missionGoals{margin:0 0 18px}
-.missionHead{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 10px}
-.missionHead h2{margin:0;color:#e8e5de;font-family:"Baskerville",Georgia,serif;font-size:27px;font-weight:400}
-.missionHead span{font-size:10px;color:#929ca2}
-.missionGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
-.missionCard{position:relative;min-width:0;isolation:isolate;border:1px solid #293033;border-radius:12px;overflow:hidden;background:#080b0f}
-.missionArt{display:block;width:100%;height:auto;aspect-ratio:5/2}
-.missionCaption{position:absolute;inset:auto 0 0;padding:16px 18px;background:linear-gradient(transparent,#070a0dd9 48%,#070a0d);pointer-events:none}
-.missionCaption h3{margin:0 0 3px;color:#e7e8e6;font-size:20px;letter-spacing:-.03em;font-family:"Baskerville",Georgia,serif;font-weight:400}
-.missionCaption p{color:#bac2c8;font-size:11px;margin:0;letter-spacing:.035em}
-body:not(.mini):not(.showcase) #panelBody .verdictCard{background:#0b0d0e;border:1px solid #2d3335;border-left:3px solid #96a4a8;border-radius:12px;padding:17px;margin:0 0 16px;box-shadow:none}
-body:not(.mini):not(.showcase) #panelBody .verdictCard.verdict-rest{border-left-color:#d6aa78}
-body:not(.mini):not(.showcase) #panelBody .verdictHeadline{font-size:20px;font-weight:450;color:#e6e9e9;letter-spacing:-.025em}
-body:not(.mini):not(.showcase) #panelBody .verdictLines{color:#bbc3c9;line-height:1.65;font-size:12px;margin:9px 0}
-body:not(.mini):not(.showcase) #panelBody .verdictExplain{background:#151919;border:1px solid #424e50;color:#d9e2e4;border-radius:7px;box-shadow:none}
-body:not(.mini):not(.showcase) #panelBody .healthGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin:0 0 12px}
-body:not(.mini):not(.showcase) #panelBody .healthCard{background:#0b0d0e;border:1px solid #282e32;border-radius:11px;box-shadow:none;padding:14px;min-width:0}
-body:not(.mini):not(.showcase) #panelBody .healthCardHead{font-size:10px;color:#a0adb5;letter-spacing:.08em}
-body:not(.mini):not(.showcase) #panelBody .healthCardHead strong{color:#ecf0f1;font-size:19px;font-weight:500}
-.healthDetails{font-size:11px;color:#9da9b1;background:#0a0c0e;border:1px solid #262b2e;border-radius:9px;padding:9px 12px;margin:8px 0}
-.healthDetails summary{cursor:pointer;color:#bdc9ce}
-.healthDetails ul{padding-left:17px;line-height:1.6}
-@media(max-width:850px){.missionGrid{grid-template-columns:1fr}}
+/* Waking up, once a day (awaken.js): only JARVIS, then everything else. */
+body.awakening :is(header,#sideNav,#rail,#homeIntro,#voidMode,#orbState,#caption,#talkRow,#chatPanel,#missionDock){opacity:0!important;pointer-events:none}
+body.awakening{cursor:default;background:#010206}
+body.awakening #space{animation:spaceIn 4.4s ease-in both}
+body.awake :is(header,#sideNav,#rail,#homeIntro,#voidMode,#orbState,#talkRow,#chatPanel){animation:roomIn 1.1s ease-out both}
+@keyframes spaceIn{0%,25%{opacity:0}}
+@keyframes roomIn{0%{opacity:0}}

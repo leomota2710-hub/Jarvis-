@@ -1,13 +1,69 @@
 # Histórico de versões
 
-## v0.38.2 — candidata, 25/12/2026
+## v0.41.0 — 25/12/2026
+
+Reúne quatro trabalhos em uma versão, na `main` desde 25/12/2026: o novo design, a segurança da v0.38.2, a conversa
+natural da v0.39.0 e a memória da última entrega dos agentes.
+
+- A leitura de pedidos pelo Claude Haiku e o microfone aberto durante a fala respeitam a
+  autorização única do chat. A transcrição de uma interrupção entra no medidor de custos.
+- Uma ordem que o JARVIS interpretou respeita a pausa e o teto antes de mostrar o cartão.
+- A última entrega do mesmo agente ou equipe (até 3 dias) volta a acompanhar uma nova ordem: "deixe
+  mais curto" funciona. O filtro recusa buscas que repitam trechos dela.
+- O diagnóstico da v0.38.2 usa o novo visual.
+
+## v0.40.1 — 24/12/2026
+
+Ajustes depois do primeiro teste do fundador, no mesmo pull request da v0.40.0.
+
+- **Tela inicial no espaço:** fundo quase preto, desenhado uma vez e parado. Em Settings, "Home
+  background" troca entre Orbit (padrão), Galaxy e Moon.
+- **JARVIS acorda:** na primeira abertura do dia, o núcleo se forma no escuro por cerca de cinco
+  segundos e depois vem o briefing. Qualquer tecla ou clique pula. Com movimento reduzido no
+  macOS, não aparece.
+- **Dourado só no JARVIS:** núcleo, botão de falar, respostas, a sede dos agentes e a bandeira das
+  metas concluídas. Botões, gráficos, globo e memória passaram para azul-gelo.
+- **Gráficos de Health:** anéis do dia, Body Battery e frequência cardíaca ao longo do dia, fases
+  do sono com a faixa ideal, HRV com a faixa equilibrada, tempo nas zonas e a semana.
+
+## v0.40.0 — 24/12/2026
+
+- **Nova identidade no app inteiro:** azul da hora azul, dourado para o JARVIS e para a ação
+  principal, azul-gelo para os dados. Uma só família de letras (Mona Sans, incluída no app) e
+  botões, campos, menu e painéis refeitos.
+- **Tela inicial:** o núcleo neural fica acima de uma serra. A luz no horizonte muda com a hora
+  do dia, sem animação.
+- **Health · Garmin:** abre com a decisão do dia ao lado de uma montanha acesa até o nível da
+  Body Battery. Os gráficos estão agrupados em recuperação, treino e energia, com valores ao
+  passar o mouse e a tabela da semana.
+- **Legacy:** as metas formam uma cordilheira em ordem de prazo. A prioridade é a altura do pico,
+  as etapas são o caminho, e a parte dourada é o que você marcou como feito.
+- **Mudou de lugar:** o Legacy tem quatro abas (metas, sobre você, construção do JARVIS e canal).
+  Em Health, o cartão da montanha virou um mapa de relevo e foi para o fim da página.
+- **Modos Mini e Showcase:** botões na nova paleta. No Showcase, a legenda não cobre mais o
+  botão de falar.
+
+## v0.38.2 — 25/12/2026
 
 - Missões e tarefas de agentes começam sozinhas dentro do teto mensal e perguntam acima dele (escolha do fundador); pausa persistente e tetos diário/mensal estimados de agentes. Reservas de consultas ficam registradas antes do envio; falhas incertas não repetem automaticamente.
 - Agentes pesquisam na web com a Ficha ligada, com filtro de dados pessoais, e recebem projetos e treinos, como na v0.38.1. Entregas antigas e itens de saúde e finanças de outras equipes deixam de seguir automaticamente.
 - Backups novos cifrados pelo armazenamento seguro do Mac, sem apagar cópias antigas; recuperação para novo arquivo, sem substituir a memória ativa.
 - Diagnóstico local e estimativa antes de chat; briefing automático com voz local, ligado por padrão como antes; transcrição contabilizada como custo desconhecido.
 - Revisão independente (Claude): a pausa alcança também as tarefas de agentes pedidas pelo chat; recusar um custo não envia mais a tarefa ao Muse; o chat pede autorização uma vez por abertura do app (escolha do fundador); nenhuma confirmação a cada frase da conversa por voz já autorizada; voz local gratuita não pede autorização; restos de cópia sem criptografia são apagados. Detalhes em HANDOFF.md.
-- Candidata a revisão, ainda sem teste real no Mac.
+
+## v0.39.0 — 24/12/2026
+
+- **Pedidos do seu jeito:** por texto ou voz, sem frase decorada, com gírias, erros de digitação e
+  sem acentos. Vale para painéis, notícias, briefing, lembretes, ações no Mac, ordens aos agentes
+  e entregas. Uma frase pode ter até três pedidos.
+- **Nada pago por engano:** só uma ordem clara ("Scout: ...", "pede pro Scout pesquisar ...")
+  começa direto. Se o pedido foi interpretado, um cartão mostra agente, tarefa e custo estimado e
+  espera o seu sim, que pode ser "pode sim" ou "manda ver".
+- **Interrupção:** fale por cima e o JARVIS para na hora, escuta, responde e retoma o que dizia, se
+  ainda fizer sentido. "Aham" não o interrompe, e "para" encerra. Vale para respostas faladas,
+  briefing e conversa ao vivo. Pode ser desligada em Settings.
+- **Conversa ao vivo:** abre também Entregas e Settings, e consulta ou para a missão dos agentes.
+- **Correção:** "põe as notícias na tela" abria o Spotify.
 
 ## v0.38.1 — 24/12/2026
 

@@ -9,14 +9,17 @@
 <link rel="stylesheet" href="neural-void.css">
 <link rel="stylesheet" href="observatory.css">
 <link rel="stylesheet" href="hq.css">
+<link rel="stylesheet" href="health.css">
+<link rel="stylesheet" href="legacy.css">
 </head>
 <body data-view="home">
+<script src="awaken.js"></script>
 
 <div id="starfield" aria-hidden="true"></div>
 <div id="vignette" aria-hidden="true"></div>
 <header>
-  <div class="brand"><span class="dot" aria-hidden="true"></span><span class="brandWord">JARVIS</span><span class="buildVersion">v0.38.2</span></div>
-  <div class="headerStatus"><span id="onlinePill" title="Jarvis status"><i aria-hidden="true"></i>ONLINE</span> <span id="modeBadge" class="badge">demo mode</span> <span id="contextBadge" class="badge" title="Vault context sent with your last message">context: —</span> <span id="costBadge" class="badge" title="Estimated chat API cost, all time / last reply">cost: —</span></div>
+  <div class="brand"><span class="dot" aria-hidden="true"></span><span class="brandWord">JARVIS</span><span class="buildVersion">v0.41.0</span></div>
+  <div class="headerStatus"><span id="onlinePill" title="Jarvis status"><i aria-hidden="true"></i>Online</span> <span id="modeBadge" class="badge">demo mode</span> <span id="contextBadge" class="badge" title="Vault context sent with your last message">context: —</span> <span id="costBadge" class="badge" title="Estimated chat API cost, all time / last reply">cost: —</span></div>
   <div class="headerSpacer"></div>
   <button class="chip" id="memoryBtn" title="Shared memory status" aria-expanded="false" aria-controls="memoryPanel">Memory: not connected</button>
   <button class="chip" id="menuBtn" aria-expanded="false" aria-controls="drawer" title="Menu: briefing, agents, brains, Mac health and more">Menu</button>
@@ -98,6 +101,7 @@
   </nav>
 
   <div id="centre">
+  <canvas id="space" aria-hidden="true"></canvas>
   <section id="missionDock" role="status" hidden></section>
   <div id="homeIntro"><p id="homeDate"></p><h1 id="homeGreeting">Good morning, sir.</h1></div>
   <section id="left">
@@ -112,7 +116,7 @@
       <button type="button" id="openingMusicRetry" hidden>Play opening music</button>
       <canvas id="particleCanvas" width="360" height="220" aria-hidden="true"></canvas>
       <div id="orb" class="idle"><div class="ring r1"></div><div class="ring r2"></div><div class="core"></div></div>
-      <div id="voidMode" aria-hidden="true">NEURAL CORE</div>
+      <div id="voidMode" aria-hidden="true">Neural core</div>
       <div id="orbState" aria-live="polite">Systems online</div>
       <div id="caption" aria-live="polite"></div>
       <div id="talkRow">
@@ -126,7 +130,7 @@
   
   <section id="panelView" hidden>
     <div class="panelHead">
-      <button type="button" id="panelBack" title="Back to chat">← Início</button>
+      <button type="button" id="panelBack" title="Back to chat">← Back</button>
       <h2 id="panelTitle">Jarvis</h2>
       <button type="button" id="panelClose" title="Close panel" aria-label="Close panel">✕</button>
     </div>
@@ -193,6 +197,7 @@
     cheapest brain for quick/personal messages, Claude for reasoning/writing/code, ChatGPT for review.
     Keys are encrypted on this Mac using the system secure storage, never in code or a repo.</p>
     <p id="credentialStatus" class="hint" role="status">Checking secure storage…</p>
+    <label>Home background <select id="homeSpace"><option value="orbit">Orbit</option><option value="galaxy">Galaxy</option><option value="moon">Moon</option></select></label>
     <label>Graphics performance <select id="performanceMode"><option value="auto">Auto (adaptive)</option><option value="eco">Eco (Intel)</option><option value="balanced">Balanced</option><option value="cinematic">Cinematic</option></select></label>
     <p id="performanceStatus" class="hint" role="status">Graphics: adaptive target</p>
     <label class="check"><input id="proactiveEnabled" type="checkbox" checked> Show automatic local daily priority (no paid calls)</label>
@@ -209,6 +214,7 @@
     <label class="check"><input type="checkbox" id="useVault" checked> Shared memory: include profile + briefing + agents + relevant note excerpts in every brain call</label>
     <label class="check"><input type="checkbox" id="writeMemory" checked> Shared memory: journal each conversation to Memory/journal/ (all brains read it)</label>
     <label class="check"><input type="checkbox" id="realtimeVoice" checked> Real-time voice (interruptible, can act in the app) — falls back to classic Talk if unavailable</label>
+    <label class="check"><input type="checkbox" id="interruptible" checked> Let me interrupt spoken replies — the microphone listens while JARVIS speaks; only what I say over him is sent for transcription</label>
     <label>Voice profile <select id="realtimeVoiceName"><option value="cedar">Cedar — Sovereign</option><option value="echo">Echo — Previous voice</option><option value="marin">Marin — Female, British accent</option><option value="coral">Coral — Female, British accent</option><option value="sage">Sage — Female, British accent</option><option value="shimmer">Shimmer — Female, British accent</option></select></label>
     <label class="check"><input type="checkbox" id="deepVoice" checked> Cinematic voice — deeper pitch on classic audio, male voices only (live voice uses its natural timbre)</label>
     <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (deep voice if available)</label>
@@ -317,6 +323,8 @@
   </form>
 </dialog>
 
+<script src="sky.js"></script>
+<script src="space.js"></script>
 <script src="username.js"></script>
 <script src="personality.js"></script>
 <script src="intelligence.js"></script>
@@ -326,6 +334,7 @@
 <script src="voice.js"></script>
 <script src="voice-depth.js"></script>
 <script src="identity.js"></script>
+<script src="bargein.js"></script>
 <script src="realtime.js"></script>
 <script src="changelog.js"></script>
 <script src="rituals.js"></script>
@@ -342,9 +351,11 @@
 <script src="reminders.js"></script>
 <script src="intents.js"></script>
 <script src="intentbrain.js"></script>
+<script src="understand.js"></script>
 <script src="timers.js"></script>
 <script src="training.js"></script>
 <script src="healthcharts.js"></script>
+<script src="health-ui.js"></script>
 <script src="markdown.js"></script>
 <script src="floating.js"></script>
 <script src="rail.js"></script>

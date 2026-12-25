@@ -4,7 +4,7 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 
 ## Fase 1: estabilidade (atual)
 
-- [ ] v0.38.2 (na `main` por autorização do fundador; faltam o teste no Mac e a revisão do ChatGPT): autorizações, pausa, tetos de agentes, backups cifrados e diagnóstico local.
+- [ ] v0.38.2 (na `main`, dentro da v0.41.0; o fundador relatou que tudo funciona no Mac, sem detalhar cada item): autorizações, pausa, tetos de agentes, backups cifrados e diagnóstico local.
 
 - [ ] v0.33.1: correções de memória, voz, custos e respostas (na `main`; o fundador relatou que tudo roda como esperado no Mac, sem detalhar cada item)
 - [ ] Atualizar o Electron 39, sem suporte desde maio de 2026, em pull request separado
@@ -16,11 +16,16 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 - [ ] v0.36.0: briefing do dia e lembretes (na `main`; falta confirmar cada item no Mac)
 - [ ] v0.37.0: briefing personalizado, Gmail, projetos e treinos (na `main`; falta confirmar cada item no Mac)
 
+- [ ] Reduzir os pedidos de autorização do app (em andamento, Claude)
+- [ ] Revisão independente das versões da `main` listadas em `HANDOFF.md` (ChatGPT)
+
 ## Próximas fases
 
 2. **Experiência cinematográfica:** demonstração de 60 segundos com notícias por voz.
    - [ ] v0.34.0: voz que age e notícias explicadas (na `main`; falta revisão e confirmar no Mac)
+   - [ ] v0.40.1: nova identidade visual, tela inicial no espaço, Health e Legacy redesenhadas (na `main`, dentro da v0.41.0; o fundador relatou que tudo funciona no Mac, sem detalhar cada item)
 3. **Voz e comunicação:** voz feminina britânica, conversa em tempo real e ativação por voz.
+   - [ ] v0.39.0: pedidos em linguagem natural e interrupção da fala (na `main`, dentro da v0.41.0; o fundador relatou que tudo funciona no Mac, sem detalhar cada item)
 4. **Aplicativo nativo para Mac:** ícone, abertura sem Terminal e atualizações simples.
 5. **Estúdio de conteúdo:** agentes de pesquisa, roteiro, edição e análise.
 6. **Autonomia avançada:** agentes coordenados, com supervisão humana.

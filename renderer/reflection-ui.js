@@ -7,7 +7,7 @@ function mount(root,opts){
  const today=global.JarvisDashboard.dateKey(new Date());
  let date=R.yesterday(),generation=0,busy=false;
  const title=e('div','reflectionHead'),status=e('p','dashMeta'),view=e('div','reflectionContent');
- title.append(e('div','dashEyebrow','REFLECTION'),e('h2','',l('Revisão diária','Daily review')),e('p','',l('O que ficou registrado, o que precisa de revisão e qual pode ser o próximo passo.','What was recorded, what needs review and what could come next.')));
+ title.append(e('div','dashEyebrow','Reflection'),e('h2','',l('Revisão diária','Daily review')),e('p','',l('O que ficou registrado, o que precisa de revisão e qual pode ser o próximo passo.','What was recorded, what needs review and what could come next.')));
  status.setAttribute('role','status');root.append(title,status,view);
  async function paint(){
   const gen=++generation;view.replaceChildren(e('p','dashMeta',l('Carregando revisão…','Loading review…')));

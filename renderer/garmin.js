@@ -129,6 +129,65 @@
       hrvMs: latestWith(d.hrv, ['lastNightAvg'], [1, 500])
     };
   }
+  const MS = [0, 86400000];
+  // "Local" timestamps carry the clock on the wall: read it as written.
+  function wallClock(v) {
+    if (typeof v === 'number' && Number.isFinite(v)) return new Date(v).toISOString().slice(11, 16);
+    const m = /T(\d\d:\d\d)/.exec(String(v || ''));
+    return m ? m[1] : '';
+  }
+  // Readings through one day, as [{ t: epoch ms, v }]. Columns are found by
+  // name, because Garmin describes them beside the rows.
+  function readings(rows, descriptors, indexKey, nameKey, wanted, range) {
+    if (!Array.isArray(rows)) return [];
+    const at = (re, fallback) => { const d = (Array.isArray(descriptors) ? descriptors : []).find(x => x && re.test(String(x[nameKey] || ''))); return d && Number.isInteger(d[indexKey]) ? d[indexKey] : fallback; };
+    const ti = at(/^timestamp/i, 0), vi = at(wanted, 1);
+    const stamp = v => typeof v === 'number' ? v : typeof v === 'string' ? Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(v) ? v : v + 'Z') : NaN;
+    return rows.filter(Array.isArray).map(r => ({ t: stamp(r[ti]), v: num(r[vi]) }))
+      .filter(p => Number.isFinite(p.t) && p.v !== null && p.v >= range[0] && p.v <= range[1]).sort((a, b) => a.t - b.t);
+  }
+  const heartReadings = d => readings(d && d.heartRateValues, d && d.heartRateValueDescriptors, 'index', 'key', /heart/i, [25, 240]);
+  const batteryReadings = d => readings(d && d.bodyBatteryValuesArray, d && d.bodyBatteryValueDescriptorDTOList,
+    'bodyBatteryValueDescriptorIndex', 'bodyBatteryValueDescriptorKey', /level/i, [0, 100]);
+  // Lower limits of zones 1 to 5: his running zones, else the general ones.
+  function zoneFloors(list, running) {
+    const rows = unwrapList(list).filter(z => z && typeof z === 'object');
+    const z = (running && rows.find(r => r.sport === 'RUNNING')) || rows.find(r => r.sport === 'DEFAULT') || rows[0];
+    const f = z ? [1,2,3,4,5].map(n => pick(z, ['zone' + n + 'Floor'], [30, 240])) : [];
+    return f.length === 5 && f.every((v, i) => v !== null && (!i || v > f[i - 1])) ? f : null;
+  }
+  // Seconds in each zone between two instants. Garmin has no zone times in
+  // this API, so they come from the readings of the day: an approximation.
+  function zoneSeconds(points, floors, from, to) {
+    if (!floors) return null;
+    const inside = points.filter(p => p.t >= from && p.t <= to), out = [0, 0, 0, 0, 0];
+    if (inside.length < 3) return null;
+    inside.forEach((p, i) => {
+      const next = i + 1 < inside.length ? inside[i + 1].t : to, zone = floors.filter(f => p.v >= f).length;
+      if (zone) out[zone - 1] += Math.min(300000, Math.max(0, next - p.t)) / 1000;
+    });
+    return out.some(Boolean) ? out : null;
+  }
+  // Optional detail of the day. Whatever fails is only noted: the charts
+  // that need it say so, and the rest of the page stays.
+  async function fetchDay(token, o, latestActivity, diagnostics) {
+    const now = o.now || Date.now(), today = isoDate(now), day = { date: today, heart: [], battery: [], floors: null, zones: null };
+    const read = async (name, path) => {
+      try { const r = await getJson(path, token, o.fetchFn); diagnostics.push(name + ': HTTP 200'); return r; }
+      catch (err) { diagnostics.push(name + ': ' + err.message); return null; }
+    };
+    const heartOf = date => read('heart ' + date, '/wellness-service/wellness/dailyHeartRate?date=' + date);
+    const start = String(latestActivity?.startTimeLocal || '').replace(' ', 'T'), on = start.slice(0, 10);
+    const [heart, battery, zones, other] = await Promise.all([heartOf(today),
+      read('battery today', '/wellness-service/wellness/bodyBattery/reports/daily?startDate=' + today + '&endDate=' + today + '&chunks=48'),
+      read('zones', '/biometric-service/heartRateZones/v2'), on && on !== today ? heartOf(on) : null]);
+    day.heart = heartReadings(heart); day.battery = batteryReadings(unwrapList(battery)[0]);
+    day.floors = zoneFloors(zones);
+    const from = Date.parse(start), secs = latestActivity?.duration;
+    if (Number.isFinite(from) && secs > 0) day.zones = zoneSeconds(on === today ? day.heart : heartReadings(other),
+      zoneFloors(zones, /running/.test(latestActivity.activityType?.typeKey || '')), from, from + secs * 1000);
+    return day;
+  }
   function sortedRows(payload) {
     return unwrapList(payload).filter(v => v && typeof v === 'object')
       .slice().sort((a,b) => String(a.calendarDate || a.date || '')
@@ -142,16 +201,29 @@
         steps: pick(r, ['movement.steps.value','movement.totalSteps','totalSteps','steps'], R.steps),
         restingHr: pick(r, ['heartRate.restingValue','heartRate.restingHeartRate','restingHeartRate'], [20,220]),
         stress: pick(r, ['stress.avgLevel','stress.averageStressLevel','averageStressLevel'], R.pct),
-        bodyBattery: pick(r, ['bodyBattery.latestValue','bodyBattery.endOfDayValue','bodyBattery.currentValue'], R.pct) })),
+        bodyBattery: pick(r, ['bodyBattery.latestValue','bodyBattery.endOfDayValue','bodyBattery.currentValue'], R.pct),
+        batteryLow: pick(r, ['bodyBattery.minValue'], R.pct), batteryHigh: pick(r, ['bodyBattery.maxValue'], R.pct),
+        charged: pick(r, ['bodyBattery.chargedValue'], R.pct), drained: pick(r, ['bodyBattery.drainedValue'], R.pct),
+        stepsGoal: pick(r, ['movement.steps.goal'], [1,1000000]),
+        moderate: pick(r, ['intensityMinutes.moderate'], [0,1440]), vigorous: pick(r, ['intensityMinutes.vigorous'], [0,1440]),
+        minutesGoal: pick(r, ['intensityMinutes.goal'], [1,10080]),
+        stressRest: pick(r, ['stress.restDurationInMillis'], MS), stressLow: pick(r, ['stress.lowStressDurationInMillis'], MS),
+        stressMedium: pick(r, ['stress.mediumStressDurationInMillis'], MS), stressHigh: pick(r, ['stress.highStressDurationInMillis'], MS) })),
       sleep: sortedRows(d.sleep).map(r => ({
         date: r.calendarDate || r.date || '',
         score: pick(r, ['sleepScores.overall.value','sleepScore','overallScore'], R.pct),
         seconds: pick(r, ['sleepTimeSeconds','totalSleepSeconds','durationSeconds'], R.secs),
         deep: pick(r, ['deepSleepSeconds'], [0,172800]), light: pick(r, ['lightSleepSeconds'], [0,172800]),
-        rem: pick(r, ['remSleepSeconds'], [0,172800]), awake: pick(r, ['awakeSleepSeconds'], [0,172800]) })),
+        rem: pick(r, ['remSleepSeconds'], [0,172800]), awake: pick(r, ['awakeSleepSeconds'], [0,172800]),
+        start: wallClock(r.sleepStartTimestampLocal), end: wallClock(r.sleepEndTimestampLocal),
+        ideal: Object.fromEntries([['deep','deepPercentage'],['light','lightPercentage'],['rem','remPercentage']].map(([k, name]) =>
+          [k, [pick(r, ['sleepScores.' + name + '.idealStartInSeconds'], [0,86400]), pick(r, ['sleepScores.' + name + '.idealEndInSeconds'], [1,86400])]])
+          .filter(([, v]) => v[0] !== null && v[1] !== null)) })),
       hrv: sortedRows(d.hrv).map(r => ({
         date: r.calendarDate || r.date || '',
-        hrv: pick(r, ['lastNightAvg'], [1,500]) }))
+        hrv: pick(r, ['lastNightAvg'], [1,500]), weekly: pick(r, ['weeklyAvg'], [1,500]),
+        status: typeof r.status === 'string' ? r.status : '', lowUpper: pick(r, ['baseline.lowUpper'], [1,500]),
+        balancedLow: pick(r, ['baseline.balancedLow'], [1,500]), balancedUpper: pick(r, ['baseline.balancedUpper'], [1,500]) }))
     };
   }
   function healthLines(summary, lang) {
@@ -222,10 +294,11 @@
     }));
     diagnostics.sort();
     const performance=o.performance?await fetchPerformance(token,o):null;
-    return { summary: summarise(data), series: series(data), data, diagnostics, performance };
+    const day=o.day?await fetchDay(token,o,performance?.latest,diagnostics):null;
+    return { summary: summarise(data), series: series(data), data, diagnostics, performance, day };
   }
   const api = { BASE, TOKEN_URL, KEY_PAGE, UNAVAILABLE, isoDate, endpoints,
-    obtainToken, getJson, summarise, healthLines, fetchHealth, unwrapList, series, performanceData, monday };
+    obtainToken, getJson, summarise, healthLines, fetchHealth, unwrapList, series, performanceData, monday, readings, zoneFloors, zoneSeconds };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisGarmin = api;
 })(typeof window !== 'undefined' ? window : globalThis);

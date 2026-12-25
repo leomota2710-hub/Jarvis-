@@ -1,12 +1,184 @@
 # Passagem de trabalho
 
+Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
+
+## Onde estamos (25/12/2026): comece por aqui
+
+**`main` é a v0.41.0**, pelo PR #9, com autorização do fundador. É a única versão de produção e a
+base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.38.2, commit `b2313a6`.
+
+### O que cada versão recente trouxe
+
+| Versão | Conteúdo | PR |
+| --- | --- | --- |
+| v0.41.0 | Reúne tudo abaixo; a última entrega do agente acompanha a nova ordem | #9 (inclui #8 e #11) |
+| v0.40.x | Novo design, tela inicial no espaço, animação de abertura, Health e Legacy refeitas | #9 |
+| v0.39.0 | Pedidos em linguagem natural e interrupção da fala | #8, dentro do #9 |
+| v0.38.2 | Pausa dos agentes, tetos, autorizações, cópias cifradas, diagnóstico | #10 |
+| v0.38.0 e v0.38.1 | Empresa de agentes e página Entregas | #7 |
+
+### O que foi testado
+
+- **Automático:** 120 testes, com `npm test`.
+- **Electron em Linux, com IA, voz, microfone e Garmin simulados:** telas, autorizações, pausa, teto,
+  leitura de pedidos e animação.
+- **No Mac:** em 25/12/2026 o fundador usou a v0.41.0 e relatou que tudo funciona, sem detalhar item
+  por item.
+- **Sem confirmação específica:** interrupção com eco dos alto-falantes, leituras do dia da Garmin
+  com chave real, recuperação de cópia cifrada, custo real e desempenho medido no Mac Intel.
+
+### Quem está com o quê
+
+| Trabalho | Responsável | Estado |
+| --- | --- | --- |
+| Reduzir os pedidos de autorização do app (pedido do fundador em 25/12/2026) | Claude | Começando. Não faça em paralelo |
+| Revisar as versões da `main` ainda sem revisão independente (lista abaixo) | ChatGPT | Livre para começar |
+
+O trabalho do Claude mexe nas perguntas ao usuário: `approveChat`, `approvedRoutedBrain`,
+`agentTaskBrain`, `speak`, `giveOrder` e `startQueued` em `renderer/app.js`, e pode alcançar
+`renderer/hq.js`, `agent-core-store.js` e `company-store.js`. Evite esses trechos até ele entrar.
+
+### Para não fazerem a mesma coisa
+
+1. Leia esta seção e a lista de pull requests abertos. Eles dizem o que está em andamento.
+2. Crie uma branch nova a partir da `main` atual. Não continue branches antigas.
+3. Abra um pull request em rascunho logo no início, com o que vai fazer e os arquivos que vai tocar.
+4. Se outro pull request aberto toca os mesmos trechos, combine com o fundador antes.
+5. Quem entrar em segundo lugar atualiza a partir da `main` e roda `npm test` outra vez.
+6. Ao terminar, atualize esta seção e o `CHANGELOG.md`. Só o fundador autoriza a entrada na `main`.
+
+### Falta revisão independente
+
+- **v0.33.1 a v0.38.1, v0.39.0, v0.40.x e v0.41.0:** feitas pelo Claude, sem revisão do ChatGPT.
+  Cada seção abaixo diz o que conferir. Comece pela v0.41.0 e pela v0.39.0.
+- **v0.38.2:** feita pelo ChatGPT e revisada pelo Claude. Falta o ChatGPT conferir as correções.
+
+## v0.41.0: uma versão só (Claude, 25/12/2026)
+
+**Situação:** na `main` desde 25/12/2026 (PR #9), com autorização do fundador, que a testou no Mac.
+Reúne a v0.38.2 (`b2313a6`), a conversa natural (PR #8, `437a62f`), a entrega anterior dos agentes
+(PR #11, `1c12411`) e o design (v0.40.1). O código é o do commit `1ab6ea0`; depois dele só mudaram documentos.
+
+As regras da v0.38.2 aplicadas à conversa natural estão na seção da v0.39.0, abaixo.
+
+## v0.40.1: ajustes do fundador sobre a v0.40.0 (Claude, 24/12/2026)
+
+Atualizada em 25/12/2026 com a `main` da v0.38.2 (`b2313a6`).
+
+**Situação:** na `main` desde 25/12/2026, dentro da v0.41.0 (PR #9). Falta revisão do ChatGPT.
+
+| Mudança | Motivo | Arquivos |
+| --- | --- | --- |
+| Tela inicial no espaço, três cenas | O fundo com serra não agradou | `renderer/space.js`, `renderer/command-center.css`, `renderer/index.html`, `renderer/app.js` |
+| Animação de abertura, uma vez por dia | Pedido do fundador | `renderer/awaken.js`, `renderer/horizon.js` |
+| Dourado só no JARVIS (`--gold`); o resto usa `--accent` | Pedido do fundador | todos os `.css`, `renderer/observatory.js`, `renderer/mission-ui.js`, `renderer/neural-void.js` |
+| Gráficos no estilo de um relógio esportivo | Pedido do fundador | `renderer/healthcharts.js`, `renderer/health.css`, `renderer/garmin.js` (`fetchDay`) |
+
+`assets/ridge-near.svg` saiu, porque só a tela inicial antiga usava. Nenhuma função foi retirada.
+
+- **Verificado:** `npm test`; Electron real em Linux com Garmin simulado, inclusive a animação, o
+  pulo por tecla e a passagem para o briefing.
+- **Limites:** a API pessoal da Garmin não traz as fases do sono minuto a minuto nem o tempo por
+  zona de cada atividade. O tempo por zona é calculado com as leituras de frequência do dia e
+  aparece como aproximado. Três leituras novas são opcionais: se a chave não permitir, o gráfico
+  avisa e o resto da página continua.
+- **Sem confirmação específica:** chave real da Garmin nas três leituras novas.
+- **Revisar:** `readings`, `zoneFloors` e `zoneSeconds` em `renderer/garmin.js`; a ordem entre
+  `JarvisAwaken.done` e o briefing em `renderer/app.js`.
+
+## v0.40.0: nova identidade visual (Claude, 24/12/2026)
+
+**Situação:** na `main` desde 25/12/2026, dentro da v0.41.0 (PR #9). Falta revisão do ChatGPT.
+**Base:** `main` em `8506d16` (v0.38.1).
+
+### O que mudou e por quê
+
+| Mudança | Motivo | Arquivos |
+| --- | --- | --- |
+| Paleta, letras, botões e estrutura em variáveis globais | Pedido do fundador | `renderer/styles.css`, `renderer/command-center.css`, `renderer/neural-void.css`, `renderer/observatory.css`, `renderer/hq.css`, `renderer/fonts/` |
+| Luz do horizonte conforme a hora | Vida sem custo de animação | `renderer/sky.js`, `renderer/assets/ridge-*.svg` |
+| Health redesenhada | Pedido do fundador | `renderer/health.css`, `renderer/health-ui.js`, `renderer/healthcharts.js`, `renderer/neural-void.js` (`mountain`, `lightLine`) |
+| Legacy redesenhada | Pedido do fundador | `renderer/legacy.css`, `renderer/strategy-ui.js`, `renderer/app.js` (`legacyPages`, `renderProjectsPanel`) |
+| Cartão alpino como mapa de relevo | A montanha passou para o topo de Health | `renderer/mission-ui.js` |
+
+Nenhuma função foi retirada e o banco de metas não mudou.
+
+### Verificação
+
+- `npm test` e o Electron real em Linux, com Garmin e metas simulados, em inglês e português,
+  de 900 x 640 a 1920 x 1080.
+- Uso de processador em Linux, sem placa de vídeo, medido por alguns segundos: menor que na
+  v0.38.1 nas telas inicial, Health e Legacy. Não substitui uma medição no Mac com Intel.
+- **Não verificado:** Mac, dados reais do Garmin, Modo Eco em uso prolongado.
+
+### O que a outra IA deve revisar
+
+- `order` e `climbed` em `strategy-ui.js`: quais metas entram na cordilheira (até sete) e quais
+  ficam na lista abaixo dela.
+- `legacyPages` em `app.js`: cada aba copia o `dataset.gen` do painel, que os módulos conferem
+  para não escrever em uma tela antiga.
+- Regras antigas de `styles.css` que agora só valem para os modos Mini e Showcase.
+
+## v0.39.0: conversa natural e interrupção (Claude, 24/12/2026)
+
+**Situação:** na `main` desde 25/12/2026, dentro da v0.41.0 (PR #9). Falta revisão do ChatGPT.
+**Base:** `main` em `b2313a6` (v0.38.2), incorporada em 25/12/2026.
+
+### O que mudou e por quê
+
+| Mudança | Motivo | Arquivos |
+| --- | --- | --- |
+| Entender pedidos pelo sentido | Pedido do fundador | `renderer/understand.js` (novo), `renderer/app.js`, `renderer/intents.js`, `renderer/intentbrain.js` |
+| Separar ordem clara de comentário | Missões são pagas | `renderer/company.js` (`parseOrder`, campo `sure`), `renderer/app.js` (`placeOrder`) |
+| Parar, ouvir, responder e retomar | Pedido do fundador | `renderer/bargein.js` (novo), `renderer/app.js`, `renderer/realtime.js` |
+| Novas ferramentas e regras da voz ao vivo | As duas mudanças acima | `renderer/voice-tools.js` |
+
+### Decisões para conhecer
+
+- **Ordem de leitura:** comandos fixos, depois `quick()` (local, grátis), depois uma chamada curta
+  ao Claude Haiku 5.5, que só pode escolher ações de uma lista. A resposta dele é validada como dado
+  não confiável. Se falhar ou passar de 6 segundos, a mensagem segue para a conversa.
+- **O que vai ao Haiku:** a mensagem, as duas falas anteriores (até 400 caracteres cada, sem
+  segredos) e os nomes dos agentes. Sem Claude, ou com outro cérebro escolhido, usa esse outro.
+- **Custo calculado, não medido:** cerca de US$ 0,0003 por mensagem que precise dessa leitura.
+- **Interrupção na voz clássica:** o microfone abre só enquanto uma resposta falada mais longa toca,
+  só com permissão já concedida e chave da OpenAI. O áudio é avaliado no Mac; só o trecho falado por
+  cima vai para transcrição. Exige cancelamento de eco, então não vale para a voz do macOS.
+- **Conversa ao vivo:** o áudio continua tocando depois de `response.done`. O estado agora segue
+  `output_audio_buffer.*`, e o modelo recebe o trecho provavelmente não ouvido (estimado pelo tempo).
+- **Própria voz:** uma transcrição que repete o que o JARVIS dizia é descartada, e ele continua.
+
+### Junto com as regras da v0.38.2
+
+- A leitura do pedido usa a mesma autorização do chat (`approveChat`), uma por abertura do app.
+  Recusada, os pedidos reconhecidos no Mac continuam e nada é enviado.
+- O cartão de ordem deduzida só aparece com teto mensal, sem pausa e com espaço no teto. Nos
+  outros casos vale o caminho da v0.38.2. "Para a missão" agora pausa todos os agentes.
+- Só se interrompe por voz onde uma chamada paga de voz ou o chat foi autorizado; os textos dessas
+  autorizações citam a transcrição do trecho, que entra na conta como custo desconhecido.
+- O briefing automático e os lembretes usam a voz do Mac e, por isso, não ouvem interrupções. O
+  briefing pedido pelo usuário, com a voz paga autorizada, ouve.
+- `needsBrain` e `classifyWithBrain` ficam em `intentbrain.js`, com testes, mas o app não os usa mais.
+
+### Limitações
+
+- Testado no Electron em Linux com Claude, voz, transcrição e microfone simulados. Não foram
+  testados voz real, eco dos alto-falantes do Mac nem a qualidade de leitura do Haiku.
+- Com fones Bluetooth, abrir o microfone pode reduzir a qualidade do som no macOS.
+- Uma TV ou outra pessoa falando perto pode interromper.
+
+### O que o ChatGPT precisa revisar
+
+1. `SYSTEM` em `renderer/understand.js`: comentário que vire ação, ou pedido que vire conversa.
+2. `WORK` em `renderer/company.js`: frases que ainda iniciem missão sem confirmação.
+3. `Ear` e `judge` em `renderer/bargein.js`: limiares e frases de parar e continuar.
+
 ## v0.38.2: revisão independente (Claude, 25/12/2026), para o ChatGPT revisar
 
 **Revisado:** commit `95b4322`, os 34 arquivos, sobre a `main` `8506d16`. Correções na mesma
 branch. Sem API paga, sem dados reais.
 
-**Situação:** o fundador autorizou a entrada na `main` em 25/12/2026. **Pendentes:** o teste dele
-em um Mac, ainda não relatado, e a revisão do ChatGPT sobre estas correções. A v0.38.1 fica na
+**Situação:** o fundador autorizou a entrada na `main` em 25/12/2026. **Pendente:** a revisão do ChatGPT sobre estas correções. A v0.38.1 fica na
 branch `backup/v0.38.1` (`8506d16`), que não deve ser apagada.
 
 ### Defeitos encontrados e corrigidos
@@ -18,7 +190,7 @@ branch `backup/v0.38.1` (`8506d16`), que não deve ser apagada.
 | Alta | Conversa por voz clássica abria uma janela a cada frase, apesar da autorização no início | A autorização da sessão vale até ela terminar | `renderer/app.js` |
 | Média | O briefing automático passou a desligado para quem nunca mexeu na opção | Volta ao padrão ligado; continua só com voz local, sem API paga | `renderer/app.js` |
 | Média | Voz local gratuita pedia autorização de voz paga, e recusar desligava a voz local | Não pergunta; se falhar, usa a voz do Mac, nunca a paga sem autorização | `renderer/app.js` |
-| Média | Com a busca desligada, os textos enviados ainda diziam que os agentes pesquisam na web; o diretor de Pesquisa rejeita o que não tem página aberta | Os textos acompanham a busca desligada | `renderer/commander.js` |
+| Média | Com a busca desligada, os textos enviados ainda diziam que os agentes pesquisam na web; o diretor de Pesquisa rejeita o que não tem página aberta | Resolvido com a volta da busca (veja as escolhas do fundador) | `renderer/commander.js` |
 | Média | Um 429 (recusado antes de processar) encerrava a missão inteira | Uma nova tentativa, com nova reserva; falhas incertas continuam sem repetição | `renderer/commander.js` |
 | Média | Uma queda durante a cópia deixava SQLite sem criptografia em `.snapshot-*` para sempre | Restos com mais de 10 minutos são apagados na cópia seguinte; cópias nunca | `memory-sealed.js` |
 | Baixa | Duas janelas seguidas por missão e por mensagem parecida com comando | Uma por missão; o chat pergunta uma vez por abertura do app | `renderer/app.js`, `renderer/hq.js`, `renderer/intentbrain.js` |
@@ -33,10 +205,11 @@ Substituem partes do `95b4322`. Os testes que fixavam a regra anterior foram aju
 | --- | --- | --- |
 | Busca na web com a Ficha ligada | Volta, com `Company.leaks` lendo a Ficha inteira, inclusive o que a missão não vê | `renderer/commander.js` |
 | Projetos e treinos | Voltam às missões, com a chave na Ficha | `company-store.js`, `renderer/company.js`, `renderer/hq.js` |
+| Entrega anterior | Volta a acompanhar a nova ordem do mesmo agente ou equipe (até 3 dias), e o filtro recusa buscas que repitam quatro palavras seguidas dela | `renderer/commander.js`, `renderer/app.js` |
 | Missões dentro do teto mensal | Começam sem perguntar, e a fila segue. Acima do teto, só com um sim explícito (`over`), e o limite da própria missão continua valendo | `agent-core-store.js`, `renderer/app.js`, `renderer/hq.js` |
 | Tarefas de agentes pelo chat | Mesmos tetos e pausa: `company-task-start` cobra a estimativa antes do envio e `company-task-finish` corrige depois | `company-store.js`, `renderer/app.js` |
 
-Mantido do `95b4322`: pausa persistente, reservas antes do envio, teto diário, saúde e finanças só na missão direta da equipe e entregas antigas sem anexar.
+Mantido do `95b4322`: pausa persistente, reservas antes do envio, teto diário e saúde e finanças só na missão direta da equipe.
 
 ### O que foi verificado
 
@@ -80,11 +253,9 @@ Base: main v0.38.1, commit 8506d16. Branch temporária para revisão; não é pr
 - Revisar impacto na voz, chat, abertura do briefing e fila. Não usar contas reais, chaves ou dados pessoais no CI.
 - Ainda falta testar Mac Intel, verificar tarifas de transcrição, universalizar controles de custo, revisar Electron e criar restauração ativa segura (incluindo preservação do ledger).
 
-Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
-
 ## v0.38.1: entregas à vista (Claude, 24/12/2026)
 
-**Situação:** no mesmo pull request da v0.38.0. O fundador testou a v0.38.0 no Mac: os agentes
+**Situação:** na `main` (`8506d16`), com autorização do fundador. O fundador testou a v0.38.0 no Mac: os agentes
 funcionam, mas o resultado ficava escondido. Ao fechar a área dos agentes, o app voltava à tela
 inicial, que não mostra o chat.
 
@@ -95,7 +266,7 @@ inicial, que não mostra o chat.
 
 ## v0.38.0: a empresa de agentes (Claude, 24/12/2026)
 
-**Situação:** em pull request. Aguarda teste no Mac, revisão do ChatGPT e autorização do fundador.
+**Situação:** na `main`, junto com a v0.38.1. O fundador testou missões reais no Mac. Falta a revisão do ChatGPT.
 **Base:** `main` em `6256c0d` (v0.37.0).
 
 ### O que mudou e por quê

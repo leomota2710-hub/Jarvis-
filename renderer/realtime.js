@@ -178,6 +178,11 @@
                    : [],
                  error: (r.status_details && r.status_details.error) || null };
       }
+      // Sent over WebRTC only: when his audio is really playing, which goes on
+      // after response.done because it is made faster than it is spoken.
+      case 'output_audio_buffer.started': return { kind: 'audio_started', responseId: ev.response_id };
+      case 'output_audio_buffer.stopped':
+      case 'output_audio_buffer.cleared': return { kind: 'audio_ended', responseId: ev.response_id };
       case 'error': return { kind: 'error', error: ev.error || {} };
       default: return { kind: 'other', type: ev.type };
     }
@@ -187,6 +192,7 @@
   // (interrupt_response:true races our explicit response.cancel).
   function isBenignCancelError(error) {
     const s = String((error && (error.code || error.message)) || '');
+    if (/already shorter than/i.test(s + ' ' + String((error && error.message) || ''))) return true; // cut where nothing was left to cut
     return /cancel/i.test(s) && /not.?active|no active|already|not found/i.test(s);
   }
 
@@ -233,7 +239,7 @@
       this._pc = null; this._dc = null; this._mic = null; this._audio = null;
       this._closed = true; this._connecting = false; this._fallbackSent = false; this._greetSent = false;
       this._activeResponseId = null; this._assistantItemId = null;
-      this._speakingSince = null; this._userPartial = ''; this._asstPartial = '';
+      this._speakingSince = null; this._playing = null; this._said = ''; this._speakingOver = false; this._userPartial = ''; this._asstPartial = '';
       this._attempt = 0;
       this._seenUserDone = new Set(); this._seenAsstDone = new Set();
       this._connectedAt = 0; this._flaps = 0; this._disconnectTimer = null;
@@ -509,20 +515,35 @@
     }
 
     interrupt() {
-      if (!this._activeResponseId && this.state !== 'speaking') return false;
+      const said = this._said, playing = this._playing;
+      if (!this._activeResponseId && this.state !== 'speaking' && !playing) return false;
+      const played = this._speakingSince == null ? 0 : Math.max(0, this._now() - this._speakingSince);
       if (this.state === 'speaking' && this._assistantItemId && this._speakingSince != null) {
         this._send({ type: 'conversation.item.truncate',
           item_id: this._assistantItemId, content_index: 0,
-          audio_end_ms: Math.max(0, this._now() - this._speakingSince) });
+          audio_end_ms: played });
       }
-      this._send(this._activeResponseId
-        ? { type: 'response.cancel', response_id: this._activeResponseId }
-        : { type: 'response.cancel' });
+      if (this._activeResponseId) this._send({ type: 'response.cancel', response_id: this._activeResponseId });
+      else if (!playing) this._send({ type: 'response.cancel' });
       if (this._audio) this._audio.muted = true; // clear buffered speech
-      this._activeResponseId = null; this._speakingSince = null;
-      this._asstPartial = '';
+      this._activeResponseId = null; this._speakingSince = null; this._playing = null;
+      this._asstPartial = ''; this._said = '';
+      if (said && this._speakingOver) {
+        let note = '';
+        try { note = this.opts.onInterrupted ? this.opts.onInterrupted(said, played) : ''; } catch {}
+        if (note) this._send(buildHistoryItems([{ role: 'system', content: note }])[0]);
+      }
       this._setState('listening');
       return true;
+    }
+
+    // The last input was not him: drop the reply to it and go on speaking.
+    carryOn(note) {
+      if (!this.connected) return;
+      const busy = !!this._activeResponseId;
+      this.interrupt();
+      this._send(buildHistoryItems([{ role: 'system', content: note }])[0]);
+      if (busy) this._replyQueued = true; else this._replyAfterTools();
     }
 
     sendText(text, opts) {
@@ -624,7 +645,7 @@
           if (p.phase === 'created') this._setState('listening');
           break;
         case 'speech_started':
-          this.interrupt(); // no-op unless Jarvis was speaking
+          this._speakingOver = true; this.interrupt(); this._speakingOver = false; // no-op unless Jarvis was speaking
           this._userPartial = '';
           this._userSpeaking = true; this._toolRounds = 0; this._replyQueued = false;
           this._setState('listening');
@@ -658,7 +679,7 @@
           this._userSpeaking = false; // the server answers his turn itself
           this._activeResponseId = p.responseId;
           this._assistantItemId = null;
-          this._asstPartial = ''; this._speakingSince = null;
+          this._asstPartial = ''; this._said = ''; this._speakingSince = null; this._playing = null;
           if (this._audio) this._audio.muted = false;
           if (this.state !== 'speaking') this._setState('thinking');
           break;
@@ -671,6 +692,7 @@
             if (dedupKey) this._seenAsstDone.add(dedupKey);
             const text = (p.text || this._asstPartial).trim();
             this._asstPartial = '';
+            if (this._speakingSince != null) this._said = text;
             if (text) {
               this._pushHistory({ role: 'assistant', content: text });
               this._call(this.opts.onAssistantTranscript, text,
@@ -678,7 +700,7 @@
             }
           } else {
             if (this._speakingSince == null) this._speakingSince = this._now();
-            this._asstPartial += p.delta;
+            this._asstPartial += p.delta; this._said = this._asstPartial;
             this._setState('speaking');
             this._call(this.opts.onAssistantTranscript, this._asstPartial,
               { delta: p.delta, done: false, itemId: p.itemId, responseId: p.responseId });
@@ -689,15 +711,26 @@
           if (p.usage) this._call(this.opts.onUsage, p.usage, this.model, costForUsage(this.model, p.usage));
           // Late end of a reply he already interrupted: a newer one is running.
           if (p.responseId && this._activeResponseId && p.responseId !== this._activeResponseId) break;
-          this._activeResponseId = null; this._speakingSince = null;
+          this._activeResponseId = null;
+          if (!this._playing) { this._speakingSince = null; this._said = ''; }
           if (p.error) {
             const e = new Error(p.error.message || 'Realtime response failed.');
             e.code = p.error.code; this._fail(e, false);
           }
           if (this._closed) break;
           if (p.calls.length) { this._runTools(p.calls); break; }
-          this._setState('listening');
+          if (!this._playing) this._setState('listening'); // otherwise he is still being heard
           if (this._replyQueued) { this._replyQueued = false; this._replyAfterTools(); }
+          break;
+        case 'audio_started':
+          this._playing = p.responseId || true; this._speakingSince = this._now();
+          if (!this._userSpeaking) this._setState('speaking');
+          break;
+        case 'audio_ended':
+          if (p.responseId && this._playing && this._playing !== true && this._playing !== p.responseId) break;
+          if (!this._playing) break;
+          this._playing = null;
+          if (!this._activeResponseId) { this._speakingSince = null; this._said = ''; if (this.state === 'speaking') this._setState('listening'); }
           break;
         case 'error': {
           if (isBenignCancelError(p.error)) break;
@@ -716,7 +749,7 @@
       try { if (this._dc) this._dc.close(); } catch {}
       try { if (this._pc) this._pc.close(); } catch {}
       this._dc = null; this._pc = null;
-      this._activeResponseId = null; this._speakingSince = null;
+      this._activeResponseId = null; this._speakingSince = null; this._playing = null; this._said = '';
       this._userSpeaking = false; this._replyQueued = false;
       if (this._audio) {
         this._audio.srcObject = null; this._audio.muted = false;

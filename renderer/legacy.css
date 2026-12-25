@@ -1,0 +1,97 @@
+/* Legacy. Goals as one mountain range, in order of deadline. */
+.legacyTabs{display:flex;gap:4px;margin:-6px 0 18px}
+.legacyTabs button{padding:8px 14px;border-radius:10px;font-size:14px;color:var(--muted)}
+.legacyTabs button:hover{background:var(--veil);color:var(--text)}
+.legacyTabs button[aria-selected=true]{background:var(--raised);color:var(--text);font-weight:600}
+.legacyPage[hidden]{display:none}
+.legacyStatus{min-height:20px;margin:10px 0;font-size:13px;color:var(--accent)}
+
+.legacyRange{position:relative;height:min(46vh,430px);min-height:330px;border-radius:22px;overflow:hidden;
+  background:linear-gradient(180deg,var(--surface) 8%,color-mix(in srgb,var(--sky-low) 62%,var(--surface)) 52%,color-mix(in srgb,var(--sky) 62%,var(--sky-low)) 88%)}
+.legacyRange::before{content:"";position:absolute;inset:auto 0 0;height:62%;-webkit-mask:url(assets/ridge-far.svg) bottom/100% 100% no-repeat;mask:url(assets/ridge-far.svg) bottom/100% 100% no-repeat;background:color-mix(in srgb,var(--sky-low) 62%,var(--surface))}
+.legacyRange::after{content:"";position:absolute;inset:auto 0 0;height:140px;background:linear-gradient(transparent,var(--deep) calc(100% - 62px));pointer-events:none}
+.rangeArt{position:absolute;inset:0;width:100%;height:calc(100% - 58px)}
+.peak .shade{fill:#0f1829}.peak .light{fill:#24334f}
+.peak .crest{fill:none;stroke:color-mix(in srgb,var(--sky) 60%,#fff);stroke-width:1.2;opacity:.5;vector-effect:non-scaling-stroke}
+.peak.paused{opacity:.62}
+.peak.chosen .light{fill:#33466b}.peak.chosen .crest{stroke:var(--accent);opacity:1;stroke-width:1.8}
+.route polyline{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.route .ahead{stroke:#c5d0e0;stroke-width:1.4;stroke-dasharray:2 6;opacity:.6}
+.route .climbed{stroke:var(--accent);stroke-width:3}
+.rangeNames{position:absolute;inset:0;z-index:1;display:grid}
+.rangeGoal{position:relative;display:block;height:100%;padding:0;text-align:center}
+.rangeGoal:focus-visible{outline-offset:-6px;border-radius:16px}
+/* Camps sit in the same box as the drawing: full height less the label strip. */
+.rangeGoal i{position:absolute;margin:-5px 0 0 -5px;width:10px;height:10px;border-radius:50%;background:var(--surface);border:1.5px solid #c5d0e0}
+.rangeGoal i.done{background:var(--accent);border-color:var(--accent)}
+.rangeGoal i.next{border-color:var(--accent)}
+.rangeGoal i.summit{left:50%;width:0;height:0;margin:0;border:0;border-radius:0;background:none}
+.rangeGoal i.summit.done::before{content:"";position:absolute;left:-1px;bottom:0;height:30px;border-left:2px solid var(--text)}
+.rangeGoal i.summit.done::after{content:"";position:absolute;left:1px;top:-30px;border-style:solid;border-width:7px 0 7px 19px;border-color:transparent transparent transparent var(--gold)}
+.rangeGoal i.summit.blocked::before{content:"!";position:absolute;left:-10px;bottom:7px;width:20px;height:20px;border-radius:50%;background:var(--ember);color:var(--accent-ink);font-size:13px;font-style:normal;font-weight:750;line-height:20px;text-align:center}
+.rangeText{position:absolute;inset:auto 8px 14px;z-index:2;display:flex;flex-direction:column;align-items:center;gap:1px}
+.rangeText strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:15px;font-weight:560;line-height:1.25;color:var(--text)}
+.rangeText small{font-size:13px;color:var(--soft)}
+.rangeGoal:hover strong,.rangeGoal.chosen strong{color:var(--accent)}
+.rangeInvite{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center}
+.legacyRange.empty .rangeArt{opacity:.55}.legacyRange.empty .route{display:none}
+.rangeInvite h3{margin:0;font-size:clamp(24px,3vw,36px);font-weight:580;font-stretch:118%;letter-spacing:-.025em}
+.rangeInvite p{margin:0 0 10px;color:var(--soft)}
+
+.legacyColumns{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:36px;margin:28px 0 20px;align-items:start}
+.legacyGoalHead{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
+.legacyGoal h3{margin:0 0 4px;font-size:clamp(24px,2.6vw,32px);line-height:1.12;font-weight:580;font-stretch:116%;letter-spacing:-.025em;overflow-wrap:anywhere}
+.legacyGoalHead p{margin:0;font-size:14px;color:var(--muted)}.legacyGoalHead p::first-letter{text-transform:uppercase}
+.legacyActs{display:flex;gap:4px;flex:none}
+.legacyBlock{display:flex;flex-direction:column;gap:2px;margin:20px 0 0;padding:14px 18px;border-radius:14px;background:color-mix(in srgb,var(--ember) 15%,var(--surface));overflow-wrap:anywhere}
+.legacyBlock strong{font-size:13px;font-weight:600;color:var(--ember)}
+.legacyStale{margin:14px 0 0;font-size:13px;color:var(--accent)}
+.climb{margin:22px 0 0;padding:0;list-style:none}
+.climb li{position:relative}
+.climb li:not(:last-child)::before{content:"";position:absolute;left:11px;top:30px;bottom:-14px;border-left:2px dotted var(--edge)}
+.climb li.done:not(:last-child)::before{border-left:2px solid var(--accent)}
+.climb label{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:start;gap:16px;padding:11px 0;cursor:pointer;font-size:15px;line-height:1.5}
+.climb input{appearance:none;width:24px;height:24px;margin:-1px 0 0;border:2px solid var(--edge);border-radius:50%;background:var(--ground);cursor:pointer;display:grid;place-items:center}
+.climb input:hover{border-color:var(--accent)}
+.climb input:checked{background:var(--accent);border-color:var(--accent)}
+.climb input:checked::before{content:"";width:9px;height:5px;margin-top:-3px;border:solid var(--accent-ink);border-width:0 0 2.4px 2.4px;transform:rotate(-45deg)}
+.climb li.done span{color:var(--muted)}
+.climb li.next input{border-color:var(--accent)}.climb li.next span{font-weight:600}
+.climb time{font-size:13px;color:var(--muted)}.climb time.late{color:var(--ember)}
+.legacySide{display:grid;gap:24px;justify-items:stretch}
+.legacySide h4,.legacyMore h4,.strategyForm h4{margin:0 0 8px;font-size:14px;font-weight:600}
+.legacyNext{padding:18px 20px;border-radius:16px;background:var(--raised)}
+.legacyNext h4{color:var(--accent)}
+.legacyNext button{padding:0;font-size:18px;line-height:1.35;font-weight:560;text-align:left}.legacyNext button:hover{color:var(--accent)}
+.legacyNext p{margin:6px 0 0;font-size:13px;color:var(--soft)}
+.legacyFacts{margin:0}.legacyFacts div{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+.legacyFacts dt{color:var(--soft)}.legacyFacts dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.legacyWeek button{display:grid;grid-template-columns:56px 1fr;gap:8px;width:100%;padding:6px 0;text-align:left;font-size:13px;color:var(--soft)}.legacyWeek button:hover{color:var(--text)}
+.legacyWeek time{color:var(--accent)}
+.legacyFrom{font-size:13px;color:var(--muted)}.legacyFrom .strategyField{margin:10px 0}
+.legacyMore{margin-top:34px}
+.legacyMore button{display:flex;justify-content:space-between;gap:16px;width:100%;padding:11px 0;border-bottom:1px solid var(--line);text-align:left}
+.legacyMore button:hover,.legacyMore .chosen{color:var(--accent)}.legacyMore small{color:var(--muted);white-space:nowrap}
+
+.strategyForm{display:grid;gap:14px;justify-items:start}.strategyForm>*{width:100%}.strategyForm>.dashButton{width:auto}.strategyForm h4{margin-top:10px}
+.strategyField{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:13px;color:var(--soft)}
+.strategyField .dashInput{width:100%;min-width:0;color-scheme:dark}
+.strategyFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.strategyMilestone{display:grid;grid-template-columns:auto minmax(0,1fr) 150px auto;align-items:end;gap:10px;margin-bottom:10px}
+.strategyMilestone>input{width:18px;height:18px;margin-bottom:11px}
+
+/* Building JARVIS */
+.buildLead{margin:0 0 18px;color:var(--soft)}
+.stageRow{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:16px;padding:14px 0;border-top:1px solid var(--line)}
+.stageDot{width:16px;height:16px;margin-top:3px;border:2px solid var(--edge);background:none;box-shadow:none}
+.stageRow.done .stageDot{background:var(--accent);border-color:var(--accent)}
+.stageRow.current .stageDot{background:none;border-color:var(--accent);box-shadow:inset 0 0 0 3px var(--ground),inset 0 0 0 9px var(--accent)}
+.stageRow .stageStatus,.stageRow.current .stageStatus{font-size:13px;letter-spacing:0;text-transform:none;color:var(--muted)}
+.stageRow.current .stageStatus{color:var(--accent)}
+.nextStep .who{font-size:13px;letter-spacing:0;text-transform:none;color:var(--accent)}
+.chartTitle{font-size:15px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text)}
+.chartNote{color:var(--muted)}.chartBig{fill:var(--text);font-weight:380}.chartSmall{fill:var(--muted)}
+.barTrack{background:var(--line)}
+.chartGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px;margin-bottom:24px}
+.oldSteps{margin-top:26px}.oldSteps .voidGoal{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);align-items:center;gap:16px;padding:8px 0;border-bottom:1px solid var(--line)}.oldSteps .voidGoal input{width:100%}.oldSteps strong{font-weight:500}
+@media(max-width:1000px){.legacyColumns{grid-template-columns:minmax(0,1fr)}.strategyMilestone{grid-template-columns:auto minmax(0,1fr) auto}.strategyMilestone .strategyField:nth-child(3){grid-column:2;grid-row:2}}
