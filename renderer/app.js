@@ -642,7 +642,7 @@ async function speak(text, force, turnOpts) {
     let systemOnly=turnOpts?.systemOnly===true;
     const inVoiceSession=classicStarting||voiceLoop.active; // approved when the session started
     const freeVoice=localVoiceSettings().enabled;
-    if(!systemOnly&&cloudKey&&!inVoiceSession&&!freeVoice){
+    if(!systemOnly&&cloudKey&&!inVoiceSession&&!freeVoice&&!(turnOpts?.chat&&chatApproved===chatScope())){
       const p=JarvisRealtime.PRICES[JarvisRealtime.MODELS[0]];
       systemOnly=!confirm('Use paid voice to read this text? Mini listed audio output: $'+p.audioOut+' per million audio tokens, plus text input. Actual total varies. Cancel uses the Mac system voice.');
     }
@@ -781,12 +781,8 @@ async function ask(text, opts) {
     const selected=JarvisBrain.chooseBrain(text,settings);
     // A running voice session was approved at its start: a dialog on every
     // sentence would end the hands-free conversation.
-    if(!selected.demo&&!opts?.approved&&!(opts?.voice&&voiceLoop.active)){
-      const cap=selected.provider==='anthropic'?JarvisBrain.claudeMaxTokens():700;
-      const estimate=JarvisIntelligence.estimateMessageCost(selected.model,notes.reduce((n,x)=>n+x.text.length,0),history.reduce((n,x)=>n+x.content.length,0),cap);
-      if(!confirm('Send to '+selected.label+' / '+selected.model+'? Estimated cost: '+JarvisIntelligence.formatCost(estimate)+'. Actual usage can differ; this is not a cap.')) {
-        history=history.filter(m=>m!==userTurn);addMsg('assistant','Request cancelled before sending.');setOrb('idle','Systems online');return;
-      }
+    if(!selected.demo&&!(opts?.voice&&voiceLoop.active)&&!approveChat(text)){
+      history=history.filter(m=>m!==userTurn);addMsg('assistant','Request cancelled before sending.');setOrb('idle','Systems online');return;
     }
     voidFlow('Context prepared · requesting response');
     const r = await JarvisBrain.callBrainRouted({ text, settings, history,
@@ -804,7 +800,7 @@ async function ask(text, opts) {
     history = history.slice(-60); store.set('history', history);
     maybeSummariseHistory();
     setOrb('idle', r.demo ? 'Demo mode' : 'Systems online');
-    await speak(r.text, !!(opts && opts.voice), { serious }); // voice in -> voice out, awaited
+    await speak(r.text, !!(opts && opts.voice), { serious, chat: true }); // voice in -> voice out, awaited
     // Shared memory write: journal this exchange so every brain reads it next time
     if (settings.writeMemory && settings.vaultPath && window.jarvisAPI && window.jarvisAPI.appendJournal) {
       const now = new Date();
@@ -1880,16 +1876,25 @@ function powerCostSuffix(r, pt) {
     (typeof JarvisIntelligence !== 'undefined'
       ? JarvisIntelligence.formatCost(r.costUsd) : 'cost unknown');
 }
-// One question covers one typed message: reading the command, then the reply.
-// The reply is estimated with the largest local context it can carry.
-function approveMessage(text) {
-  const reader=JarvisBrain.chooseBrain(text,{...settings,__taskOverride:'quick'}),reply=JarvisBrain.chooseBrain(text,settings);
-  if(reader.demo&&reply.demo)return true;
+// The founder's choice (2026-12-25): the chat asks once each time the app opens.
+// It covers typed messages, reading a command and reading the reply aloud.
+// Research, council, screenshots, missions and live voice still ask by themselves.
+// Kept in memory only, and asked again if the connected brains or the voice change.
+let chatApproved = '';
+const chatScope = () => JSON.stringify([JarvisBrain.connectedBrains(settings).slice().sort(), readsAloudPaid()]);
+const readsAloudPaid = () => !!settings.speakReplies && !localVoiceSettings().enabled && !!JarvisBrain.normalizeKeys(settings.keys).keys.openai;
+function approveChat(text) {
+  const scope=chatScope();
+  if(chatApproved===scope)return true;
+  const reply=JarvisBrain.chooseBrain(text,settings),reader=JarvisBrain.chooseBrain(text,{...settings,__taskOverride:'quick'});
   const cap=(b,max)=>b.provider==='anthropic'?JarvisBrain.claudeMaxTokens(max):(max||700);
   const read=JarvisIntelligence.estimateMessageCost(reader.model,0,6000,cap(reader,256));
   const answer=JarvisIntelligence.estimateMessageCost(reply.model,24000,history.reduce((n,x)=>n+x.content.length,0)+text.length,cap(reply));
-  const total=read===null||answer===null?null:read+answer,names=[...new Set([reader,reply].map(b=>b.label+' / '+b.model))].join(' + ');
-  return confirm('Send to '+names+'? One request reads the command and, if it is not one, another replies. Estimated cost for both: '+JarvisIntelligence.formatCost(total)+'. Actual usage can differ; this is not a cap.');
+  const names=JarvisBrain.connectedBrains(settings).map(p=>JarvisBrain.BRAIN_NAMES[p]).join(', ');
+  const ok=confirm('Allow paid chat until JARVIS is closed? Your messages and the notes they need go to the connected brains ('+names+'). This message: about '+JarvisIntelligence.formatCost(read===null||answer===null?null:read+answer)+'; others vary, and there is no spending cap.'+
+    (readsAloudPaid()?' Replies are read aloud with the paid OpenAI voice.':'')+' Research, council, screenshots and missions still ask each time.');
+  if(ok)chatApproved=scope;
+  return ok;
 }
 // Secondary paid paths must not bypass the ordinary chat approval.
 async function approvedRoutedBrain(o) {
@@ -2910,15 +2915,13 @@ ask = async function (text, opts) {
   // v0.23 brain-assisted intent fallback: natural phrasing the
   // local parser missed. Brain returns strict JSON, validated
   // against allowlist in intentbrain.js; never raw commands.
-  let approved = false; // this message's paid requests, asked for once
   if (typeof JarvisIntentBrain !== 'undefined' && JarvisBrain.connectedBrains(settings).length &&
       /\b(open|search|google|click|timer|play|pause|volume|note|screen|screenshot|research|investigate|clipboard|file|find|remember|remind|lock|next song|abre|abrir|pesquisa|procura|clica|temporizador|toca|pausa|anota|ecrã|tela|investiga|ficheiro|encontra|lembra|bloqueia)\b/i.test(text)) {
     const readable = JarvisIntentBrain.needsBrain(text);
-    if (readable && !(opts && opts.voice && voiceLoop.active) && !approveMessage(text)) {
+    if (readable && !(opts && opts.voice && voiceLoop.active) && !approveChat(text)) {
       addMsg('user', text); addMsg('assistant', 'Request cancelled before sending.');
       setOrb('idle', 'Systems online'); return;
     }
-    approved = readable;
     try {
       const bi = await JarvisIntentBrain.classifyWithBrain(text, async (prompt) => {
         const r = await JarvisBrain.callBrainRouted({ text, settings,
@@ -2937,7 +2940,7 @@ ask = async function (text, opts) {
       }
     } catch (e) { /* fall through to normal chat */ }
   }
-  await origAsk(text, approved ? { ...opts, approved } : opts);
+  await origAsk(text, opts);
   }
   }
   // Personality beat: one gentle late-night comment per session, after 01:00.

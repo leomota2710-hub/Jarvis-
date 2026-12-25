@@ -92,7 +92,8 @@ Do not select a public repository as the destination.
   paid API and its speech uses the local Mac voice, as do
   automatic reminder/timer alerts. Manually started live/classic voice is still
   paid where configured. Transcription attempts are logged with unknown cost
-  until reliable rate/usage accounting is added. Normal chat and secondary text calls (research, council, command classification,
+  until reliable rate/usage accounting is added. Typed chat asks once each time the app opens, and that covers command classification and
+  reading replies aloud. Secondary text calls (research, council,
   article/file summaries) ask for approval and show a local estimate before sending.
   Screen capture also asks before capture/transmission; image charges may vary.
   None of these estimates is a provider-enforced cap. Normal non-Claude chat

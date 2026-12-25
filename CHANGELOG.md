@@ -6,7 +6,7 @@
 - Dados privados não classificados e entregas antigas deixam de seguir automaticamente para agentes; busca externa desligada com a Ficha ativa.
 - Backups novos cifrados pelo armazenamento seguro do Mac, sem apagar cópias antigas; recuperação para novo arquivo, sem substituir a memória ativa.
 - Diagnóstico local e estimativa antes de chat; briefing automático com voz local, ligado por padrão como antes; transcrição contabilizada como custo desconhecido.
-- Revisão independente (Claude): a pausa alcança também as tarefas de agentes pedidas pelo chat; recusar um custo não envia mais a tarefa ao Muse; uma confirmação por mensagem e por missão, e nenhuma a cada frase da conversa por voz já autorizada; voz local gratuita não pede autorização; restos de cópia sem criptografia são apagados. Detalhes em HANDOFF.md.
+- Revisão independente (Claude): a pausa alcança também as tarefas de agentes pedidas pelo chat; recusar um custo não envia mais a tarefa ao Muse; o chat pede autorização uma vez por abertura do app (escolha do fundador); uma confirmação por missão, e nenhuma a cada frase da conversa por voz já autorizada; voz local gratuita não pede autorização; restos de cópia sem criptografia são apagados. Detalhes em HANDOFF.md.
 - Candidata a revisão, ainda sem teste real no Mac.
 
 ## v0.38.1 — 24/12/2026

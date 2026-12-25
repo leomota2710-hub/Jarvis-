@@ -177,3 +177,14 @@ test('review: plaintext left by a crash is removed, and nothing else is',()=>fix
  now=new Date(2026,11,26,10);s=M.createStore(dir,()=>now,fakeStorage());s.close();
  assert.equal(fs.existsSync(old),false);assert.equal(fs.existsSync(live),true);assert.equal(fs.readFileSync(legacy,'utf8'),'legacy');
 }));
+test('review: the chat asks once per opening, and again when the connected brains change',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8'),start=source.indexOf("let chatApproved = '';"),end=source.indexOf('// Secondary paid paths',start);
+ assert.ok(start>=0&&end>start);
+ let answer=false,asked=0,brains=['anthropic'];
+ const context={settings:{speakReplies:false,keys:{}},history:[],localVoiceSettings:()=>({enabled:false}),confirm:()=>{asked++;return answer;},
+  JarvisIntelligence:{estimateMessageCost:()=>0.01,formatCost:()=>'$0.01'},
+  JarvisBrain:{connectedBrains:()=>brains,normalizeKeys:()=>({keys:{}}),BRAIN_NAMES:{},claudeMaxTokens:()=>2048,chooseBrain:()=>({provider:'anthropic',model})}};
+ const vm=require('node:vm');vm.createContext(context);vm.runInContext(source.slice(start,end),context);
+ assert.equal(context.approveChat('a'),false);answer=true;assert.equal(context.approveChat('a'),true);assert.equal(context.approveChat('b'),true);assert.equal(asked,2);
+ brains=['anthropic','openai'];answer=false;assert.equal(context.approveChat('c'),false);assert.equal(asked,3);
+});
