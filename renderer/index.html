@@ -18,7 +18,7 @@
 <div id="starfield" aria-hidden="true"></div>
 <div id="vignette" aria-hidden="true"></div>
 <header>
-  <div class="brand"><span class="dot" aria-hidden="true"></span><span class="brandWord">JARVIS</span><span class="buildVersion">v0.40.1</span></div>
+  <div class="brand"><span class="dot" aria-hidden="true"></span><span class="brandWord">JARVIS</span><span class="buildVersion">v0.41.0</span></div>
   <div class="headerStatus"><span id="onlinePill" title="Jarvis status"><i aria-hidden="true"></i>Online</span> <span id="modeBadge" class="badge">demo mode</span> <span id="contextBadge" class="badge" title="Vault context sent with your last message">context: —</span> <span id="costBadge" class="badge" title="Estimated chat API cost, all time / last reply">cost: —</span></div>
   <div class="headerSpacer"></div>
   <button class="chip" id="memoryBtn" title="Shared memory status" aria-expanded="false" aria-controls="memoryPanel">Memory: not connected</button>
@@ -214,6 +214,7 @@
     <label class="check"><input type="checkbox" id="useVault" checked> Shared memory: include profile + briefing + agents + relevant note excerpts in every brain call</label>
     <label class="check"><input type="checkbox" id="writeMemory" checked> Shared memory: journal each conversation to Memory/journal/ (all brains read it)</label>
     <label class="check"><input type="checkbox" id="realtimeVoice" checked> Real-time voice (interruptible, can act in the app) — falls back to classic Talk if unavailable</label>
+    <label class="check"><input type="checkbox" id="interruptible" checked> Let me interrupt spoken replies — the microphone listens while JARVIS speaks; only what I say over him is sent for transcription</label>
     <label>Voice profile <select id="realtimeVoiceName"><option value="cedar">Cedar — Sovereign</option><option value="echo">Echo — Previous voice</option><option value="marin">Marin — Female, British accent</option><option value="coral">Coral — Female, British accent</option><option value="sage">Sage — Female, British accent</option><option value="shimmer">Shimmer — Female, British accent</option></select></label>
     <label class="check"><input type="checkbox" id="deepVoice" checked> Cinematic voice — deeper pitch on classic audio, male voices only (live voice uses its natural timbre)</label>
     <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (deep voice if available)</label>
@@ -333,6 +334,7 @@
 <script src="voice.js"></script>
 <script src="voice-depth.js"></script>
 <script src="identity.js"></script>
+<script src="bargein.js"></script>
 <script src="realtime.js"></script>
 <script src="changelog.js"></script>
 <script src="rituals.js"></script>
@@ -349,6 +351,7 @@
 <script src="reminders.js"></script>
 <script src="intents.js"></script>
 <script src="intentbrain.js"></script>
+<script src="understand.js"></script>
 <script src="timers.js"></script>
 <script src="training.js"></script>
 <script src="healthcharts.js"></script>

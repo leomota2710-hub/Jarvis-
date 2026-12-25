@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## v0.41.0 — 25/12/2026
+
+Versão de teste que reúne quatro trabalhos: o novo design, a segurança da v0.38.2, a conversa
+natural da v0.39.0 e a memória da última entrega dos agentes.
+
+- A leitura de pedidos pelo Claude Haiku e o microfone aberto durante a fala respeitam a
+  autorização única do chat. A transcrição de uma interrupção entra no medidor de custos.
+- Uma ordem que o JARVIS interpretou respeita a pausa e o teto antes de mostrar o cartão.
+- O diagnóstico da v0.38.2 usa o novo visual.
+
 ## v0.40.1 — 24/12/2026
 
 Ajustes depois do primeiro teste do fundador, no mesmo pull request da v0.40.0.
@@ -45,6 +55,20 @@ A v0.39.0 está reservada para a compreensão de pedidos, em outro ramo.
 - Diagnóstico local e estimativa antes de chat; briefing automático com voz local, ligado por padrão como antes; transcrição contabilizada como custo desconhecido.
 - Revisão independente (Claude): a pausa alcança também as tarefas de agentes pedidas pelo chat; recusar um custo não envia mais a tarefa ao Muse; o chat pede autorização uma vez por abertura do app (escolha do fundador); nenhuma confirmação a cada frase da conversa por voz já autorizada; voz local gratuita não pede autorização; restos de cópia sem criptografia são apagados. Detalhes em HANDOFF.md.
 - Candidata a revisão, ainda sem teste real no Mac.
+
+## v0.39.0 — 24/12/2026
+
+- **Pedidos do seu jeito:** por texto ou voz, sem frase decorada, com gírias, erros de digitação e
+  sem acentos. Vale para painéis, notícias, briefing, lembretes, ações no Mac, ordens aos agentes
+  e entregas. Uma frase pode ter até três pedidos.
+- **Nada pago por engano:** só uma ordem clara ("Scout: ...", "pede pro Scout pesquisar ...")
+  começa direto. Se o pedido foi interpretado, um cartão mostra agente, tarefa e custo estimado e
+  espera o seu sim, que pode ser "pode sim" ou "manda ver".
+- **Interrupção:** fale por cima e o JARVIS para na hora, escuta, responde e retoma o que dizia, se
+  ainda fizer sentido. "Aham" não o interrompe, e "para" encerra. Vale para respostas faladas,
+  briefing e conversa ao vivo. Pode ser desligada em Settings.
+- **Conversa ao vivo:** abre também Entregas e Settings, e consulta ou para a missão dos agentes.
+- **Correção:** "põe as notícias na tela" abria o Spotify.
 
 ## v0.38.1 — 24/12/2026
 

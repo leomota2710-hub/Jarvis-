@@ -1,5 +1,28 @@
 # Passagem de trabalho
 
+Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
+
+## v0.41.0: uma versão só (Claude, 25/12/2026)
+
+**Situação:** versão de teste, no pull request do novo design. Reúne a `main` v0.38.2 (`b2313a6`), a
+conversa natural (PR 8, `378df30`), a entrega anterior dos agentes (PR 11, `1c12411`) e o design
+(v0.40.1). Aguarda teste no Mac e autorização do fundador.
+
+### Como as proteções da v0.38.2 valem para a conversa natural
+
+| Caminho | Regra | Onde |
+| --- | --- | --- |
+| Leitura de pedidos pelo Haiku | Só depois da autorização única do chat; recusar não envia nada. A estimativa mostrada inclui essa leitura | `understandTurn`, `approveChat` |
+| Ordem interpretada | Com pausa, sem teto ou acima dele, a resposta vem de `runOrder`; o cartão só aparece dentro do teto, e o sim passa por `runOrder` outra vez | `placeOrder` |
+| Microfone durante a fala | Abre só em sessão de voz autorizada, com o chat autorizado ou se a janela da voz paga, que avisa disso, foi aceita. Nunca na fala automática, que usa a voz do Mac | `speak` (`mayListen`) |
+| Transcrição da interrupção | Registrada no medidor, com preço desconhecido, também quando falha | `clipWords` |
+| "Pare os agentes", no jeito dele ou por voz ao vivo | Aciona a mesma pausa persistente | `runOrder`, `agents_work` |
+
+### Para revisar
+
+1. `mayListen` em `speak` e o texto de `talkOverNote`.
+2. A condição de `placeOrder` antes do cartão.
+
 ## v0.40.1: ajustes do fundador sobre a v0.40.0 (Claude, 24/12/2026)
 
 Atualizada em 25/12/2026 com a `main` da v0.38.2 (`b2313a6`).
@@ -58,6 +81,48 @@ Nenhuma função foi retirada e o banco de metas não mudou.
 - `legacyPages` em `app.js`: cada aba copia o `dataset.gen` do painel, que os módulos conferem
   para não escrever em uma tela antiga.
 - Regras antigas de `styles.css` que agora só valem para os modos Mini e Showcase.
+
+## v0.39.0: conversa natural e interrupção (Claude, 24/12/2026)
+
+**Situação:** em pull request. Aguarda teste no Mac, revisão do ChatGPT e autorização do fundador.
+**Base:** `main` em `8506d16` (v0.38.1).
+
+### O que mudou e por quê
+
+| Mudança | Motivo | Arquivos |
+| --- | --- | --- |
+| Entender pedidos pelo sentido | Pedido do fundador | `renderer/understand.js` (novo), `renderer/app.js`, `renderer/intents.js`, `renderer/intentbrain.js` |
+| Separar ordem clara de comentário | Missões são pagas | `renderer/company.js` (`parseOrder`, campo `sure`), `renderer/app.js` (`placeOrder`) |
+| Parar, ouvir, responder e retomar | Pedido do fundador | `renderer/bargein.js` (novo), `renderer/app.js`, `renderer/realtime.js` |
+| Novas ferramentas e regras da voz ao vivo | As duas mudanças acima | `renderer/voice-tools.js` |
+
+### Decisões para conhecer
+
+- **Ordem de leitura:** comandos fixos, depois `quick()` (local, grátis), depois uma chamada curta
+  ao Claude Haiku 5.5, que só pode escolher ações de uma lista. A resposta dele é validada como dado
+  não confiável. Se falhar ou passar de 6 segundos, a mensagem segue para a conversa.
+- **O que vai ao Haiku:** a mensagem, as duas falas anteriores (até 400 caracteres cada, sem
+  segredos) e os nomes dos agentes. Sem Claude, ou com outro cérebro escolhido, usa esse outro.
+- **Custo calculado, não medido:** cerca de US$ 0,0003 por mensagem que precise dessa leitura.
+- **Interrupção na voz clássica:** o microfone abre só enquanto uma resposta falada mais longa toca,
+  só com permissão já concedida e chave da OpenAI. O áudio é avaliado no Mac; só o trecho falado por
+  cima vai para transcrição. Exige cancelamento de eco, então não vale para a voz do macOS.
+- **Conversa ao vivo:** o áudio continua tocando depois de `response.done`. O estado agora segue
+  `output_audio_buffer.*`, e o modelo recebe o trecho provavelmente não ouvido (estimado pelo tempo).
+- **Própria voz:** uma transcrição que repete o que o JARVIS dizia é descartada, e ele continua.
+
+### Limitações
+
+- Testado no Electron em Linux com Claude, voz, transcrição e microfone simulados. Não foram
+  testados voz real, eco dos alto-falantes do Mac nem a qualidade de leitura do Haiku.
+- Com fones Bluetooth, abrir o microfone pode reduzir a qualidade do som no macOS.
+- Uma TV ou outra pessoa falando perto pode interromper.
+
+### O que o ChatGPT precisa revisar
+
+1. `SYSTEM` em `renderer/understand.js`: comentário que vire ação, ou pedido que vire conversa.
+2. `WORK` em `renderer/company.js`: frases que ainda iniciem missão sem confirmação.
+3. `Ear` e `judge` em `renderer/bargein.js`: limiares e frases de parar e continuar.
 
 ## v0.38.2: revisão independente (Claude, 25/12/2026), para o ChatGPT revisar
 
@@ -139,8 +204,6 @@ Base: main v0.38.1, commit 8506d16. Branch temporária para revisão; não é pr
 - Diagnóstico é leitura local, sem afirmar conectividade dos provedores; GPU utilização indisponível.
 - Revisar impacto na voz, chat, abertura do briefing e fila. Não usar contas reais, chaves ou dados pessoais no CI.
 - Ainda falta testar Mac Intel, verificar tarifas de transcrição, universalizar controles de custo, revisar Electron e criar restauração ativa segura (incluindo preservação do ledger).
-
-Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
 
 ## v0.38.1: entregas à vista (Claude, 24/12/2026)
 

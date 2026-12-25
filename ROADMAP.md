@@ -22,6 +22,7 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
    - [ ] v0.34.0: voz que age e notícias explicadas (na `main`; falta revisão e confirmar no Mac)
    - [ ] v0.40.1: nova identidade visual, tela inicial no espaço, Health e Legacy redesenhadas (em pull request)
 3. **Voz e comunicação:** voz feminina britânica, conversa em tempo real e ativação por voz.
+   - [ ] v0.39.0: pedidos em linguagem natural e interrupção da fala (em pull request)
 4. **Aplicativo nativo para Mac:** ícone, abertura sem Terminal e atualizações simples.
 5. **Estúdio de conteúdo:** agentes de pesquisa, roteiro, edição e análise.
 6. **Autonomia avançada:** agentes coordenados, com supervisão humana.
