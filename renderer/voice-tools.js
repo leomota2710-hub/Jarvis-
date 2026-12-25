@@ -24,7 +24,7 @@
     tool('research_web', 'Search the web, read the pages and get a sourced answer. For current facts you do not know. Uses the connected brain (a paid call of a few cents or less).',
       { query: { type: 'string' } }, ['query']),
     tool('order_agents', 'Give a task to User\'s company of AI agents: one agent, one director, or JARVIS for the whole company. Paid, within the monthly ceiling he set. Only when he asks for the work itself: a remark, a wish or a question about an agent is not an order. The delivery arrives later in the chat.',
-      { to: { type: 'string', description: 'Name of the agent or director exactly as he said it, or "JARVIS".' }, task: { type: 'string', description: 'His request in his own words and language.' } }, ['to', 'task']),
+      { to: { type: 'string', description: 'Name of the agent or director exactly as he said it, or "JARVIS".' }, task: { type: 'string', description: 'His request in his own words and language, complete: do not translate it, and do not add, drop or change anything.' } }, ['to', 'task']),
     tool('agents_work', 'See how the agents\' mission is going, stop it, or open what they delivered. Stopping also pauses all agents until User resumes them in Settings. Free.',
       { action: { type: 'string', enum: ['status', 'stop', 'deliveries'] }, agent: { type: 'string', description: 'For deliveries: the agent he named, if any.' } }, ['action']),
     tool('get_briefing', 'Open and get the briefing of User\'s day: important email, reminders, calendar, Garmin and training, headlines, weather, projects and agents. Use it when User says good morning (or "bom dia") or asks for the briefing or what today looks like. Free.'),
@@ -116,6 +116,67 @@
     };
   }
 
+  // Orders to the agents by live voice. His transcript and the model's tool
+  // call are matched by turn, so one spoken order runs once and two different
+  // orders are never taken for one. What the model wrote starts by itself only
+  // when it is what he said; otherwise ask() shows it to him first.
+  // opts: heard(said, order), named(said, to), confirms(said), start(order),
+  //       ask(order, turn), asking() -> a card is on screen, now, waitMs.
+  function createOrders(opts) {
+    const now = opts.now || (() => Date.now()), NEAR = 20000, CARD = 120000;
+    let turns = [], reply = null, entries = [];
+    const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+    function speech(id) {
+      let turn = id && turns.find(t => t.id === id);
+      if (turn) return turn;
+      let hear; const wait = new Promise(r => { hear = r; });
+      turn = { id: id || '', at: now(), said: '', wait, hear, batch: { carded: false } };
+      turns.push(turn); if (turns.length > 8) turns.shift();
+      return turn;
+    }
+    function add(turn, origin, order, run, card) {
+      const result = Promise.resolve().then(run); result.catch(() => {});
+      entries = entries.filter(e => now() - e.at < CARD);
+      entries.push({ turn, origin, to: order.to, goal: order.goal, card, at: now(), result });
+      return result;
+    }
+    return {
+      speech,
+      // The reply under way answers the latest thing he said.
+      replying() { reply = turns.at(-1) || null; },
+      reset() { turns = []; entries = []; reply = null; },
+      transcript(id, said) { const turn = speech(id); turn.said = said; turn.hear(); return turn; },
+      // A plain order in his own words.
+      spoken(turn, order) {
+        const seen = entries.find(e => e.turn === turn && e.to === order.to);
+        return seen ? seen.result : add(turn, 'transcript', order, () => opts.start(order));
+      },
+      async tool(order) {
+        const turn = reply || turns.at(-1) || speech('');
+        if (!turn.said) {
+          let timer; await Promise.race([turn.wait, new Promise(r => { timer = setTimeout(r, opts.waitMs ?? 2500); })]); clearTimeout(timer);
+        }
+        const mine = t => entries.find(e => e.turn === t && e.to === order.to && (e.origin === 'transcript' || same(e.goal, order.goal)));
+        const seen = mine(turn); if (seen) return seen.result;
+        // The model repeating an order that already has its card.
+        const card = entries.findLast(e => e.card && e.to === order.to && now() - e.at < CARD);
+        if (card && opts.confirms(turn.said)) return { ok: true, message: 'User already answered the card on screen. Do not order it again.' };
+        if (card && opts.asking() && same(card.goal, order.goal)) return card.result;
+        if (opts.heard(turn.said, order)) return add(turn, 'tool', order, () => opts.start(order));
+        // He paused in the middle, or spoke again before the reply came.
+        const before = turns[turns.indexOf(turn) - 1];
+        if (before && turn.at - before.at < NEAR && opts.heard(before.said + ' ' + turn.said, order)) {
+          const done = !opts.named(turn.said, order.to) && mine(before);
+          return done ? done.result : add(turn, 'tool', order, () => opts.start(order));
+        }
+        // His own order of this turn is already running; this one is not his.
+        if (!opts.named(turn.said, order.to) && entries.some(e => e.turn === turn && e.origin === 'transcript'))
+          return { ok: false, error: 'User gave a different order, and it is already being handled. This one was not started.' };
+        return add(turn, 'tool', order, () => opts.ask(order, turn), true);
+      }
+    };
+  }
+
   // "Show me the news", "mostre as notícias": the plain command only, so a
   // question about a piece of news still reaches a brain.
   function detectNewsCommand(text) {
@@ -129,7 +190,7 @@
     return en.test(t) || pt.test(t);
   }
 
-  const api = { DEFINITIONS, NAMES, PANELS, INSTRUCTIONS, checkArgs, createDispatcher, createLedger, detectNewsCommand };
+  const api = { DEFINITIONS, NAMES, PANELS, INSTRUCTIONS, checkArgs, createDispatcher, createLedger, createOrders, detectNewsCommand };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisVoiceTools = api;
 })(typeof window !== 'undefined' ? window : globalThis);

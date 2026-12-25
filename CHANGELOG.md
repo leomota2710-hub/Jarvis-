@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## v0.42.1 — 25/12/2026
+
+Em pull request. Correção de um achado do ChatGPT no PR #12.
+
+- **Ordem a um agente na conversa ao vivo:** o app compara o que o modelo de voz escreveu com a
+  transcrição do que o usuário disse. Se agente, tarefa, números e negações batem, começa sem
+  perguntar. Se não batem, ou se a transcrição não chega, mostra um cartão com a ordem e o custo.
+- **Ordem clara** ("Scout: pesquisar tênis"): vale sempre a frase do usuário, nunca a do modelo.
+- **Duas ordens diferentes seguidas** não são mais tomadas como uma só, e uma ordem não roda duas vezes.
+
 ## v0.42.0 — 25/12/2026
 
 Na `main` desde 25/12/2026. Pedido do fundador: o JARVIS não deve pedir autorização para tudo.

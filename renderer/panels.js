@@ -7,7 +7,7 @@
       detail: 'Brains (Muse, Claude, ChatGPT), voice, shared memory bridge, agent roster — shipped through v0.16.' },
     { id: 'clean-front-end', status: 'current',
       title: 'Personal briefing',
-      detail: 'v0.42.0: inside the monthly ceiling JARVIS works without asking; chat, research and voice now count toward it. Verify it on the Mac.' },
+      detail: 'v0.42.1: inside the monthly ceiling JARVIS works without asking, and a voice order that differs from what you said waits for your yes. Verify it on the Mac.' },
     { id: 'packaged-app', status: 'next',
       title: 'Packaged app + auto-open',
       detail: 'A proper Mac app that opens itself when the Mac starts — no Terminal, keys stored safely.' },
@@ -25,7 +25,7 @@
       detail: 'Cinematic mode polished for recording Jarvis for the channel.' }
   ];
   const JARVIS_NEXT_STEPS = [
-    { who: 'Owner', text: 'Test v0.42.0 on the MacBook: chat, research and talk without a question, then see the spending on the Card.' },
+    { who: 'Owner', text: 'Test v0.42.1 on the MacBook: order an agent by live voice in your own words and see that the task is the one you asked for.' },
     { who: 'Owner', text: 'Approve the GitHub push when the test looks right.' },
     { who: 'Muse', text: 'Keep the vault briefing (Memory/briefing.md) fresh daily so panels show real data.' },
     { who: 'Muse', text: 'Package Jarvis as a Mac app with "open when my Mac starts".' }

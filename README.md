@@ -1,6 +1,6 @@
 # JARVIS — personal desktop assistant
 
-## v0.42.0 — Fewer questions
+## v0.42.1 — Fewer questions
 
 Full source distribution for macOS. This release combines the Claude model
 migration, encrypted credential storage, Agent Core, Observatory, the company of agents and a new visual identity.
