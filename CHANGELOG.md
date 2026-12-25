@@ -1,5 +1,25 @@
 # Histórico de versões
 
+## v0.44.0 — 25/12/2026
+
+Em pull request, ainda fora da `main`. Pedido do fundador: um JARVIS mais bonito no vídeo e no dia a dia,
+sem atrapalhar o uso.
+
+- **Poeira de estrelas:** o corpo do JARVIS agora é uma galáxia de pontos com núcleo dourado. Vira esfera
+  ao ouvir, redemoinho ao pensar e pulsa com o som da voz. Vira a Terra em notícias e uma montanha em saúde.
+  O visual anterior continua em Settings ("JARVIS's look": Mind).
+- **Modo humanoide:** uma figura de luz que se forma da poeira, só quando pedida ("modo humanoide",
+  "sai do modo humanoide" ou o botão). Ela vem de um arquivo que o usuário escolhe em Settings. O arquivo
+  fica no Mac e não faz parte deste repositório.
+- **Corridas com o trajeto:** "mostra minha última corrida" desenha em 3D o caminho gravado pelo relógio,
+  com ritmo, coração e cada quilômetro. Sem mapa de terceiros. Na gravação, início, fim e números somem.
+- **Metas como montanhas:** "mostra minhas metas". A meta citada na conversa vem para a frente, e a trilha
+  acesa são as etapas concluídas.
+- **Agentes como constelação:** "mostra os agentes". Só acende quem está trabalhando de verdade.
+- **Telas mais fluidas:** transições curtas que não bloqueiam nada, com opção de desligar em Settings.
+- **Corrigido:** botões espremidos na tela de conversa. O botão da guia 9:16 saiu da barra de gravação;
+  o comando por texto continua.
+
 ## v0.43.0 — 25/12/2026
 
 Na `main` pelo PR #16. Pedido do fundador: a interface acompanha a conversa, com um modo de foco e um modo

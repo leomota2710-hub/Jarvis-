@@ -9,7 +9,7 @@
   const B = load('JarvisIntentBrain', './intentbrain.js');
   const R = load('JarvisReminders', './reminders.js');
 
-  const PANELS = ['news', 'briefing', 'calendar', 'health', 'memory', 'agents', 'projects', 'weather', 'deliveries', 'settings', 'home'];
+  const PANELS = ['news', 'briefing', 'calendar', 'health', 'memory', 'agents', 'goals', 'projects', 'weather', 'deliveries', 'settings', 'home'];
   const fold = s => I.fold(s).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
   const list = s => new Set(s.split(' '));
 

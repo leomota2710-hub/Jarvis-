@@ -450,6 +450,35 @@ ipcMain.handle('vault:appendNote', async (e, payload) => {
     entry: typeof entry === 'string' ? redactSecrets(entry) : entry });
 });
 
+// The picture for the humanoid mode: one PNG that he picks, copied into the
+// app's own folder. It is never part of the repository and never leaves the Mac.
+const figurePath = () => path.join(app.getPath('userData'), 'figure.png');
+const FIGURE_LIMIT = 24 * 1024 * 1024;
+const isPng = b => b.length > 33 && b.length <= FIGURE_LIMIT && b.readUInt32BE(0) === 0x89504e47 && b.readUInt32BE(4) === 0x0d0a1a0a;
+const figureUrl = b => 'data:image/png;base64,' + b.toString('base64');
+ipcMain.handle('figure:choose', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  const r = await dialog.showOpenDialog({ properties: ['openFile'], title: 'Choose the humanoid file', filters: [{ name: 'PNG', extensions: ['png'] }] });
+  if (r.canceled || !r.filePaths.length) return { ok: false, cancelled: true };
+  try {
+    if ((await fs.stat(r.filePaths[0])).size > FIGURE_LIMIT) return { ok: false, error: 'too large' };
+    const bytes = await fs.readFile(r.filePaths[0]);
+    // Three equal parts side by side: width and height are in the PNG's first bytes.
+    if (!isPng(bytes) || bytes.readUInt32BE(16) % 3 || bytes.readUInt32BE(16) < bytes.readUInt32BE(20) * 1.2 || bytes.readUInt32BE(16) > 12000 || bytes.readUInt32BE(20) > 6000) return { ok: false, error: 'not a figure' };
+    await fs.writeFile(figurePath(), bytes);
+    return { ok: true, url: figureUrl(bytes) };
+  } catch { return { ok: false, error: 'unreadable' }; }
+});
+ipcMain.handle('figure:read', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  try { const bytes = await fs.readFile(figurePath()); return isPng(bytes) ? { ok: true, url: figureUrl(bytes) } : { ok: false, error: 'not a figure' }; }
+  catch { return { ok: false, error: 'missing' }; }
+});
+ipcMain.handle('figure:forget', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  await fs.rm(figurePath(), { force: true }).catch(() => {}); return { ok: true };
+});
+
 let pickedVideoPath = null;
 ipcMain.handle('editor:pickVideo', async (e) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };

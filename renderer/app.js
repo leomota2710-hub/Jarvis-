@@ -589,6 +589,7 @@ function playAudioBuffer(audio, contentType) {
     el.playbackRate=deep?.87:1;el.preservesPitch=!deep;
     el.volume=1;el.muted=false;currentAudio=el;
     let settled=false,timer,held=false;
+    window.JarvisLight?.follow(el,audio); // a copy, for the light only
     // Held while he speaks over it: no timeout, and a pause is not a failure.
     el.hold=()=>{held=true;clearTimeout(timer);el.pause();};
     el.goOn=back=>{held=false;if(back)el.currentTime=Math.max(0,el.currentTime-back);el.play().catch(finish);};
@@ -1768,6 +1769,7 @@ $('#settingsBtn').addEventListener('click', async () => {
   void paintMailStatus();
   $('#performanceMode').value = settings.performanceMode;
   $('#homeSpace').value = JarvisSpace.scene(settings.homeSpace);
+  JarvisPresence.fill();
   $('#proactiveEnabled').checked = settings.proactiveEnabled;
   fillPersonalitySliders(settings.personality);
   $('#vaultPath').value = settings.vaultPath;
@@ -1975,6 +1977,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
     : settings.avatar;
   settings.performanceMode = JarvisParticles.normalizePerformance($('#performanceMode').value);
   settings.homeSpace = JarvisSpace.scene($('#homeSpace').value);
+  JarvisPresence.save();
   JarvisScenes.save();
   JarvisSpace.show(settings.homeSpace);
   settings.proactiveEnabled = $('#proactiveEnabled').checked;
@@ -3174,6 +3177,7 @@ async function storyAction(a, opts) {
 async function openSection(panel, opts) {
   const pt = lastLang === 'pt', lang = lang2();
   if (panel === 'health') return showHealth(opts);
+  if (panel === 'goals' || panel === 'agents') return JarvisScenes.showLife(panel, opts);
   if (panel === 'weather') {
     await refreshRail(false); renderWeatherPanel();
     const w = (store.get('railCache', {}) || {}).weather;
@@ -5826,6 +5830,7 @@ const PANEL_OPENERS = {
   news: () => voiceOnce('news', 'tool', () => newsForVoice('')), briefing: () => voiceOnce('briefing', 'tool', briefingForVoice),
   calendar: () => renderCalendarPanel(lastLang), health: () => voiceOnce('health', 'tool', healthForVoice),
   memory: () => renderMemoryPanel(lastLang), agents: () => runAgents(lastLang, { quiet: true, panel: true }),
+  goals: () => { legacyPage = 'goals'; return renderProjectsPanel(lastLang); },
   projects: () => renderProjectsPanel(lastLang), weather: () => renderWeatherPanel(),
   deliveries: () => openDeliveries(lang2()), settings: () => $('#settingsBtn').click(),
   home: () => { closePanel(); setCommandView('home'); }
@@ -5871,6 +5876,7 @@ const runVoiceTool = JarvisVoiceTools.createDispatcher({
     await showDeliveries(agent, { quiet: true });
     return { ok: true, opened: 'deliveries', message: history.at(-1).content };
   },
+  humanoid_mode: async ({ on }) => voiceOnce('figure ' + on, 'tool', () => JarvisStage.go('figure', { on }, { by: 'voice' })),
   lock_in: async args => {
     if (voiceRead) return { ok: false, error: 'Ask User before starting Lock In after reading web content.' };
     return voiceOnce('lockin ' + args.action, 'tool', () => JarvisStage.go('lockin', Object.assign({ voice: true }, args), { by: 'voice' }));

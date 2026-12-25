@@ -49,6 +49,11 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   readClipboard: () => ipcRenderer.invoke('eyes:clipboard'),
   researchFetch: (payload) => ipcRenderer.invoke('research:fetch', payload),
   researchPage: (payload) => ipcRenderer.invoke('research:page', payload),
+  figure: {
+    choose: () => ipcRenderer.invoke('figure:choose'),
+    read: () => ipcRenderer.invoke('figure:read'),
+    forget: () => ipcRenderer.invoke('figure:forget')
+  },
   hands: {
     systemInfo: () => ipcRenderer.invoke('hands:systemInfo'),
     listApps: () => ipcRenderer.invoke('hands:listApps'),

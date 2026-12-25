@@ -37,9 +37,10 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.42.0,
 | --- | --- | --- |
 | Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` v0.43.0 e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
 | Revisão da v0.43.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
+| v0.44.0: novo visual, modo humanoide, cenas de corrida, metas e agentes | Claude | Em pull request, branch `claude/project-thread-up7l03`. Falta o teste do fundador no Mac |
 
 O PR #14 (Cinematic e Lock In) foi substituído pela v0.43.0: ele só tinha o escopo, já aproveitado. Não
-continue esse PR. Nenhum trabalho do Claude está em andamento sobre a `main`.
+continue esse PR. O trabalho do Claude em andamento é a v0.44.0.
 
 ### Para não fazerem a mesma coisa
 
@@ -55,6 +56,28 @@ continue esse PR. Nenhum trabalho do Claude está em andamento sobre a `main`.
 - **v0.33.1 a v0.38.1, v0.40.x, v0.42.0, v0.42.1 e v0.43.0:** feitas pelo Claude, sem revisão do ChatGPT. Cada seção
   abaixo diz o que conferir. Comece pela v0.43.0. A v0.39.0 e a v0.41.0 estão no PR #12.
 - **v0.38.2:** feita pelo ChatGPT e revisada pelo Claude. Falta o ChatGPT conferir as correções.
+
+## v0.44.0: novo visual e novas cenas (Claude, 25/12/2026)
+
+**Situação:** em pull request. Não entra na `main` sem autorização do fundador.
+
+| Parte | O que faz | Arquivos |
+| --- | --- | --- |
+| Corpo | Pontos em WebGL que mudam de forma por estado e assunto | `renderer/stardust.js`, `presence.js`, `presence.css` |
+| Som | Volume e faixas de uma cópia do áudio, só para a luz; nunca ligado à saída | `renderer/loudness.js` |
+| Humanoide | Relevo e poeira a partir de um PNG local de três partes (imagem, mapa, faíscas) | `renderer/figure.js`, `figure:*` em `main.js` |
+| Corridas | Lê o ZIP com o arquivo FIT da Garmin e desenha o trajeto | `renderer/fit.js`, `route.js`, `run-scene.js`, `garmin.js` |
+| Metas e agentes | Cenas com o estado salvo; seguem o que é dito | `renderer/life-scenes.js`, `scenes.js` |
+
+**Regras:** a imagem do humanoide, e qualquer dado feito dela, nunca entra neste repositório. O trajeto não é
+salvo, não vai para nenhuma IA e não usa serviço de mapa. Sem GPS, o app diz que não há trajeto.
+
+**Testado:** testes automáticos e Electron em Linux com dados simulados. **Não testado:** Mac Intel, voz real,
+arquivo real da Garmin com a chave do fundador e o peso na placa de vídeo. Em Linux o vídeo é feito por
+software: o tempo de script em repouso caiu de cerca de 3% para 1%, mas isso não mede a placa do Mac.
+
+**O que conferir:** perda do contexto WebGL, `figure:choose` com arquivos estranhos, `JarvisFit` com arquivos
+FIT truncados e se algum dado pessoal aparece nas cenas durante a gravação.
 
 ## v0.43.0: cenas, Lock In e modo de gravação (Claude, 25/12/2026)
 

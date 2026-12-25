@@ -4,7 +4,7 @@
 (function (global) {
   'use strict';
 
-  const PANELS = ['news', 'briefing', 'calendar', 'health', 'memory', 'agents', 'projects', 'weather', 'deliveries', 'settings', 'home', 'back'];
+  const PANELS = ['news', 'briefing', 'calendar', 'health', 'memory', 'agents', 'goals', 'projects', 'weather', 'deliveries', 'settings', 'home', 'back'];
   const VOICES = ['cedar', 'ash', 'ballad', 'echo', 'verse', 'marin', 'coral', 'sage', 'shimmer'];
   const tool = (name, description, properties, required) => ({
     type: 'function', name, description,
@@ -14,7 +14,7 @@
     description: 'Number of the story in the latest list_news result.' };
 
   const DEFINITIONS = [
-    tool('show_panel', 'Open one of the app\'s panels on screen. For news use list_news instead, which also opens the panel. "back" returns to what was on screen before.',
+    tool('show_panel', 'Open one of the app\'s panels on screen. For news use list_news instead, which also opens the panel. "back" returns to what was on screen before. "goals" shows his goals as mountains, "agents" his company of agents and who is working now.',
       { panel: { type: 'string', enum: PANELS } }, ['panel']),
     tool('list_news', 'Open the news panel and get the current real headlines with their sources and ages. Use it whenever User asks for the news, headlines or what is happening. Free.',
       { topic: { type: 'string', description: 'Optional word to filter by, in English.' } }),
@@ -35,6 +35,8 @@
       { which: { type: 'string', enum: ['latest', 'older', 'newer'], description: 'latest, or the one before or after the run on screen.' } }),
     tool('change_voice', 'Change your own voice when he asks for another one: a woman, a man, or one by name. The conversation goes on in the new voice. Free.',
       { voice: { type: 'string', enum: ['female', 'male', ...VOICES] } }, ['voice']),
+    tool('humanoid_mode', 'Show or leave the humanoid mode, the figure made of light on the home screen. Only when he asks for it. Free.',
+      { on: { type: 'boolean', description: 'true to show it, false to leave it' } }),
     tool('lock_in', 'Start or end Lock In, User\'s focus session: calm screen, notices held, classical music on Spotify. Only when he asks for it. Starting it also ends this live conversation. Free.',
       { action: { type: 'string', enum: ['start', 'stop'] }, minutes: { type: 'integer', minimum: 1, maximum: 720, description: 'Only if he gave a duration.' }, task: { type: 'string', description: 'What he said he will work on, if anything.' } }, ['action']),
     tool('get_weather', 'Get the current weather and forecast shown in the app.'),
@@ -92,6 +94,7 @@
       case 'change_voice': return a.voice === 'female' || a.voice === 'male' || VOICES.includes(a.voice) ? { ok: true, args: { voice: a.voice } }
         : { ok: false, error: 'No voice with that name. The names are: ' + VOICES.join(', ') };
       case 'get_weather': case 'get_briefing': return { ok: true, args: {} };
+      case 'humanoid_mode': return { ok: true, args: { on: a.on !== false } };
       case 'lock_in': {
         if (!['start', 'stop'].includes(a.action)) return { ok: false, error: 'Use start or stop.' };
         const m = Number(a.minutes);

@@ -161,6 +161,12 @@
   }
   const api={memoryNodes,orbit,drawCore,drawBrain,CATEGORIES,COLORS,
     mount:(canvas,wrap,getData)=>mountScene(canvas,wrap,(ctx,t,state,data)=>{
+      // The stardust has a canvas of its own; only the memories are drawn here.
+      if(document.body.classList.contains('stardust')){
+        ctx.clearRect(0,0,W,H);
+        if(data.nodes.length&&!/\b(?:showcase|awakening|figure)\b/.test(document.body.className))global.JarvisVoid.homeNotes(ctx,t,data);
+        return;
+      }
       if(!global.JarvisVoid)return drawCore(ctx,t,state,data);
       if(document.body.classList.contains('awakening')){
         const from=Number(wrap.dataset.wakeStart);

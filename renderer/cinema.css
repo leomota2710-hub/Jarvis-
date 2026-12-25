@@ -132,3 +132,27 @@ body.showcase #centre>#chatPanel{position:fixed;z-index:61}
 body.showcase #showcaseBackdrop{display:none}
 body.showcase:has(#panelView:not([hidden])) #left{flex:0 0 26%}
 body.showcase #cinema .cinHead{display:flex}
+/* His goals: each one a mountain of points. */
+#cinema:is([data-scene=goals],[data-scene=agents]){background:radial-gradient(90% 80% at 50% 62%,#081223 0,#02050b 58%,#010206 100%)}
+.goalScene{height:100%;position:relative}
+.goalView{position:absolute;inset:0 0 118px}
+.goalView canvas,.crewView canvas{position:absolute;inset:0;width:100%;height:100%}
+.goalCard{position:absolute;left:44px;top:18px;width:min(390px,34%);animation:cinRise .5s cubic-bezier(.2,.7,.2,1) both}
+.goalCard h3{margin:0 0 10px;font-size:clamp(27px,3vw,42px);line-height:1.08;font-weight:660;letter-spacing:-.02em;text-wrap:balance}
+.goalFacts{margin:0 0 14px;font-size:15px;color:var(--soft)}
+.goalLine{margin:0 0 12px;font-size:16px;line-height:1.5;color:var(--soft)}.goalLine span{color:var(--muted)}
+.goalPick{position:absolute;left:44px;right:44px;bottom:74px;display:flex;justify-content:safe center;gap:8px;overflow-x:auto;scrollbar-width:none}
+.goalName{flex:0 0 auto;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:8px 15px;border:1px solid transparent;border-radius:10px;background:none;color:var(--muted);font-size:14px;transition:color .2s,border-color .2s}
+.goalName:hover{color:var(--text)}.goalName[aria-pressed=true]{color:var(--text);border-color:var(--edge);background:var(--field)}
+/* The company around JARVIS. */
+.crewScene{height:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,340px);gap:24px;padding:0 44px 0 24px}
+.crewView{position:relative;min-width:0;min-height:0;margin-bottom:76px}
+.crewNames span{position:absolute;left:0;top:0;font-size:14px;color:var(--soft);pointer-events:none;white-space:nowrap}.crewNames .busy{color:var(--text);font-weight:620}
+.crewSide{align-self:center;max-height:100%;overflow-y:auto;padding-bottom:70px;scrollbar-width:thin}
+.crewGoal{margin:6px 0 18px;font-size:22px;line-height:1.3;font-weight:600;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.crewTasks{list-style:none;margin:0 0 20px;padding:0}
+.crewTasks li{display:flex;justify-content:space-between;gap:14px;padding:9px 0;font-size:14px;color:var(--muted);border-bottom:1px solid var(--line)}.crewTasks b{font-weight:520}
+.crewTasks .on,.crewTasks .on b{color:var(--text)}.crewTasks .done{color:var(--soft)}
+@media(max-width:980px){.crewScene{grid-template-columns:minmax(0,1fr) 250px;padding-right:20px}}
+#cinema[data-scene=goals] .cinCaption{width:100%}
+#cinema[data-scene=agents] .cinCaption{width:calc(100% - 430px)}

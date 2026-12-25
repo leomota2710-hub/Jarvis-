@@ -69,6 +69,8 @@
     head.append(state, title, actions); root.append(holder, main, head, caption); document.body.append(root);
     let globe = null, lang = 'en', scene = '', items = [], script = [], cards = [], active = -1, gen = 0;
     let ending = null; // what a scene has to stop when it leaves
+    let listening = null; // a scene that follows the words
+    let moving = null;
     let lines = [], lineAt = 0, lineTimer = 0, spoken = '', speaking = false, whole = '';
     const l = (pt, en) => lang === 'pt' ? pt : en;
     const button = (label, fn, cls) => { const b = el('button', cls || 'cinButton', label); b.type = 'button'; b.addEventListener('click', fn); return b; };
@@ -87,14 +89,14 @@
       return groups;
     }
     function open(name, language) {
-      gen++; ending?.(); ending = null; scene = name; lang = language === 'pt' ? 'pt' : 'en'; quiet();
+      gen++; ending?.(); ending = listening = moving = null; scene = name; lang = language === 'pt' ? 'pt' : 'en'; quiet();
       root.dataset.scene = name; root.setAttribute('aria-label', ({ news: l('Notícias', 'News'), story: l('Relatório', 'Report') })[name] || 'JARVIS');
       root.hidden = false; document.body.classList.add('stage-on'); root.scrollTop = 0; main.scrollTop = 0;
       return gen;
     }
     function hide() {
       if (root.hidden) return;
-      gen++; ending?.(); ending = null; quiet(); root.hidden = true; scene = ''; globe?.stop(); globe = null; holder.replaceChildren(); main.replaceChildren(); document.body.classList.remove('stage-on');
+      gen++; listening = moving = null; ending?.(); ending = null; quiet(); root.hidden = true; scene = ''; globe?.stop(); globe = null; holder.replaceChildren(); main.replaceChildren(); document.body.classList.remove('stage-on');
     }
 
     function picture(url, source, alt, cls) {
@@ -197,7 +199,7 @@
 
     // Any other scene. o: {name, lang, title, node, buttons: [[label, run]], stop()}
     function show(o) {
-      const mine = open(o.name, o.lang); ending = o.stop || null; items = []; script = []; cards = []; active = -1;
+      const mine = open(o.name, o.lang); ending = o.stop || null; listening = o.line || null; moving = o.move || null; root.setAttribute('aria-label', o.title); items = []; script = []; cards = []; active = -1;
       globe?.stop(); globe = null; holder.replaceChildren(); holder.className = 'cinGlobe gone'; root.classList.remove('travelling'); title.textContent = o.title;
       actions.replaceChildren(...(o.buttons || []).map(([label, run]) => button(label, run)), talkButton(), closeButton()); main.replaceChildren(o.node);
       return () => gen === mine;
@@ -206,6 +208,7 @@
     // ---------- Following the voice ----------
     function showLine(text) {
       caption.textContent = hooks.safe(text);
+      listening?.(text);
       if (scene === 'news') { const i = follow(text, items, script); if (i >= 0) setActive(i); }
     }
     function playLines(from) {
@@ -232,7 +235,7 @@
     }
     setState('idle');
     return { root, news, story, show, hide, said, heard, setState, setScript, active: () => active, items: () => items, scene: () => scene, isOpen: () => !root.hidden, globe: () => globe,
-      move(delta) { if (scene === 'news' && items.length) setActive((active + delta + items.length) % items.length); } };
+      move(delta) { if (moving) moving(delta); else if (scene === 'news' && items.length) setActive((active + delta + items.length) % items.length); } };
   }
   const api = { create, sentences, follow, readBrief, briefPrompt, formatValue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
