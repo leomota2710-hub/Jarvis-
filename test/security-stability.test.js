@@ -1,0 +1,144 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
+const M=require('../mnemonic-store'),C=require('../renderer/company'),Core=require('../renderer/agent-core'),Commander=require('../renderer/commander'),D=require('../diagnostics'),Sealed=require('../memory-sealed');
+const model='claude-sonnet-5-6',order={goal:'Write a short fictional script',to:'writer',lang:'en',model,budget:0.5,queue:true,confirmed:true};
+function fixture(fn){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'jarvis-security-'));try{return fn(dir);}finally{fs.rmSync(dir,{recursive:true,force:true});}
+}
+test('negative orders are not parsed; no cap is an implicit approval',()=>fixture(dir=>{
+ assert.equal(C.parseOrder('Eu gostaria que o Editor não fizesse nada ainda',Core.DEFAULTS),null);
+ assert.equal(C.parseOrder('I want the Editor to not do this',Core.DEFAULTS),null);
+ const s=M.createStore(dir),c=(...a)=>s.dispatch(...a);
+ try{
+  c('company-settings',{ceiling:5,dailyCeiling:1});
+  assert.equal(c('core-mission-create',{...order,confirmed:false,auto:true}).error,'approval');
+  const first=c('core-mission-create',order).mission,queued=c('core-mission-create',order).mission;
+  assert.equal(queued.status,'queued');
+  assert.equal(c('core-mission-save',{mission:{...first,status:'done',spent:0.4}}).ok,true);
+  assert.equal(c('core-mission-start',{id:queued.id}).error,'approval');
+  c('company-settings',{paused:true});
+  assert.equal(c('core-mission-start',{id:queued.id,confirmed:true}).error,'paused');
+  assert.equal(c('core-mission-create',order).error,'paused');
+ }finally{s.close();}
+ const reopened=M.createStore(dir);try{assert.equal(reopened.dispatch('company-get').settings.paused,true);assert.equal(reopened.dispatch('core-list').missions.find(m=>m.status==='queued').status,'queued');}finally{reopened.close();}
+}));
+test('daily and monthly limits constrain new work; daily counter rolls over',()=>fixture(dir=>{
+ let now=new Date(2026,11,25,10),s=M.createStore(dir,()=>now),c=(...a)=>s.dispatch(...a);
+ try{c('company-settings',{dailyCeiling:0.55,ceiling:1});
+  const m=c('core-mission-create',order).mission;
+  assert.equal(c('core-mission-save',{mission:{...m,status:'done',spent:0.3}}).ok,true);
+  assert.equal(c('core-mission-create',order).error,'ceiling');
+  now=new Date(2026,11,26,10);
+  assert.equal(c('company-get').dailySpent,0);
+  assert.ok(c('core-mission-create',order).ok);
+ }finally{s.close();}
+}));
+test('persistent reservation survives process restart and consumes budget',()=>fixture(dir=>{
+ let s=M.createStore(dir),c=(...a)=>s.dispatch(...a);
+ c('company-settings',{ceiling:1,dailyCeiling:0.5});
+ const m=c('core-mission-create',order).mission;
+ assert.equal(c('core-mission-save',{mission:{...m,inFlight:0.2}}).ok,true);
+ s.close();s=M.createStore(dir);
+ try{
+  const closed=c('core-list').missions[0];assert.equal(closed.status,'interrupted');assert.equal(closed.held,0.2);
+  assert.equal(c('company-get').dailySpent,0.2);assert.equal(c('core-mission-create',order).error,'ceiling');
+ }finally{s.close();}
+}));
+test('pause blocks new reservations, but settling an already sent request is allowed',()=>fixture(dir=>{
+ const s=M.createStore(dir),c=(...a)=>s.dispatch(...a);
+ try{
+  const m=c('core-mission-create',order).mission;
+  assert.equal(c('core-mission-save',{mission:{...m,inFlight:0.1}}).ok,true);
+  c('company-settings',{paused:true});
+  assert.equal(c('core-mission-save',{mission:{...m,inFlight:0,spent:0.03}}).ok,true);
+  assert.equal(c('core-mission-save',{mission:{...m,inFlight:0.1,spent:0.03}}).error,'paused');
+  assert.equal(c('company-get').dailySpent,0.03);
+ }finally{s.close();}
+}));
+test('single job respects cost ceiling even if remaining amount is positive',()=>fixture(dir=>{
+ const s=M.createStore(dir),c=(...a)=>s.dispatch(...a);
+ try{
+  c('company-settings',{dailyCeiling:0.00001});
+  const j=c('core-job-create',{agentId:'editor',task:'Plan a fictional video',lang:'en'}).job;
+  assert.equal(c('core-start',{id:j.id,provider:'anthropic',model,confirmed:true}).error,'ceiling');
+ }finally{s.close();}
+}));
+test('private card never attaches unclassified projects and cannot use model-generated web queries',async()=>{
+ const card={enabled:true,projects:['Private workout'],items:[{kind:'about',scope:'health',text:'Sensitive health fact'},{kind:'priority',scope:'all',text:'Shared rule'}]};
+ assert.doesNotMatch(C.cardText(card,'content'),/Private workout|Sensitive health/);
+ let searched=false,seen=[];
+ const m={...order,id:'example',status:'running',teams:[],tasks:[],report:'',spent:0,held:0,commandCost:0};
+ await Commander.run({mission:m,agents:Core.DEFAULTS,card,save:async()=>({ok:true}),search:async()=>{searched=true;return[];},request:async body=>{
+  seen.push(body);return {costUsd:0.001,data:{stop_reason:'end_turn',content:[{type:'text',text:body.output_config.format?'{"approved":true,"feedback":"ok"}':'work'}]}};
+ }});
+ assert.equal(searched,false);assert.ok(seen.length>0);assert.ok(seen.every(b=>!b.tools&&!/Private workout|Sensitive health/.test(b.system)));
+});
+function fakeStorage(key=crypto.randomBytes(32)){
+ return {isEncryptionAvailable:()=>true,encryptString(text){const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',key,iv);return Buffer.concat([iv,c.update(text,'utf8'),c.final(),c.getAuthTag()]);},
+ decryptString(bytes){const d=crypto.createDecipheriv('aes-256-gcm',key,bytes.subarray(0,12));d.setAuthTag(bytes.subarray(-16));return Buffer.concat([d.update(bytes.subarray(12,-16)),d.final()]).toString('utf8');}};
+}
+test('secure backup is encrypted, recoverable to a fresh copy, and does not change live memory',()=>fixture(dir=>{
+ const safe=fakeStorage();let now=new Date(2026,11,25,10),s=M.createStore(dir,()=>now,safe),c=(...a)=>s.dispatch(...a);
+ c('add',{kind:'personal',text:'Fictional marker alpha'});s.close();now=new Date(2026,11,26,10);s=M.createStore(dir,()=>now,safe);
+ try{
+  const b=c('backup-status');assert.equal(b.encrypted,true);assert.equal(b.count,1);
+  const folder=path.join(dir,'mnemosyne','backups'),file=b.files[0],bytes=fs.readFileSync(path.join(folder,file));
+  assert.equal(bytes.includes(Buffer.from('SQLite format 3')),false);assert.equal(bytes.includes(Buffer.from('Fictional marker alpha')),false);
+  c('add',{kind:'personal',text:'Fictional marker beta'});
+  const dst=path.join(dir,'recovered.sqlite');assert.equal(s.recoverCopy(file,dst).ok,true);
+  const db=new (require('node:sqlite').DatabaseSync)(dst,{readOnly:true});try{assert.equal(db.prepare('SELECT count(*) n FROM memories').get().n,1);}finally{db.close();}
+  assert.equal(c('list').rows.length,2);
+  assert.throws(()=>s.recoverCopy(file,dst));assert.throws(()=>s.recoverCopy(file,path.join(dir,'mnemosyne','memory-v1.sqlite')));
+  bytes[bytes.length-1]^=1;fs.writeFileSync(path.join(folder,file),bytes);
+  assert.throws(()=>s.recoverCopy(file,path.join(dir,'bad.sqlite')));
+  assert.equal(fs.existsSync(path.join(dir,'bad.sqlite')),false);
+ }finally{s.close();}
+}));
+test('unavailable key storage never falls back to plaintext and old copies remain intact',()=>fixture(dir=>{
+ let now=new Date(2026,11,24,10),s=M.createStore(dir,()=>now);s.dispatch('add',{kind:'personal',text:'Fictional memory'});s.close();now=new Date(2026,11,25,10);s=M.createStore(dir,()=>now);s.close();
+ const folder=path.join(dir,'mnemosyne','backups'),old=fs.readdirSync(folder);
+ now=new Date(2026,11,26,10);s=M.createStore(dir,()=>now,{isEncryptionAvailable:()=>false});
+ try{assert.equal(s.dispatch('backup-status').failed,true);assert.deepEqual(fs.readdirSync(folder),old);assert.equal(s.dispatch('list').rows.length,1);}finally{s.close();}
+}));
+test('diagnostics only reports aggregate numbers and credential presence',()=>{
+ assert.deepEqual(D.summarizeMetrics([{cpu:{percentCPUUsage:12.3},memory:{workingSetSize:1024}},{cpu:{percentCPUUsage:3.1},memory:{workingSetSize:2048}}]),{processCount:2,cpuPercent:15.4,ramMiB:3});
+ assert.deepEqual(D.summarizeMetrics([]),{processCount:0,cpuPercent:null,ramMiB:null});
+ assert.deepEqual(D.services({openai:'test-secret',mailUser:'not-an-account',mailPassword:'test-secret'}),{openai:true,anthropic:false,meta:false,garmin:false,gmail:true});
+});
+test('pause during mission preflight releases the known-unsent reservation',async()=>{
+ const signal=new AbortController(),m={...order,id:'example',status:'running',teams:[],tasks:[],report:'',spent:0,held:0,commandCost:0};
+ let requests=0;
+ const r=await Commander.run({mission:m,agents:Core.DEFAULTS,signal:signal.signal,
+  save:async x=>{if(x.inFlight>0)signal.abort();return {ok:true};},
+  request:async()=>{requests++;throw Error('must not send');}});
+ assert.equal(r.status,'cancelled');assert.equal(r.held,0);assert.equal(r.inFlight,0);assert.equal(requests,0);
+});
+test('single task cancelled before send settles zero, no provider request',async()=>{
+ const signal=new AbortController();let requested=0,result;
+ await Core.execute({id:'j',provider:'anthropic',model,signal:signal.signal,
+  call:async (action,p)=>{if(action==='core-start'){signal.abort();return {ok:true,runToken:'t',prompt:'sample'};}result=p;return {ok:true};},
+  request:async()=>{requested++;}});
+ assert.equal(requested,0);assert.equal(result.cost,0);assert.equal(result.error,'cancelled');
+});
+test('secondary paid routing asks for consent before provider request',async()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8');
+ const start=source.indexOf('async function approvedRoutedBrain(o) {'),end=source.indexOf('async function powerBrainText',start);
+ assert.ok(start>=0&&end>start);
+ let approved=false,calls=0,asked=0,chosenTask;
+ const context={lastLang:'en',confirm:msg=>{asked++;assert.match(msg,/Estimate, not a cap/);return approved;},
+  JarvisIntelligence:{estimateMessageCost:()=>0.023,formatCost:()=>'$0.023'},
+  JarvisBrain:{chooseBrain:(text,settings)=>{chosenTask=settings.__taskOverride;return {provider:'anthropic',model,label:'Claude'};},claudeMaxTokens:()=>2048,callBrainRouted:async()=>{calls++;return {text:'test'};}}};
+ const vm=require('node:vm');vm.createContext(context);vm.runInContext(source.slice(start,end),context);
+ const options={text:'test',settings:{},task:'reasoning',history:[],vaultNotes:[]};
+ await assert.rejects(context.approvedRoutedBrain(options),/cancelled before sending/);assert.equal(calls,0);
+ approved=true;await context.approvedRoutedBrain(options);assert.equal(calls,1);assert.equal(asked,2);assert.equal(chosenTask,'reasoning');
+});
+test('known provider rejection settles standalone reservation, unknown failure keeps it',async()=>{
+ for(const status of [401,404,429,503]){
+  let result;
+  await Core.execute({id:'j',provider:'anthropic',model,call:async(action,p)=>{if(action==='core-start')return {ok:true,runToken:'t',prompt:'sample'};result=p;return {ok:true};},
+   request:async()=>{throw Object.assign(Error('test'),{status});}});
+  assert.equal(result.cost,status===503?undefined:0);
+ }
+});

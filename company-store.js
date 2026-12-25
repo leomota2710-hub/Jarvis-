@@ -5,22 +5,31 @@
 const crypto = require('node:crypto'), fs = require('node:fs');
 const Brain = require('./renderer/brain'), Company = require('./renderer/company'), I = require('./renderer/intelligence');
 const { dayKey } = require('./memory-backup');
-const START = { enabled: false, projects: true, ceiling: 0, manual: '' };
+const START = { enabled: false, projects: false, ceiling: 0, dailyCeiling: 0, paused: false, manual: '' };
 function createCompany(db, cleanText, sources, now = () => new Date()) {
   db.exec('CREATE TABLE IF NOT EXISTS company_items(id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS company_settings(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL); ' +
-    'CREATE TABLE IF NOT EXISTS company_spend(month TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_imports(hash TEXT PRIMARY KEY, imported TEXT NOT NULL)');
+    'CREATE TABLE IF NOT EXISTS company_spend(month TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_day_spend(day TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_imports(hash TEXT PRIMARY KEY, imported TEXT NOT NULL)');
   const fail = error => ({ ok: false, error });
   const items = () => db.prepare('SELECT data FROM company_items ORDER BY rowid').all().map(r => JSON.parse(r.data));
   const settings = () => { const r = db.prepare('SELECT data FROM company_settings WHERE id=1').get(); return { ...START, ...(r ? JSON.parse(r.data) : {}) }; };
   const write = data => db.prepare('INSERT INTO company_settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(JSON.stringify(data));
   const month = () => Company.monthKey(now());
   const spent = () => db.prepare('SELECT usd FROM company_spend WHERE month=?').get(month())?.usd || 0;
-  // Deleting a mission never gives its money back, so spending has its own row.
+  const day = () => dayKey(now());
+  const dailySpent = () => db.prepare('SELECT usd FROM company_day_spend WHERE day=?').get(day())?.usd || 0;
+  // Deleting an agent or mission never refunds its recorded usage. Daily
+  // accounting starts with v0.38.2; the historic monthly total is retained.
   function spend(usd) {
-    if (typeof usd === 'number' && Number.isFinite(usd) && usd > 0)
+    if (typeof usd === 'number' && Number.isFinite(usd) && usd > 0) {
       db.prepare('INSERT INTO company_spend VALUES(?,?) ON CONFLICT(month) DO UPDATE SET usd=usd+excluded.usd').run(month(), usd);
+      db.prepare('INSERT INTO company_day_spend VALUES(?,?) ON CONFLICT(day) DO UPDATE SET usd=usd+excluded.usd').run(day(), usd);
+    }
   }
-  const left = () => Company.meter(settings().ceiling, spent()).left;
+  const left = () => {
+    const s = settings(), limits = [Company.meter(s.ceiling, spent()).left, Company.meter(s.dailyCeiling, dailySpent()).left].filter(n => n !== null);
+    return limits.length ? Math.min(...limits) : null;
+  };
+  const paused = () => settings().paused === true;
   const validCeiling = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1000;
   function cleanManual(value) {
     if (typeof value !== 'string') return null;
@@ -40,7 +49,7 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
   function context() {
     const s = settings();
     if (!s.enabled || !sources.allowed()) return { enabled: false };
-    return { enabled: true, items: items().filter(i => i.share), projects: s.projects ? sources.projects() : [], manual: s.manual };
+    return { enabled: true, items: items().filter(i => i.share), projects: [], manual: s.manual };
   }
   // A private file outside the code folder can fill the card in once. It only
   // adds, and it never replaces a manual or a ceiling that he already has.
@@ -65,18 +74,18 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     } catch (err) { db.exec('ROLLBACK'); throw err; }
     return { ok: true, added };
   }
-  return { importFile, spend, left, dispatch(action, p = {}) {
+  return { importFile, spend, left, paused, dispatch(action, p = {}) {
     if (action === 'company-get') {
       const s = settings(), usd = spent();
-      return { ok: true, items: items(), settings: s, projects: sources.projects(), allowed: sources.allowed(), spent: usd, ...Company.meter(s.ceiling, usd) };
+      return { ok: true, items: items(), settings: s, projects: sources.projects(), allowed: sources.allowed(), spent: usd, dailySpent: dailySpent(), ...Company.meter(s.ceiling, usd), left: left() };
     }
     if (action === 'company-context') return { ok: true, card: context() };
     if (action === 'company-item-save') return saveItem(p);
     if (action === 'company-item-remove') return db.prepare('DELETE FROM company_items WHERE id=?').run(String(p?.id || '')).changes ? { ok: true } : fail('not-found');
     if (action === 'company-settings') {
       const s = settings(), next = { ...s };
-      for (const k of ['enabled', 'projects']) if (p?.[k] !== undefined) { if (typeof p[k] !== 'boolean') return fail('invalid'); next[k] = p[k]; }
-      if (p?.ceiling !== undefined) { if (!validCeiling(p.ceiling)) return fail('invalid'); next.ceiling = p.ceiling; }
+      for (const k of ['enabled', 'projects', 'paused']) if (p?.[k] !== undefined) { if (typeof p[k] !== 'boolean') return fail('invalid'); next[k] = p[k]; }
+      for (const k of ['ceiling', 'dailyCeiling']) if (p?.[k] !== undefined) { if (!validCeiling(p[k])) return fail('invalid'); next[k] = p[k]; }
       if (p?.manual !== undefined) { const m = cleanManual(p.manual); if (m === null) return fail('invalid'); next.manual = m; }
       write(next); return { ok: true, settings: next };
     }

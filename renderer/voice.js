@@ -69,7 +69,7 @@
       if (res.ok) {
         const text = String((data && data.text) || '').trim();
         if (!text) throw new Error('I heard sound but no words' + you() + '. Try again a bit closer to the mic.');
-        return { text, modelUsed: models[i] };
+        return { text, modelUsed: models[i], ...(data.usage ? {usage:data.usage} : {}) };
       }
       const msg = (data.error && data.error.message) || 'check key/model';
       const e = new Error(

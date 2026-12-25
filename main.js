@@ -294,7 +294,7 @@ function isOurSender(e) {
 let mnemonicStore;
 function memoryStore() {
   if (!mnemonicStore) {
-    mnemonicStore = require('./mnemonic-store').createStore(app.getPath('userData'));
+    mnemonicStore = require('./mnemonic-store').createStore(app.getPath('userData'),()=>new Date(),safeStorage);
     // His own projects and training, from a private file that is not in this folder.
     try { mnemonicStore.about.importFile(path.join(path.dirname(PROFILE_PATH), 'about.json')); } catch {}
     try { mnemonicStore.company.importFile(path.join(path.dirname(PROFILE_PATH), 'company.json')); } catch {}
@@ -309,6 +309,22 @@ ipcMain.handle('mnemosyne:action', (e, action, payload) => {
     return r;
   }
   catch { return {ok:false,error:'unavailable'}; }
+});
+// Read-only diagnostics: no paid/network calls and no raw paths or secrets.
+ipcMain.handle('system:diagnostics',async e=>{
+ if(!isOurSender(e))return {ok:false,error:'refused'};
+ const D=require('./diagnostics');
+ const result={ok:true,at:Date.now(),platform:process.platform,arch:process.arch,
+  version:app.getVersion(),metrics:D.summarizeMetrics(app.getAppMetrics()),gpu:null,secureStorage:false,
+  configured:null,memory:null,agents:null};
+ try{result.gpu=app.getGPUFeatureStatus()?.gpu_compositing||null;}catch{}
+ try{result.secureStorage=require('./memory-sealed').available(safeStorage);result.configured=D.services((await credentials().load()).values);}catch{}
+ try{
+  const s=memoryStore(),info=s.dispatch('backup-status'),c=s.dispatch('company-get'),a=s.dispatch('core-list');
+  result.memory={count:info.count,last:info.last,failed:info.failed,legacyCount:info.legacyCount||0};
+  result.agents={paused:c.settings.paused===true,active:[...a.missions,...a.jobs].filter(x=>x.status==='running').length,queued:[...a.missions,...a.jobs].filter(x=>x.status==='queued').length,remaining:c.left,dailySpent:c.dailySpent,monthlySpent:c.spent};
+ }catch{}
+ return result;
 });
 // Reminders ring here, not in the window, so a closed or hidden window does
 // not silence them. The app itself still has to be open.
@@ -340,6 +356,21 @@ ipcMain.handle('mnemosyne:export', async (e, lang) => {
     await fs.writeFile(pick.filePath, JSON.stringify(memoryStore().exportData(), null, 2), { mode: 0o600 });
     return {ok:true,file:path.basename(pick.filePath)};
   } catch { return {ok:false,error:'export-failed'}; }
+});
+ipcMain.handle('mnemosyne:recover-copy',async(e,name,lang)=>{
+ if(!isOurSender(e))return {ok:false,error:'refused'};
+ try{
+  const store=memoryStore(),info=store.dispatch('backup-status');
+  if(!info.files?.includes(name))return {ok:false,error:'invalid'};
+  const pt=lang==='pt',pick=await dialog.showSaveDialog(mainWin,{
+   title:pt?'Preparar cópia para recuperação':'Prepare recovery copy',
+   message:pt?'Cópia SQLite sem criptografia. Escolha um novo arquivo privado. A memória em uso não será alterada.':'Unencrypted SQLite copy. Choose a new private file. The active memory will not change.',
+   defaultPath:path.join(app.getPath('documents'),'jarvis-recovery-'+name.slice(7,17)+'.sqlite'),
+   filters:[{name:'SQLite',extensions:['sqlite']}]
+  });
+  if(pick.canceled||!pick.filePath)return {ok:false,error:'cancelled'};
+  return store.recoverCopy(name,pick.filePath);
+ }catch{return {ok:false,error:'recovery-failed'};}
 });
 app.on('before-quit',()=>{try{mnemonicStore?.close();}catch{}});
 ipcMain.handle('vault:appendJournal', async (e, payload) => {

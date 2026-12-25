@@ -8,8 +8,9 @@
   const NAMES = { 'claude-sonnet-5-6': 'Claude Sonnet 5.6', 'claude-opus-5-6': 'Claude Opus 5.6', 'claude-haiku-5-5': 'Claude Haiku 5.5' };
   const ERRORS = {
     budget: ['O limite de gasto da missão foi atingido.', 'The mission reached its spending limit.'],
-    ceiling: ['O teto do mês não comporta esta missão.', 'The monthly ceiling has no room for this mission.'],
-    approval: ['Falta autorizar o gasto. Defina um teto na Ficha ou confirme na tela.', 'The cost needs approval. Set a ceiling on the Card or confirm on screen.'],
+    ceiling: ['O teto diário ou mensal não comporta esta missão.', 'The daily or monthly ceiling has no room for this mission.'],
+    paused: ['Agentes pausados. Retome manualmente em Settings.', 'Agents paused. Resume manually under Settings.'],
+    approval: ['Falta autorizar o gasto. Confirme na tela.', 'The cost needs approval. Confirm on screen.'],
     credit: ['A conta da Anthropic está sem créditos. Adicione créditos em console.anthropic.com e dê a ordem de novo.', 'The Anthropic account is out of credits. Add credits at console.anthropic.com and give the order again.'],
     rate: ['A Anthropic limitou os pedidos por agora. Tente de novo em alguns minutos.', 'Anthropic is limiting requests right now. Try again in a few minutes.'],
     overloaded: ['O Claude está fora do ar ou sobrecarregado. Tente de novo em alguns minutos.', 'Claude is down or overloaded. Try again in a few minutes.'],
@@ -75,9 +76,9 @@
       if (!root.isConnected || n !== gen) return;
       if (!r.ok || !c.ok) { view.replaceChildren(e('p', 'hqEmpty', l('A memória local não abriu.', 'Local memory did not open.')), button(l('Tentar de novo', 'Try again'), load)); return; }
       data = r; card = c;
-      const next = JSON.stringify([r.agents.map(a => [a.id, a.name]), r.jobs.map(j => [j.id, j.status, j.cost]), r.missions.map(m => [m.id, m.status, m.step, m.lead, m.spent, m.tasks.map(t => t.status)]), c.items, c.settings, c.spent]);
+      const next = JSON.stringify([r.agents.map(a => [a.id, a.name]), r.jobs.map(j => [j.id, j.status, j.cost]), r.missions.map(m => [m.id, m.status, m.step, m.lead, m.spent, m.tasks.map(t => t.status)]), c.items, c.settings, c.spent, c.dailySpent]);
       if (next !== stamp) { stamp = next; paint(true); }
-      if ([...r.jobs, ...r.missions].some(x => ['running', 'queued'].includes(x.status))) poll = setTimeout(tick, 1500);
+      if ([...r.jobs, ...r.missions].some(x => x.status === 'running')) poll = setTimeout(tick, 1500);
     }
     function tick() {
       if (!root.isConnected) return;
@@ -196,7 +197,7 @@
       box.append(e('p', 'hqRole', t ? l('Planeja, distribui e confere o trabalho da equipe. Responde ao JARVIS.', 'Plans, assigns and checks the team’s work. Reports to JARVIS.')
         : a ? a.mission + ' ' + (boss ? l('Responde ao ', 'Reports to the ') + boss.lead[pt ? 'pt' : 'en'] + '.' : l('Responde ao JARVIS.', 'Reports to JARVIS.'))
         : l('Divide a sua ordem entre os diretores, confere tudo e traz um só relatório.', 'Splits your order among the directors, checks everything and brings one report.')));
-      if (a) box.append(e('p', 'hqTool', C.canSearch(a) ? l('Pesquisa na web e escreve.', 'Searches the web and writes.') : l('Escreve. Não acessa contas, arquivos nem a web.', 'Writes. No access to accounts, files or the web.')));
+      if (a) box.append(e('p', 'hqTool', C.canSearch(a) && !card.settings.enabled ? l('Pesquisa na web e escreve.', 'Searches the web and writes.') : l('Escreve. Não acessa contas, arquivos nem a web.', 'Writes. No access to accounts, files or the web.')));
       box.append(orderForm(chosen, name));
       const call = e('p', 'hqCall'); call.append(l('No chat: ', 'In the chat: '), e('q', '', (chosen ? name : l('Empresa', 'Company')) + ': ' + l('sua ordem', 'your order'))); box.append(call);
       const done = data.missions.filter(m => m.finished && (t ? m.to === chosen || m.teams.some(x => x.id === t.id) : a ? m.tasks.some(x => x.agent.id === a.id && x.result) : m.report)).slice(0, 3);
@@ -230,21 +231,20 @@
         ev.preventDefault();
         const clean = C.cleanGoal(goal.value), est = C.estimate(model(), to), b = budget();
         if (!clean) return say(l('Descreva a ordem em pelo menos 8 letras, sem senhas ou chaves.', 'Describe the order in at least 8 characters, without passwords or keys.'), true);
-        // Inside the ceiling he set, his order is the authorisation.
-        const ask = left === null;
-        if (ask && !confirm(l('Autorizar esta missão com ', 'Authorise this mission with ') + (NAMES[model()] || model()) + '?\n\n' + l('Custo estimado: ', 'Estimated cost: ') + usd(est.low) + l(' a ', ' to ') + usd(est.high) + l('. Limite: ', '. Limit: ') + usd(b) + '.\n\n' + privacy())) return;
+        // The ceiling limits spending, but never authorizes a mission.
+        if (!confirm(l('Autorizar esta missão com ', 'Authorise this mission with ') + (NAMES[model()] || model()) + '?\n\n' + l('Custo estimado: ', 'Estimated cost: ') + usd(est.low) + l(' a ', ' to ') + usd(est.high) + l('. Limite: ', '. Limit: ') + usd(b) + '.\n\n' + privacy())) return;
         send.disabled = true;
-        const r = await o.give({ to, goal: clean, model: model(), budget: b, lang: o.lang, force, confirmed: ask });
+        const r = await o.give({ to, goal: clean, model: model(), budget: b, lang: o.lang, force, confirmed: true });
         if (!root.isConnected) return;
         if (r.ok) { drafts[key] = ''; goal.value = ''; force = false; goal.blur(); }
-        say(r.ok ? (r.mission.status === 'queued' ? l('Na fila. Começa quando a missão atual terminar.', 'Queued. It starts when the current mission ends.') : l('Ordem dada. Pode fechar esta tela: um aviso aparece quando o resultado estiver pronto.', 'Order given. You may close this screen: a notice appears when the result is ready.')) : errorText(r.error, o.lang), !r.ok);
+        say(r.ok ? (r.mission.status === 'queued' ? l('Na fila. Revise e autorize o início em Entregas.', 'Queued. Review and authorize the start under Deliveries.') : l('Ordem dada. Pode fechar esta tela: um aviso aparece quando o resultado estiver pronto.', 'Order given. You may close this screen: a notice appears when the result is ready.')) : errorText(r.error, o.lang), !r.ok);
         send.disabled = false; await load();
       };
       return form;
     }
     const privacy = () => l('São consultas pagas à Anthropic com a sua ordem e as entregas dos agentes', 'These are paid requests to Anthropic with your order and the agents’ deliverables') +
       (card.settings.enabled ? l(', mais a Ficha da empresa e o manual do canal', ', plus the company card and the channel manual') : '') +
-      l('. As buscas vão para DuckDuckGo ou Bing. Nada é publicado, enviado ou comprado.', '. Searches go to DuckDuckGo or Bing. Nothing is published, sent or bought.');
+      l('. Com a Ficha ligada, a busca dos agentes fica desativada; caso contrário as consultas vão para DuckDuckGo ou Bing. Nada é publicado, enviado ou comprado.', '. With the card on, agent web search is disabled; otherwise queries go to DuckDuckGo or Bing. No publishing, messaging or buying.');
     function removeAgent(a) { if (confirm(l('Excluir este agente? As entregas dele ficam guardadas.', 'Delete this agent? Its deliveries are kept.'))) { if (chosen === a.id) chosen = ''; void act('core-agent-remove', { id: a.id }, l('Agente excluído.', 'Agent deleted.')); } }
 
     // ---- Missions ----
@@ -339,7 +339,7 @@
         const providers = o.providers(), [w, p] = choose(l('Cérebro', 'Brain'), providers.map(v => [v.provider, v.label + ' · ' + v.model]), providers[0] && providers[0].provider);
         const run = button(l('Autorizar e executar', 'Authorise and run'), async () => {
           const pick = providers.find(v => v.provider === p.value); if (busy || !pick) return;
-          const cap = pick.provider === 'anthropic' ? global.JarvisBrain.claudeMaxTokens(Core.MAX_OUTPUT) : Core.MAX_OUTPUT, guess = global.JarvisIntelligence.estimateMessageCost(pick.model, 0, Core.prompt(j, prior).length, cap);
+          const cap = pick.provider === 'anthropic' ? global.JarvisBrain.claudeMaxTokens(Core.MAX_OUTPUT) : Core.MAX_OUTPUT, guess = Core.estimateReserve(pick.model, pick.provider, Core.prompt(j, prior));
           if (!confirm(l('Autorizar uma consulta paga a ', 'Authorise one paid request to ') + pick.label + ' / ' + pick.model + '?\n\n' + l('Estimativa, não teto: ', 'Estimate, not a ceiling: ') + global.JarvisIntelligence.formatCost(guess) + '. ' + l('Até ' + cap + ' tokens de saída. Vão a tarefa, a missão do agente e a entrega anterior escolhida. A Ficha e as suas notas não são enviadas.', 'Up to ' + cap + ' output tokens. The task, the agent’s mission and the chosen earlier deliverable are sent. The company card and your notes are not.'))) return;
           busy = true; run.disabled = true;
           try { const r = await o.run(j.id, pick, () => { say(l('Agente trabalhando…', 'Agent working…')); void load(); }); if (root.isConnected) say(r.ok ? l('Terminou. Confira a entrega.', 'Finished. Check the deliverable.') : errorText(r.error, o.lang), !r.ok); }
@@ -357,16 +357,17 @@
     // ---- The company card ----
     function paintCard() {
       const s = card.settings, KIND = { about: l('Quem você é', 'Who you are'), priority: l('Prioridades', 'Priorities'), decision: l('Decisões tomadas', 'Decisions made'), rule: l('Suas regras', 'Your rules') };
-      const SCOPE = { all: l('Toda a empresa', 'Whole company'), health: l('Só Performance', 'Performance only'), finance: l('Só Negócios', 'Business only') };
+      const SCOPE = { all: l('Toda a empresa', 'Whole company'), health: l('Só missão direta de Performance', 'Direct Performance mission only'), finance: l('Só missão direta de Negócios', 'Direct Business mission only') };
       const toggle = (key, text, note) => { const w = e('label', 'hqToggle'), i = e('input'), t = e('span'); i.type = 'checkbox'; i.checked = s[key]; i.onchange = () => { const on = i.checked; i.blur(); void act('company-settings', { [key]: on }); }; t.append(e('strong', '', text), e('small', '', note)); w.append(i, t); return w; };
       const side = e('div', 'hqCardSide'), main = e('div', 'hqCardMain');
       side.append(toggle('enabled', l('A equipe lê a Ficha', 'The team reads the card'), l('Fica guardada neste Mac. Ligada, o texto vai para a Anthropic em cada missão.', 'Stored on this Mac. When on, the text goes to Anthropic with every mission.')),
-        toggle('projects', l('Incluir meus projetos e treinos', 'Include my projects and training'), l('Os que o JARVIS já conhece: ', 'The ones JARVIS already knows: ') + card.projects.length + '.'));
+        e('p','hqNote',l('Projetos, treinos e notas privadas não são anexados automaticamente. Adicione à Ficha apenas informações necessárias, com o escopo correto.', 'Private projects, training and notes are not attached automatically. Add only necessary facts to the Card with the correct scope.')));
       if (!card.allowed) side.append(e('p', 'hqWarn', l('O uso da memória está desligado em Memory, então a Ficha não é enviada.', 'Memory use is off under Memory, so the card is not sent.')));
       const money = e('form', 'hqMoneyBox'), state = card.state, used = s.ceiling ? Math.min(1, card.spent / s.ceiling) : 0, bar = e('div', 'hqMeter ' + state), fillBar = e('i'); fillBar.style.transform = 'scaleX(' + used + ')'; bar.append(fillBar);
       const [cw, ceiling] = field('input', l('Teto por mês, em US$', 'Monthly ceiling, in US$'), s.ceiling || ''); ceiling.type = 'number'; ceiling.min = '0'; ceiling.max = '1000'; ceiling.step = '1'; ceiling.placeholder = l('sem teto', 'none');
-      const keep = e('button', 'hqBtn', l('Salvar teto', 'Save ceiling')); keep.type = 'submit'; money.onsubmit = ev => { ev.preventDefault(); ceiling.blur(); void act('company-settings', { ceiling: Number(ceiling.value) || 0 }, l('Teto salvo.', 'Ceiling saved.')); };
-      money.append(e('h4', '', l('Gasto dos agentes neste mês', 'Agents’ spending this month')), e('p', 'hqBig', usd(card.spent)), bar, e('p', 'hqNote', state === 'off' ? l('Sem teto, cada missão pede a sua autorização.', 'Without a ceiling, each mission asks for approval.') : state === 'full' ? l('Teto atingido. Novas missões esperam o próximo mês ou um teto maior.', 'Ceiling reached. New missions wait for next month or a higher ceiling.') : (state === 'near' ? l('Atenção, já passou de 80%. ', 'Careful, over 80%. ') : '') + l('Dentro do teto, as missões começam sem perguntar.', 'Within the ceiling, missions start without asking.')), cw, keep);
+      const [dw, daily] = field('input', l('Teto por dia, em US$', 'Daily ceiling, in US$'), s.dailyCeiling || ''); daily.type='number'; daily.min='0'; daily.max='1000'; daily.step='0.01';
+      const keep = e('button', 'hqBtn', l('Salvar tetos', 'Save ceilings')); keep.type = 'submit'; money.onsubmit = ev => { ev.preventDefault(); ceiling.blur(); daily.blur(); void act('company-settings', { ceiling: Number(ceiling.value) || 0, dailyCeiling: Number(daily.value) || 0 }, l('Tetos salvos.', 'Ceilings saved.')); };
+      money.append(e('h4', '', l('Estimativas e reservas dos agentes neste mês', 'Agents’ estimated spending and holds this month')), e('p', 'hqBig', usd(card.spent)), bar, e('p', 'hqNote', l('Cada missão exige autorização. Tetos são estimativas de gasto dos agentes, não limites do provedor.', 'Every mission requires approval. Ceilings are agent spending estimates, not provider limits.')), e('p','hqNote',l('Hoje: ', 'Today: ')+usd(card.dailySpent||0)), cw, dw, keep);
       side.append(money);
       const form = e('form', 'hqGrid'), [kw, kind] = choose(l('Tipo', 'Kind'), Company.KINDS.map(k => [k, KIND[k]]), drafts.kind || 'priority'), [sw, scope] = choose(l('Quem lê', 'Who reads it'), Object.keys(Company.SCOPES).map(k => [k, SCOPE[k]]), drafts.scope || 'all'), [tw, text] = field('input', l('O que a equipe deve saber', 'What the team should know'), drafts.item || '', Company.LIMITS.item);
       text.required = true; tw.classList.add('wide'); text.oninput = () => { drafts.item = text.value; }; kind.onchange = () => { drafts.kind = kind.value; }; scope.onchange = () => { drafts.scope = scope.value; };

@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## v0.38.2 — candidata, 25/12/2026
+
+- Confirmação explícita por missão e início manual da fila; pausa persistente e tetos diário/mensal estimados de agentes. Reservas de consultas ficam registradas antes do envio; falhas incertas não repetem automaticamente.
+- Dados privados não classificados e entregas antigas deixam de seguir automaticamente para agentes; busca externa desligada com a Ficha ativa.
+- Backups novos cifrados pelo armazenamento seguro do Mac, sem apagar cópias antigas; recuperação para novo arquivo, sem substituir a memória ativa.
+- Diagnóstico local e estimativa antes de chat; briefing automático opt-in com voz local; transcrição contabilizada como custo desconhecido.
+- Candidata a revisão, ainda sem teste real no Mac.
+
 ## v0.38.1 — 24/12/2026
 
 - **Entregas no menu principal:** uma página própria, com contador de resultados novos, o começo

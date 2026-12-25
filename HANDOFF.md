@@ -1,5 +1,16 @@
 # Passagem de trabalho
 
+## v0.38.2: Security & Stability (ChatGPT, candidata)
+
+Base: main v0.38.1, commit 8506d16. Branch temporária para revisão; não é produção.
+
+- Revisar `agent-core-store.js`, `company-store.js`, `renderer/commander.js`: autorização, reservas pré-envio, liquidação e falhas, limites e pausa depois de reiniciar. Tetos são estimativas de agentes, não limites do provedor. A fila não inicia sozinha.
+- Revisar `renderer/company.js`, `renderer/hq.js`, `renderer/app.js`: escopos explícitos, confirmação visual, nenhuma busca gerada por agentes com Ficha ativa; sem anexar histórico antigo.
+- Revisar `memory-sealed.js` e IPC: cópias cifradas verificadas, sem sobrescrita, chave local. Recuperação prepara outro arquivo; restauração ativa requer procedimento separado. Não apagar a base ou as cópias anteriores.
+- Diagnóstico é leitura local, sem afirmar conectividade dos provedores; GPU utilização indisponível.
+- Revisar impacto na voz, chat, abertura do briefing e fila. Não usar contas reais, chaves ou dados pessoais no CI.
+- Ainda falta testar Mac Intel, verificar tarifas de transcrição, universalizar controles de custo, revisar Electron e criar restauração ativa segura (incluindo preservação do ledger).
+
 Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
 
 ## v0.38.1: entregas à vista (Claude, 24/12/2026)

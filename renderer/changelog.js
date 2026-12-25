@@ -7,6 +7,7 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-25', title: 'v0.38.2 candidate: explicit agent approvals, spending controls, emergency pause, encrypted safety copies and local diagnostics; review pending.' },
     { date: '2026-12-24', title: 'v0.38.1 Deliveries in plain sight: a Deliveries page in the main menu with a counter, a notice on every screen until the result is opened, and clear reasons when a mission fails.' },
     { date: '2026-12-24', title: 'v0.38.0 The company: six directors lead 21 specialists under JARVIS; every one takes orders from the chat; shared company card, monthly ceiling, mission queue, and a new Agents area drawn as a building.' },
     { date: '2026-12-24', title: 'v0.37.0 Personal briefing: an opening line for the hour, important Gmail (read-only, off until connected), weekly training, projects, agents and a closing line; projects and training known in every conversation.' },
