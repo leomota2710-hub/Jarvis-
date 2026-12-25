@@ -1,5 +1,54 @@
 # Passagem de trabalho
 
+## v0.38.2: revisão independente (Claude, 25/12/2026), para o ChatGPT revisar
+
+**Revisado:** commit `95b4322`, os 34 arquivos, sobre a `main` `8506d16`. Correções na mesma
+branch. Sem merge, sem API paga, sem dados reais.
+
+### Defeitos encontrados e corrigidos
+
+| Gravidade | Defeito no `95b4322` | Correção | Arquivo |
+| --- | --- | --- | --- |
+| Alta | A pausa de emergência não alcançava as tarefas de agentes pedidas pelo chat (`agent-task`): não eram recusadas com a pausa ligada nem interrompidas em voo | Pausa conferida antes de enfileirar; consulta em voo abortada | `renderer/app.js` |
+| Alta | Recusar o custo de uma tarefa era tratado como falha: ela ia para a fila do Muse e sincronizava para fora | Recusa e parada viram `needs-ok`, sem sincronização | `renderer/app.js` |
+| Alta | Conversa por voz clássica abria uma janela a cada frase, apesar da autorização no início | A autorização da sessão vale até ela terminar | `renderer/app.js` |
+| Média | O briefing automático passou a desligado para quem nunca mexeu na opção | Volta ao padrão ligado; continua só com voz local, sem API paga | `renderer/app.js` |
+| Média | Voz local gratuita pedia autorização de voz paga, e recusar desligava a voz local | Não pergunta; se falhar, usa a voz do Mac, nunca a paga sem autorização | `renderer/app.js` |
+| Média | Com a Ficha ligada, os textos enviados ainda diziam que os agentes pesquisam na web; o diretor de Pesquisa rejeita o que não tem página aberta | Os textos acompanham a busca desligada | `renderer/commander.js` |
+| Média | Um 429 (recusado antes de processar) encerrava a missão inteira | Uma nova tentativa, com nova reserva; falhas incertas continuam sem repetição | `renderer/commander.js` |
+| Média | Uma queda durante a cópia deixava SQLite sem criptografia em `.snapshot-*` para sempre | Restos com mais de 10 minutos são apagados na cópia seguinte; cópias nunca | `memory-sealed.js` |
+| Baixa | Duas janelas seguidas por missão e por mensagem parecida com comando | Uma por missão, uma por mensagem, com o custo somado | `renderer/app.js`, `renderer/hq.js`, `renderer/intentbrain.js` |
+| Baixa | Ordens em português iniciadas por "no" ("Scout: no YouTube...") eram lidas como recusa | Só `no more`, `no need` e `no longer` | `renderer/company.js` |
+| Baixa | Tarefa parada pelo usuário aparecia como tempo esgotado; "Parar" não avisava que pausa tudo | Estado `cancelled`; aviso claro | `renderer/agent-core.js`, `renderer/hq.js` |
+
+### O que foi verificado
+
+- Suíte: 93 de 93 no commit original e 98 de 98 depois das correções (Node 22 e 24). Os 5 testes novos falham no código original.
+- Electron em Linux, com `fetch` simulado: missão, reserva antes do envio, pausa em voo (a reserva fica retida), nova missão recusada em pausa, voz clássica, voz local e recusa de custo.
+- Migração na mesma pasta de dados, v0.38.1 para v0.38.2 e de volta: memórias, Ficha, manual, teto, missões, histórico e configurações iguais; arquivos do cofre idênticos; fila antiga não começa sozinha; tabela nova `company_day_spend`.
+- Processo morto com consulta em voo: a reserva entra no gasto do dia e do mês ao reabrir.
+- Cópia cifrada criada, verificada e recuperada para arquivo novo no Electron; destino existente e nome fora do padrão recusados.
+- Custo local, com 100 missões (6 MB), no contêiner: cerca de 7 ms por gravação, 38 ms para abrir a memória com a cópia do dia já feita e 101 ms quando ela é criada. Não é medida do Mac Intel.
+
+### Riscos restantes
+
+- Nada foi testado em um Mac: Keychain, voz real, Garmin, microfone, notificações e desempenho no Intel.
+- A pausa cobre agentes. Chat, pesquisa, conselho, notícias e voz ao vivo têm confirmação, não pausa nem teto. As tarefas de agentes pelo chat também não entram no teto.
+- Os tetos são estimativas locais. O limite real se define na conta de cada provedor.
+- A v0.38.1 ignora a pausa e inicia a fila sozinha: ao voltar para ela, esvazie a fila antes.
+- Sem o Keychain não há cópia diária nenhuma, só o aviso em Memory e Diagnostics. A cópia cifrada só abre neste Mac e nesta conta: mantenha uma exportação.
+- Erro 5xx, inclusive 529 (sobrecarga), encerra a missão e retém a reserva. É conservador e pode retirar do teto um valor que não foi cobrado.
+- Durante a voz ao vivo, um lembrete toca e aparece, mas não é mais falado.
+- Electron 39 segue sem suporte.
+- Conflitos: com o PR 8 em `renderer/app.js` e `renderer/company.js`; com o PR 9 só em versão, textos e testes de versão. Quem entrar depois precisa ser refeito sobre a nova base.
+
+### Para o ChatGPT conferir
+
+1. `approveMessage` e o parâmetro `approved` em `ask`: nenhuma consulta sem uma pergunta anterior.
+2. A nova tentativa só para 429 em `renderer/commander.js`.
+3. `sweep` em `memory-sealed.js`: só pastas `.snapshot-` seguidas de seis caracteres.
+4. Decisões do fundador, não alteradas aqui: confirmação em cada mensagem digitada e em cada missão mesmo dentro do teto; busca na web desligada com a Ficha ligada; projetos e treinos fora das missões.
+
 ## v0.38.2: Security & Stability (ChatGPT, candidata)
 
 Base: main v0.38.1, commit 8506d16. Branch temporária para revisão; não é produção.

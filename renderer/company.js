@@ -149,7 +149,7 @@
       if (!m) continue;
       const hit = all.find(n => n.name === m[1]), goal = raw.slice(m[0].length).trim();
       if (hit && goal.length >= 3) {
-        if (/^(?:nao|not|never|don't|do not|dont|no|sem|without|avoid|evite|stop|pare|deixe|wait|espere)\b/i.test(fold(goal))) return null;
+        if (/^(?:nao|not|never|don't|do not|dont|no (?:more|need|longer)|sem|without|avoid|evite|stop|pare|deixe|wait|espere)\b/i.test(fold(goal))) return null;
         return { type: 'order', to: hit.to, label: hit.label, goal };
       }
     }

@@ -58,7 +58,7 @@ async function execute(opts){
   if(!saved.ok)await finish({ok:false,error:'unavailable'});
   return saved;
  }catch(err){
-  return finish({ok:false,error:err?.name==='AbortError'||err?.name==='TimeoutError'?'timeout':'provider',...([400,401,403,404,429].includes(err?.status)?{cost:0}:{})});
+  return finish({ok:false,error:opts.signal?.aborted?'cancelled':err?.name==='AbortError'||err?.name==='TimeoutError'?'timeout':'provider',...([400,401,403,404,429].includes(err?.status)?{cost:0}:{})});
  }
 }
 const api={execute,DEFAULTS,PROVIDERS,MAX_OUTPUT,MAX_DEPENDENCY,dependencyText,prompt,counts,estimateReserve};if(typeof module!=='undefined'&&module.exports)module.exports=api;global.JarvisAgentCore=api;

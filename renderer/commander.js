@@ -39,7 +39,7 @@
     security: { web: true, how: 'List risks to security and privacy by severity, each with how it could happen, the correction and how to check it. Never ask for or repeat passwords or keys.' }
   };
   const home = agent => (Company.teamOf(agent) || {}).id || '';
-  const canSearch = agent => !!(agent && agent.builtin && PLAYBOOK[agent.id] && PLAYBOOK[agent.id].web);
+  const canSearch = agent => !!(agent && !agent.webOff && agent.builtin && PLAYBOOK[agent.id] && PLAYBOOK[agent.id].web);
   // The commander holds the Chief of Staff post, so it never delegates to it.
   const team = agents => agents.filter(a => a.id !== 'chief');
   // His own agent may replace a built-in one with the same name; it stays out of the teams.
@@ -221,12 +221,15 @@
   //     search(query) -> [{title,url,text}], card, previous, signal, now, wait}
   async function run(o) {
     const m = o.mission, originalCard = o.card, lastWork = previousText(o.previous), now = o.now || (() => new Date().toISOString());
+    const wait = o.wait || (ms => new Promise(r => setTimeout(r, ms)));
     // Restricted data may be used for a single explicitly addressed team only.
     // A company-wide plan can otherwise propagate it via deliverables.
     const audience = m.to?.startsWith('team:') ? m.to.slice(5) : home(o.agents.find(a => a.id === m.to));
     const card = originalCard?.enabled ? { ...originalCard, projects: [], items: (originalCard.items || []).filter(i => i.scope === 'all' || (audience && Company.SCOPES[i.scope] === audience)) } : originalCard;
     // No model-generated external queries while private context or older work is in the prompt.
     const webAllowed = !originalCard?.enabled && !lastWork;
+    // Plans and agents must not count on a search that is off in this mission.
+    if (!webAllowed) o = { ...o, agents: o.agents.map(a => ({ ...a, webOff: true })) };
     const save = async () => { const r = await o.save(m); if (!r || !r.ok) throw new Stop('unavailable'); };
     const stopped = () => { if (o.signal && o.signal.aborted) throw new Stop('cancelled'); };
 
@@ -234,7 +237,7 @@
     async function ask(kind, owner, params) {
       const body = { model: m.model, max_tokens: Brain.claudeMaxTokens(ANSWER[kind]), ...params };
       const most = ceiling(m.model, bytes(body), ANSWER[kind]);
-      {
+      for (let attempt = 0; ; attempt++) {
         stopped();
         if (m.spent + m.held + most + (kind === 'report' ? 0 : reserve(m.model)) > m.budget) throw new Stop('budget');
         m.inFlight = most;
@@ -250,6 +253,9 @@
           m.inFlight = 0; await save();
           stopped();
           const reason = reasonOf(err);
+          // 429 was refused before any work, so nothing was billed: one new try,
+          // with its own reservation. Uncertain failures are never repeated.
+          if (reason === 'rate' && !attempt) { await wait(3000); continue; }
           m.errorDetail = flat(err && err.detail, 300); throw new Stop(reason);
         }
         const paid = Number.isFinite(r.costUsd) && r.costUsd >= 0 ? r.costUsd : null;

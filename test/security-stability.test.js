@@ -142,3 +142,38 @@ test('known provider rejection settles standalone reservation, unknown failure k
   assert.equal(result.cost,status===503?undefined:0);
  }
 });
+// ---- Independent review (Claude) ----
+const oneTask=()=>({...order,id:'example',status:'running',teams:[],tasks:[],report:'',spent:0,held:0,commandCost:0});
+const answers=body=>({costUsd:0.001,data:{stop_reason:'end_turn',content:[{type:'text',text:body.output_config.format?'{"approved":true,"feedback":"ok"}':'work'}]}});
+test('review: the Portuguese "no" is not a refusal, a real refusal still is',()=>{
+ assert.equal(C.parseOrder('Scout: no YouTube, veja os canais de filosofia',Core.DEFAULTS).goal,'no YouTube, veja os canais de filosofia');
+ for(const t of ['Scout: não faça nada','Scout: no more research','Scout: do not search'])assert.equal(C.parseOrder(t,Core.DEFAULTS),null);
+});
+test('review: with the card on, no prompt promises a web search that is off',async()=>{
+ const run=async card=>{const seen=[];await Commander.run({mission:{...oneTask(),to:'team:research'},agents:Core.DEFAULTS,card,save:async()=>({ok:true}),search:async()=>[],
+  request:async b=>{seen.push(JSON.stringify(b));return b.output_config.format&&seen.length===1?{costUsd:0.001,data:{stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify({approach:'a',objection:'',better_goal:'',tasks:[{agent:'scout',task:'Find facts',done_when:'ok',needs:[]}]})}]}}:answers(b);}});return seen;};
+ const web=/an search the web|read-only web search/;
+ const off=await run({enabled:true,items:[],manual:''}),on=await run({enabled:false});
+ assert.ok(off.length>1&&off.every(b=>!web.test(b)));assert.ok(on.some(b=>web.test(b)));
+});
+test('review: a refused 429 is tried once more with a new reservation; it costs nothing',async()=>{
+ let n=0,waits=0,holds=0;const m=oneTask();
+ await Commander.run({mission:m,agents:Core.DEFAULTS,wait:async()=>{waits++;},save:async x=>{if(x.inFlight>0)holds++;return {ok:true};},
+  request:async b=>{if(++n===1)throw Object.assign(Error('rate'),{status:429});return answers(b);}});
+ assert.equal(m.status,'done');assert.equal(waits,1);assert.equal(holds,n);assert.equal(m.held,0);
+});
+test('review: a job he stops in flight is cancelled, not a timeout, and stays reserved',async()=>{
+ const stop=new AbortController();let result;
+ await Core.execute({id:'j',provider:'anthropic',model,signal:stop.signal,call:async(a,p)=>{if(a==='core-start')return {ok:true,runToken:'t',prompt:'sample'};result=p;return {ok:true};},
+  request:async()=>{stop.abort();throw Object.assign(Error('aborted'),{name:'AbortError'});}});
+ assert.equal(result.error,'cancelled');assert.equal(result.cost,undefined);
+});
+test('review: plaintext left by a crash is removed, and nothing else is',()=>fixture(dir=>{
+ let now=new Date(2026,11,25,10),s=M.createStore(dir,()=>now);s.dispatch('add',{kind:'personal',text:'Fictional memory'});s.close();
+ const folder=path.join(dir,'mnemosyne','backups');fs.mkdirSync(folder,{recursive:true});
+ const old=path.join(folder,'.snapshot-abc123'),live=path.join(folder,'.snapshot-def456'),legacy=path.join(folder,'memory-2026-12-01.sqlite');
+ for(const d of [old,live]){fs.mkdirSync(d);fs.writeFileSync(path.join(d,'snapshot.sqlite'),'plain');}
+ fs.writeFileSync(legacy,'legacy');fs.utimesSync(old,new Date(0),new Date(0));
+ now=new Date(2026,11,26,10);s=M.createStore(dir,()=>now,fakeStorage());s.close();
+ assert.equal(fs.existsSync(old),false);assert.equal(fs.existsSync(live),true);assert.equal(fs.readFileSync(legacy,'utf8'),'legacy');
+}));

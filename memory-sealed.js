@@ -18,6 +18,15 @@ function folderSafe(folder){
 function list(folder){
  try { return fs.readdirSync(folder).filter(n=>NAME.test(n)&&fs.lstatSync(path.join(folder,n)).isFile()).sort(); } catch {return [];}
 }
+// A crash or a power cut can leave an unfinished plaintext snapshot behind.
+// Only this module's own old work folders are removed, never a backup.
+function sweep(folder,now=Date.now()){
+ for(const n of fs.readdirSync(folder)){
+  if(!/^\.snapshot-[A-Za-z0-9]{6}$/.test(n))continue;
+  const p=path.join(folder,n);
+  try{const st=fs.lstatSync(p);if(st.isDirectory()&&now-st.mtimeMs>600000)fs.rmSync(p,{recursive:true,force:true});}catch{}
+ }
+}
 function digest(b){return crypto.createHash('sha256').update(b).digest('hex');}
 function verifySqlite(file,source){
  const copy=new DatabaseSync(file,{readOnly:true});
@@ -44,7 +53,7 @@ function openEnvelope(s,bytes){
 function backupDaily(db,folder,s,now=new Date()){
  if(!available(s))throw Error('Secure backup unavailable');
  if(!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1").get())return {ok:true,skipped:'empty'};
- folderSafe(folder);
+ folderSafe(folder);sweep(folder);
  const file='memory-'+B.dayKey(now)+'.sqlite.enc',target=path.join(folder,file);
  if(fs.existsSync(target)){
   const st=fs.lstatSync(target);if(!st.isFile()||st.size>MAX*2)throw Error('Unsafe existing backup');

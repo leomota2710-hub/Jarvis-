@@ -120,7 +120,7 @@
       const text = e('div', 'hqBandText'); text.append(e('strong', '', who + doing), e('p', '', m.goal));
       const steps = e('div', 'hqDots'); steps.setAttribute('aria-label', m.tasks.filter(t => t.finished).length + '/' + m.tasks.length);
       for (const t of m.tasks) { const d = e('i', t.status); d.title = t.agent.name; steps.append(d); }
-      band.replaceChildren(text, steps, e('span', 'hqMoney', usd(m.spent + m.held) + l(' de ', ' of ') + usd(m.budget)), button(l('Parar', 'Stop'), () => { o.stop(); say(l('Parando a missão…', 'Stopping the mission…')); }));
+      band.replaceChildren(text, steps, e('span', 'hqMoney', usd(m.spent + m.held) + l(' de ', ' of ') + usd(m.budget)), button(l('Parar', 'Stop'), () => { o.stop(); say(l('Missão parada e agentes pausados. Para novas ordens, retome em Settings.', 'Mission stopped and agents paused. For new orders, resume in Settings.')); }));
     }
 
     // ---- The building ----
@@ -234,7 +234,7 @@
         // The ceiling limits spending, but never authorizes a mission.
         if (!confirm(l('Autorizar esta missão com ', 'Authorise this mission with ') + (NAMES[model()] || model()) + '?\n\n' + l('Custo estimado: ', 'Estimated cost: ') + usd(est.low) + l(' a ', ' to ') + usd(est.high) + l('. Limite: ', '. Limit: ') + usd(b) + '.\n\n' + privacy())) return;
         send.disabled = true;
-        const r = await o.give({ to, goal: clean, model: model(), budget: b, lang: o.lang, force, confirmed: true });
+        const r = await o.give({ to, goal: clean, model: model(), budget: b, lang: o.lang, force, confirmed: true, cardShown: card.settings.enabled && card.allowed });
         if (!root.isConnected) return;
         if (r.ok) { drafts[key] = ''; goal.value = ''; force = false; goal.blur(); }
         say(r.ok ? (r.mission.status === 'queued' ? l('Na fila. Revise e autorize o início em Entregas.', 'Queued. Review and authorize the start under Deliveries.') : l('Ordem dada. Pode fechar esta tela: um aviso aparece quando o resultado estiver pronto.', 'Order given. You may close this screen: a notice appears when the result is ready.')) : errorText(r.error, o.lang), !r.ok);

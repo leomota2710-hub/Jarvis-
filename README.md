@@ -88,7 +88,8 @@ Do not select a public repository as the destination.
   specialist/team. A company-wide mission receives only shared items. When the
   card is enabled, agent-generated web search is disabled. Prior work is not
   silently reattached; quote the relevant non-sensitive excerpt in the new task.
-- Automatic briefing is opt-in; its speech uses the local Mac voice, as do
+- Automatic briefing stays on by default (it can be turned off in the panel); it uses no
+  paid API and its speech uses the local Mac voice, as do
   automatic reminder/timer alerts. Manually started live/classic voice is still
   paid where configured. Transcription attempts are logged with unknown cost
   until reliable rate/usage accounting is added. Normal chat and secondary text calls (research, council, command classification,
@@ -103,7 +104,7 @@ Do not select a public repository as the destination.
 ### Features
 
 - Daily briefing: opening line for the hour, important Gmail, reminders, calendar, Garmin
-  and training, headlines, weather, projects, agents and a closing line, in one live report, spoken on "good morning" and optionally on the first use of the day (opt in in
+  and training, headlines, weather, projects, agents and a closing line, in one live report, spoken on "good morning" and on the first use of the day (can be turned off in
   the panel). Reading the sources uses no AI model; manual speaking uses the configured voice; automatic speaking is local.
 - Reminders: "remind me every weekday at 8:00 to stretch". They ring with a macOS
   notification while JARVIS is open, even with its window closed; anything due while it
