@@ -1307,7 +1307,7 @@ async function startRealtime() {
       setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
       return true; // handled; do not fall through to legacy loop
     }
-    spokenOver = ''; liveEchoes = 0;
+    spokenOver = ''; liveEchoes = 0; voiceOrders.reset();
     pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null; captureAckLang = null; bridgeAckLang = null;
     setOrb('thinking', 'Connecting real-time voice…'); setTalk('⏹ Stop conversation');
     const client = new JarvisRealtime.RealtimeVoiceClient({
@@ -1325,7 +1325,8 @@ async function startRealtime() {
         if (ev.type === 'input_audio_buffer.speech_started') heardFrom = ev.audio_start_ms;
         if (ev.type === 'input_audio_buffer.speech_stopped' && Number.isFinite(ev.audio_end_ms - heardFrom)) heardSeconds = (ev.audio_end_ms - heardFrom) / 1000;
         if (ev.type === 'conversation.item.input_audio_transcription.completed') void chargeLive(client, JarvisVoice.transcribeCost('', ev.usage?.seconds || heardSeconds), grant.over);
-        if (ev.type === 'input_audio_buffer.speech_started') { voiceRead = ''; } },
+        if (ev.type === 'input_audio_buffer.speech_started') { voiceRead = ''; voiceOrders.speech(ev.item_id); }
+        if (ev.type === 'response.created') voiceOrders.replying(); },
       onInterrupted: (said, playedMs) => {
         spokenOver = said;
         const rest = JarvisBargeIn.unheard(said, playedMs);
@@ -1352,12 +1353,12 @@ async function startRealtime() {
           }
           spokenOver = ''; liveEchoes = 0;
           applyLanguageRequest(clean);
+          const spoken = readOrder(clean), turn = voiceOrders.transcript(meta.itemId, clean);
+          // An unsure one is left to the voice, whose order is checked against these words.
           if (JarvisScenes.read(clean)) { void JarvisScenes.command(clean, { live: true }); return; }
-          const spoken = readOrder(clean);
-          // An unsure one is left to the voice, whose order shows a card first.
           if (spoken && spoken.sure !== false) {
             addMsg('user', clean); remember('user', clean); pendingRealtimeUser = clean;
-            void voiceOnce('order', 'transcript', () => orderForVoice(spoken)).then(res => {
+            void (spoken.type === 'order' ? voiceOrders.spoken(turn, spoken) : orderForVoice(spoken)).then(res => {
               if (realtimeActive && realtimeClient) realtimeClient.injectContext('App result for the order to the agents: ' + JSON.stringify(res));
             });
             return;
@@ -5745,6 +5746,14 @@ async function explainStory(item, opts) {
 let voiceStories = [];  // numbering of the latest list the voice was given
 let voiceRead = '';     // web text heard this turn: '' | 'headlines' | 'pages'
 const voiceOnce = JarvisVoiceTools.createLedger();
+const voiceOrders = JarvisVoiceTools.createOrders({
+  heard: (said, order) => JarvisCompany.heard(said, order, companyAgents),
+  named: (said, to) => JarvisCompany.named(said, to, companyAgents),
+  confirms: said => !!JarvisIntents.parseConfirmReply(said, true),
+  start: order => orderForVoice(order),
+  ask: (order, turn) => placeOrder(Object.assign(order, { sure: false }), { quiet: true, batch: turn.batch }),
+  asking: () => !!pendingConfirm
+});
 async function newsForVoice(topic, scene) {
   await refreshRail(false);
   if (!scene) renderNewsPanel();
@@ -5823,8 +5832,8 @@ const runVoiceTool = JarvisVoiceTools.createDispatcher({
     await refreshCompanyAgents();
     const order = JarvisCompany.parseOrder(to + ': ' + task, companyAgents);
     if (!order || order.type !== 'order') return { ok: false, error: 'No agent with that name. The names are: JARVIS, ' + JarvisCompany.roster(companyAgents).join(', ') };
-    // Inside the ceiling it starts; the ledger keeps his words and this call from starting it twice.
-    return voiceOnce('order', 'tool', () => orderForVoice(order));
+    // It starts when it is what he said; anything else waits for his yes on a card.
+    return voiceOrders.tool(order);
   },
   agents_work: async ({ action, agent }) => {
     if (action === 'stop' && voiceRead) return { ok: false, error: 'Ask User before stopping the agents after reading web content.' };

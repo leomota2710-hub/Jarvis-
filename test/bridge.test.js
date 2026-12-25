@@ -124,7 +124,7 @@ assert.ok(/announceBridgeResults\(\)/.test(app), 'result notice after vault load
 const index = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'index.html'), 'utf8');
 assert.ok(/<script src="bridge\.js"><\/script>/.test(index), 'bridge.js loaded');
 const pkg = require('../package.json');
-assert.strictEqual(pkg.version, '0.42.0');
+assert.strictEqual(pkg.version, '0.43.0');
 assert.ok(/test\/\*\.test\.js/.test(pkg.scripts.test), 'npm test runs every suite');
 const changelog = fs.readFileSync(
   path.join(__dirname, '..', 'renderer', 'changelog.js'), 'utf8');

@@ -33,13 +33,13 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.41.0,
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
 | Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` v0.42.0 e rodar `npm test` |
-| Cinematic Mode e Lock In | ChatGPT | PR #14, rascunho. Atualizar a partir da `main` v0.42.0 |
-| Ordem por voz: executar o que o usuário disse, não a versão do modelo (achado 1 e 2 do PR #12) | Claude | Aberto, ainda não começou. Fica em `order_agents` e `voiceOnce`, `renderer/app.js` |
+| Cinematic Mode, Lock In e modo de gravação | Claude, por decisão do fundador em 25/12/2026 | v0.43.0, em pull request. O escopo do PR #14 foi aproveitado; ele não tinha código. Não continue o PR #14 |
+| Voz natural (palavra de ativação, conversa contínua, vozes) | Claude | Em andamento. Entra na mesma v0.43.0 |
+| v0.42.1, ordem por voz igual ao que o usuário disse (achados 1 e 2 do PR #12) | Claude | Em pull request, aguardando teste no Mac, revisão e autorização. Não faça em paralelo |
 
-O PR #13 já entrou, então `renderer/app.js` e os outros arquivos dele estão livres, menos o trecho da
-ordem por voz acima. Atenção: na v0.42.0 uma ordem que o modelo de voz passa a `order_agents` começa
-sem cartão dentro do teto, mesmo que as palavras do usuário sejam outras. O risco é gastar dentro do
-teto em uma tarefa errada; nada é publicado ou enviado. O achado continua valendo.
+A v0.42.1 mexe na ordem por voz em `renderer/app.js` (`order_agents`, `onEvent` e `onUserTranscript` da
+conversa ao vivo), `renderer/voice-tools.js` (`createOrders`) e `renderer/company.js` (`heard`, `named`).
+O PR #12 toca os dois últimos arquivos em outros trechos. O resto está livre.
 
 ### Para não fazerem a mesma coisa
 
@@ -55,6 +55,68 @@ teto em uma tarefa errada; nada é publicado ou enviado. O achado continua valen
 - **v0.33.1 a v0.38.1, v0.40.x e v0.42.0:** feitas pelo Claude, sem revisão do ChatGPT. Cada seção
   abaixo diz o que conferir. Comece pela v0.42.0. A v0.39.0 e a v0.41.0 estão no PR #12.
 - **v0.38.2:** feita pelo ChatGPT e revisada pelo Claude. Falta o ChatGPT conferir as correções.
+
+## v0.43.0: cenas, Lock In e modo de gravação (Claude, 25/12/2026)
+
+**Situação:** em pull request, sobre a v0.42.1 (PR #15). Falta teste no Mac, revisão e autorização.
+
+| Parte | O que faz | Arquivos |
+| --- | --- | --- |
+| Palco | Um só caminho para a conversa abrir painéis e cenas: `JarvisStage.go(nome, args, {by})` | `renderer/stage.js` |
+| Cenas | Terra com as notícias e relatório; seguem o que o JARVIS está dizendo | `renderer/cinema.js`, `cinema.css`, `globe.js`, `places.js`, `world-grid.js` |
+| Ligação com o app | Abre as cenas, prepara resumo e relatório, controla Lock In e gravação | `renderer/scenes.js`, poucas linhas em `renderer/app.js` |
+| Relatório | Números conferidos com o texto lido, imagens da matéria, outras fontes | `renderer/news-story.js`, `renderer/power.js` (`extractImages`) |
+| Lock In | Reconhece o pedido, guarda o que chega e resume no fim | `renderer/lockin.js`, `lockin.css`, `spotify.js`, `quiet.js` |
+
+### Decisões para conhecer
+
+- **Lugares:** só os que o título cita (a descrição vale quando o título não cita nenhum). Notícia sem
+  lugar não ganha luz.
+- **Mapa:** Natural Earth 1:50m, domínio público, reduzido a uma grade de 1 grau.
+- **Custo:** o resumo falado e o relatório usam o cérebro conectado, dentro do teto. Estimativa: até
+  1 centavo de dólar pelo resumo e de 1 a 2 por relatório. Rever o mesmo relatório é grátis.
+- **Spotify:** AppleScript fixo, valores só como argumentos, sem chave de API. Volume e ordem aleatória
+  voltam ao que eram. Durante a gravação ele não toca, por causa de direitos autorais.
+- **Não Perturbe do Mac:** a Apple não oferece API. O app executa dois atalhos criados pelo usuário,
+  "JARVIS Lock In" e "JARVIS Lock Out". Sem eles, só os avisos do próprio JARVIS são guardados.
+- **Durante o Lock In:** lembretes marcados pelo usuário aparecem em silêncio e timers tocam.
+
+### Verificado
+
+- `npm test`, com testes novos em `test/cinema.test.js` e `test/lockin.test.js`.
+- Electron em Linux com notícias, IA, voz do Mac e Spotify simulados. O desenho do globo custou cerca de
+  1 ms por quadro, a 20 quadros por segundo; no modo Eco ele só se move quando muda de lugar.
+
+### Limites
+
+- Não testado: Spotify real, permissão do macOS, atalhos de foco, voz real e desempenho no Mac Intel.
+- O app não filtra o que uma pessoa mostra de propósito na gravação, nem avisos de outros apps.
+- Só as notícias têm cena própria. Os outros painéis abrem como antes, pelo mesmo caminho.
+
+### O que o ChatGPT precisa revisar
+
+1. `checkFigures` e `numbersIn`: algum número errado que passe na conferência.
+2. `places.js`: nomes ambíguos que acendam o país errado.
+3. `shareable` e `cover` em `scenes.js`: algum dado pessoal que ainda chegue à câmera ou ao cérebro.
+
+## v0.42.1: ordem por voz igual ao que o usuário disse (Claude, 25/12/2026)
+
+**Situação:** em pull request, sobre a `main` v0.42.0 (`fa9d02a`).
+
+| Mudança | Motivo | Arquivos |
+| --- | --- | --- |
+| `heard` compara agente, palavras, números e negações da ordem com a transcrição | Achado 1 do PR #12 | `renderer/company.js` |
+| `createOrders` guarda as ordens por turno de fala | Achado 2 do PR #12, só para ordens | `renderer/voice-tools.js` |
+| Ordem diferente do que foi dito, ou sem transcrição em 2,5 s, vira cartão | Não gastar em tarefa errada sem voltar a perguntar em toda ordem | `renderer/app.js` |
+
+- **Verificado:** `npm test`, 133 testes; Electron em Linux com eventos de voz e IA simulados: ordem
+  igual começou sem cartão, ordem diferente mostrou um cartão, e o "sim" a iniciou uma só vez.
+- **Limites:** a comparação é por texto. Se o modelo resumir ou traduzir muito, ou se o pedido depender
+  de uma frase antiga ("faz isso com o Scout"), aparece um cartão. Uma troca pequena, em que a maior
+  parte das palavras é igual, ainda passa. Voz real não testada.
+- **Fica como estava:** as outras ações por voz (timer, música, notícias) continuam comparadas por
+  tipo em 15 segundos (`createLedger`).
+- **Revisar:** o limite de 60% das palavras e os casos de turno em `test/voice-orders.test.js`.
 
 ## v0.42.0: menos pedidos de autorização (Claude, 25/12/2026)
 
@@ -76,7 +138,8 @@ do ChatGPT.
   o preço depois de cada resposta, então pode passar do teto em uma resposta antes de encerrar.
 - **Captura de tela e texto copiado:** um cartão em vez de dois avisos. Nenhum filtro sabe se há uma
   senha na imagem.
-- **Ordem deduzida pelo Haiku ou pela voz:** começa sozinha dentro do teto. Depois de ler conteúdo
+- **Ordem deduzida pelo Haiku ou pela voz:** começa sozinha dentro do teto (na voz, desde a v0.42.1,
+  só se for o que o usuário disse). Depois de ler conteúdo
   da web, a voz continua impedida de dar ordens até o usuário falar de novo.
 - **Falha sem resposta clara** (queda de rede, tempo esgotado): a reserva fica cobrada no teto.
 
