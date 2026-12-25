@@ -14,18 +14,31 @@ branch. Sem merge, sem API paga, sem dados reais.
 | Alta | Conversa por voz clássica abria uma janela a cada frase, apesar da autorização no início | A autorização da sessão vale até ela terminar | `renderer/app.js` |
 | Média | O briefing automático passou a desligado para quem nunca mexeu na opção | Volta ao padrão ligado; continua só com voz local, sem API paga | `renderer/app.js` |
 | Média | Voz local gratuita pedia autorização de voz paga, e recusar desligava a voz local | Não pergunta; se falhar, usa a voz do Mac, nunca a paga sem autorização | `renderer/app.js` |
-| Média | Com a Ficha ligada, os textos enviados ainda diziam que os agentes pesquisam na web; o diretor de Pesquisa rejeita o que não tem página aberta | Os textos acompanham a busca desligada | `renderer/commander.js` |
+| Média | Com a busca desligada, os textos enviados ainda diziam que os agentes pesquisam na web; o diretor de Pesquisa rejeita o que não tem página aberta | Os textos acompanham a busca desligada | `renderer/commander.js` |
 | Média | Um 429 (recusado antes de processar) encerrava a missão inteira | Uma nova tentativa, com nova reserva; falhas incertas continuam sem repetição | `renderer/commander.js` |
 | Média | Uma queda durante a cópia deixava SQLite sem criptografia em `.snapshot-*` para sempre | Restos com mais de 10 minutos são apagados na cópia seguinte; cópias nunca | `memory-sealed.js` |
 | Baixa | Duas janelas seguidas por missão e por mensagem parecida com comando | Uma por missão; o chat pergunta uma vez por abertura do app | `renderer/app.js`, `renderer/hq.js`, `renderer/intentbrain.js` |
 | Baixa | Ordens em português iniciadas por "no" ("Scout: no YouTube...") eram lidas como recusa | Só `no more`, `no need` e `no longer` | `renderer/company.js` |
 | Baixa | Tarefa parada pelo usuário aparecia como tempo esgotado; "Parar" não avisava que pausa tudo | Estado `cancelled`; aviso claro | `renderer/agent-core.js`, `renderer/hq.js` |
 
+### Escolhas do fundador depois da revisão (25/12/2026)
+
+Substituem partes do `95b4322`. Os testes que fixavam a regra anterior foram ajustados.
+
+| Assunto | Agora | Onde |
+| --- | --- | --- |
+| Busca na web com a Ficha ligada | Volta, com `Company.leaks` lendo a Ficha inteira, inclusive o que a missão não vê | `renderer/commander.js` |
+| Projetos e treinos | Voltam às missões, com a chave na Ficha | `company-store.js`, `renderer/company.js`, `renderer/hq.js` |
+| Missões dentro do teto mensal | Começam sem perguntar, e a fila segue. Acima do teto, só com um sim explícito (`over`), e o limite da própria missão continua valendo | `agent-core-store.js`, `renderer/app.js`, `renderer/hq.js` |
+| Tarefas de agentes pelo chat | Mesmos tetos e pausa: `company-task-start` cobra a estimativa antes do envio e `company-task-finish` corrige depois | `company-store.js`, `renderer/app.js` |
+
+Mantido do `95b4322`: pausa persistente, reservas antes do envio, teto diário, saúde e finanças só na missão direta da equipe e entregas antigas sem anexar.
+
 ### O que foi verificado
 
-- Suíte: 93 de 93 no commit original e 99 de 99 depois das correções (Node 22). Os 6 testes novos falham no código original.
-- Electron em Linux, com `fetch` simulado: missão, reserva antes do envio, pausa em voo (a reserva fica retida), nova missão recusada em pausa, voz clássica, voz local e recusa de custo.
-- Migração na mesma pasta de dados, v0.38.1 para v0.38.2 e de volta: memórias, Ficha, manual, teto, missões, histórico e configurações iguais; arquivos do cofre idênticos; fila antiga não começa sozinha; tabela nova `company_day_spend`.
+- Suíte: 93 de 93 no commit original e 102 de 102 depois das correções e das escolhas acima (Node 22).
+- Electron em Linux, com `fetch` simulado: missão, reserva antes do envio, pausa em voo (a reserva fica retida), nova missão recusada em pausa, missões e fila dentro do teto, pergunta acima dele, voz clássica, voz local e recusa de custo.
+- Migração na mesma pasta de dados, v0.38.1 para v0.38.2 e de volta: memórias, Ficha, manual, teto, missões, histórico e configurações iguais; arquivos do cofre idênticos; fila antiga não começa sozinha ao abrir; tabela nova `company_day_spend`.
 - Processo morto com consulta em voo: a reserva entra no gasto do dia e do mês ao reabrir.
 - Cópia cifrada criada, verificada e recuperada para arquivo novo no Electron; destino existente e nome fora do padrão recusados.
 - Custo local, com 100 missões (6 MB), no contêiner: cerca de 7 ms por gravação, 38 ms para abrir a memória com a cópia do dia já feita e 101 ms quando ela é criada. Não é medida do Mac Intel.
@@ -33,9 +46,12 @@ branch. Sem merge, sem API paga, sem dados reais.
 ### Riscos restantes
 
 - Nada foi testado em um Mac: Keychain, voz real, Garmin, microfone, notificações e desempenho no Intel.
-- A pausa cobre agentes. Chat, pesquisa, conselho, notícias e voz ao vivo têm confirmação, não pausa nem teto. As tarefas de agentes pelo chat também não entram no teto.
+- A pausa cobre agentes. Chat, pesquisa, conselho, notícias e voz ao vivo têm confirmação, não pausa nem teto.
+- Dentro do teto, missões gastam sem perguntar.
+- O filtro de buscas é uma regra de texto: um dado reescrito pode passar, e nomes dentro de projetos e treinos só são pegos em trechos de quatro palavras seguidas.
+- Com a Ficha ligada, projetos e treinos vão para a Anthropic em cada missão.
 - Os tetos são estimativas locais. O limite real se define na conta de cada provedor.
-- A v0.38.1 ignora a pausa e inicia a fila sozinha: ao voltar para ela, esvazie a fila antes.
+- A v0.38.1 ignora a pausa e continua a fila depois de cada missão: ao voltar para ela, esvazie a fila antes.
 - Sem o Keychain não há cópia diária nenhuma, só o aviso em Memory e Diagnostics. A cópia cifrada só abre neste Mac e nesta conta: mantenha uma exportação.
 - Erro 5xx, inclusive 529 (sobrecarga), encerra a missão e retém a reserva. É conservador e pode retirar do teto um valor que não foi cobrado.
 - Durante a voz ao vivo, um lembrete toca e aparece, mas não é mais falado.
@@ -47,7 +63,7 @@ branch. Sem merge, sem API paga, sem dados reais.
 1. `approveChat` em `renderer/app.js`: escolha do fundador em 25/12/2026, uma autorização por abertura do app. Fica só na memória e volta a perguntar se os cérebros conectados ou a voz mudarem. Pesquisa, conselho, captura de tela, missões e voz ao vivo continuam perguntando.
 2. A nova tentativa só para 429 em `renderer/commander.js`.
 3. `sweep` em `memory-sealed.js`: só pastas `.snapshot-` seguidas de seis caracteres.
-4. O fundador decidiu manter a busca na web desligada com a Ficha ligada. Não alterados aqui: confirmação em cada missão, mesmo dentro do teto; projetos e treinos fora das missões.
+4. `taskStart` e `taskFinish` em `company-store.js`, e o caminho `over` em `agent-core-store.js`: nenhum gasto acima do teto sem confirmação.
 
 ## v0.38.2: Security & Stability (ChatGPT, candidata)
 

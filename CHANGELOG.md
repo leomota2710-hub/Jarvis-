@@ -2,11 +2,11 @@
 
 ## v0.38.2 — candidata, 25/12/2026
 
-- Confirmação explícita por missão e início manual da fila; pausa persistente e tetos diário/mensal estimados de agentes. Reservas de consultas ficam registradas antes do envio; falhas incertas não repetem automaticamente.
-- Dados privados não classificados e entregas antigas deixam de seguir automaticamente para agentes; busca externa desligada com a Ficha ativa.
+- Missões e tarefas de agentes começam sozinhas dentro do teto mensal e perguntam acima dele (escolha do fundador); pausa persistente e tetos diário/mensal estimados de agentes. Reservas de consultas ficam registradas antes do envio; falhas incertas não repetem automaticamente.
+- Agentes pesquisam na web com a Ficha ligada, com filtro de dados pessoais, e recebem projetos e treinos, como na v0.38.1. Entregas antigas e itens de saúde e finanças de outras equipes deixam de seguir automaticamente.
 - Backups novos cifrados pelo armazenamento seguro do Mac, sem apagar cópias antigas; recuperação para novo arquivo, sem substituir a memória ativa.
 - Diagnóstico local e estimativa antes de chat; briefing automático com voz local, ligado por padrão como antes; transcrição contabilizada como custo desconhecido.
-- Revisão independente (Claude): a pausa alcança também as tarefas de agentes pedidas pelo chat; recusar um custo não envia mais a tarefa ao Muse; o chat pede autorização uma vez por abertura do app (escolha do fundador); uma confirmação por missão, e nenhuma a cada frase da conversa por voz já autorizada; voz local gratuita não pede autorização; restos de cópia sem criptografia são apagados. Detalhes em HANDOFF.md.
+- Revisão independente (Claude): a pausa alcança também as tarefas de agentes pedidas pelo chat; recusar um custo não envia mais a tarefa ao Muse; o chat pede autorização uma vez por abertura do app (escolha do fundador); nenhuma confirmação a cada frase da conversa por voz já autorizada; voz local gratuita não pede autorização; restos de cópia sem criptografia são apagados. Detalhes em HANDOFF.md.
 - Candidata a revisão, ainda sem teste real no Mac.
 
 ## v0.38.1 — 24/12/2026

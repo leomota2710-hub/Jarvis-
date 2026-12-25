@@ -5,7 +5,7 @@
 const crypto = require('node:crypto'), fs = require('node:fs');
 const Brain = require('./renderer/brain'), Company = require('./renderer/company'), I = require('./renderer/intelligence');
 const { dayKey } = require('./memory-backup');
-const START = { enabled: false, projects: false, ceiling: 0, dailyCeiling: 0, paused: false, manual: '' };
+const START = { enabled: false, projects: true, ceiling: 0, dailyCeiling: 0, paused: false, manual: '' };
 function createCompany(db, cleanText, sources, now = () => new Date()) {
   db.exec('CREATE TABLE IF NOT EXISTS company_items(id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS company_settings(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL); ' +
     'CREATE TABLE IF NOT EXISTS company_spend(month TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_day_spend(day TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_imports(hash TEXT PRIMARY KEY, imported TEXT NOT NULL)');
@@ -30,6 +30,34 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     return limits.length ? Math.min(...limits) : null;
   };
   const paused = () => settings().paused === true;
+  // His monthly ceiling is his standing approval for agent work that fits in it.
+  const auto = () => settings().ceiling > 0;
+  // Agent tasks ordered in the chat share the ceilings. The estimate is charged
+  // before the request and corrected after it; if the app dies, it stays charged.
+  const holds = new Map();
+  function taskStart(p) {
+    if (paused()) return fail('paused');
+    const n = v => Number.isInteger(v) && v >= 0;
+    if (!n(p?.inputTokens) || !n(p?.outputTokens)) return fail('invalid');
+    const reserve = Brain.intelligence.costFor(String(p.model || ''), { inputTokens: p.inputTokens, outputTokens: p.outputTokens }), room = left();
+    if (p.confirmed !== true && (!auto() || reserve === null)) return fail('approval');
+    if (room !== null && (room <= 0 || reserve > room) && !(p.confirmed === true && p.over === true)) return fail('ceiling');
+    const id = crypto.randomUUID(); holds.set(id, { usd: reserve || 0, month: month(), day: day() }); spend(reserve);
+    return { ok: true, id };
+  }
+  function taskFinish(p) {
+    const hold = holds.get(p?.id); if (!hold) return fail('not-found');
+    holds.delete(p.id);
+    if (typeof p.cost === 'number' && Number.isFinite(p.cost) && p.cost >= 0) {
+      const change = p.cost - hold.usd;
+      if (!hold.usd) spend(p.cost);
+      else {
+        db.prepare('UPDATE company_spend SET usd=max(0,usd+?) WHERE month=?').run(change, hold.month);
+        db.prepare('UPDATE company_day_spend SET usd=max(0,usd+?) WHERE day=?').run(change, hold.day);
+      }
+    }
+    return { ok: true };
+  }
   const validCeiling = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1000;
   function cleanManual(value) {
     if (typeof value !== 'string') return null;
@@ -49,7 +77,7 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
   function context() {
     const s = settings();
     if (!s.enabled || !sources.allowed()) return { enabled: false };
-    return { enabled: true, items: items().filter(i => i.share), projects: [], manual: s.manual };
+    return { enabled: true, items: items().filter(i => i.share), projects: s.projects ? sources.projects() : [], manual: s.manual };
   }
   // A private file outside the code folder can fill the card in once. It only
   // adds, and it never replaces a manual or a ceiling that he already has.
@@ -74,12 +102,14 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     } catch (err) { db.exec('ROLLBACK'); throw err; }
     return { ok: true, added };
   }
-  return { importFile, spend, left, paused, dispatch(action, p = {}) {
+  return { importFile, spend, left, paused, auto, dispatch(action, p = {}) {
     if (action === 'company-get') {
       const s = settings(), usd = spent();
       return { ok: true, items: items(), settings: s, projects: sources.projects(), allowed: sources.allowed(), spent: usd, dailySpent: dailySpent(), ...Company.meter(s.ceiling, usd), left: left() };
     }
     if (action === 'company-context') return { ok: true, card: context() };
+    if (action === 'company-task-start') return taskStart(p);
+    if (action === 'company-task-finish') return taskFinish(p);
     if (action === 'company-item-save') return saveItem(p);
     if (action === 'company-item-remove') return db.prepare('DELETE FROM company_items WHERE id=?').run(String(p?.id || '')).changes ? { ok: true } : fail('not-found');
     if (action === 'company-settings') {

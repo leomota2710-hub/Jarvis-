@@ -49,15 +49,17 @@ function createAgentCore(db,cleanText,company){
   if(action==='core-mission-create'){
    const goal=Commander.cleanGoal(p?.goal);
    if(!goal||!['en','pt'].includes(p.lang)||typeof (p.to??'')!=='string'||!inTeam(p.to||''))return fail('invalid');
-   // A ceiling is a maximum, never permission to start a new mission.
+   // Inside the monthly ceiling he set, a mission needs no separate approval.
    if(company.paused())return fail('paused');
-   const left=company.left(),allowed=p.confirmed===true;
+   const left=company.left(),allowed=p.confirmed===true||(p.auto===true&&company.auto());
    if(!allowed||!Commander.MODELS.includes(p.model)||!Commander.budgetsFor(p.model).includes(p.budget))return fail('approval');
-   if(left!==null&&p.budget>left)return fail('ceiling');
+   // Above a ceiling, only his answer to a question that says so lets it run.
+   const over=left!==null&&p.budget>left;
+   if(over&&!(p.confirmed===true&&p.over===true))return fail('ceiling');
    const busy=[...jobs(),...missions()].some(x=>x.status==='running');
    if(busy&&p.queue!==true)return fail('busy');
    if(missions().length>=100)return fail('limit');
-   const m={id:crypto.randomUUID(),goal,to:p.to||'',lang:p.lang,model:p.model,budget:p.budget,status:busy?'queued':'running',step:busy?'':'plan',approach:'',force:p.force===true,objection:'',betterGoal:'',teams:[],tasks:[],report:'',spent:0,held:0,inFlight:0,commandCost:0,error:'',created:now(),finished:'',...(busy?{}:{runToken:crypto.randomUUID()})};
+   const m={id:crypto.randomUUID(),goal,to:p.to||'',lang:p.lang,model:p.model,budget:p.budget,status:busy?'queued':'running',step:busy?'':'plan',approach:'',force:p.force===true,over,objection:'',betterGoal:'',teams:[],tasks:[],report:'',spent:0,held:0,inFlight:0,commandCost:0,error:'',created:now(),finished:'',...(busy?{}:{runToken:crypto.randomUUID()})};
    put('core_missions',m);return {ok:true,mission:m};
   }
   if(action==='core-agents')return {ok:true,agents:agents()};
@@ -66,10 +68,11 @@ function createAgentCore(db,cleanText,company){
    const m=missions().find(m=>m.id===p?.id),left=company.left();
    if(!m||m.status!=='queued')return fail('state');
    if(company.paused())return fail('paused');
-   if(p.confirmed!==true)return fail('approval');
+   if(p.confirmed!==true&&!(p.auto===true&&company.auto()))return fail('approval');
    if([...jobs(),...missions()].some(x=>x.status==='running'))return fail('busy');
-   if(left!==null&&m.budget>left)return fail('ceiling');
-   Object.assign(m,{status:'running',step:'plan',runToken:crypto.randomUUID()});put('core_missions',m);return {ok:true,mission:m};
+   const over=left!==null&&m.budget>left;
+   if(over&&!(p.confirmed===true&&p.over===true))return fail('ceiling');
+   Object.assign(m,{over,status:'running',step:'plan',runToken:crypto.randomUUID()});put('core_missions',m);return {ok:true,mission:m};
   }
   if(action==='core-mission-save'||action==='core-mission-remove'){
    const old=missions().find(m=>m.id===(p?.id||p?.mission?.id));
@@ -82,13 +85,13 @@ function createAgentCore(db,cleanText,company){
    if(old.status!=='running'||next.runToken!==old.runToken)return fail('state');
    if(!MISSION_STATES.includes(next.status)||!Array.isArray(next.tasks)||next.tasks.length>Commander.LIMITS.tasks||JSON.stringify(next).length>400000)return fail('invalid');
    // What he authorised never changes while the mission runs.
-   const {goal,to,lang,model,budget,force,created,runToken}=old,saved={...next,goal,to,lang,model,budget,force,created};
+   const {goal,to,lang,model,budget,force,created,runToken}=old,over=old.over===true,saved={...next,goal,to,lang,model,budget,force,over,created};
    const before=old.inFlight??0, after=next.inFlight??0;
    if(![next.spent,next.held,after].every(money)||next.spent<old.spent||next.held<old.held||saved.status!=='running'&&after!==0)return fail('invalid');
    if(after>0&&after!==before){
     const left=company.left();
     if(company.paused())return fail('paused');
-    if(before||next.spent!==old.spent||next.held!==old.held||next.spent+next.held+after>budget+1e-8||left!==null&&after>left+1e-8)return fail('ceiling');
+    if(before||next.spent!==old.spent||next.held!==old.held||next.spent+next.held+after>budget+1e-8||!over&&left!==null&&after>left+1e-8)return fail('ceiling');
    }
    saved.inFlight=after;
    return atomic(()=>{company.spend(next.spent+next.held-old.spent-old.held);

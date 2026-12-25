@@ -74,20 +74,23 @@ Do not select a public repository as the destination.
 
 ### Security & Diagnostics
 
-- A monthly or daily agent spending ceiling limits estimated charges; it is not
-  permission. Each mission, including starting a queued one, requires confirmation.
-  No automatic queue execution. The daily ledger starts with v0.38.2; prior
-  monthly totals are preserved. Provider billing is authoritative, and ceilings
-  cover agent work, not all chat or voice spend.
+- With a monthly ceiling set, agent missions and agent tasks from the chat that fit in it
+  start without asking, and queued missions follow one another. Above the monthly or
+  daily ceiling, or with no monthly ceiling, each one asks first. The queue never starts
+  when the app opens or while the agents are paused. The daily ledger starts with
+  v0.38.2; prior monthly totals are preserved. Provider billing is authoritative, and
+  ceilings cover agent work, not chat, research or voice spend.
 - Settings → System Diagnostics shows local measurements (sum of app-process CPU
   and RAM), GPU acceleration state, key presence (not an API health check), backup
   and queue status. Pause prevents new agent work; aborting a sent request cannot
-  guarantee a refund. Resume never starts queued work.
-- Private projects/training/notes are no longer implicitly sent to agent missions.
-  Scoped card items are permitted only for an explicitly addressed matching
-  specialist/team. A company-wide mission receives only shared items. When the
-  card is enabled, agent-generated web search is disabled. Prior work is not
-  silently reattached; quote the relevant non-sensitive excerpt in the new task.
+  guarantee a refund. Resume does not start queued work by itself.
+- With the card on, missions receive his projects and training (a switch on the Card
+  turns this off); vault notes are not sent. Health and finance items are permitted
+  only for an explicitly addressed matching specialist/team. Agents may search the
+  web with the card on: each query passes a local filter that refuses card text and
+  names. The filter lowers the risk of a private detail in a search; it cannot
+  remove it, and names inside projects or training are only caught as part of a
+  longer quote. Prior work is not silently reattached; quote the relevant non-sensitive excerpt in the new task.
 - Automatic briefing stays on by default (it can be turned off in the panel); it uses no
   paid API and its speech uses the local Mac voice, as do
   automatic reminder/timer alerts. Manually started live/classic voice is still

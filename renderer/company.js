@@ -37,7 +37,7 @@
     if (!card || !card.enabled) return '';
     const items = (card.items || []).filter(i => i.share !== false && (!SCOPES[i.scope] || SCOPES[i.scope] === who));
     const of = kind => items.filter(i => i.kind === kind).map(i => '- ' + (kind === 'decision' && i.date ? i.date + ': ' : '') + i.text);
-    const parts = [['Rules he set', of('rule')], ['Who he is', of('about')], ['Priorities', of('priority')], ['Decisions already made', of('decision')]]
+    const parts = [['Rules he set', of('rule')], ['Who he is', of('about')], ['Priorities', of('priority')], ['Decisions already made', of('decision')], ['Projects and training', (card.projects || []).map(p => '- ' + p)]]
       .filter(([, lines]) => lines.length).map(([title, lines]) => title + ':\n' + lines.join('\n'));
     if (!parts.length) return '';
     let text = parts.join('\n');

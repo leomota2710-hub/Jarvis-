@@ -225,9 +225,10 @@
     // Restricted data may be used for a single explicitly addressed team only.
     // A company-wide plan can otherwise propagate it via deliverables.
     const audience = m.to?.startsWith('team:') ? m.to.slice(5) : home(o.agents.find(a => a.id === m.to));
-    const card = originalCard?.enabled ? { ...originalCard, projects: [], items: (originalCard.items || []).filter(i => i.scope === 'all' || (audience && Company.SCOPES[i.scope] === audience)) } : originalCard;
-    // No model-generated external queries while private context or older work is in the prompt.
-    const webAllowed = !originalCard?.enabled && !lastWork;
+    const card = originalCard?.enabled ? { ...originalCard, items: (originalCard.items || []).filter(i => i.scope === 'all' || (audience && Company.SCOPES[i.scope] === audience)) } : originalCard;
+    // Searches go through Company.leaks, which reads the whole card, even the parts
+    // this mission does not see. Older work has no such filter, so it turns them off.
+    const webAllowed = !lastWork;
     // Plans and agents must not count on a search that is off in this mission.
     if (!webAllowed) o = { ...o, agents: o.agents.map(a => ({ ...a, webOff: true })) };
     const save = async () => { const r = await o.save(m); if (!r || !r.ok) throw new Stop('unavailable'); };
@@ -286,7 +287,8 @@
           const query = flat(c.input && c.input.query, 200);
           let content = 'Search limit reached. Write the deliverable now with what you have.', failed = true;
           if (c.name !== 'search_web' || query.length < 2) content = 'Invalid search.';
-          else if (!webAllowed || Company.leaks(query, card, m.goal)) content = 'Refused: private details may be in the context. Start a separate mission without the card or earlier work to search.';
+          else if (!webAllowed) content = 'Refused: earlier work is in the context, so web search is off.';
+          else if (Company.leaks(query, originalCard, m.goal)) content = 'Refused: the query carries private details of the owner or the company card. Search the subject in general terms.';
           else if (budget.searches > 0) {
             budget.searches--; stopped();
             const found = (await o.search(Brain.redactSecrets(query)).catch(() => null) || []).slice(0, 4);

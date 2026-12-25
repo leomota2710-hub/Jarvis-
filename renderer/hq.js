@@ -197,7 +197,7 @@
       box.append(e('p', 'hqRole', t ? l('Planeja, distribui e confere o trabalho da equipe. Responde ao JARVIS.', 'Plans, assigns and checks the team’s work. Reports to JARVIS.')
         : a ? a.mission + ' ' + (boss ? l('Responde ao ', 'Reports to the ') + boss.lead[pt ? 'pt' : 'en'] + '.' : l('Responde ao JARVIS.', 'Reports to JARVIS.'))
         : l('Divide a sua ordem entre os diretores, confere tudo e traz um só relatório.', 'Splits your order among the directors, checks everything and brings one report.')));
-      if (a) box.append(e('p', 'hqTool', C.canSearch(a) && !card.settings.enabled ? l('Pesquisa na web e escreve.', 'Searches the web and writes.') : l('Escreve. Não acessa contas, arquivos nem a web.', 'Writes. No access to accounts, files or the web.')));
+      if (a) box.append(e('p', 'hqTool', C.canSearch(a) ? l('Pesquisa na web e escreve.', 'Searches the web and writes.') : l('Escreve. Não acessa contas, arquivos nem a web.', 'Writes. No access to accounts, files or the web.')));
       box.append(orderForm(chosen, name));
       const call = e('p', 'hqCall'); call.append(l('No chat: ', 'In the chat: '), e('q', '', (chosen ? name : l('Empresa', 'Company')) + ': ' + l('sua ordem', 'your order'))); box.append(call);
       const done = data.missions.filter(m => m.finished && (t ? m.to === chosen || m.teams.some(x => x.id === t.id) : a ? m.tasks.some(x => x.agent.id === a.id && x.result) : m.report)).slice(0, 3);
@@ -212,15 +212,17 @@
       goal.rows = 4; goal.required = true; goal.placeholder = l('O que você quer pronto?', 'What do you want done?');
       goal.oninput = () => { drafts[key] = goal.value; };
       goal.onkeydown = ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); form.requestSubmit(); } };
-      const model = () => terms.model || o.model(), left = card.left, options = () => C.budgetsFor(model()).filter(b => left === null || b <= left);
-      const budget = () => options().includes(terms.budget) ? terms.budget : C.defaultBudget(model(), to, left);
+      const model = () => terms.model || o.model(), left = card.left, fits = () => C.budgetsFor(model()).filter(b => left === null || b <= left);
+      // Nothing fits the ceiling: he may still order it, but the question says so.
+      const over = () => !fits().length, options = () => over() ? C.budgetsFor(model()) : fits();
+      const budget = () => options().includes(terms.budget) ? terms.budget : C.defaultBudget(model(), to, over() ? null : left);
       const cost = e('p', 'hqCost'), more = e('details', 'hqMore');
       const [mw, ms] = choose(l('Modelo', 'Model'), C.MODELS.map(id => [id, NAMES[id] || id]), model()), [bw, bs] = choose(l('Limite desta missão', 'Limit for this mission'), [], '');
       const send = e('button', 'hqBtn main', l('Dar ordem', 'Give the order')); send.type = 'submit';
       const refresh = () => {
         const est = C.estimate(model(), to), b = budget();
         bs.replaceChildren(...options().map(x => { const op = e('option', '', usd(x)); op.value = String(x); return op; })); bs.value = String(b);
-        cost.textContent = !b ? errorText('ceiling', o.lang) : l('Estimativa de ', 'Estimated ') + usd(est.low) + l(' a ', ' to ') + usd(est.high) + l('. Limite: ', '. Limit: ') + usd(b) + '.';
+        cost.textContent = (over() ? errorText('ceiling', o.lang) + ' ' + l('Só começa com a sua autorização. ', 'It only starts with your approval. ') : '') + l('Estimativa de ', 'Estimated ') + usd(est.low) + l(' a ', ' to ') + usd(est.high) + l('. Limite: ', '. Limit: ') + usd(b) + '.';
         send.disabled = !b || !o.ready();
       };
       ms.onchange = () => { terms.model = ms.value; terms.budget = 0; refresh(); }; bs.onchange = () => { terms.budget = Number(bs.value); refresh(); };
@@ -231,20 +233,21 @@
         ev.preventDefault();
         const clean = C.cleanGoal(goal.value), est = C.estimate(model(), to), b = budget();
         if (!clean) return say(l('Descreva a ordem em pelo menos 8 letras, sem senhas ou chaves.', 'Describe the order in at least 8 characters, without passwords or keys.'), true);
-        // The ceiling limits spending, but never authorizes a mission.
-        if (!confirm(l('Autorizar esta missão com ', 'Authorise this mission with ') + (NAMES[model()] || model()) + '?\n\n' + l('Custo estimado: ', 'Estimated cost: ') + usd(est.low) + l(' a ', ' to ') + usd(est.high) + l('. Limite: ', '. Limit: ') + usd(b) + '.\n\n' + privacy())) return;
+        // Inside the monthly ceiling he set, his order is the authorisation.
+        const above = over(), ask = above || !(card.settings.ceiling > 0);
+        if (ask && !confirm((above ? l('ACIMA DO TETO: restam ', 'ABOVE THE CEILING: ') + usd(left) + l('.\n\n', ' left.\n\n') : '') + l('Autorizar esta missão com ', 'Authorise this mission with ') + (NAMES[model()] || model()) + '?\n\n' + l('Custo estimado: ', 'Estimated cost: ') + usd(est.low) + l(' a ', ' to ') + usd(est.high) + l('. Limite: ', '. Limit: ') + usd(b) + '.\n\n' + privacy())) return;
         send.disabled = true;
-        const r = await o.give({ to, goal: clean, model: model(), budget: b, lang: o.lang, force, confirmed: true, cardShown: card.settings.enabled && card.allowed });
+        const r = await o.give({ to, goal: clean, model: model(), budget: b, lang: o.lang, force, confirmed: ask, over: above });
         if (!root.isConnected) return;
         if (r.ok) { drafts[key] = ''; goal.value = ''; force = false; goal.blur(); }
-        say(r.ok ? (r.mission.status === 'queued' ? l('Na fila. Revise e autorize o início em Entregas.', 'Queued. Review and authorize the start under Deliveries.') : l('Ordem dada. Pode fechar esta tela: um aviso aparece quando o resultado estiver pronto.', 'Order given. You may close this screen: a notice appears when the result is ready.')) : errorText(r.error, o.lang), !r.ok);
+        say(r.ok ? (r.mission.status === 'queued' ? card.settings.ceiling > 0 ? l('Na fila. Começa quando a missão atual terminar.', 'Queued. It starts when the current mission ends.') : l('Na fila. Autorize o início em Entregas.', 'Queued. Authorize the start under Deliveries.') : l('Ordem dada. Pode fechar esta tela: um aviso aparece quando o resultado estiver pronto.', 'Order given. You may close this screen: a notice appears when the result is ready.')) : errorText(r.error, o.lang), !r.ok);
         send.disabled = false; await load();
       };
       return form;
     }
     const privacy = () => l('São consultas pagas à Anthropic com a sua ordem e as entregas dos agentes', 'These are paid requests to Anthropic with your order and the agents’ deliverables') +
       (card.settings.enabled ? l(', mais a Ficha da empresa e o manual do canal', ', plus the company card and the channel manual') : '') +
-      l('. Com a Ficha ligada, a busca dos agentes fica desativada; caso contrário as consultas vão para DuckDuckGo ou Bing. Nada é publicado, enviado ou comprado.', '. With the card on, agent web search is disabled; otherwise queries go to DuckDuckGo or Bing. No publishing, messaging or buying.');
+      (card.settings.enabled && card.settings.projects ? l(', com seus projetos e treinos', ', with your projects and training') : '') + l('. As buscas passam por um filtro de dados pessoais e vão para DuckDuckGo ou Bing. Nada é publicado, enviado ou comprado.', '. Searches pass a personal data filter and go to DuckDuckGo or Bing. Nothing is published, sent or bought.');
     function removeAgent(a) { if (confirm(l('Excluir este agente? As entregas dele ficam guardadas.', 'Delete this agent? Its deliveries are kept.'))) { if (chosen === a.id) chosen = ''; void act('core-agent-remove', { id: a.id }, l('Agente excluído.', 'Agent deleted.')); } }
 
     // ---- Missions ----
@@ -361,13 +364,13 @@
       const toggle = (key, text, note) => { const w = e('label', 'hqToggle'), i = e('input'), t = e('span'); i.type = 'checkbox'; i.checked = s[key]; i.onchange = () => { const on = i.checked; i.blur(); void act('company-settings', { [key]: on }); }; t.append(e('strong', '', text), e('small', '', note)); w.append(i, t); return w; };
       const side = e('div', 'hqCardSide'), main = e('div', 'hqCardMain');
       side.append(toggle('enabled', l('A equipe lê a Ficha', 'The team reads the card'), l('Fica guardada neste Mac. Ligada, o texto vai para a Anthropic em cada missão.', 'Stored on this Mac. When on, the text goes to Anthropic with every mission.')),
-        e('p','hqNote',l('Projetos, treinos e notas privadas não são anexados automaticamente. Adicione à Ficha apenas informações necessárias, com o escopo correto.', 'Private projects, training and notes are not attached automatically. Add only necessary facts to the Card with the correct scope.')));
+        toggle('projects', l('Incluir meus projetos e treinos', 'Include my projects and training'), l('Os que o JARVIS já conhece: ', 'The ones JARVIS already knows: ') + card.projects.length + '.'));
       if (!card.allowed) side.append(e('p', 'hqWarn', l('O uso da memória está desligado em Memory, então a Ficha não é enviada.', 'Memory use is off under Memory, so the card is not sent.')));
       const money = e('form', 'hqMoneyBox'), state = card.state, used = s.ceiling ? Math.min(1, card.spent / s.ceiling) : 0, bar = e('div', 'hqMeter ' + state), fillBar = e('i'); fillBar.style.transform = 'scaleX(' + used + ')'; bar.append(fillBar);
       const [cw, ceiling] = field('input', l('Teto por mês, em US$', 'Monthly ceiling, in US$'), s.ceiling || ''); ceiling.type = 'number'; ceiling.min = '0'; ceiling.max = '1000'; ceiling.step = '1'; ceiling.placeholder = l('sem teto', 'none');
       const [dw, daily] = field('input', l('Teto por dia, em US$', 'Daily ceiling, in US$'), s.dailyCeiling || ''); daily.type='number'; daily.min='0'; daily.max='1000'; daily.step='0.01';
       const keep = e('button', 'hqBtn', l('Salvar tetos', 'Save ceilings')); keep.type = 'submit'; money.onsubmit = ev => { ev.preventDefault(); ceiling.blur(); daily.blur(); void act('company-settings', { ceiling: Number(ceiling.value) || 0, dailyCeiling: Number(daily.value) || 0 }, l('Tetos salvos.', 'Ceilings saved.')); };
-      money.append(e('h4', '', l('Estimativas e reservas dos agentes neste mês', 'Agents’ estimated spending and holds this month')), e('p', 'hqBig', usd(card.spent)), bar, e('p', 'hqNote', l('Cada missão exige autorização. Tetos são estimativas de gasto dos agentes, não limites do provedor.', 'Every mission requires approval. Ceilings are agent spending estimates, not provider limits.')), e('p','hqNote',l('Hoje: ', 'Today: ')+usd(card.dailySpent||0)), cw, dw, keep);
+      money.append(e('h4', '', l('Estimativas e reservas dos agentes neste mês', 'Agents’ estimated spending and holds this month')), e('p', 'hqBig', usd(card.spent)), bar, e('p', 'hqNote', (s.ceiling > 0 ? l('Dentro do teto mensal, missões e tarefas dos agentes começam sem perguntar; acima dele, o JARVIS pergunta. ', 'Within the monthly ceiling, missions and agent tasks start without asking; above it, JARVIS asks. ') : l('Sem teto mensal, cada missão pede a sua autorização. ', 'Without a monthly ceiling, each mission asks for approval. ')) + l('Tetos são estimativas dos agentes, não limites do provedor.', 'Ceilings are agent estimates, not provider limits.')), e('p','hqNote',l('Hoje: ', 'Today: ')+usd(card.dailySpent||0)), cw, dw, keep);
       side.append(money);
       const form = e('form', 'hqGrid'), [kw, kind] = choose(l('Tipo', 'Kind'), Company.KINDS.map(k => [k, KIND[k]]), drafts.kind || 'priority'), [sw, scope] = choose(l('Quem lê', 'Who reads it'), Object.keys(Company.SCOPES).map(k => [k, SCOPE[k]]), drafts.scope || 'all'), [tw, text] = field('input', l('O que a equipe deve saber', 'What the team should know'), drafts.item || '', Company.LIMITS.item);
       text.required = true; tw.classList.add('wide'); text.oninput = () => { drafts.item = text.value; }; kind.onchange = () => { drafts.kind = kind.value; }; scope.onchange = () => { drafts.scope = scope.value; };

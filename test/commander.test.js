@@ -160,15 +160,14 @@ test('storage: the queue keeps its terms, waits its turn and survives a restart'
     const p = { goal: 'Plan a mountain video', lang: 'pt', model: SONNET, budget: 0.5, to: 'team:content', auto: true, queue: true };
     assert.equal(c('core-mission-create', p).error, 'approval', 'no ceiling, no automatic start'); assert.equal(c('company-settings', { ceiling: 1 }).ok, true);
     assert.equal(c('core-mission-create', { ...p, to: 'team:ghost' }).error, 'invalid'); assert.equal(c('core-mission-create', { ...p, to: 'ghost' }).error, 'invalid');
-    assert.equal(c('core-mission-create',p).error,'approval');
-    const first = c('core-mission-create', {...p,confirmed:true}).mission, second = c('core-mission-create', {...p,confirmed:true}).mission;
+    const first = c('core-mission-create', p).mission, second = c('core-mission-create', p).mission;
     assert.equal(first.status, 'running'); assert.equal(second.status, 'queued'); assert.equal(second.runToken, undefined); assert.equal(c('core-mission-start', { id: second.id, confirmed:true }).error, 'busy');
     assert.equal(c('core-mission-save', { mission: { ...first, status: 'done', spent: 0.4, held: 0, to: 'scout' } }).ok, true); assert.equal(c('core-list').missions.find(m => m.id === first.id).to, 'team:content');
     db.close(); db = M.createStore(at); assert.equal(c('core-list').missions.find(m => m.id === second.id).status, 'queued');
     assert.equal(c('core-mission-start',{id:second.id}).error,'approval');
     const run = c('core-mission-start', { id: second.id, confirmed:true }); assert.ok(run.ok && run.mission.runToken);
     assert.equal(c('core-mission-save', { mission: { ...run.mission, status: 'done', spent: 0.4 } }).ok, true);
-    assert.equal(c('core-mission-create', p).error, 'approval'); assert.equal(c('core-mission-create', { ...p, confirmed: true }).error, 'ceiling');
+    assert.equal(c('core-mission-create', p).error, 'ceiling'); assert.equal(c('core-mission-create', { ...p, confirmed: true }).error, 'ceiling'); assert.equal(c('core-mission-create', { ...p, over: true }).error, 'ceiling');
     assert.equal(c('core-mission-remove', { id: first.id }).ok, true); assert.ok(Math.abs(c('company-get').spent - 0.8) < 1e-9, 'deleting gives no money back');
   } finally { db.close(); fs.rmSync(at, { recursive: true, force: true }); }
 });

@@ -1909,6 +1909,30 @@ async function approvedRoutedBrain(o) {
   }
   return JarvisBrain.callBrainRouted(o);
 }
+// An agent task from the chat, under the same pause and ceilings as the missions.
+async function agentTaskBrain(o) {
+  const selected=JarvisBrain.chooseBrain(o.text,{...o.settings,__taskOverride:o.task});
+  if(selected.demo)return JarvisBrain.callBrainRouted(o);
+  const size=new TextEncoder().encode(JSON.stringify([o.history,o.vaultNotes])).length;
+  const ask={model:selected.model,inputTokens:size+12000,outputTokens:selected.provider==='anthropic'?JarvisBrain.claudeMaxTokens(o.maxTokens):o.maxTokens};
+  let hold=await mnemonicCall('company-task-start',ask);
+  if(hold.error==='approval'||hold.error==='ceiling'){
+    const over=hold.error==='ceiling',pt=lastLang==='pt',most=JarvisIntelligence.costFor(ask.model,ask);
+    if(!confirm((over?(pt?'ACIMA DO TETO dos agentes. ':'ABOVE THE AGENT CEILING. '):'')+(pt?'Autorizar uma tarefa paga de agente com ':'Authorize a paid agent task with ')+selected.label+' / '+selected.model+'? '+(pt?'Custo máximo estimado: ':'Estimated maximum cost: ')+JarvisIntelligence.formatCost(most)))
+      throw Object.assign(new Error(pt?'Consulta cancelada antes do envio.':'Request cancelled before sending.'),{cancelled:true});
+    hold=await mnemonicCall('company-task-start',{...ask,confirmed:true,over:true});
+  }
+  if(!hold.ok)throw Object.assign(new Error(JarvisHQ.errorText(hold.error||'unavailable',lastLang)),{cancelled:true});
+  try{
+    const r=await JarvisBrain.callBrainRouted(o);
+    await mnemonicCall('company-task-finish',{id:hold.id,cost:r.costUsd});
+    return r;
+  }catch(err){
+    // Refused before any work costs nothing. Anything uncertain stays charged.
+    await mnemonicCall('company-task-finish',{id:hold.id,...([400,401,403,404,429].includes(err?.status)?{cost:0}:{})});
+    throw err;
+  }
+}
 async function powerBrainText(prompt, maxTokens, opts) {
   const o = opts || {};
   const notes = settings.useVault && o.memoryQuery
@@ -1916,7 +1940,7 @@ async function powerBrainText(prompt, maxTokens, opts) {
   const serious = (typeof JarvisPersonality !== 'undefined' &&
       JarvisPersonality.detectSensitiveTurn)
     ? JarvisPersonality.detectSensitiveTurn(o.leoText || '') : undefined;
-  const r = await approvedRoutedBrain({ text: prompt, settings,
+  const r = await (o.agentTask ? agentTaskBrain : approvedRoutedBrain)({ text: prompt, settings,
     history: (o.withHistory ? history.slice(-6) : [])
       .concat([{ role: 'user', content: prompt }]),
     vaultNotes: notes,
@@ -2334,7 +2358,7 @@ async function executeIntent(intent) {
           const prompt = D.agentPrompt(intent.agent,
             task + (videoNote ? '\n' + videoNote : ''), intent.lang);
           const r = await powerBrainText(prompt, 2048,
-            { memoryQuery: intent.agent + ' ' + task, leoText: task, withHistory: true,
+            { memoryQuery: intent.agent + ' ' + task, leoText: task, withHistory: true, agentTask: true,
               fetchImpl: (url, init) => window.fetch(url, { ...init, signal: abort.signal }) });
           if (!r || r.demo) {
             const hq = await queue(intent.needsOk ? 'needs-ok' : 'handoff',
@@ -2405,9 +2429,10 @@ async function executeIntent(intent) {
         } catch (err) {
           // He refused the cost or stopped the agents: nothing goes to Muse.
           if ((err && err.cancelled) || abort.signal.aborted) {
-            const kept = await queue('needs-ok', 'cancelled by the owner; nothing sent to Muse').catch(() => null);
+            const kept = await queue('needs-ok', 'not run; nothing sent to Muse').catch(() => null);
             await loadVault();
             return { ok: false, detail: (pt ? 'Tarefa cancelada e não enviada ao Muse' : 'Task cancelled and not sent to Muse') +
+              (err && err.cancelled ? ' (' + String(err.message).replace(/\.$/, '') + ')' : '') +
               (kept && kept.ok ? (pt ? '; ficou na fila à espera do seu OK.' : '; it stays in the queue awaiting your OK.') : '.') };
           }
           // Brain/work failure after queueing: hand the job to
@@ -3892,37 +3917,38 @@ let hqView=null,missionAbort=null,jobAbort=null,companyAgents=JarvisAgentCore.DE
 const claudeReady=()=>coreWritable()&&JarvisBrain.connectedBrains(settings).includes('anthropic');
 const missionModel=()=>{const m=JarvisBrain.normalizeModel('anthropic',settings.models.anthropic);return JarvisCommander.MODELS.includes(m)?m:JarvisCommander.MODELS[0];};
 async function refreshCompanyAgents(){if(coreAllowed()){const r=await mnemonicCall('core-agents');if(r.ok)companyAgents=r.agents;}return companyAgents;}
-// A monthly/daily ceiling does not authorize an order.
-function missionPrivacy(card,lang){
- const pt=lang==='pt';
- return card.enabled
-  ? (pt?'A ficha e o manual atualmente habilitados serão enviados à Anthropic, conforme o escopo dos agentes. Busca web desativada.':'Currently enabled card and manual will be sent to Anthropic according to agent scope. Web search disabled.')
-  : (pt?'Somente a ordem e entregas desta missão serão enviadas à Anthropic; buscas podem ir a DuckDuckGo ou Bing.':'Only the order and this mission’s deliveries will be sent to Anthropic; search queries may go to DuckDuckGo or Bing.');
-}
+// Inside his monthly ceiling an order needs no other approval; without one, it asks.
+// The store checks both again. Above it, it asks too.
+// p: {to,goal,lang,model,budget,force,confirmed,over}.
 async function giveOrder(p){
- if(!claudeReady()||p.confirmed!==true)return {ok:false,error:'approval'};
+ if(!claudeReady())return {ok:false,error:'unavailable'};
  const ctx=await mnemonicCall('company-context');
  if(!ctx.ok)return {ok:false,error:'unavailable'};
- const card=ctx.card,lang=JarvisCompany.orderLang(p.goal,p.lang);
- // The form already said what is sent. Ask again only if the card is now on and it said off.
- if(card.enabled&&p.cardShown!==true&&!confirm(missionPrivacy(card,lang)))return {ok:false,error:'approval'};
- const made=await mnemonicCall('core-mission-create',{...p,lang,queue:true,confirmed:true});
- if(made.ok&&made.mission.status==='running')launchMission(made.mission,card);
+ const made=await mnemonicCall('core-mission-create',{...p,lang:JarvisCompany.orderLang(p.goal,p.lang),queue:true,auto:p.confirmed!==true});
+ if(made.ok&&made.mission.status==='running')launchMission(made.mission,ctx.card);
  void refreshDock();return made;
 }
 async function startQueued(id){
  if(!claudeReady())return {ok:false,error:'unavailable'};
- const [list,ctx]=await Promise.all([mnemonicCall('core-list'),mnemonicCall('company-context')]),m=list.ok&&list.missions.find(x=>x.id===id&&x.status==='queued');
+ const [list,ctx,c]=await Promise.all([mnemonicCall('core-list'),mnemonicCall('company-context'),mnemonicCall('company-get')]),m=list.ok&&list.missions.find(x=>x.id===id&&x.status==='queued');
  if(!m)return {ok:false,error:'state'};
- if(!ctx.ok)return {ok:false,error:'unavailable'};
- if(!confirm((m.lang==='pt'?'Autorizar início desta missão? ':'Authorize start of this mission? ')+m.goal+'\n'+m.model+' · '+JarvisIntelligence.formatCost(m.budget)+(m.lang==='pt'?' limite estimado':' estimated limit')+'\n\n'+missionPrivacy(ctx.card,m.lang)))return {ok:false,error:'approval'};
- const r=await mnemonicCall('core-mission-start',{id,confirmed:true});
+ if(!ctx.ok||!c.ok)return {ok:false,error:'unavailable'};
+ const over=c.left!==null&&m.budget>c.left,ask=over||!(c.settings.ceiling>0);
+ if(ask&&!confirm((over?(m.lang==='pt'?'ACIMA DO TETO: restam ':'ABOVE THE CEILING, remaining: ')+JarvisIntelligence.formatCost(c.left)+'\n\n':'')+(m.lang==='pt'?'Autorizar início desta missão? ':'Authorize start of this mission? ')+m.goal+'\n'+m.model+' · '+JarvisIntelligence.formatCost(m.budget)+(m.lang==='pt'?' limite estimado':' estimated limit')))return {ok:false,error:'approval'};
+ const r=await mnemonicCall('core-mission-start',{id,confirmed:ask,auto:!ask,over});
  if(r.ok)launchMission(r.mission,ctx.card);
  return r;
 }
+// The next order starts by itself only inside the monthly ceiling, after another
+// one ends; never when the app opens, and never while the agents are paused.
 async function nextInQueue(){
- // Queued work is never started implicitly (including legacy queues).
  void refreshDock();
+ if(missionAbort||jobAbort||!claudeReady())return;
+ const [list,c]=await Promise.all([mnemonicCall('core-list'),mnemonicCall('company-get')]);
+ if(!list.ok||!c.ok||c.settings.paused||!(c.settings.ceiling>0))return;
+ const next=list.missions.filter(m=>m.status==='queued').at(-1);
+ // One that no longer fits waits for him, instead of a question out of nowhere.
+ if(next&&next.budget<=c.left)await startQueued(next.id);
 }
 async function launchMission(mission,card){
  const abort=missionAbort=new AbortController(),lang=mission.lang,key=JarvisBrain.normalizeKeys(settings.keys).keys.anthropic;
@@ -4061,8 +4087,20 @@ async function runOrder(o,lang,terms={}){
  const c=await mnemonicCall('company-get');
  if(!c.ok)return {ok:false,line:pt?'Controle de agentes indisponível.':'Agent controls unavailable.'};
  if(c.settings.paused)return {ok:false,line:pt?'Agentes pausados. Retome em Settings.':'Agents paused. Resume in Settings.'};
- await runAgents(lang,{quiet:true,panel:true,order:{to:o.to,goal,force:o.force}});
- return {ok:false,waiting:true,line:pt?'A ordem está pronta'+sir+'. Revise o texto, modelo e custo estimado na tela antes de autorizar.':'The order is ready'+sir+'. Review the goal, model and estimated cost on screen before authorizing.'};
+ const who=typeof o.label==='string'?o.label:o.label[pt?'pt':'en'],model=terms.model||missionModel();
+ if(!(c.settings.ceiling>0)){
+  await runAgents(lang,{quiet:true,panel:true,order:{to:o.to,goal,force:o.force}});
+  return {ok:false,waiting:true,line:pt?'A ordem para '+who+' está pronta'+sir+'. Falta só autorizar o gasto na tela. Com um teto mensal na Ficha, eu começo direto.':'The order for '+who+' is ready'+sir+'. It only needs your approval of the cost on screen. With a monthly ceiling on the Card, I start at once.'};
+ }
+ const budget=[terms.budget,JarvisCommander.defaultBudget(model,o.to,c.left)].find(b=>b&&b<=c.left);
+ if(!budget){
+  await runAgents(lang,{quiet:true,panel:true,order:{to:o.to,goal,force:o.force}});
+  return {ok:false,waiting:true,line:JarvisHQ.errorText('ceiling',lang)+(pt?' A ordem para '+who+' está na tela'+sir+': ela só começa se você autorizar o gasto acima do teto.':' The order for '+who+' is on screen'+sir+': it only starts if you approve spending above the ceiling.')};
+ }
+ const r=await giveOrder({to:o.to,goal,lang,model,budget,force:o.force===true});
+ if(!r.ok)return {ok:false,line:JarvisHQ.errorText(r.error,lang)};
+ return {ok:true,line:r.mission.status==='queued'?(pt?'Anotado'+sir+'. '+who+' começa assim que a missão atual terminar.':'Noted'+sir+'. '+who+' starts as soon as the current mission ends.')
+  :(pt?'Ordem dada'+sir+'. '+who+' já está trabalhando, e a entrega chega aqui.':'Order given'+sir+'. '+who+' is on it, and the delivery comes here.')};
 }
 function mountCompany(body,lang,opts){
  if(!coreAllowed())return null;

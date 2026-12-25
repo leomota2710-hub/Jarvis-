@@ -6,13 +6,14 @@ const model='claude-sonnet-5-6',order={goal:'Write a short fictional script',to:
 function fixture(fn){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'jarvis-security-'));try{return fn(dir);}finally{fs.rmSync(dir,{recursive:true,force:true});}
 }
-test('negative orders are not parsed; no cap is an implicit approval',()=>fixture(dir=>{
+test('negative orders are not parsed; without a monthly ceiling every mission needs approval',()=>fixture(dir=>{
  assert.equal(C.parseOrder('Eu gostaria que o Editor não fizesse nada ainda',Core.DEFAULTS),null);
  assert.equal(C.parseOrder('I want the Editor to not do this',Core.DEFAULTS),null);
  const s=M.createStore(dir),c=(...a)=>s.dispatch(...a);
  try{
-  c('company-settings',{ceiling:5,dailyCeiling:1});
+  c('company-settings',{ceiling:0,dailyCeiling:1});
   assert.equal(c('core-mission-create',{...order,confirmed:false,auto:true}).error,'approval');
+  c('company-settings',{ceiling:5});
   const first=c('core-mission-create',order).mission,queued=c('core-mission-create',order).mission;
   assert.equal(queued.status,'queued');
   assert.equal(c('core-mission-save',{mission:{...first,status:'done',spent:0.4}}).ok,true);
@@ -64,15 +65,15 @@ test('single job respects cost ceiling even if remaining amount is positive',()=
   assert.equal(c('core-start',{id:j.id,provider:'anthropic',model,confirmed:true}).error,'ceiling');
  }finally{s.close();}
 }));
-test('private card never attaches unclassified projects and cannot use model-generated web queries',async()=>{
- const card={enabled:true,projects:['Private workout'],items:[{kind:'about',scope:'health',text:'Sensitive health fact'},{kind:'priority',scope:'all',text:'Shared rule'}]};
- assert.doesNotMatch(C.cardText(card,'content'),/Private workout|Sensitive health/);
- let searched=false,seen=[];
- const m={...order,id:'example',status:'running',teams:[],tasks:[],report:'',spent:0,held:0,commandCost:0};
- await Commander.run({mission:m,agents:Core.DEFAULTS,card,save:async()=>({ok:true}),search:async()=>{searched=true;return[];},request:async body=>{
-  seen.push(body);return {costUsd:0.001,data:{stop_reason:'end_turn',content:[{type:'text',text:body.output_config.format?'{"approved":true,"feedback":"ok"}':'work'}]}};
+test('a scoped health item stays out of other teams, and a search carrying card data never leaves',async()=>{
+ const card={enabled:true,projects:['Private workout'],items:[{kind:'about',scope:'health',text:'Very sensitive health fact'},{kind:'priority',scope:'all',text:'Shared rule'}]};
+ assert.match(C.cardText(card,'content'),/Private workout/);assert.doesNotMatch(C.cardText(card,'content'),/Sensitive health/);
+ const sent=[],seen=[];let n=0;
+ const m={...order,to:'scout',id:'example',status:'running',teams:[],tasks:[],report:'',spent:0,held:0,commandCost:0};
+ await Commander.run({mission:m,agents:Core.DEFAULTS,card,save:async()=>({ok:true}),search:async q=>{sent.push(q);return[];},request:async body=>{
+  seen.push(body);if(!body.output_config.format&&n++<2)return {costUsd:0.001,data:{stop_reason:'tool_use',content:[{type:'tool_use',id:'t'+n,name:'search_web',input:{query:n===1?'very sensitive health fact here':'philosophy short videos'}}]}};return {costUsd:0.001,data:{stop_reason:'end_turn',content:[{type:'text',text:body.output_config.format?'{"approved":true,"feedback":"ok"}':'work'}]}};
  }});
- assert.equal(searched,false);assert.ok(seen.length>0);assert.ok(seen.every(b=>!b.tools&&!/Private workout|Sensitive health/.test(b.system)));
+ assert.deepEqual(sent,['philosophy short videos']);assert.ok(seen.some(b=>b.tools));assert.ok(seen.every(b=>!/sensitive health/i.test(b.system)));
 });
 function fakeStorage(key=crypto.randomBytes(32)){
  return {isEncryptionAvailable:()=>true,encryptString(text){const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',key,iv);return Buffer.concat([iv,c.update(text,'utf8'),c.final(),c.getAuthTag()]);},
@@ -149,11 +150,11 @@ test('review: the Portuguese "no" is not a refusal, a real refusal still is',()=
  assert.equal(C.parseOrder('Scout: no YouTube, veja os canais de filosofia',Core.DEFAULTS).goal,'no YouTube, veja os canais de filosofia');
  for(const t of ['Scout: não faça nada','Scout: no more research','Scout: do not search'])assert.equal(C.parseOrder(t,Core.DEFAULTS),null);
 });
-test('review: with the card on, no prompt promises a web search that is off',async()=>{
- const run=async card=>{const seen=[];await Commander.run({mission:{...oneTask(),to:'team:research'},agents:Core.DEFAULTS,card,save:async()=>({ok:true}),search:async()=>[],
+test('review: prompts promise a web search only when the mission has one',async()=>{
+ const run=async(card,previous)=>{const seen=[];await Commander.run({mission:{...oneTask(),to:'team:research'},agents:Core.DEFAULTS,card,previous,save:async()=>({ok:true}),search:async()=>[],
   request:async b=>{seen.push(JSON.stringify(b));return b.output_config.format&&seen.length===1?{costUsd:0.001,data:{stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify({approach:'a',objection:'',better_goal:'',tasks:[{agent:'scout',task:'Find facts',done_when:'ok',needs:[]}]})}]}}:answers(b);}});return seen;};
  const web=/an search the web|read-only web search/;
- const off=await run({enabled:true,items:[],manual:''}),on=await run({enabled:false});
+ const off=await run({enabled:false},'earlier work'),on=await run({enabled:true,items:[],manual:''});
  assert.ok(off.length>1&&off.every(b=>!web.test(b)));assert.ok(on.some(b=>web.test(b)));
 });
 test('review: a refused 429 is tried once more with a new reservation; it costs nothing',async()=>{
@@ -188,3 +189,38 @@ test('review: the chat asks once per opening, and again when the connected brain
  assert.equal(context.approveChat('a'),false);answer=true;assert.equal(context.approveChat('a'),true);assert.equal(context.approveChat('b'),true);assert.equal(asked,2);
  brains=['anthropic','openai'];answer=false;assert.equal(context.approveChat('c'),false);assert.equal(asked,3);
 });
+test('founder choice: inside the monthly ceiling missions start alone, above it only with an explicit yes',()=>fixture(dir=>{
+ const s=M.createStore(dir),c=(...a)=>s.dispatch(...a),auto={...order,confirmed:false,auto:true};
+ try{
+  c('company-settings',{ceiling:1});
+  const m=c('core-mission-create',auto).mission;assert.equal(m.status,'running');
+  assert.equal(c('core-mission-save',{mission:{...m,status:'done',spent:0.5}}).ok,true);
+  const last=c('core-mission-create',auto).mission,wait=c('core-mission-create',auto).mission;assert.equal(wait.status,'queued');
+  assert.equal(c('core-mission-save',{mission:{...last,status:'done',spent:0.3}}).ok,true);
+  for(const p of [{auto:true},{auto:true,over:true},{confirmed:true}])assert.equal(c('core-mission-start',{id:wait.id,...p}).error,'ceiling');
+  const run=c('core-mission-start',{id:wait.id,confirmed:true,over:true}).mission;assert.equal(run.over,true);
+  assert.equal(c('core-mission-save',{mission:{...run,inFlight:0.4}}).ok,true);
+  assert.equal(c('core-mission-save',{mission:{...run,inFlight:0,spent:0.1}}).ok,true);
+  assert.equal(c('core-mission-save',{mission:{...run,spent:0.1,inFlight:0.45}}).error,'ceiling','its own limit still holds');
+  c('company-settings',{paused:true});assert.equal(c('core-mission-create',{...auto,confirmed:true,over:true}).error,'paused');
+ }finally{s.close();}
+}));
+test('founder choice: chat agent tasks share the ceilings and the pause',()=>fixture(dir=>{
+ let s=M.createStore(dir);const c=(...a)=>s.dispatch(...a),task={model,inputTokens:10000,outputTokens:10000};
+ try{
+  assert.equal(c('company-task-start',task).error,'approval');
+  c('company-settings',{ceiling:1});
+  const a=c('company-task-start',task),held=c('company-get').spent;assert.ok(a.ok&&held>0);
+  assert.equal(c('company-task-finish',{id:a.id,cost:0.01}).ok,true);assert.ok(Math.abs(c('company-get').spent-0.01)<1e-9);assert.ok(Math.abs(c('company-get').dailySpent-0.01)<1e-9);
+  assert.equal(c('company-task-finish',{id:a.id,cost:0}).error,'not-found');
+  assert.equal(c('company-task-start',{...task,model:'unknown-model'}).error,'approval');
+  c('company-task-start',task);s.close();s=M.createStore(dir);assert.ok(Math.abs(c('company-get').spent-0.01-held)<1e-9,'uncertain stays charged');
+  c('company-settings',{dailyCeiling:0.02});assert.equal(c('company-task-start',task).error,'ceiling');assert.equal(c('company-task-start',{...task,confirmed:true}).error,'ceiling');assert.equal(c('company-task-start',{...task,confirmed:true,over:true}).ok,true);
+  c('company-settings',{paused:true});assert.equal(c('company-task-start',{...task,confirmed:true,over:true}).error,'paused');
+ }finally{s.close();}
+}));
+test('founder choice: his projects reach the missions again, unless he turns them off',()=>fixture(dir=>{
+ const s=M.createStore(dir),c=(...a)=>s.dispatch(...a);
+ try{c('company-settings',{enabled:true});assert.equal(c('company-get').settings.projects,true);assert.deepEqual(c('company-context').card.projects,c('company-get').projects);
+ }finally{s.close();}
+}));
