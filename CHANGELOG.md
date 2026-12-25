@@ -2,7 +2,7 @@
 
 ## v0.42.0 — 25/12/2026
 
-Pedido do fundador: o JARVIS não deve pedir autorização para tudo.
+Na `main` desde 25/12/2026. Pedido do fundador: o JARVIS não deve pedir autorização para tudo.
 
 - **Dentro do teto mensal da Ficha, nada pergunta sobre dinheiro:** chat, pesquisa, conselho,
   resumos, notícias, voz ao vivo, voz clássica, leitura em voz alta e agentes. Vale também depois

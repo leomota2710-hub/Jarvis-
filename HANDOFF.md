@@ -4,13 +4,14 @@ Só informações técnicas próprias para um repositório público. A entrega m
 
 ## Onde estamos (25/12/2026): comece por aqui
 
-**`main` é a v0.41.0**, pelo PR #9, com autorização do fundador. É a única versão de produção e a
-base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.38.2, commit `b2313a6`.
+**`main` é a v0.42.0**, pelo PR #13, com autorização do fundador. É a única versão de produção e a
+base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.41.0, commit `432242c`.
 
 ### O que cada versão recente trouxe
 
 | Versão | Conteúdo | PR |
 | --- | --- | --- |
+| v0.42.0 | Menos pedidos de autorização: dentro do teto mensal o app não pergunta, e chat, pesquisa e voz contam no teto | #13 |
 | v0.41.0 | Reúne tudo abaixo; a última entrega do agente acompanha a nova ordem | #9 (inclui #8 e #11) |
 | v0.40.x | Novo design, tela inicial no espaço, animação de abertura, Health e Legacy refeitas | #9 |
 | v0.39.0 | Pedidos em linguagem natural e interrupção da fala | #8, dentro do #9 |
@@ -19,11 +20,11 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.38.2,
 
 ### O que foi testado
 
-- **Automático:** 120 testes, com `npm test`.
+- **Automático:** 126 testes, com `npm test`.
 - **Electron em Linux, com IA, voz, microfone e Garmin simulados:** telas, autorizações, pausa, teto,
   leitura de pedidos e animação.
-- **No Mac:** em 25/12/2026 o fundador usou a v0.41.0 e relatou que tudo funciona, sem detalhar item
-  por item.
+- **No Mac:** em 25/12/2026 o fundador relatou que tudo funciona na v0.41.0. Recebeu a v0.42.0 para
+  testar e autorizou a entrada na `main` ("perfeito"), sem detalhar item por item.
 - **Sem confirmação específica:** interrupção com eco dos alto-falantes, leituras do dia da Garmin
   com chave real, recuperação de cópia cifrada, custo real e desempenho medido no Mac Intel.
 
@@ -31,14 +32,14 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.38.2,
 
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
-| v0.42.0, menos pedidos de autorização (pedido do fundador em 25/12/2026) | Claude | Em pull request, aguardando teste no Mac e autorização. Não faça em paralelo |
-| Revisar as versões da `main` ainda sem revisão independente (lista abaixo) | ChatGPT | Livre para começar |
+| Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` v0.42.0 e rodar `npm test` |
+| Cinematic Mode e Lock In | ChatGPT | PR #14, rascunho. Atualizar a partir da `main` v0.42.0 |
+| Ordem por voz: executar o que o usuário disse, não a versão do modelo (achado 1 e 2 do PR #12) | Claude | Aberto, ainda não começou. Fica em `order_agents` e `voiceOnce`, `renderer/app.js` |
 
-O trabalho do Claude mexe em quem pergunta e em quem gasta: a seção `Paid requests` de
-`renderer/app.js` (`allow`, `metered`, `approveChat`, `approvedRoutedBrain`, `agentTaskBrain`),
-`speak`, `ask`, `startRealtime`, `startClassicTalk`, `finishRecording`, `understandTurn`,
-`placeOrder` e o caso `agent-task`; `tierFor` em `renderer/intents.js`; `company-store.js`,
-`renderer/hq.js`, `renderer/voice.js` e `renderer/realtime.js`. Evite esses trechos até ele entrar.
+O PR #13 já entrou, então `renderer/app.js` e os outros arquivos dele estão livres, menos o trecho da
+ordem por voz acima. Atenção: na v0.42.0 uma ordem que o modelo de voz passa a `order_agents` começa
+sem cartão dentro do teto, mesmo que as palavras do usuário sejam outras. O risco é gastar dentro do
+teto em uma tarefa errada; nada é publicado ou enviado. O achado continua valendo.
 
 ### Para não fazerem a mesma coisa
 
@@ -51,14 +52,14 @@ O trabalho do Claude mexe em quem pergunta e em quem gasta: a seção `Paid requ
 
 ### Falta revisão independente
 
-- **v0.33.1 a v0.38.1, v0.39.0, v0.40.x e v0.41.0:** feitas pelo Claude, sem revisão do ChatGPT.
-  Cada seção abaixo diz o que conferir. Comece pela v0.41.0 e pela v0.39.0.
+- **v0.33.1 a v0.38.1, v0.40.x e v0.42.0:** feitas pelo Claude, sem revisão do ChatGPT. Cada seção
+  abaixo diz o que conferir. Comece pela v0.42.0. A v0.39.0 e a v0.41.0 estão no PR #12.
 - **v0.38.2:** feita pelo ChatGPT e revisada pelo Claude. Falta o ChatGPT conferir as correções.
 
 ## v0.42.0: menos pedidos de autorização (Claude, 25/12/2026)
 
-**Situação:** em pull request, sobre a `main` v0.41.0 (`432242c`). Aguarda teste no Mac, revisão do
-ChatGPT e autorização do fundador.
+**Situação:** na `main` desde 25/12/2026, pelo PR #13, com autorização do fundador. Falta a revisão
+do ChatGPT.
 
 | Mudança | Motivo | Arquivos |
 | --- | --- | --- |
