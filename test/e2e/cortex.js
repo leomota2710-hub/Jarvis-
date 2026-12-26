@@ -21,6 +21,7 @@ const problems = [];
 app.on('browser-window-created', (_e, win) => win.webContents.on('console-message', a => { if (a.level === 'error' && !/net::ERR|Failed to load resource/i.test(a.message)) problems.push(a.message); }));
 require('../../main.js');
 app.whenReady().then(async () => {
+  while (!BrowserWindow.getAllWindows()[0]) await new Promise(r => setTimeout(r, 50));
   const win = BrowserWindow.getAllWindows()[0], page = code => win.webContents.executeJavaScript(code, true);
   if (win.webContents.isLoading()) await new Promise(r => win.webContents.once('did-finish-load', r));
   await new Promise(r => setTimeout(r, 1500));
