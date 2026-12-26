@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## Em proposta — PR #24 (26/12/2026, sem release)
+
+- Prévia offline do Cortex e Sentinel, com mapa de registros fictícios, procedência, filtros, revisão simulada, prioridades e Lock In demonstrativo.
+- Contrato visual alinhado com CORTEX.md proposto no PR #26; nenhuma integração de produção.
+- Testes: 233/233 existentes na v0.48.1 reconstruída, 4/4 da lógica da prévia; revisão estática independente PASS. Renderização em navegador real e Mac Intel pendentes.
+- Revisões focadas dos PRs #25/#26 e rechecagem do #12 registradas no GitHub. Não alterar branches do Claude.
+
 ## v0.48.1 — 26/12/2026
 
 Na `main` pelo PR #23, com autorização do fundador. Só correções, da revisão do Claude sobre a v0.48.0. O visual não muda.
