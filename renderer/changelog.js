@@ -7,6 +7,7 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-26', title: 'v0.49.2 Daily briefing: weather, contextual news, Garmin third, today’s plans and a changing personal greeting, with occasional dry wit and a recorded Garmin sleep end when available.' },
     { date: '2026-12-26', title: 'v0.49.1 Voice: when the local voice is switched on but its program is closed, the usual OpenAI voice reads inside your monthly ceiling, and JARVIS says so once.' },
     { date: '2026-12-26', title: 'v0.49.0 Cortex, the foundation: one door decides what each AI may read of your memory. A general question no longer carries your diary, an agent sees only what its work needs, and nothing leaves while you record. A separate technical vault lets JARVIS, Claude and ChatGPT leave each other signed messages.' },
     { date: '2026-12-26', title: 'v0.48.2 Base: Electron 45, supported until April 2027, in place of one without security updates; the voice transcriber no longer falls back on models that shut down in February; the engine is checked before it opens.' },

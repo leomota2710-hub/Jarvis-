@@ -18,7 +18,7 @@ for (const s of stages) {
     'no invented percentage in stage ' + s.id);
 }
 const current = stages.find(s => s.status === 'current');
-assert.ok(/v0\.49\.1/.test(current.detail), 'current stage is the v0.49.1 build');
+assert.ok(/v0\.49\.2/.test(current.detail), 'current stage is the v0.49.2 build');
 const summary = P.stageSummary(stages);
 assert.strictEqual(summary.total, stages.length);
 assert.ok(/Stage \d+ of \d+/.test(summary.label));
@@ -97,7 +97,7 @@ assert.ok(app.includes('Single source: Memory/briefing.md'));
 
 // package test chain
 const pkg = JSON.parse(read('package.json'));
-assert.strictEqual(pkg.version, '0.49.1');
+assert.strictEqual(pkg.version, '0.49.2');
 assert.ok(pkg.scripts.test.includes('test/*.test.js'));
 assert.ok(/Projetos|Projects panel/.test(read('README.md')));
 

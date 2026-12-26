@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## v0.49.2 — 26/12/2026 (PR #27)
+
+- Briefing com ordem editorial, notícias diversas e breve contexto fornecido pelo RSS, clima → notícias → Garmin → agenda/Gmail/lembretes, resumo de projetos/agentes e uma prioridade sugerida; revisão de orçamento na sexta e planejamento no domingo, sem dados financeiros novos.
+- Texto e painel mais concisos, com fonte, data e rótulos claros para leituras salvas/indisponíveis; preserva o modo de demonstração e a leitura reduzida na madrugada.
+- Voz em tempo real recebe instruções para relatar no idioma do usuário, sem inventar contextos nem chamar ferramentas pagas extras. O briefing local conserva o idioma original de títulos e descrições dos feeds.
+- Personalidade variável: abertura/encerramento em português e inglês com ironia ocasional conforme o ajuste existente, fatos registrados (fim do sono Garmin quando válido, agenda, projetos/revisões), sem inferir a hora em que acordou. Sem ironia em situações sensíveis, sem informações privadas no showcase.
+- Integração autorizada pelo fundador sobre a v0.49.1. Preserva a fundação do Cortex e a correção de voz. Validação real do novo briefing no Mac pendente. Não altera infraestrutura de agência, memória ou integrações. Validação combinada: 274/274 testes aprovados (base anterior 260/260), Senior Dev PASS independente.
+
 ## v0.49.1 — 26/12/2026
 
 Causa da voz robótica, vista no Mac do fundador: a voz local estava ligada em Settings, mas o programa dela não estava aberto. Respostas

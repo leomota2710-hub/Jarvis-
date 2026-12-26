@@ -4,13 +4,19 @@ Só informações técnicas próprias para um repositório público. A entrega m
 
 ## Onde estamos (26/12/2026): comece por aqui
 
-**`main` é a v0.49.1**: a fundação do Cortex (v0.49.0, PR #26) e a correção da voz robótica, sobre a base v0.48.2 com o Electron 45 (PR #25, commit `571c112`). Para voltar à v0.48.1, use a branch `backup/v0.48.1`
-(commit `6574154`).
+**v0.49.2 — Briefing diário personalizado (PR #27), integração autorizada pelo fundador.** Base v0.49.1 (`6318be5`), preservada em `backup/v0.49.1-before-briefing-20261226`. Mantém a fundação do Cortex (v0.49.0, PR #26), a correção de voz (v0.49.1, PR #28) e o Electron 45 (PR #25). Para voltar à v0.48.1, a branch `backup/v0.48.1` (`6574154`) permanece disponível. O próximo release do Sentinel deve partir desta main e usar o próximo número livre.
 
 **v0.48.0 — Neural Constellation**, integração autorizada pelo fundador no PR #22, que inclui o PR #18.
 A `main` é a única linha de produção. A v0.47.0 foi preservada antes da integração na branch
 `backup/v0.47.0-before-neural-20261226`, commit `047d5d64fc792796d5d7ea860dc1a929f2539524`.
 A referência foi conferida e é idêntica à main anterior. Não contém memória nem configurações locais.
+
+### v0.49.2, briefing diário personalizado (ChatGPT, PR #27)
+
+- Clima, notícias com contexto RSS, Garmin em terceiro, agenda, mensagens, lembretes, projetos/agentes e prioridade sugerida. Abertura e encerramento variam com o horário e contador do briefing; ironia original ocasional conforme as configurações de sarcasmo. O fim do sono só é mencionado quando o Garmin fornece registro válido de hoje, sem presumir o momento em que o usuário acordou. Sem ironia em situações sensíveis.
+- O briefing local conserva o idioma original dos trechos RSS. A voz em tempo real é instruída a traduzir fielmente sem chamar ferramentas pagas extras. A regra de fallback de voz e os limites mensais da v0.49.1 permanecem como estavam.
+- Reconciliados apenas HANDOFF/CHANGELOG e metadados/assertivas de versão; nenhuma implementação do Claude foi descartada. `renderer/app.js`, cofre, autorização, memória, integrações e Cortex não foram modificados para a integração. Escopo em `BRIEFING-REFINEMENT.md`.
+- Validação combinada: 274/274 testes aprovados (base anterior 260/260), Senior Dev PASS independente. Falta o teste do briefing no Mac com dados e vozes reais. O PR #24 de visual Cortex/Sentinel segue separado; usar a main atual e reconciliar documentação ao integrar.
 
 ### v0.48.2, base do app (Claude, na `main` pelo PR #25)
 
@@ -53,7 +59,7 @@ Branch `claude/cortex-foundation`, PR #26, a partir da `main` v0.48.2. O contrat
 | `renderer/app.js` (`speak`), `renderer/voice.js`, `voice-log.js` | Voz: uma nova tentativa quando a conexão cai, motivo sempre dito e registro local (`npm run voice`) |
 
 **Voz robótica, resolvida na v0.49.1:** a voz local estava ligada em Settings com o programa dela fechado. Agora a voz da OpenAI assume dentro do
-teto mensal (`speak` em `renderer/app.js`). Conferir na revisão: `key`, `room` e o caso sem teto. O Sentinel fica com o próximo número livre. `test/e2e/voice.js` testa a leitura no app real, com uma OpenAI inventada.
+teto mensal (`speak` em `renderer/app.js`). Conferir na revisão: `key`, `room` e o caso sem teto. O Sentinel fica com o próximo número livre após v0.49.2. `test/e2e/voice.js` testa a leitura no app real, com uma OpenAI inventada.
 
 **O que conferir na revisão:** se alguma pergunta comum perde contexto útil (`about()` em `cortex/gate.js`), as listas por agente
 (`GRANTS`) e se ainda há um caminho de nota para IA fora da porta.
@@ -66,6 +72,7 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 
 | Versão | Conteúdo | PR |
 | --- | --- | --- |
+| v0.49.2 | Briefing editorial personalizado com Garmin em terceiro e ironia ocasional | #27 |
 | v0.49.1 | Voz da OpenAI quando a voz local não responde, dentro do teto | #28 |
 | v0.49.0 | Fundação do Cortex: porta única da memória, cofre técnico; voz que tenta de novo e diz o motivo | #26 |
 | v0.48.2 | Electron 45, transcrição, lançador que nunca perde o motor bom, motivo da voz do Mac no chat | #25 |
@@ -84,6 +91,7 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 
 ### O que foi testado
 
+- **v0.49.2:** 274/274 testes automáticos na integração com v0.49.1; Senior Dev PASS. Briefing com fontes e voz reais no Mac ainda pendente.
 - **v0.48.0:** 231 testes automáticos aprovados, revisão estática Senior Dev PASS; o fundador testou no Mac e aprovou, sem resultado item a item. Revisão do Claude feita, com correções na v0.48.1.
 - **Anteriormente:** 203 testes, com `npm test`, e uma edição de vídeo inteira num Mac Intel do GitHub.
 - **Electron em Linux, com IA, voz, microfone e Garmin simulados:** telas, autorizações, pausa, teto,
@@ -106,6 +114,7 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 | Visual do JARVIS, v0.48.0 | ChatGPT | Na `main` pelo PR #22. Testado pelo fundador no Mac e revisado pelo Claude |
 | v0.49.0, fundação do Cortex | Claude | Na `main` pelo PR #26. No Mac, o recado chegou ao repositório privado. Primeira revisão do ChatGPT atendida; falta ele conferir as correções |
 | v0.48.2, base do app | Claude | Na `main` pelo PR #25. O fundador testou no Mac: "agora sim está funcionando", sem detalhar item a item. Revisão do ChatGPT atendida |
+| Briefing diário v0.49.2 | ChatGPT | PR #27 autorizado; teste do Mac pendente |
 | Protótipo visual do Cortex e do Sentinel | ChatGPT | PR #24, rascunho, isolado em `design/cortex-sentinel/` |
 | Correções da v0.48.1 | Claude | Na `main` pelo PR #23. Falta o fundador abrir no Mac e o ChatGPT conferir |
 | Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. O ChatGPT assumiu a atualização. Os achados 1 e 2 já estão corrigidos na `main` |
