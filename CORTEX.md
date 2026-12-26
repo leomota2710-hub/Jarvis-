@@ -25,7 +25,7 @@ await jarvisAPI.cortex.context({ reader, query, agent, vaultPath })
 
 | `reader` | Recebe | Limite de caracteres |
 | --- | --- | --- |
-| `chat` | Perfil; o resto só quando a pergunta é sobre a vida do usuário ou toca o assunto; memórias aprovadas; registros técnicos ligados à pergunta | 22.000 |
+| `chat` | Um resumo do perfil e as notas que a pergunta toca; diário e briefing completos só quando ela é sobre a vida do usuário; memórias aprovadas; registros técnicos ligados à pergunta | 22.000 |
 | `council` | O mesmo, sem as memórias locais | 14.000 |
 | `research` | Só notas muito próximas do tema e registros técnicos | 6.000 |
 | `voice` | Perfil, briefing, decisões e o que o usuário contou sobre si | 9.000 |

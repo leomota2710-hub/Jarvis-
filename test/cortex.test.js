@@ -15,7 +15,7 @@ const VAULT={
  'Memory/journal/2026-12-24.md':'# Journal\nJOURNALMARK talked about tents',
  'Memory/work/scout-2026-12-20.md':'## Scout tents\nSCOUTWORK tents compared',
  'Memory/work/editor-2026-12-20.md':'## Editor tents\nEDITORWORK tents cut',
- 'Money/Money.md':'# Money\nMONEYMARK capital in the savings budget, tents cost',
+ 'Money/Money.md':'# Money\nMONEYMARK the savings budget, tents cost',
  'Health/Health.md':'# Health\nHEALTHMARK tents and sleep'
 };
 const vault=t=>{const d=tmp(t);for(const [k,v] of Object.entries(VAULT))put(d,k,v);return d;};
@@ -34,6 +34,16 @@ test('a general question sends a short profile and no diary; his own question ke
  assert.ok(seen(await g.context({reader:'chat',query:'What did I decide about the bicycle?',vaultPath})).includes('DECIDEMARK'));
  assert.ok(seen(await g.context({reader:'chat',query:'How is my savings budget?',vaultPath})).includes('MONEYMARK'));
  assert.deepEqual(['Explain black holes to a child','Quem escreveu Dom Casmurro?'].map(q=>about(q).his),[false,false]);
+});
+test('a question about something he wrote finds it, even when it does not sound personal',async()=>{
+ const n=(path,text)=>({path,text}),notes=[n('Memory/profile.md','# Profile\nPessoa inventada.'),n('Memory/briefing.md','# Briefing\nRevisar o roteiro.'),
+  n('Memory/training.md','# Training\nMeia maratona em setembro. Corrida longa no domingo, 14 km.'),n('Memory/projects.md','# Projects\nLoja de barracas: lançar o site. Viagem para a Patagônia em maio.'),
+  n('Memory/decisions.md','# Decisions\nFornecedor: Tecidos Norte.'),n('Memory/journal/2026-12-24.md','Conversa sobre o prazo da lona.'),
+  n('Money/Orcamento.md','# Orçamento\nLimite do mercado: 300 por mês.'),n('People/Marina.md','# Marina\nAniversário em 3 de março.')];
+ const g=createGate({readPersonal:async()=>({ok:true,notes})}),paths=async query=>(await g.context({reader:'chat',query,vaultPath:'/x'})).notes.map(x=>x.path);
+ for(const [q,want] of [['Quando é o aniversário da Marina?','People/Marina.md'],['Quanto falta para a meia maratona?','Memory/training.md'],['When is the half marathon?','Memory/training.md'],['Como está o site da loja?','Memory/projects.md'],['Qual o limite do mercado?','Money/Orcamento.md'],['Quem é o fornecedor da lona?','Memory/decisions.md'],['Qual foi a decisão sobre o tecido?','Memory/decisions.md'],['Qual o prazo da lona?','Memory/journal/2026-12-24.md']])
+  assert.ok((await paths(q)).includes(want),q);
+ for(const q of ['Qual é a capital do Peru?','Explique o que são juros compostos','Quem escreveu Dom Casmurro?','Como funciona um buraco negro?'])assert.deepEqual(await paths(q),['Memory/profile.md'],q);
 });
 test('nobody unknown is served, and an agent sees only its grants and its own work',async t=>{
  const vaultPath=vault(t),local=()=>[{path:'local',text:'LOCALCARD tents'}],g=createGate({readPersonal:readVault,local}),q='compare the tents, budget, sleep and savings';

@@ -27,15 +27,15 @@ function about(query){
  const w=words(query),day=has(w,DAY),past=has(w,PAST);
  return {day,past,his:day||past||has(w,HIS)||new Set(I.tokenize(query)).size<2};
 }
+// A note the question touches always comes, however it is worded: "how long until the
+// half marathon?" is about him without saying so. What a general question leaves
+// out is what it does not touch: the diary, the briefing and the other standing notes.
 function choose(notes,query,max){
- const q=about(query);
- if(!q.his)return I.buildContext(notes,query,{maxChars:max,core:{profile:800},recent:false,index:false,minScore:8});
- const tokens=I.expandTokens(I.tokenize(query)),core={profile:2600,briefing:q.day?3400:1600};
- // The other standing notes come when the question touches them.
+ const q=about(query),tokens=I.expandTokens(I.tokenize(query)),core={profile:q.his?2600:800};
  const near=re=>notes.some(n=>re.test(n.path)&&I.scoreNote(n,tokens)>=1);
- for(const [kind,cap,always] of [['decisions',1600,/\b(decid|decis|escolh|chose|choice)/.test(I.fold(query))],['agents',1800],['tasks',1400,q.day],['training',1300,q.day],['projects',1300,q.day],['channel',1100]])
+ for(const [kind,cap,always] of [['briefing',q.day?3400:1600,q.his],['decisions',1600,/\b(decid|decis|escolh|chose|choice)/.test(I.fold(query))],['agents',1800],['tasks',1400,q.day],['training',1300,q.day],['projects',1300,q.day],['channel',1100]])
   if(always||near(mem(kind)))core[kind]=cap;
- return I.buildContext(notes,query,{maxChars:max,core,index:q.past});
+ return I.buildContext(notes,query,{maxChars:max,core,recent:q.his,index:q.past,maxMatched:q.his?8:4});
 }
 const slug=name=>name.toLowerCase().replace(/\s+/g,'-');
 function createGate({readPersonal,readTechnical=async()=>null,local=()=>[],recording=()=>false,now=()=>Date.now()}){
@@ -66,7 +66,7 @@ function createGate({readPersonal,readTechnical=async()=>null,local=()=>[],recor
   else if(reader==='agent'){
    const own=new RegExp('(^|/)Memory/work/'+slug(agent)+'-\\d{4}-\\d{2}-\\d{2}\\.md$','i'),grants=[...(GRANTS[agent]||[]),own];
    out.push(...I.buildContext(personal.filter(n=>grants.some(re=>re.test(n.path))),query,{maxChars:room(),core:{},recent:false,index:false,maxMatched:4}).notes);
-  }else if(rule.matchedOnly)out.push(...I.buildContext(personal,query,{maxChars:room(),core:{},recent:false,index:false,minScore:8,maxMatched:4}).notes);
+  }else if(rule.matchedOnly)out.push(...I.buildContext(personal,query,{maxChars:room(),core:{},recent:false,index:false,minScore:3,maxMatched:4}).notes);
   else out.push(...choose(personal,query,room()).notes);
   if((rule.technical||TECHNICAL.includes(agent))&&room()>300){const cur=await technicalNotes();if(cur)out.push(...technicalMatches(cur,query,room()));}
   // The recording may have begun while the notes were being read.
