@@ -91,7 +91,8 @@ nada. Por isso os cofres são separados.
 
 ## Ligar o cofre técnico num Mac
 
-O modelo do repositório está em `cortex-template/`. No `~/.config/jarvis/profile.json`, `cortexRemote` recebe o endereço
+O modelo do repositório está em `cortex-template/`. `npm run cortex` baixa o repositório privado para `~/jarvis-cortex` e completa o perfil local,
+guardando uma cópia do anterior. À mão: no `~/.config/jarvis/profile.json`, `cortexRemote` recebe o endereço
 do repositório privado e `cortexPath`, a pasta do clone. O app só aceita um repositório chamado `jarvis-cortex` e igual ao
 endereço autorizado. Antes de cada envio, ele olha o repositório como um estranho, sem senha: só envia se a resposta for "não encontrado".
 Se estiver público, ou se não der para saber, os registros ficam só no Mac. Sem essa configuração, o app funciona como antes, sem cofre técnico.
@@ -102,4 +103,4 @@ Se estiver público, ou se não der para saber, os registros ficam só no Mac. S
 
 - A janela ainda carrega todas as notas para os painéis e chama as IAs. A porta decide o que vai para as IAs; tirar as notas da janela fica para a v0.50.
 - Lista semanal de memórias, agente Memória, histórico de versões e telas do Cortex: v0.50.
-- A troca real entre Claude e JARVIS foi testada com dados inventados em pastas locais. Falta testar com o repositório privado.
+- A troca entre Claude e JARVIS foi testada com dados inventados e com o repositório privado real, em Linux. Falta o Mac do fundador.
