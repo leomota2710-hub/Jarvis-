@@ -161,7 +161,13 @@
       'If information is missing, deliver the best possible and end with one line on what you need from him. Answer in English.';
   }
 
-  const api = { AGENTS, parseDispatch, taskEntry, parseTasks, agentPrompt, isHeavy };
+  // The last messages go along with a task only when it points back at them.
+  function refersBack(task) {
+    return /\b(this|that|these|those|it|above|earlier|last|previous|same|isto|isso|aquilo|este|esta|esse|essa|estes|estas|esses|essas|disso|nisso|disto|deste|desta|desse|dessa|dele|dela|acima|anterior|ultimo|ultima|mesmo|mesma)\b/
+      .test(String(task || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
+  }
+
+  const api = { AGENTS, parseDispatch, taskEntry, parseTasks, agentPrompt, isHeavy, refersBack };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisDispatch = api;
 })(typeof window !== 'undefined' ? window : globalThis);

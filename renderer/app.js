@@ -810,10 +810,12 @@ async function speak(text, force, turnOpts) {
     else if(room==='approval'&&!inVoiceSession&&!freeVoice&&!(turnOpts?.chat&&chatApproved===chatScope())){
       const p=JarvisRealtime.PRICES[JarvisRealtime.MODELS[0]];
       paidOff=!confirm('Use paid voice to read this text? Mini listed audio output: $'+p.audioOut+' per million audio tokens, plus text input. Actual total varies.'+(hearsOver()?' If you speak over it, that clip is transcribed by OpenAI; unit price not verified.':'')+' Cancel uses the Mac system voice.');
+      if(paidOff)noteMacVoice('declined');
     }
-    // The local voice is free, so it does not ask. If it fails outside an approved
-    // session, the Mac system voice takes over instead of the paid one.
-    const key=paidOff||(freeVoice&&!inVoiceSession)?'':cloudKey;
+    // The local voice is free and goes first. If it does not answer, his usual voice
+    // reads inside the monthly ceiling or an approved session; with neither, the Mac
+    // voice takes over instead of a question.
+    const key=paidOff||(freeVoice&&!inVoiceSession&&room!=='ok')?'':cloudKey;
     let localVoice=localVoiceSettings();
     turn.paid=!!key;
     if(!cloudKey&&!freeVoice)noteMacVoice(await credentialsReady?'nokey':'keychain');
@@ -833,11 +835,12 @@ async function speak(text, force, turnOpts) {
       turn.now = (turn.now + ' ' + chunk).slice(-2000); turn.left--;
       const hold = key ? await allow({ use: true, usd: JarvisVoice.speechCost(chunk.length) }, over => !over || overApproved()) : null;
       if (hold && !await stillMine(turn)) { await settle(hold, 0); return; }
+      if (key && !hold && !localVoice.enabled) noteCeilingVoice();
       if (hold || localVoice.enabled) {
         try {
           // Local voice first when enabled; OpenAI fallback carries
           // fallbackNote. No key + local works = spoken, no key sent.
-          const r = await metered(hold, () => JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, apiKey: hold ? key : '', signal: abort.signal,
+          const began = Date.now(), read = paid => metered(paid, () => JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, apiKey: hold ? key : '', signal: abort.signal,
             localVoice, localSynthesize: localSynthesizeViaMain,
             voice: JarvisVoice.normalizeVoiceProfile(previewVoice || settings.realtimeVoiceName),
             instructions: voiceInstructions,
@@ -845,6 +848,21 @@ async function speak(text, force, turnOpts) {
             replyLanguage: settings.replyLanguage,
             serious: turnOpts && turnOpts.serious !== undefined ? turnOpts.serious : undefined }),
             x => x.provider === 'openai' ? JarvisRealtime.costForUsage(x.modelUsed, x.usage) : 0);
+          let r;
+          try { r = await read(hold); }
+          catch (err) {
+            // A connection that drops is tried once more in each reply, charged like the first.
+            if (!hold || turn.again || !JarvisVoice.worthRetry(err, Date.now() - began)) throw err;
+            turn.again = true; voiceLog('retry', err.message);
+            await new Promise(next => setTimeout(next, 400));
+            if (!await stillMine(turn)) return;
+            const second = await allow({ use: true, usd: JarvisVoice.speechCost(chunk.length) }, over => !over || overApproved());
+            if (!second) throw err;
+            if (!await stillMine(turn)) { await settle(second, 0); return; }
+            r = await read(second);
+          }
+          if (r.provider === 'openai') macVoiceOver();
+          if (r.provider === 'openai' && r.fallbackNote) noteLocalVoiceOff();
           if (r.provider === 'openai')
             recordVoiceUsage(r.usage, r.modelUsed, JarvisRealtime.costForUsage(r.modelUsed, r.usage));
           if (!await stillMine(turn)) return; // newer speak owns the voice now
@@ -863,11 +881,13 @@ async function speak(text, force, turnOpts) {
           if (err.fallbackNote) localVoice = Object.assign({}, localVoice, { enabled: false });
           if (err.status === 401 || err.status === 429) noteFallback('Cloud voice unavailable. Using the Mac system voice for this reply.');
           if (hold) noteMacVoice(err.status === 401 ? 'rejected' : err.status === 429 ? 'credits' : 'failed', err.message);
+          else noteMacVoice('local', err.message);
           // local + OpenAI unavailable / model gone / playback: system voice below
         }
       }
       if (!await stillMine(turn)) return;
       ear?.cancel(turn); // the Mac voice cannot be told apart from him
+      setOrb('speaking', turn.label + (lastLang === 'pt' ? ' · voz do Mac' : ' · Mac voice'));
       await speakSystem(chunk);
       if(turn.gen===speakGen && fallbackNoted){voiceFallbackNotice='Last reply: Mac system voice (configured voice unavailable).';if($('#localVoiceStatus'))$('#localVoiceStatus').textContent=voiceFallbackNotice;}
       if (!await stillMine(turn)) return;
@@ -904,14 +924,26 @@ function mnemonicSuggest(text) {
   if(settings.writeMemory===false || showcaseState.active) return;
   void mnemonicCall('suggest',{text});
 }
-// His projects and training, known in every conversation. Kept on this Mac and
-// sent only to the brain or voice that answers him, like the other local notes.
-let aboutNotes = [];
-async function aboutContext() {
-  const r = reflectionAllowed() ? await mnemonicCall('about-context') : null;
-  aboutNotes = r && r.ok && reflectionAllowed() ? r.notes : [];
-  return aboutNotes;
+// The one door to his memory (cortex/gate.js, in the main process). What an AI may
+// receive is chosen there by who asks; nothing here puts notes in a prompt itself.
+async function cortexNotes(reader, query, agent) {
+  if (settings.useVault === false || showcaseState.active) return [];
+  const r = await window.jarvisAPI?.cortex?.context({ reader, query, agent, vaultPath: settings.vaultPath || '' }).catch(() => null);
+  return r && r.ok && settings.useVault !== false && !showcaseState.active ? r.notes : [];
 }
+async function leaveHandoff(text, pt) {
+  if (settings.writeMemory === false) return pt ? 'A gravação de memória está desligada em Settings.' : 'Memory writing is off in Settings.';
+  const r = await window.jarvisAPI?.cortex?.handoff(text).catch(() => null) || {};
+  if (r.ok) return (pt ? 'Registrado no cofre técnico, senhor: ' : 'Recorded in the technical vault, Sir: ') + r.id + '. ' +
+    (r.sent ? (pt ? 'Já foi enviado ao repositório privado.' : 'It is already in the private repository.') : (pt ? 'Ainda está só neste Mac; segue na próxima sincronização.' : 'It is still only on this Mac; it goes with the next sync.'));
+  const why = { missing: ['O cofre técnico ainda não está ligado neste Mac.', 'The technical vault is not connected on this Mac yet.'],
+    secret: ['Não registrei: o texto parece ter uma senha ou chave.', 'Not recorded: the text looks like it holds a password or key.'],
+    contact: ['Não registrei: o texto tem um e-mail ou telefone.', 'Not recorded: the text holds an e-mail address or phone number.'],
+    personal: ['Não registrei: o texto repete algo da sua Ficha ou do seu perfil, que são pessoais.', 'Not recorded: the text repeats something from your card or profile, which are personal.'] }[r.error];
+  return why ? why[pt ? 0 : 1] : (pt ? 'Não consegui registrar no cofre técnico.' : 'I could not record it in the technical vault.');
+}
+// What the live voice knows, read again when a conversation starts.
+let voiceNotes = [];
 // Everything said so far or, while he records, only what was said since it began.
 const brainHistory = () => window.JarvisScenes ? JarvisScenes.shareable(history) : history;
 async function ask(text, opts) {
@@ -922,19 +954,8 @@ async function ask(text, opts) {
   const userTurn={role:'user',content:text};history.push(userTurn);
   setOrb('thinking', 'Thinking');
   try {
-    // v0.18 rich context: profile+briefing+agents+index+matched
-    // excerpts, capped; badge shows honestly what was sent.
-    const localNotes = await mnemonicContext(text);
-    if (reflectionAllowed()) {
-      const strategyNotes=await mnemonicCall('strategy-context',{query:text});
-      if(reflectionAllowed()&&strategyNotes.ok) localNotes.push(...strategyNotes.notes);
-      localNotes.push(...await aboutContext());
-    }
-    const localChars=localNotes.reduce((n,v)=>n+v.text.length,0);
-    const ctx = (settings.useVault && typeof JarvisIntelligence !== 'undefined')
-      ? JarvisIntelligence.buildContext(vaultNotes, text,{maxChars:22000-localChars}) : null;
-    const notes = settings.useVault && !showcaseState.active
-      ? [...localNotes,...(ctx ? ctx.notes : JarvisBrain.memoryContext(vaultNotes, text))] : [];
+    const notes = await cortexNotes('chat', text);
+    const approvedCount = notes.filter(n => n.kind === 'approved-local').length;
 
     if (settings.useVault && !showcaseState.active && history.length > 16 && typeof JarvisIntelligence !== 'undefined' &&
         JarvisIntelligence.summariseTurns) {
@@ -949,7 +970,7 @@ async function ask(text, opts) {
     const ctxBadge = $('#contextBadge');
     if (ctxBadge) {
       const totalChars = notes.reduce((s, n) => s + (n.text || '').length, 0);
-      ctxBadge.textContent = ctx
+      ctxBadge.textContent = settings.useVault
         ? 'context: ' + notes.length + ' notes · ~' +
           Math.round(totalChars / 4) + ' tok' : 'context: off';
     }
@@ -966,7 +987,7 @@ async function ask(text, opts) {
     }
     voidFlow('Context prepared · requesting response');
     const r = await metered(hold, () => JarvisBrain.callBrainRouted({ text, settings, history: brainHistory(),
-      vaultNotes: notes, serious, contextMeta: ctx }), x => x.costUsd);
+      vaultNotes: notes, serious }), x => x.costUsd);
     voidFlow(r.demo?'Demo response ready':'Response received');
     if (r.modelUsed && r.fellBackFrom) {
       r.text += '\n\n(Model ' + r.fellBackFrom + ' unavailable; this reply used ' + r.modelUsed + '. Saved model unchanged.)';
@@ -974,7 +995,7 @@ async function ask(text, opts) {
     if (!r.demo) recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
     addMsg('assistant', r.text, r.brain.label + ' ' + (r.brain.model || '') +
       ' — ' + r.brain.reason +
-      (ctx ? ' · ' + ctx.label : '') + (localNotes.length ? ' · '+localNotes.length+' approved local memories' : '') +
+      (settings.useVault ? ' · context: ' + (notes.length - approvedCount) + ' notes' : '') + (approvedCount ? ' · ' + approvedCount + ' approved local memories' : '') +
       (!r.demo ? ' · ' + JarvisIntelligence.formatCost(r.costUsd) : ''));
     history.push({ role: 'assistant', content: r.text });
     history = history.slice(-60); store.set('history', history);
@@ -1274,7 +1295,7 @@ function realtimeInstructions() {
         traits: settings.personality, formalPersona: settings.formalPersona,
         replyLanguage: settings.replyLanguage, greatMen: settings.greatMen, feminine: feminineVoice() })
     : JarvisBrain.systemPromptFor(settings);
-  const notes = settings.useVault && !showcaseState.active ? [...(reflectionAllowed() ? aboutNotes : []), ...JarvisBrain.memoryContext(vaultNotes, 'profile decisions briefing', 9000)] : [];
+  const notes = settings.useVault && !showcaseState.active ? voiceNotes : [];
   const rules = (typeof JarvisIntelligence !== 'undefined')
     ? '\n\n' + JarvisIntelligence.nowLine() + '\n\n' + JarvisIntelligence.STANDING_RULES : '';
   return base + '\n\n' + JarvisUser.promptLine(settings.formalPersona) + '\n\n' + JarvisIdentity.realtimePrompt(settings.formalPersona!==false, feminineVoice()) + '\nDelivery: ' + (feminineVoice()
@@ -1310,7 +1331,7 @@ async function startRealtime(called) {
       }
     }
     await loadVault();
-    await aboutContext();
+    voiceNotes = await cortexNotes('voice', '');
     if (gen !== realtimeGen) return true;
     if (settings.realtimeVoice === false ||
         JarvisBrain.normalizeKeys(settings.keys).keys.openai !== key) {
@@ -2171,16 +2192,30 @@ const overApproved = () => chatApproved === chatScope(true) || (voiceOver && (cl
 // Speaking over a reply sends that clip to OpenAI, so the approval says so.
 const hearsOver = () => settings.interruptible !== false && !!JarvisBrain.normalizeKeys(settings.keys).keys.openai;
 const readsAloudPaid = () => !!settings.speakReplies && !localVoiceSettings().enabled && !!JarvisBrain.normalizeKeys(settings.keys).keys.openai;
-// The Mac voice never takes over in silence: once per opening for each cause, he is
-// told why and what to do.
+// The Mac voice never takes over in silence: he is told why and what to do, once for
+// each cause until the usual voice is back. The causes also go to a small file on this
+// Mac (npm run voice), because a line in the chat scrolls away.
 const macVoiceNoted = new Set();
+let voiceLogged = '';
+function voiceLog(cause, detail) { void window.jarvisAPI?.voiceLog?.({ cause, detail: String(detail || '') })?.catch(() => {}); voiceLogged = cause; }
+function macVoiceOver() { macVoiceNoted.clear(); if (voiceLogged !== 'openai') voiceLog('openai'); }
 function noteMacVoice(cause, detail) {
+  voiceLog(cause, detail);
   if (macVoiceNoted.has(cause) || showcaseState.active) return;
   macVoiceNoted.add(cause);
   const why = JarvisVoice.macVoiceReason(cause, detail, lastLang === 'pt');
   if (why) addMsg('assistant', why);
 }
+// Said once each time the app opens: the paid voice is reading in place of the free one.
+let localOffNoted = false;
+function noteLocalVoiceOff() {
+  if (localOffNoted || showcaseState.active) return;
+  localOffNoted = true;
+  addMsg('assistant', lastLang === 'pt' ? 'A voz local está ligada em Settings, mas o programa dela não respondeu. Uso a voz da OpenAI, que conta no seu teto mensal. Se não usa a voz local, desligue essa opção.'
+    : 'The local voice is switched on in Settings, but its program did not answer. I am using the OpenAI voice, which counts toward your monthly ceiling. If you do not use the local voice, switch that option off.');
+}
 function noteCeilingVoice() {
+  voiceLog('ceiling');
   const today = localDateISO(new Date());
   if (ceilingVoiceNoted === today) return;
   ceilingVoiceNoted = today;
@@ -2243,12 +2278,11 @@ async function agentTaskBrain(o) {
 }
 async function powerBrainText(prompt, maxTokens, opts) {
   const o = opts || {};
-  const notes = settings.useVault && o.memoryQuery
-    ? JarvisBrain.memoryContext(vaultNotes, o.memoryQuery, 6000) : [];
+  const notes = o.memoryQuery ? await cortexNotes(o.agent ? 'agent' : 'research', o.memoryQuery, o.agent) : [];
   const serious = (typeof JarvisPersonality !== 'undefined' &&
       JarvisPersonality.detectSensitiveTurn)
     ? JarvisPersonality.detectSensitiveTurn(o.leoText || '') : undefined;
-  const r = await (o.agentTask ? agentTaskBrain : approvedRoutedBrain)({ text: prompt, settings,
+  const r = await (o.agent ? agentTaskBrain : approvedRoutedBrain)({ text: prompt, settings,
     history: (o.withHistory ? brainHistory().slice(-6) : [])
       .concat([{ role: 'user', content: prompt }]),
     vaultNotes: notes,
@@ -2675,7 +2709,7 @@ async function executeIntent(intent) {
           const prompt = D.agentPrompt(intent.agent,
             task + (videoNote ? '\n' + videoNote : ''), intent.lang);
           const r = await powerBrainText(prompt, 2048,
-            { memoryQuery: intent.agent + ' ' + task, leoText: task, withHistory: true, agentTask: true,
+            { memoryQuery: task, leoText: task, withHistory: JarvisDispatch.refersBack(task), agent: intent.agent,
               fetchImpl: (url, init) => window.fetch(url, { ...init, signal: abort.signal }) });
           if (!r || r.demo) {
             if (!intent.approved) return keepHere(pt ? 'nenhum cérebro conectado' : 'no brain connected');
@@ -3400,6 +3434,8 @@ ask = async function (text, opts) {
       history.push({ role: 'assistant', content: reply });
       history = history.slice(-60); store.set('history', history);
       return;
+    } else if (li.type === 'cortex') {
+      reply = await leaveHandoff(li.arg, li.lang === 'pt');
     } else if (li.type === 'briefing') {
       await renderBriefingPanel(li.lang);
       reply = li.lang === 'pt' ? 'Briefing aberto, senhor.' : 'Briefing open, Sir.';
@@ -3688,7 +3724,6 @@ async function mountAbout(body,lang){
   if(!reflectionWriteAllowed()){status.textContent=pt?'A gravação de memória está desligada em Settings.':'Memory writing is off in Settings.';return;}
   const lines=k=>fields[k].value.split('\n').map(x=>x.trim()).filter(Boolean),saved=await mnemonicCall('about-save',{training:lines('training'),notes:lines('notes')});
   status.textContent=saved.ok?(pt?'Salvo neste Mac.':'Saved on this Mac.'):(pt?'Não salvo. Use linhas de 4 a 200 letras, até 10 treinos e 20 informações, sem senhas.':'Not saved. Use lines of 4 to 200 characters, up to 10 training items and 20 facts, and no passwords.');
-  if(saved.ok)void aboutContext();
  };
  card.append(save,status);body.append(card);
 }
@@ -5091,10 +5126,10 @@ async function runResearch(topic, lang, opts) {
   setOrb('thinking', pt ? 'A pesquisar…' : 'Researching…');
   try {
     await loadVault();
-    const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, topic) : [];
+    const notes = await cortexNotes('research', topic);
     const r = await approvedRoutedBrain({
       text: topic, settings, task: 'reasoning',
-      history: [...history.slice(-6), { role: 'user', content: JarvisRituals.researchPrompt(topic, lang) }],
+      history: [...brainHistory().slice(-6), { role: 'user', content: JarvisRituals.researchPrompt(topic, lang) }],
       vaultNotes: notes // personality/formal persona via settings, centrally
     });
     if (!r.demo) recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
@@ -5163,10 +5198,10 @@ async function runCouncil(cmd, opts) {
   setOrb('thinking', pt ? 'A reunir o conselho…' : 'Convening the council…');
   try {
     await loadVault();
-    const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, cmd.idea) : [];
+    const notes = await cortexNotes('council', cmd.idea);
     const r = await approvedRoutedBrain({
       text: cmd.idea, settings, task: 'reasoning', maxTokens: 2048, // 3 perspectives + synthesis
-      history: [...history.slice(-6),
+      history: [...brainHistory().slice(-6),
         { role: 'user', content: JarvisCouncil.councilPrompt(cmd.idea, cmd.lang) }],
       vaultNotes: notes // personality/formal persona via settings, centrally
     });

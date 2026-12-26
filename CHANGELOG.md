@@ -1,12 +1,44 @@
 # Histórico de versões
 
-## Em proposta — PR #27 (26/12/2026, sem release)
+## v0.49.2 — 26/12/2026 (PR #27)
 
 - Briefing com ordem editorial, notícias diversas e breve contexto fornecido pelo RSS, clima → notícias → Garmin → agenda/Gmail/lembretes, resumo de projetos/agentes e uma prioridade sugerida; revisão de orçamento na sexta e planejamento no domingo, sem dados financeiros novos.
 - Texto e painel mais concisos, com fonte, data e rótulos claros para leituras salvas/indisponíveis; preserva o modo de demonstração e a leitura reduzida na madrugada.
 - Voz em tempo real recebe instruções para relatar no idioma do usuário, sem inventar contextos nem chamar ferramentas pagas extras. O briefing local conserva o idioma original de títulos e descrições dos feeds.
 - Personalidade variável: abertura/encerramento em português e inglês com ironia ocasional conforme o ajuste existente, fatos registrados (fim do sono Garmin quando válido, agenda, projetos/revisões), sem inferir a hora em que acordou. Sem ironia em situações sensíveis, sem informações privadas no showcase.
-- 253/253 testes automáticos; 15/15 focados e Senior Dev PASS. Validação real no Mac pendente. Não altera main, infraestrutura de agência, memória ou integrações.
+- Integração autorizada pelo fundador sobre a v0.49.1. Preserva a fundação do Cortex e a correção de voz. Validação real do novo briefing no Mac pendente. Não altera infraestrutura de agência, memória ou integrações. Validação combinada: 274/274 testes aprovados (base anterior 260/260), Senior Dev PASS independente.
+
+## v0.49.1 — 26/12/2026
+
+Causa da voz robótica, vista no Mac do fundador: a voz local estava ligada em Settings, mas o programa dela não estava aberto. Respostas
+digitadas passavam então para a voz do Mac; numa conversa por voz, já autorizada, saía a voz da OpenAI.
+
+- Se a voz local não responde, a voz da OpenAI lê, desde que caiba no teto mensal. O JARVIS avisa uma vez por abertura. Sem teto e sem conversa
+  autorizada, continua a voz do Mac, sem pergunta e com o motivo no chat.
+- Saiu a frase "No ChatGPT (OpenAI) key is saved", que aparecia mesmo com a chave salva.
+
+## v0.49.0 — 26/12/2026
+
+Na `main` pelo PR #26, com autorização do fundador, que testou o cofre técnico no Mac.
+Fundação do Cortex. Nenhuma tela muda, e nenhuma nota existente é movida, reclassificada ou reescrita. Contrato em `CORTEX.md`.
+
+- **Porta única (`cortex/gate.js`):** o processo principal decide que trechos de memória cada IA recebe. Chat, voz, pesquisa, conselho
+  e agentes passam por ela. Quem não está na lista não recebe nada.
+- **Só o necessário:** uma pergunta geral leva um resumo curto do perfil, e não o diário. Num cofre inventado, "Qual é a capital do Peru?"
+  caiu de 18.303 para 813 caracteres. Perguntas sobre o dia ou a vida do usuário continuam com o contexto.
+- **Agentes:** cada um lê só as notas do seu trabalho e as próprias entregas. As últimas mensagens da conversa só vão junto quando a tarefa se
+  refere a elas ("resume isso").
+- **Correção de privacidade:** no modo de gravação, pesquisa e conselho ainda enviavam notas e conversa antiga para a IA. Não enviam mais.
+- **Cofre técnico opcional (`jarvis-cortex`):** registros com autor, origem e data; correção sem apagar o anterior; filtro contra chaves e dados
+  pessoais. `Cortex: <texto>` no chat deixa um recado para o ChatGPT e o Claude.
+- **Voz:** no teste, a voz gratuita do Mac entrou no lugar da voz da OpenAI, sem causa visível. Se a conexão da voz cai, o JARVIS
+  tenta mais uma vez, dentro do mesmo limite de gasto. Todos os casos agora dizem o motivo no chat, inclusive dois que trocavam em silêncio, e a
+  tela mostra "voz do Mac". As causas ficam num arquivo pequeno no Mac: `npm run voice`. A causa daquele teste não foi confirmada.
+- **Perguntas pessoais** levam as mesmas notas fixas de antes. A primeira versão da porta deixava de fora uma nota que
+  a pergunta não citasse, ou que estivesse em outro idioma.
+- **`npm run cortex`** liga o cofre técnico no Mac e guarda uma cópia do perfil local.
+- **Leitura do cofre:** uma nota que não mudou não é lida do disco outra vez.
+- **Testes:** `test/cortex.test.js` e `test/e2e/cortex.js`, este no app real.
 
 ## v0.48.2 — 26/12/2026
 

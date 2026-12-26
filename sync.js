@@ -17,16 +17,16 @@ async function sameDirectory(a, b) {
 
 const PUBLIC_APP_REPO = /(^|[/:])jarvis-(\.git)?$/i;
 
-function remoteProblem(url, testLocalRemote, authorizedRemote) {
+function remoteProblem(url, testLocalRemote, authorizedRemote, repo = 'jarvis-memory') {
   if (!url || typeof url !== 'string') return 'Vault has no git remote "origin". Clone your private jarvis-memory repo and choose that folder.';
   const u = url.trim();
   // Embedded credentials in an https URL would mean a token stored on disk.
   if (/^https?:\/\/[^/@\s]+@/i.test(u)) return 'Remote URL contains embedded credentials. Remove them; Jarvis uses your normal git login, never a stored token.';
   if (PUBLIC_APP_REPO.test(u)) return 'Refused: that remote is the public Jarvis app repo. Memory syncs only to your PRIVATE jarvis-memory repo.';
   if (testLocalRemote && u === testLocalRemote) return null;
-  const target = memoryIdentity(u);
-  if (!target || target !== memoryIdentity(authorizedRemote))
-    return 'Refused: memory sync requires the explicitly authorized private jarvis-memory remote in the local profile.';
+  const target = memoryIdentity(u, repo);
+  if (!target || target !== memoryIdentity(authorizedRemote, repo))
+    return 'Refused: memory sync requires the explicitly authorized private ' + repo + ' remote in the local profile.';
   return null;
 }
 
@@ -43,7 +43,7 @@ function makeRunner(vaultPath, timeout = 120000) {
 }
 
 // Read-only diagnosis; never reveal remote URLs or change Git configuration.
-async function inspectVault(vaultPath, run, authorizedRemote) {
+async function inspectVault(vaultPath, run, authorizedRemote, repo = 'jarvis-memory') {
   const result = {ok:true,exists:false,isGit:false,remoteRepo:null,remoteHasCredentials:false,verifiedRemote:false,verificationIssue:'missing',suggestedRoot:null};
   if (typeof vaultPath !== 'string' || !path.isAbsolute(vaultPath) || vaultPath.length > 1000) return result;
   try { result.exists = (await stat(vaultPath)).isDirectory(); } catch {}
@@ -63,8 +63,8 @@ async function inspectVault(vaultPath, run, authorizedRemote) {
   result.remoteHasCredentials = urls.some(u=>/https?:\/\/[^/@\s]+@/i.test(u));
   if (result.remoteHasCredentials) { result.verificationIssue='credentials'; return result; }
   if (urls.some(u=>!u)) { result.verificationIssue='remote-missing'; return result; }
-  if (urls.some(u=>remoteProblem(u, undefined, authorizedRemote))) { result.verificationIssue='remote-mismatch'; return result; }
-  result.remoteRepo='jarvis-memory';
+  if (urls.some(u=>remoteProblem(u, undefined, authorizedRemote, repo))) { result.verificationIssue='remote-mismatch'; return result; }
+  result.remoteRepo=repo;
   if (!(await sameDirectory(root.out,vaultPath))) {
     result.verificationIssue='subfolder';
     try { if ((await stat(root.out)).isDirectory()) result.suggestedRoot=root.out; } catch {}
@@ -75,7 +75,7 @@ async function inspectVault(vaultPath, run, authorizedRemote) {
 }
 
 // run: async (argsArray) => {ok, out, err}. Injectable for tests.
-async function syncVault(vaultPath, run, testLocalRemote, authorizedRemote) {
+async function syncVault(vaultPath, run, testLocalRemote, authorizedRemote, repo = 'jarvis-memory') {
   if (!vaultPath || typeof vaultPath !== 'string' || vaultPath.length > 1000 || !path.isAbsolute(vaultPath))
     return { ok: false, error: 'Choose your vault folder in Settings first.' };
   run = run || makeRunner(vaultPath);
@@ -92,7 +92,7 @@ async function syncVault(vaultPath, run, testLocalRemote, authorizedRemote) {
   const remote = await run(['remote', 'get-url', '--all', 'origin']);
   const pushRemote = await run(['remote', 'get-url', '--push', '--all', 'origin']);
   for (const result of [remote, pushRemote]) {
-    const problem = remoteProblem(result.ok ? result.out : '', testLocalRemote, authorizedRemote);
+    const problem = remoteProblem(result.ok ? result.out : '', testLocalRemote, authorizedRemote, repo);
     if (problem) return fail(problem);
   }
 
