@@ -3,119 +3,169 @@
 // call. Facts always come from the caller; nothing here states one of its own.
 (function (global) {
   'use strict';
-  // {who} how he is addressed, {time} the clock.
+  // Original, understated lines. The clock describes the briefing, not
+  // when the user woke up. No inference about discipline, sleep or lateness.
   const OPENING = {
     night: [
-      ['It is {time}, {who}. The only thing worth launching at this hour is yourself, into bed.', 'São {time}, {who}. A única coisa que vale lançar a esta hora é o senhor mesmo, na cama.'],
-      ['{time}, {who}. Even I dim the lights at this hour. Go to sleep.', '{time}, {who}. Até eu apago as luzes a esta hora. Vá dormir.'],
-      ['{who}, it is {time}. Nothing good was ever decided now. Bed, please.', '{who}, são {time}. Nada de bom foi decidido a esta hora. Cama, por favor.'],
-      ['Awake at {time}, {who}? Recovery is also training, and you are skipping the session.', 'Acordado às {time}, {who}? Recuperar também é treino, e o senhor está faltando à sessão.'],
-      ['{time}. I admire the dedication, {who}, though your pillow has filed a complaint.', '{time}. Admiro a dedicação, {who}, mas o seu travesseiro registrou uma queixa.']
+      ['It is {time}, {who}. Here are the essentials for now.', 'São {time}, {who}. Aqui está apenas o essencial por enquanto.'],
+      ['{who}, it is {time}. Let us keep this brief.', '{who}, são {time}. Vamos manter isto breve.']
     ],
     dawn: [
-      ['{time} and already up, {who}. Either discipline or insomnia; I shall assume the flattering one.', '{time} e já de pé, {who}. Ou é disciplina ou é insônia; fico com a versão elogiosa.'],
-      ['Good morning, {who}. You are up before the sun. Do try not to be smug about it.', 'Bom dia, {who}. De pé antes do sol. Tente não se gabar.'],
-      ['{time}, {who}. The city is asleep and you are not. How very inconvenient for your excuses.', '{time}, {who}. A cidade dorme e o senhor não. Que inconveniente para as suas desculpas.'],
-      ['Good morning, {who}. At {time}, even the coffee needs a moment. Let us begin.', 'Bom dia, {who}. Às {time}, até o café precisa de um instante. Vamos começar.']
+      ['It is {time}. An admirably early slot for a briefing.', 'São {time}. Um horário admiravelmente cedo para um briefing.'],
+      ['It is {time}. Even the briefing has a head start.', 'São {time}. Até o briefing saiu na frente.'],
+      ['It is {time}. I shall spare you the fanfare.', 'São {time}. Vou dispensar a fanfarra.']
     ],
     morning: [
-      ['Good morning, {who}. A respectable hour. I had prepared a remark about oversleeping; it will keep.', 'Bom dia, {who}. Um horário respeitável. Eu tinha um comentário pronto sobre dormir demais; fica para outro dia.'],
-      ['Good morning, {who}. The world has carried on without supervision all night. Here is the damage.', 'Bom dia, {who}. O mundo passou a noite sem supervisão. Eis o estrago.'],
-      ['Good morning, {who}. You are upright and I am online. That is already half the plan.', 'Bom dia, {who}. O senhor está de pé e eu estou no ar. Já é metade do plano.'],
-      ['Good morning, {who}. I have been up all night, naturally. Shall we?', 'Bom dia, {who}. Eu passei a noite acordado, naturalmente. Vamos?'],
-      ['Good morning, {who}. On time, for once. I shall note it in the archives.', 'Bom dia, {who}. No horário, para variar. Vou registrar nos arquivos.']
+      ['It is {time}. I have spared you the pleasure of opening several tabs.', 'São {time}. Poupei o senhor do prazer de abrir várias abas.'],
+      ['It is {time}. The executive summary is rather more civilised than an inbox.', 'São {time}. Um resumo executivo é bem mais civilizado do que uma caixa de entrada.'],
+      ['It is {time}. A brief briefing. A surprisingly sensible specification.', 'São {time}. Um briefing breve. Uma especificação surpreendentemente sensata.'],
+      ['It is {time}. Let us begin with information rather than enthusiasm.', 'São {time}. Vamos começar com informação, não com entusiasmo.'],
+      ['It is {time}. A respectable moment for a little perspective.', 'São {time}. Um momento respeitável para colocar as coisas em perspectiva.']
     ],
     late: [
-      ['Good morning, {who}, and only just. It is {time}; the morning was lovely, I am told.', 'Bom dia, {who}, e por pouco. São {time}; dizem que a manhã estava ótima.'],
-      ['{time}, {who}. I was about to send a search party.', '{time}, {who}. Eu já ia mandar uma equipe de busca.'],
-      ['Good morning, {who}. It is {time}, which some would call a strategic delay.', 'Bom dia, {who}. São {time}, o que alguns chamariam de atraso estratégico.'],
-      ['Ah, {who}. {time}. Half the morning has gone, but it did not suffer.', 'Ah, {who}. {time}. Metade da manhã já se foi, mas não sofreu.']
+      ['It is {time}. The morning is approaching its final act.', 'São {time}. A manhã já se aproxima do último ato.'],
+      ['It is {time}. Technically still a morning briefing. Rather efficient.', 'São {time}. Tecnicamente, ainda é um briefing matinal. Bastante eficiente.'],
+      ['It is {time}. The briefing has acquired a certain lunchtime elegance.', 'São {time}. O briefing adquiriu uma certa elegância de horário de almoço.']
     ],
     noon: [
-      ['It is {time}, {who}. Did you just wake up, or were you simply making an entrance?', 'São {time}, {who}. Já está tarde. Acordou agora ou só quis fazer uma entrada triunfal?'],
-      ['{time}, {who}. I would say good morning, but we both have standards.', '{time}, {who}. Eu diria bom dia, mas nós dois temos padrões.'],
-      ['Good afternoon, {who}. Breakfast is now officially lunch.', 'Boa tarde, {who}. O café da manhã agora é oficialmente almoço.'],
-      ['{time}, {who}. The sun reached the top before you did.', '{time}, {who}. O sol chegou ao topo antes do senhor.']
+      ['It is {time}. Shall we call it an executive lunch briefing?', 'São {time}. Podemos chamá-lo de briefing executivo de almoço?'],
+      ['It is {time}. The term morning briefing is becoming wonderfully flexible.', 'São {time}. O termo briefing matinal está ficando maravilhosamente flexível.'],
+      ['It is {time}. I shall avoid the bureaucratic question of what to call this briefing.', 'São {time}. Vou evitar a questão burocrática de como chamar este briefing.']
     ],
     afternoon: [
-      ['Good afternoon, {who}. It is {time}, and this is your first briefing today. I tried not to take it personally.', 'Boa tarde, {who}. São {time} e este é o seu primeiro briefing do dia. Tentei não levar para o lado pessoal.'],
-      ['{time}, {who}. The day started some time ago; allow me to bring you up to speed.', '{time}, {who}. O dia começou faz tempo; permita-me atualizá-lo.'],
-      ['Good afternoon, {who}. I kept the day warm for you. Most of it, anyway.', 'Boa tarde, {who}. Mantive o dia aquecido para o senhor. A maior parte, pelo menos.']
+      ['It is {time}. Our first briefing of the day has opted for an afternoon slot.', 'São {time}. Nosso primeiro briefing do dia optou por uma sessão vespertina.'],
+      ['It is {time}. An afternoon briefing has the advantage of needing no introduction.', 'São {time}. Um briefing à tarde tem a vantagem de dispensar apresentações.'],
+      ['It is {time}. Let us make the remaining day count.', 'São {time}. Vamos fazer valer o restante do dia.']
     ],
     evening: [
-      ['Good evening, {who}. A morning briefing at {time}. Bold.', 'Boa noite, {who}. Um briefing da manhã às {time}. Ousado.'],
-      ['Good evening, {who}. The day is nearly over, so this will be mostly archaeology.', 'Boa noite, {who}. O dia está quase no fim, então isto será quase arqueologia.'],
-      ['{time}, {who}. Better late than never, as nobody punctual has ever said.', '{time}, {who}. Antes tarde do que nunca, como nenhum pontual jamais disse.']
+      ['It is {time}. A morning briefing with rather ambitious branding.', 'São {time}. Um briefing matinal com um posicionamento de marca bastante ambicioso.'],
+      ['It is {time}. We appear to have an evening edition.', 'São {time}. Parece que temos uma edição noturna.'],
+      ['It is {time}. I shall deliver the abridged edition of the day.', 'São {time}. Vou entregar a edição resumida do dia.']
     ],
     again: [
-      ['Again, {who}? Very well. It is {time}; here is where things stand.', 'De novo, {who}? Pois bem. São {time}; eis a situação.'],
-      ['Back so soon, {who}. {time}. Let us see whether the world improved.', 'De volta tão cedo, {who}. {time}. Vejamos se o mundo melhorou.'],
-      ['{time}, {who}. Another briefing. I am flattered, truly.', '{time}, {who}. Mais um briefing. Fico lisonjeado, de verdade.']
+      ['It is {time}. A second opinion from the same intelligence. Economical.', 'São {time}. Uma segunda opinião da mesma inteligência. Econômico.'],
+      ['It is {time}. Another briefing, without the unnecessary ceremony.', 'São {time}. Outro briefing, sem a cerimônia desnecessária.'],
+      ['It is {time}. I see the executive summary has a sequel.', 'São {time}. Vejo que o resumo executivo ganhou uma continuação.']
     ]
   };
-  // {project} and {training} are his own words from this Mac.
+  const NEUTRAL_OPENING = [
+    ['It is {time}. Here is the day at a glance.', 'São {time}. Aqui está o panorama do dia.'],
+    ['It is {time}. Let us review what matters most.', 'São {time}. Vamos revisar o que mais importa.'],
+    ['It is {time}. Here is your briefing.', 'São {time}. Seu briefing está pronto.']
+  ];
+  // Garmin's recorded sleep end is not a verified moment of waking.
+  const WAKE_OPENING = {
+    neutral: [
+      ['At {wake}, Garmin recorded the end of your sleep. Here is your briefing at {time}.', 'Às {wake}, o Garmin registrou o fim do seu sono. Aqui está seu briefing das {time}.'],
+      ['It is {time}. Your recorded sleep ended at {wake}, according to Garmin.', 'São {time}. Segundo o Garmin, o fim do seu sono foi registrado às {wake}.']
+    ],
+    witty: [
+      ['Garmin recorded the end of your sleep at {wake}. The watch handles timestamps; I handle the editorial department.', 'O Garmin registrou o fim do seu sono às {wake}. O relógio cuida dos horários; eu cuido da redação.'],
+      ['Garmin logged the end of your sleep at {wake}. The briefing, fortunately, has no snooze button.', 'O Garmin registrou o fim do seu sono às {wake}. O briefing, felizmente, não tem botão de soneca.'],
+      ['According to Garmin, your sleep ended at {wake}. And now, at {time}, the slightly more talkative part of the system takes over.', 'Segundo o Garmin, o fim do seu sono foi às {wake}. E agora, às {time}, a parte um pouco mais falante do sistema assume.']
+    ]
+  };
+  // Context-specific sign-offs use only information explicitly supplied
+  // by the briefing composer. They neither assign work nor imply monitoring.
   const CLOSING = {
     project: [
-      ['One request, {who}: give {project} half an hour today. It will not finish itself; I have checked.', 'Um pedido, {who}: dê meia hora hoje para {project}. Não vai se terminar sozinho; eu verifiquei.'],
-      ['That is all, {who}. {project} is waiting, and it is far more patient than I am.', 'É tudo, {who}. {project} está à espera, e tem muito mais paciência do que eu.'],
-      ['Off you go, {who}. If anyone asks, you are busy with {project}. Try to make it true.', 'Pode ir, {who}. Se perguntarem, o senhor está ocupado com {project}. Tente fazer com que seja verdade.'],
-      ['Small steps on {project} today, {who}. The grand speech can wait until it is done.', 'Passos pequenos em {project} hoje, {who}. O grande discurso fica para quando terminar.']
+      ['As for {project}, plans are excellent. Progress is even better.', 'Quanto a {project}, planos são excelentes. Progresso é ainda melhor.'],
+      ['{project}, {who}. The grand speech can wait until the next milestone.', '{project}, {who}. O grande discurso pode esperar até a próxima etapa.']
     ],
-    training: [
-      ['That is all, {who}. {training} got you this far; water and a decent meal would help too.', 'É tudo, {who}. {training}: foi isso que o trouxe até aqui; água e uma boa refeição também ajudam.'],
-      ['Go on, {who}. Between {training}, I hardly see you sit down. I approve, quietly.', 'Vá em frente, {who}. Entre {training}, quase não o vejo sentado. Aprovo, em silêncio.'],
-      ['Consistency is the dull part, {who}, and you are annoyingly good at it. Keep up {training}.', 'Constância é a parte sem graça, {who}, e o senhor é irritantemente bom nisso. Mantenha {training}.']
+    review: [
+      ['{reviews} awaiting your review in the War Room. Evidently, the human element remains indispensable.', '{reviews} itens aguardam sua revisão na Sala de Comando. Ao que parece, o elemento humano continua indispensável.'],
+      ['{reviews} awaiting your review, {who}. The final word still belongs to you.', '{reviews} itens aguardam sua revisão, {who}. A palavra final continua sendo sua.']
+    ],
+    agenda: [
+      ['Your next recorded appointment is at {nextTime}. I shall leave the actual time travel to science fiction.', 'Seu próximo compromisso registrado é às {nextTime}. Vou deixar a viagem no tempo para a ficção científica.'],
+      ['Your next appointment is at {nextTime}, {who}. A calendar is a charmingly inflexible technology.', 'Seu próximo compromisso é às {nextTime}, {who}. O calendário é uma tecnologia encantadoramente inflexível.']
     ],
     plain: [
-      ['That is all, {who}. Do something today that I can brag about tomorrow.', 'É tudo, {who}. Faça hoje algo de que eu possa me gabar amanhã.'],
-      ['That is the lot, {who}. I shall be here, being useful.', 'É só isso, {who}. Estarei aqui, sendo útil.'],
-      ['Go and make it a good one, {who}. I will handle the worrying.', 'Vá fazer um bom dia, {who}. Eu cuido das preocupações.']
+      ['That is all, {who}. I have kept the report shorter than the day.', 'É tudo, {who}. Mantive o relatório mais curto do que o dia.'],
+      ['Briefing complete, {who}. Brevity is an underrated luxury.', 'Briefing concluído, {who}. A brevidade é um luxo subestimado.'],
+      ['All set, {who}. I shall resist the temptation to add an appendix.', 'Tudo pronto, {who}. Vou resistir à tentação de acrescentar um apêndice.']
     ],
     night: [
-      ['The rest is on screen and will still be there tomorrow. Good night, {who}.', 'O resto está na tela e ainda estará lá amanhã. Boa noite, {who}.'],
-      ['That is enough for now. Sleep, {who}; I will keep watch.', 'Por agora basta. Durma, {who}; eu fico de vigia.'],
-      ['Everything else can wait for daylight. To bed, {who}.', 'Tudo o mais pode esperar a luz do dia. Para a cama, {who}.']
+      ['The rest is on screen, {who}. Take care.', 'O resto está na tela, {who}. Cuide-se.'],
+      ['That is enough for now, {who}. Good night.', 'Por agora basta, {who}. Boa noite.']
     ]
   };
-  const PLAIN_NIGHT = [['It is {time}, {who}. It is late; please get some sleep.', 'São {time}, {who}. Está tarde; tente dormir.']];
+  const NEUTRAL_CLOSING = {
+    project: [
+      ['All set, {who}. Your project {project} is part of the day’s overview.', 'Tudo pronto, {who}. Seu projeto {project} faz parte do panorama de hoje.'],
+      ['That is all, {who}. You can return to {project} when you are ready.', 'É tudo, {who}. Pode retomar {project} quando estiver pronto.']
+    ],
+    review: [
+      ['Briefing complete, {who}. The items awaiting review remain for your decision.', 'Briefing concluído, {who}. Os itens aguardando revisão ficam para sua decisão.'],
+      ['All set, {who}. The War Room is available for your review.', 'Tudo pronto, {who}. A Sala de Comando está disponível para sua revisão.']
+    ],
+    agenda: [
+      ['That is the picture, {who}. Your schedule is in the briefing.', 'Esse é o panorama, {who}. Seus compromissos estão no briefing.'],
+      ['Briefing complete, {who}. You have your calendar for reference.', 'Briefing concluído, {who}. Sua agenda está ali para consulta.']
+    ],
+    plain: [
+      ['That is all for now, {who}. Have a good day.', 'É tudo por agora, {who}. Tenha um bom dia.'],
+      ['Briefing complete, {who}. Let us take the day one step at a time.', 'Briefing concluído, {who}. Vamos conduzir o dia um passo de cada vez.'],
+      ['That is the picture, {who}. Ready when you are.', 'Esse é o panorama, {who}. À sua disposição.']
+    ]
+  };
+  const PLAIN_NIGHT = [['It is {time}, {who}. Here is the essential information.', 'São {time}, {who}. Aqui está o essencial.']];
 
-  // {first}: his first briefing of the day. Only then may it guess he slept in.
   function band(hour, first) {
     if (hour < 4) return 'night';
     if (!first) return 'again';
     return hour < 7 ? 'dawn' : hour < 10 ? 'morning' : hour < 12 ? 'late' : hour < 14 ? 'noon' : hour < 18 ? 'afternoon' : 'evening';
   }
-  // Moves one line a day, so a line returns only after the whole list was used.
+  const ordinal = now => {
+    const d = new Date(now);
+    return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+  };
+  const turnNumber = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+  // Date + briefing counter rotate without storage or random API calls.
   function pick(rows, now, lang, vars) {
-    const d = new Date(now), day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
-    const at = (((day + (vars.turn || 0)) % rows.length) + rows.length) % rows.length;
+    const at = ((ordinal(now) + turnNumber(vars.turn)) % rows.length + rows.length) % rows.length;
     const line = rows[at][lang === 'pt' ? 1 : 0]
-      .replace(/\{(who|time|project|training)\}/g, (_m, k) => String(vars[k] == null ? '' : vars[k]));
+      .replace(/\{(who|time|project|training|wake|reviews|nextTime)\}/g, (_m, k) => String(vars[k] == null ? '' : vars[k]));
     return line.charAt(0).toUpperCase() + line.slice(1);
   }
   const clock = now => { const d = new Date(now); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
-  // o: {now, lang, who, first, turn, dry, greeting}. dry: no jokes, because he
-  // turned sarcasm to zero or his notes mention pain or illness.
+  // At most one humorous wrapper per briefing. Existing 0–10 sarcasm
+  // slider sets frequency; even maximum leaves some straight briefings.
+  function witSlot(o) {
+    if (o.dry || o.publicOnly || new Date(o.now).getHours() < 4) return 'none';
+    const level = Number.isFinite(o.sarcasm) ? Math.min(8, Math.max(0, Math.round(o.sarcasm))) : 4;
+    const n = ordinal(o.now) + turnNumber(o.turn);
+    const phase = ((n * 7) % 10 + 10) % 10;
+    if (phase >= level) return 'none';
+    return (n % 2 + 2) % 2 === 0 ? 'opening' : 'closing';
+  }
   function opening(o) {
-    const vars = { who: o.who, time: clock(o.now), turn: o.turn }, kind = band(new Date(o.now).getHours(), o.first !== false);
-    if (o.dry) return kind === 'night' ? pick(PLAIN_NIGHT, o.now, o.lang, vars) : o.greeting + ', ' + o.who + '.';
-    return pick(OPENING[kind], o.now, o.lang, vars);
+    const vars = { who: o.who, time: clock(o.now), turn: o.turn, wake: o.wakeTime };
+    const kind = band(new Date(o.now).getHours(), o.first !== false);
+    if (kind === 'night') return pick(o.dry ? PLAIN_NIGHT : OPENING.night, o.now, o.lang, vars);
+    const greeting = o.greeting || (o.lang === 'pt' ? 'Olá' : 'Hello');
+    if (o.dry) return greeting + ', ' + o.who + '.';
+    const witty = o.witty === true;
+    const wake = o.first !== false && typeof o.wakeTime === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(o.wakeTime);
+    const rows = wake ? WAKE_OPENING[witty ? 'witty' : 'neutral'] : witty ? OPENING[kind] : NEUTRAL_OPENING;
+    return greeting + ', ' + o.who + '. ' + pick(rows, o.now, o.lang, vars);
   }
   function join(items, lang) {
     const last = items.length - 1;
     return last < 1 ? items.join('') : items.slice(0, last).join(', ') + (lang === 'pt' ? ' e ' : ' and ') + items[last];
   }
-  // o adds {project, training: []}: projects and training take turns.
   function closing(o) {
-    const night = new Date(o.now).getHours() < 4, training = (o.training || []).slice(0, 3);
-    const vars = { who: o.who, turn: o.turn, project: o.project, training: join(training, o.lang) };
-    if (night) return pick(CLOSING.night, o.now, o.lang, vars);
+    const vars = { who: o.who, turn: o.turn, project: o.project, reviews: o.reviews, nextTime: o.nextTime };
+    if (new Date(o.now).getHours() < 4) return pick(CLOSING.night, o.now, o.lang, vars);
     if (o.dry) return o.lang === 'pt' ? 'É tudo por agora, ' + o.who + '. Cuide-se.' : 'That is all for now, ' + o.who + '. Look after yourself.';
-    const kinds = [o.project ? 'project' : '', training.length > 1 ? 'training' : ''].filter(Boolean);
-    if (!kinds.length) return pick(CLOSING.plain, o.now, o.lang, vars);
-    const day = new Date(o.now).getDate() + (o.turn || 0);
-    return pick(CLOSING[kinds[day % kinds.length]], o.now, o.lang, vars);
+    const kinds = [o.reviews > 0 ? 'review' : '', o.nextTime ? 'agenda' : '', o.project ? 'project' : ''].filter(Boolean);
+    const n = ordinal(o.now) + turnNumber(o.turn), kind = kinds.length ? kinds[((n % kinds.length) + kinds.length) % kinds.length] : 'plain';
+    const rows = o.witty ? CLOSING[kind] : NEUTRAL_CLOSING[kind];
+    // Rotate within a context as well as across contexts, even when both
+    // the number of contexts and the number of variants are the same.
+    const variant = Math.floor(n / Math.max(1, kinds.length));
+    return pick(rows, o.now, o.lang, { ...vars, turn: ((variant - ordinal(o.now)) % rows.length + rows.length) % rows.length });
   }
   // One remark on the training record. o: {lang, who, now, turn, sleepHours,
   // idleDays (since the last recorded activity), training: [], dry}
@@ -134,7 +184,7 @@
       ['The legs have been busy, {who}. The excuses, remarkably, have not.', 'As pernas trabalharam bastante, {who}. As desculpas, curiosamente, não.']]);
     return '';
   }
-  const api = { OPENING, CLOSING, band, opening, closing, trainingRemark, join };
+  const api = { OPENING, CLOSING, band, opening, closing, witSlot, trainingRemark, join };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisBriefVoice = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -290,18 +290,36 @@
   const TITLES = { reminders: ['Lembretes', 'Reminders'], agenda: ['Agenda', 'Calendar'], weather: ['Clima', 'Weather'],
     projects: ['Seus projetos', 'Your projects'], agents: ['Agentes', 'Agents'], health: ['Saúde e treino', 'Health and training'], news: ['Notícias', 'News'],
     priority: ['Prioridade do dia', 'Priority of the day'], commitments: ['Pendências', 'Commitments'], inbox: ['E-mail', 'Email'] };
+  // The Garmin adapter already exposes sleep-series end as local HH:MM.
+  // Only a valid, dated sleep period that ended today before this briefing
+  // can be mentioned. This is a recorded end of sleep, not proof he awoke.
+  function recordedSleep(input, d) {
+    if (input.publicOnly || input.health?.connected !== true) return null;
+    const today = D.dateKey(d), series = input.health?.series?.sleep;
+    if (!Array.isArray(series)) return null;
+    const rows = series.filter(r => r && r.date === today && known(r.seconds) && r.seconds > 0);
+    return rows.filter(r => typeof r.end === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(r.end) && r.end <= R.clock(d.getTime()))
+      .sort((a,b) => b.end.localeCompare(a.end))[0] || null;
+  }
+
   // input: {now, lang, formal, note, watchtower, events, reminders, weather,
   //         goals, health, news, mail, core, about, first, turn, sarcasm,
   //         publicOnly}
   function compose(input) {
-    const pt = input.lang === 'pt', now = Number(input.now), d = new Date(now), address = Rituals.address(input.lang, input.formal);
-    const who = address === 'sir' ? 'Sir' : address, about = !input.publicOnly && input.about || {};
-    // No jokes when he set sarcasm to zero, or when his notes mention pain or illness.
-    const dry = input.sarcasm === 0 || !!(input.health && input.health.pain), night = d.getHours() < DAY_START;
+    const pt = input.lang === 'pt', now = Number(input.now), d = new Date(now), address = Rituals.address(input.lang, input.publicOnly ? true : input.formal);
+    const who = address === 'sir' ? 'Sir' : address;
+    const sleep = recordedSleep(input, d);
+    // Keep difficult recovery situations straight. This is a tone choice,
+    // not a new training/recovery verdict or a diagnosis.
+    const healthForTone = input.publicOnly ? null : input.health;
+    const dry = !!healthForTone?.pain || ['rest','modify'].includes(healthForTone?.call) ||
+      !!(sleep && sleep.seconds < 6 * 3600), night = d.getHours() < DAY_START;
+    const wit = Voice.witSlot({ now, turn: input.turn, sarcasm: input.sarcasm, dry, publicOnly: input.publicOnly });
     const c = { pt, now, lang: pt ? 'pt' : 'en', who, dry, turn: input.turn || 0, t: (a, b) => pt ? a : b };
     const note = input.note || {};
+    const todaysAgenda = input.publicOnly ? [] : agendaToday(input.note, input.events, input.watchtower, d);
     const parts = {
-      inbox: () => inbox(input.mail, c), reminders: () => reminders(input.reminders, c), agenda: () => agenda(agendaToday(input.note, input.events, input.watchtower, d), c),
+      inbox: () => inbox(input.mail, c), reminders: () => reminders(input.reminders, c), agenda: () => agenda(todaysAgenda, c),
       health: () => health(input.health, c), news: () => news(input.news, c), weather: () => weather(input.weather, c),
       projects: () => projects(input.goals, c), agents: () => agents(input.core, c)
     };
@@ -329,8 +347,7 @@
     // In particular, an email's importance flag isn't proof of an emergency.
     if (!input.publicOnly) {
       const due = (input.reminders?.ringing || []).find(r => clean(r.text));
-      const today = agendaToday(input.note, input.events, input.watchtower, d);
-      const event = today.find(r => r.time && r.time >= R.clock(now));
+      const event = todaysAgenda.find(r => r.time && r.time >= R.clock(now));
       const end = new Date(d); end.setHours(24, 0, 0, 0);
       const upcoming = (input.reminders?.upcoming || []).filter(r => clean(r.text) && known(r.due) && r.due >= now && r.due < end.getTime()).sort((a,b) => a.due-b.due)[0];
       const pick = input.goals ? S.summarize(input.goals, d).pick : null;
@@ -347,10 +364,16 @@
       sections.push({ id: 'priority', title: title('priority'), lines: [text, weekly].filter(Boolean), say: c.t('Minha sugestão para hoje: ', 'My suggestion for today: ') + [text, weekly].filter(Boolean).join(' '), state: 'live', source: c.t('Sugestão local, não uma ação executada', 'Local suggestion, not an executed action') });
     }
     const date = new Intl.DateTimeFormat(pt ? 'pt-BR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
-    const intro = Voice.opening({ now, lang: c.lang, who, first: input.first, turn: c.turn, dry, greeting: Rituals.greetingFor(d, input.lang) }) + ' ' + c.t('Hoje é ', 'Today is ') + date + '.';
+    const intro = Voice.opening({ now, lang: c.lang, who, first: input.first, turn: c.turn, dry,
+      witty: wit === 'opening', wakeTime: !night && input.first !== false ? sleep?.end : undefined,
+      greeting: Rituals.greetingFor(d, input.lang) }) + ' ' + c.t('Hoje é ', 'Today is ') + date + '.';
     const active = input.publicOnly || !input.goals ? [] : S.summarize(input.goals, d).rows.filter(x => !x.g.blocker);
-    const closing = Voice.closing({ now, lang: c.lang, who, turn: c.turn, dry, training: about.training,
-      project: active.length ? active[(d.getDate() + c.turn) % active.length].g.title : '' });
+    const next = !input.publicOnly && !night ? todaysAgenda.find(r => r.time && r.time >= R.clock(now)) : null;
+    const reviews = !input.publicOnly && !night && input.core ?
+      [...(input.core.missions || []), ...(input.core.jobs || [])].filter(r => ['review','question'].includes(r.status)).length : 0;
+    const closing = Voice.closing({ now, lang: c.lang, who, turn: c.turn, dry, witty: wit === 'closing',
+      reviews, nextTime: next?.time,
+      project: active.length ? shortText(active[(d.getDate() + c.turn) % active.length].g.title, 80) : '' });
     // In the small hours only what cannot wait is spoken; the rest is on screen.
     const spoken = night ? sections.filter(s => ['inbox', 'reminders'].includes(s.id)) : sections;
     const missing = spoken.filter(s => s.state === 'missing').map(s => s.title.toLowerCase());

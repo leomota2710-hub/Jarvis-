@@ -5,7 +5,8 @@
 - Briefing com ordem editorial, notícias diversas e breve contexto fornecido pelo RSS, clima → notícias → Garmin → agenda/Gmail/lembretes, resumo de projetos/agentes e uma prioridade sugerida; revisão de orçamento na sexta e planejamento no domingo, sem dados financeiros novos.
 - Texto e painel mais concisos, com fonte, data e rótulos claros para leituras salvas/indisponíveis; preserva o modo de demonstração e a leitura reduzida na madrugada.
 - Voz em tempo real recebe instruções para relatar no idioma do usuário, sem inventar contextos nem chamar ferramentas pagas extras. O briefing local conserva o idioma original de títulos e descrições dos feeds.
-- 249/249 testes automáticos; 11/11 focados e Senior Dev PASS. Validação real no Mac pendente. Não altera main, infraestrutura de agência, memória ou integrações.
+- Personalidade variável: abertura/encerramento em português e inglês com ironia ocasional conforme o ajuste existente, fatos registrados (fim do sono Garmin quando válido, agenda, projetos/revisões), sem inferir a hora em que acordou. Sem ironia em situações sensíveis, sem informações privadas no showcase.
+- 253/253 testes automáticos; 15/15 focados e Senior Dev PASS. Validação real no Mac pendente. Não altera main, infraestrutura de agência, memória ou integrações.
 
 ## v0.48.2 — 26/12/2026
 

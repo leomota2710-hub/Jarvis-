@@ -42,18 +42,23 @@ assert.match(B.compose({...full,weather:{...full.weather,now:{...full.weather.no
 assert.doesNotMatch(B.compose({...full,health:{...full.health,series:{sleep:[{date:'2026-12-22',seconds:25920}]}}}).text,/minutes of sleep/);
 // On camera: public parts only.
 const cam=B.compose({...full,publicOnly:true});assert.deepEqual(cam.sections.map(s=>s.id),['weather','news']);assert.doesNotMatch(cam.text,/rent|Dentist|Battery|Mountain|Clinic|Scout|strength/);
-// The hour sets the opening; only a first briefing may guess he overslept.
+// The hour sets the opening, without guessing when he woke.
 const V2=require('../renderer/briefvoice'),noon=new Date(2026,11,24,12,5).getTime(),deep=new Date(2026,11,24,2,10).getTime();
 assert.deepEqual([2,5,8,11,12,16,21].map(h=>V2.band(h,true)),['night','dawn','morning','late','noon','afternoon','evening']);
 assert.equal(V2.band(12,false),'again');assert.equal(V2.band(1,false),'night');
-const seen=new Set(Array.from({length:V2.OPENING.morning.length},(_,i)=>V2.opening({now:now+i*86400000,lang:'en',who:'Sir',first:true})));
+const seen=new Set(Array.from({length:V2.OPENING.morning.length},(_,i)=>V2.opening({now:now+i*86400000,lang:'en',who:'Sir',first:true,witty:true})));
 assert.equal(seen.size,V2.OPENING.morning.length,'no opening repeats until all were used');
 for(const lang of ['en','pt'])for(const set of [...Object.values(V2.OPENING),...Object.values(V2.CLOSING)])for(const row of set){assert.equal(row.length,2);assert.ok(row[lang==='pt'?1:0]);}
 const small=B.compose({...full,now:deep});assert.equal(small.night,true);
 assert.match(small.text,/important emails/);assert.doesNotMatch(small.text,/Markets|Body Battery|Example Mountain/);assert.ok(small.sections.some(s=>s.id==='news'),'the rest stays on screen');
 assert.match(B.compose({...full,now:noon}).intro,/12:05|lunch/);
 // No jokes when he turned sarcasm off, or when his notes mention pain.
-for(const calm of [{...full,sarcasm:0},{...full,health:{...full.health,pain:true}}]){const x=B.compose(calm);assert.match(x.intro,/^Good morning, Sir\. Today is/);assert.match(x.closing,/Look after yourself/);assert.doesNotMatch(x.text,/legs have been|told you|muscles know/);}
+const neutral=B.compose({...full,sarcasm:0});
+assert.match(neutral.intro,/^Good morning, Sir\. It is 8:00/);
+assert.match(neutral.text,/Today is/);
+const calm=B.compose({...full,health:{...full.health,pain:true}});
+assert.match(calm.intro,/^Good morning, Sir\. Today is/);assert.match(calm.closing,/Look after yourself/);
+for(const x of [neutral,calm])assert.doesNotMatch(x.text,/legs have been|told you|muscles know/);
 // Projects: deadline, blocker, and none left out in silence.
 const g=(id,title,more)=>({id,title,priority:2,due:'',status:'active',blocker:'',lastProgress:'2026-12-20',milestones:[],...more});
 const many=B.compose({...full,goals:[g('1','Alpha',{due:'2027-01-03'}),g('2','Beta',{blocker:'waiting for parts'}),g('3','Gamma'),g('4','Delta')]}).sections.find(s=>s.id==='projects');

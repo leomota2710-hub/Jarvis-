@@ -115,3 +115,74 @@ test('an earlier scheduled reminder comes before an event or undated project',()
   const d=B.compose({...base,reminders:{ringing:[],upcoming:[{id:'a',text:'Example reminder',due:now+H}]}});
   assert.match(part(d,'priority').say,/Example reminder às 09:00/);
 });
+test('briefing references only a valid Garmin sleep end, never assumes briefing time is wake time',()=>{
+  const morning=new Date(2026,11,25,11,30).getTime();
+  const sleep={date,seconds:7*3600,end:'10:42'};
+  const input={...base,now:morning,sarcasm:4,health:{...base.health,series:{...base.health.series,sleep:[sleep]}}};
+  const intro=B.compose(input).intro;
+  assert.match(intro,/Garmin/);
+  assert.match(intro,/10:42/);
+  assert.match(intro,/fim do seu sono/);
+  for(const rows of [
+    [{...sleep,date:'2026-12-24'}],
+    [{...sleep,end:'14:42'}],
+    [{...sleep,end:'25:00'}],
+    [{...sleep,seconds:0}],
+    [{...sleep,end:null}], []
+  ]){
+    const text=B.compose({...input,health:{...input.health,series:{sleep:rows}}}).intro;
+    assert.doesNotMatch(text,/fim do seu sono|acabou de acordar|acordou às|10:42|14:42|25:00/);
+  }
+  assert.doesNotMatch(B.compose({...input,first:false,turn:1}).intro,/fim do seu sono|10:42/);
+  const camera=B.compose({...input,publicOnly:true,formal:false});
+  assert.doesNotMatch(camera.text,/10:42|fim do seu sono|Example Office|Equipe/);
+  assert.match(camera.intro,/senhor/);
+  const neutral=B.compose({...input,sarcasm:0}).intro;
+  assert.match(neutral,/10:42/);assert.doesNotMatch(neutral,/soneca|redação|falante/);
+  const english=B.compose({...input,lang:'en'}).intro;
+  assert.match(english,/Garmin/);assert.match(english,/10:42/);
+});
+test('sarcasm uses the existing setting, varies with briefing turn and is never constant',()=>{
+  const Voice=require('../renderer/briefvoice');
+  const o={now,turn:0,sarcasm:4};
+  const slots=Array.from({length:10},(_,turn)=>Voice.witSlot({...o,turn}));
+  assert.equal(slots.filter(x=>x!=='none').length,4);
+  assert.ok(slots.includes('opening') && slots.includes('closing') && slots.includes('none'));
+  for(let turn=0;turn<10;turn++){
+    assert.equal(Voice.witSlot({...o,turn,sarcasm:0}),'none');
+    assert.equal(Voice.witSlot({...o,turn,dry:true}),'none');
+    assert.equal(Voice.witSlot({...o,turn,publicOnly:true}),'none');
+    assert.equal(Voice.witSlot({...o,turn,now:new Date(2026,11,25,2).getTime()}),'none');
+  }
+  assert.equal(Array.from({length:10},(_,turn)=>Voice.witSlot({...o,turn,sarcasm:10})).filter(x=>x!=='none').length,8);
+  const samples=Array.from({length:10},(_,turn)=>B.compose({...base,first:turn===0,turn,sarcasm:4}));
+  for(let i=1;i<samples.length;i++) assert.notEqual(samples[i].intro+' '+samples[i].closing,samples[i-1].intro+' '+samples[i-1].closing);
+  assert.deepEqual(samples[0].sections.map(x=>x.id).slice(0,3),['weather','news','health']);
+});
+test('sensitive recovery situations retain a straight and respectful opening and closing',()=>{
+  const morning=new Date(2026,11,25,11,30).getTime(), sleep={date,seconds:5*3600,end:'10:42'};
+  const calm=[
+    {...base.health,pain:true},
+    {...base.health,call:'rest'},
+    {...base.health,call:'modify'},
+    {...base.health,series:{sleep:[sleep]}}
+  ];
+  for(const health of calm){
+    const x=B.compose({...base,now:morning,health,sarcasm:10});
+    assert.match(x.intro,/^Bom dia, senhor\. Hoje é/);
+    assert.equal(x.closing,'É tudo por agora, senhor. Cuide-se.');
+    assert.doesNotMatch(x.intro,/10:42|soneca/);
+  }
+});
+test('personalized closing derives context from actual agenda, project or review status only',()=>{
+  const Voice=require('../renderer/briefvoice'),o={now,who:'senhor',lang:'pt',witty:true};
+  assert.match(Voice.closing({...o,reviews:3}),/3 itens aguardam sua revisão/);
+  assert.match(Voice.closing({...o,nextTime:'15:10'}),/15:10/);
+  assert.match(Voice.closing({...o,project:'Example Project'}),/Example Project/);
+  assert.doesNotMatch(Voice.closing(o),/aguardam sua revisão|compromisso|Example Project/);
+  assert.match(Voice.closing({...o,witty:false,reviews:3}),/revisão/i);
+  const instruction=fs.readFileSync(path.join(__dirname,'../renderer/voice-tools.js'),'utf8');
+  assert.match(instruction,/use the provided opening line/);
+  assert.match(instruction,/never infer wake time from the briefing time/);
+  assert.match(instruction,/do not add extra jokes/);
+});
