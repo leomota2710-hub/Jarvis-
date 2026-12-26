@@ -19,6 +19,13 @@ const AREAS={
 const areaOf=(...texts)=>{for(const t of texts){const f=fold(t);for(const [area,re] of Object.entries(AREAS))if(re.test(f))return area;}return 'general';};
 const AREA_WORDS={saude:'health',dinheiro:'money',financas:'money',treino:'training',esporte:'training',conteudo:'content',canal:'content',negocio:'business',negocios:'business',empresa:'business',projeto:'projects',projetos:'projects',rotina:'routine',geral:'general'};
 const areaNamed=s=>{const f=fold(s).replace(/[.!]$/,'');return AREA_WORDS[f]||(f in AREAS||f==='general'?f:null);};
+// Private is decided by every word of the record and never by its label: wider than the
+// areas above on purpose, because a false alarm only costs one more question.
+const PRIVATE={
+ health:new RegExp(AREAS.health.source+'|'+/\b(doen\w*|disease|illness|sick\w*|ansiedade|anxiety|depress\w*|cirurgi\w*|surgery|exames?|hospital|clinica|consulta|psicolog\w*|psychiatr\w*|psiquiatr\w*|diagnos\w*|sintoma\w*|symptom\w*|medicament\w*|medication|vacina\w*|vaccine|alergi\w*|allerg\w*|pressao arterial|glicose|diabet\w*|febre|fever|insonia|insomnia|peso|weight|calorias|calories|beber|drinking|cerveja|vicio|addict\w*|pain|hurt|frequencia cardiaca|heart rate)\b/.source),
+ money:new RegExp(AREAS.money.source+'|'+/\b(banco|bank|cartao|credit card|emprestimo\w*|loan|aluguel|rent|impostos?|tax(?:es)?|patrimonio|net worth|custos?|cost(?:s|ing)?|gastei|gastamos|spen[dt]\w*|pagar|pago|pay(?:ing)?|paid|comprar|compra|buy(?:ing)?|purchase|acoes da bolsa|stocks?|crypto\w*|cripto\w*|bitcoin|usd|eur|brl|chf|gbp|libras|pounds|francos|francs|wage|remunera\w*|heranca|inheritance|pensao|pension|mesada|faturamento|revenue|lucro|profit)\b/.source)
+};
+const privacyOf=d=>{const all=fold([d.title,d.decision,d.reason,d.refused,d.note].filter(Boolean).join('\n'));return SENSITIVE.filter(a=>d.area===a||PRIVATE[a].test(all));};
 const SENSITIVE=['health','money'],PRINT=s=>crypto.createHash('sha256').update(fold(s).replace(/[^a-z0-9]+/g,' ').trim()).digest('hex');
 
 // ---- One record's body. ChatGPT's first records use the same lines. ----
@@ -64,35 +71,45 @@ function clash(a,b){
 }
 const looksLike=note=>{const l=Records.label(note?.text);return !!l&&l.space==='personal'&&l.type==='decisions';};
 
-function createDecisions({personal,technical,redact,terms=()=>[],known=()=>[],sent=async()=>null,now=()=>new Date()}){
- const roots={personal,technical},fail=(error,more)=>({ok:false,error,...more});
- async function load(space){
-  const root=await roots[space]();if(!root)return null;
+// What each kind of change asks him before it is written. The main process shows it in a
+// window of the Mac, with the very text; the answer is good for that change only.
+const NEVER=async()=>false;
+function createDecisions({technical,redact,terms=()=>[],known=()=>[],sent=async()=>null,now=()=>new Date(),confirm=NEVER,writing=()=>false}){
+ const fail=(error,more)=>({ok:false,error,...more});
+ // vault: the real path of his personal vault, authorised for this one operation.
+ const rootOf=(space,vault)=>space==='personal'?vault||null:technical();
+ async function load(space,vault){
+  const root=await rootOf(space,vault);if(!root)return null;
   let dir=root;
   if(space==='personal'){
    dir=path.join(root,'Memory','decisions');
    try{for(const d of [path.join(root,'Memory'),dir]){const st=await fs.lstat(d);if(!st.isDirectory()||st.isSymbolicLink())return null;}}
-   catch(e){if(e.code!=='ENOENT')return null;dir=null;}
+   catch(e){if(e.code!=='ENOENT')return null;try{if(await fs.realpath(root)!==root)return null;}catch{return null;}dir=null;}
   }
   const r=dir?await readVault(dir):{ok:true,notes:[]};if(!r.ok)return null;
   return views(Records.current(r.notes,space),space);
  }
  function views(cur,space){
-  const live=new Set(cur.rows.map(r=>r.id)),held=new Set(cur.held),next=new Map();
-  for(const r of cur.all)if(r.replaces&&r.state!=='proposed')next.set(r.replaces,[...(next.get(r.replaces)||[]),r.id]);
+  const live=new Set(cur.rows.map(r=>r.id)),held=new Set(cur.held),next=new Map(),answers=new Map(),add=(m,k,v)=>m.set(k,[...(m.get(k)||[]),v]);
+  for(const r of cur.all)if(r.state!=='proposed'){if(r.replaces)add(next,r.replaces,r.id);for(const s of r.settles)add(answers,s,r.id);}
   return cur.all.filter(r=>r.type==='decisions').map(r=>{
    const f=read(r.text);
    const state=r.state==='proposed'?cur.settled.has(r.id)?'settled':'proposed':r.state==='withdrawn'?'withdrawn':held.has(r.id)?'conflict':live.has(r.id)?'current':'replaced';
-   return {id:r.id,space,area:r.area||(space==='technical'?'projects':areaOf(f.decision,r.title)),title:r.title,...f,decided:f.decided||null,recorded:r.date,author:r.author,origin:r.origin,ref:r.ref,state,replaces:r.replaces,replacedBy:next.get(r.id)||[],settles:r.settles,against:r.against,confirm:r.confirm};
+   const row={id:r.id,space,area:r.area||(space==='technical'?'projects':areaOf(f.decision,r.title)),title:r.title,...f,recorded:r.date,author:r.author,origin:r.origin,ref:r.ref,state,replaces:r.replaces,replacedBy:next.get(r.id)||[],settles:r.settles,settledBy:answers.get(r.id)||[],against:r.against,confirm:r.confirm};
+   row.private=privacyOf(row);row.sensitive=row.private.length>0;return row;
   });
  }
- // Every write waits for the one before it, so two answers never settle one question.
+ // Every write waits for the one before it, its question included, so two answers never
+ // settle one matter and every check below sees what the last one left.
  let line=Promise.resolve();
  const inTurn=fn=>{const p=line.then(fn);line=p.catch(()=>{});return p;};
- async function put(space,d,extra){
-  const root=await roots[space]();if(!root)return fail('missing');
+ async function put(space,vault,d,extra){
+  // Asked at the very moment of each write, whatever path led here.
+  if(writing()!==true)return fail('off');
+  const root=await rootOf(space,vault);if(!root)return fail('missing');
   let at=root;
   if(space==='personal'){
+   try{if(await fs.realpath(root)!==root)return fail('vault');}catch{return fail('vault');}
    at=path.join(root,'Memory');
    try{await fs.mkdir(at,{mode:0o700});}catch(e){if(e.code!=='EEXIST')return fail('unavailable');}
    const st=await fs.lstat(at);if(!st.isDirectory()||st.isSymbolicLink())return fail('unavailable');
@@ -102,90 +119,126 @@ function createDecisions({personal,technical,redact,terms=()=>[],known=()=>[],se
  const today=()=>{const d=now(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());};
  const finish=async(space,r)=>r.ok&&space==='technical'?{...r,sent:!!(await Promise.resolve(sent()).catch(()=>null))?.ok}:r;
  const one=(rows,id)=>rows?.find(r=>r.id===id);
+ // What holds now and may contradict this text. A record he was asked about counts even
+ // after a newer one took its place. Records in conflict count too.
+ function touching(rows,text,named=[],except=null){
+  const ends=new Set(),seen=new Set(),todo=[...named];
+  while(todo.length){const r=one(rows,todo.pop());if(!r||seen.has(r.id))continue;seen.add(r.id);if(['current','conflict'].includes(r.state))ends.add(r.id);else todo.push(...r.replacedBy);}
+  return rows.filter(r=>['current','conflict'].includes(r.state)&&r.id!==except&&(ends.has(r.id)||clash(text,r.decision)));
+ }
+ const ask=async plan=>{try{return await confirm(plan)===true;}catch{return false;}};
+ // The state of the records a plan rests on. If it moved while he was reading the
+ // question (a sync, another file), his answer was about something else.
+ const mark=rows=>JSON.stringify((rows||[]).filter(r=>r.state!=='settled').map(r=>[r.id,r.state,r.decision]).sort());
+ async function agreed(space,vault,rows,plan){
+  if(!plan.items.some(d=>d.private?.length)&&!plan.always)return null;
+  const before=mark(rows);if(!await ask(plan))return fail('declined');
+  return mark(await load(space,vault))===before?null:fail('changed');
+ }
 
  // "Decisão: ..." in his own words. It holds at once, unless it may contradict one.
- const say=(text,{voice=false}={})=>inTurn(async()=>{
+ const say=({text,voice=false,vault,lang}={})=>inTurn(async()=>{
   const d=Words.parse(text,{voice});if(!d)return fail('invalid');
-  const space=d.technical?'technical':'personal',rows=await load(space);if(!rows)return fail('missing',{space});
+  const space=d.technical?'technical':'personal',rows=await load(space,vault);if(!rows)return fail('missing',{space});
   const twin=rows.find(r=>['current','proposed'].includes(r.state)&&PRINT(r.decision)===PRINT(d.decision));
   if(twin)return fail('duplicate',{space,decision:twin});
   if(d.area&&!areaNamed(d.area))return fail('area');
-  d.area=areaNamed(d.area)||(space==='technical'?'projects':areaOf(d.decision));d.decided=today();
-  const extra={origin:voice?'said to JARVIS by voice':'typed to JARVIS'};
-  if(d.replaces){
-   const old=rows.find(r=>r.state==='current'&&(r.id===d.replaces||r.ref===d.replaces));if(!old)return fail('not-found');
-   return finish(space,{...await put(space,d,{...extra,replaces:old.id}),space,area:d.area,reason:d.reason||null,replaced:old});
-  }
-  const against=rows.filter(r=>r.state==='current'&&clash(d.decision,r.decision)).slice(0,3);
-  const done=await put(space,d,{...extra,...(against.length?{state:'proposed',against:against.map(r=>r.id)}:{})});
+  d.area=areaNamed(d.area)||(space==='technical'?'projects':areaOf(d.decision));d.decided=today();d.private=privacyOf(d);
+  const extra={origin:voice?'said to JARVIS by voice':'typed to JARVIS'};let old=null;
+  if(d.replaces){old=rows.find(r=>r.state==='current'&&(r.id===d.replaces||r.ref===d.replaces));if(!old)return fail('not-found');}
+  // Naming the one it replaces settles that one only, never another it may contradict.
+  const against=touching(rows,d.decision,[],old?.id),open=against.length>0;
+  // A contradiction changes nothing yet, so the question comes with his answer; but the
+  // technical vault is shared, and nothing private enters it without his word.
+  if(!open||space==='technical'){const no=await agreed(space,vault,rows,{lang,kind:open?'propose':old?'replace':'record',space,items:[d],replaces:!open&&old?[old]:[],always:!open&&!!old?.sensitive});if(no)return {...no,space};}
+  const list=open?[...(old?[old]:[]),...against]:[];
+  const done=await put(space,vault,d,{...extra,...(open?{state:'proposed',against:list.slice(0,8).map(r=>r.id),confirm:d.private.length>0}:old?{replaces:old.id}:{})});
   if(!done.ok)return {...done,space};
-  return finish(space,against.length?{...done,space,area:d.area,question:{id:done.id,space,decision:d.decision,against}}:{...done,space,area:d.area,reason:d.reason||null});
+  return finish(space,{...done,space,area:d.area,reason:d.reason||null,...(open?{question:{id:done.id,space,decision:d.decision,against:list}}:old?{replaced:old}:{})});
  });
 
- // His answer about a proposal. new: it holds and replaces what it contradicts. both:
- // the two hold. old: it is put away. Whatever is put away stays in the history.
- const settle=({id,choice,text}={})=>inTurn(async()=>{
+ // His answer about a proposal, checked and written inside one turn. new: it holds and
+ // replaces what it contradicts. both: all hold. old: it is put away. `against` names the
+ // decisions he was shown: if another may be contradicted by now, nothing is written.
+ async function answer({id,choice,text,against,vault,lang},bulk){
   if(!['new','both','old'].includes(choice))return fail('invalid');
   for(const space of ['personal','technical']){
-   const rows=await load(space),p=one(rows,id);if(!p)continue;
+   const rows=await load(space,vault),p=one(rows,id);if(!p)continue;
    if(p.state!=='proposed')return fail('settled');
    const extra={origin:p.origin,...(p.ref?{ref:p.ref}:{}),settles:[p.id]};
-   if(choice==='old')return finish(space,{...await put(space,p,{...extra,state:'withdrawn'}),space,choice});
+   if(choice==='old'){
+    const no=await agreed(space,vault,rows,{lang,kind:'turn-down',space,items:[p],replaces:[]});if(no)return no;
+    return finish(space,{...await put(space,vault,p,{...extra,state:'withdrawn'}),space,choice});
+   }
    const d={...p};
-   if(typeof text==='string'&&flat(text)!==flat(p.decision)){d.decision=flat(text);d.title='';if(d.decision.length<4||d.decision.length>600)return fail('invalid');d.area=SENSITIVE.includes(p.area)?p.area:areaOf(d.decision);}
-   // What it contradicts now, and not only when it was proposed.
-   const live=rows.filter(r=>r.state==='current'),old=live.filter(r=>p.against.includes(r.id));
-   const fresh=live.filter(r=>!old.includes(r)&&clash(d.decision,r.decision));
-   if(fresh.length&&choice==='new'&&!p.against.length)return fail('conflict',{question:{id:p.id,space,decision:d.decision,against:fresh.slice(0,3)},rewrite:true});
-   const done=await put(space,d,{...extra,...(choice==='new'&&old[0]?{replaces:old[0].id}:{})});
+   if(typeof text==='string'&&flat(text)!==flat(p.decision)){
+    d.decision=flat(text);d.title='';if(d.decision.length<4||d.decision.length>600)return fail('invalid');
+    if(rows.some(r=>r.id!==p.id&&['current','proposed'].includes(r.state)&&PRINT(r.decision)===PRINT(d.decision)))return fail('duplicate');
+    d.area=SENSITIVE.includes(p.area)?p.area:areaOf(d.decision);
+   }
+   // Correcting the text never makes a private proposal public.
+   d.private=[...new Set([...p.private,...privacyOf(d)])];
+   const live=touching(rows,d.decision,p.against),shown=new Set(Array.isArray(against)?against:[]);
+   if(live.some(r=>!shown.has(r.id)))return fail('conflict',{question:{id:p.id,space,decision:d.decision,against:live}});
+   if(live.some(r=>r.state==='conflict'))return fail('held',{question:{id:p.id,space,decision:d.decision,against:live}});
+   if(bulk){if(!plain(p,rows))return fail('alone');}
+   else{const no=await agreed(space,vault,rows,{lang,kind:'approve',space,items:[d],replaces:choice==='new'?live:[],keeps:choice==='both'?live:[],always:p.confirm||live.some(r=>r.sensitive)});if(no)return no;}
+   const done=await put(space,vault,d,{...extra,...(choice==='new'&&live[0]?{replaces:live[0].id}:{})});
    if(!done.ok)return done;
-   if(choice==='new')for(const more of old.slice(1)){const r=await put(space,more,{origin:'replaced by '+done.id,state:'withdrawn',replaces:more.id});if(!r.ok)return r;}
+   if(choice==='new')for(const more of live.slice(1)){const r=await put(space,vault,more,{origin:'replaced by '+done.id,state:'withdrawn',replaces:more.id});if(!r.ok)return fail('partial',{id:done.id});}
    return finish(space,{...done,space,choice});
   }
   return fail('not-found');
- });
- // Many at once, only the harmless ones: no health, no money, nothing marked, no clash.
- const plain=(p,live)=>p.state==='proposed'&&!p.confirm&&!p.against.length&&!SENSITIVE.includes(p.area)&&!live.some(r=>clash(p.decision,r.decision));
- async function settleAll(ids){
-  if(!Array.isArray(ids)||!ids.length||ids.length>200)return fail('invalid');
-  let done=0;const left=[];
-  for(const id of [...new Set(ids)]){
-   let ok=false;
-   for(const space of ['personal','technical']){const rows=await load(space),p=one(rows,id);if(!p)continue;if(plain(p,rows.filter(r=>r.state==='current')))ok=(await settle({id,choice:'both'})).ok;}
-   if(ok)done++;else left.push(id);
-  }
-  return {ok:true,done,left};
  }
- // It stops counting. The record and its history stay.
- const withdraw=id=>inTurn(async()=>{
+ const settle=o=>inTurn(()=>answer(o||{},false));
+ // Many at once, only the harmless ones: nothing private in any field, nothing marked,
+ // nothing that may contradict another.
+ const plain=(p,rows)=>p.state==='proposed'&&!p.confirm&&!p.sensitive&&!touching(rows,p.decision,p.against).length;
+ const settleAll=({ids,vault,lang}={})=>inTurn(async()=>{
+  if(!Array.isArray(ids)||!ids.length||ids.length>200)return fail('invalid');
+  const want=[...new Set(ids)],both={};for(const s of ['personal','technical'])both[s]=await load(s,vault);
+  const items=want.flatMap(id=>['personal','technical'].flatMap(s=>{const p=one(both[s],id);return p&&plain(p,both[s])?[p]:[];})),marks=mark([...(both.personal||[]),...(both.technical||[])]);
+  if(!items.length)return {ok:true,done:0,left:want};
+  if(!await ask({lang,kind:'approve-many',items,replaces:[]}))return fail('declined');
+  const again=[...(await load('personal',vault)||[]),...(await load('technical',vault)||[])];if(mark(again)!==marks)return fail('changed');
+  // Each is checked again after the one before it: two of them may contradict each other.
+  let done=0;const left=want.filter(id=>!items.some(p=>p.id===id));
+  for(const p of items)if((await answer({id:p.id,choice:'both',against:[],vault},true)).ok)done++;else left.push(p.id);
+  return {ok:true,done,left};
+ });
+ // It stops counting. The record and its history stay. It always asks.
+ const withdraw=({id,vault,lang}={})=>inTurn(async()=>{
   for(const space of ['personal','technical']){
-   const r=one(await load(space),id);if(!r)continue;
+   const rows=await load(space,vault),r=one(rows,id);if(!r)continue;
    if(!['current','conflict'].includes(r.state))return fail('state');
-   return finish(space,{...await put(space,r,{origin:'put away by the user',state:'withdrawn',replaces:r.id}),space});
+   const no=await agreed(space,vault,rows,{lang,kind:'withdraw',space,items:[r],replaces:[],always:true});if(no)return no;
+   return finish(space,{...await put(space,vault,r,{origin:'put away by the user',state:'withdrawn',replaces:r.id}),space});
   }
   return fail('not-found');
  });
- async function list({space,area,state,query}={}){
-  const both=await Promise.all(['personal','technical'].map(s=>!space||space===s?load(s):[]));
-  let rows=both.flatMap(r=>r||[]).filter(r=>r.state!=='settled');
+ const newest=(a,b)=>(b.decided||b.recorded).localeCompare(a.decided||a.recorded)||b.id.localeCompare(a.id);
+ async function list({space,area,state,query,vault}={}){
+  const both=await Promise.all(['personal','technical'].map(s=>!space||space===s?load(s,vault):[]));
+  // A proposal shows what it may contradict now, not only what it did when it came in.
+  let rows=both.flatMap(rows=>(rows||[]).map(r=>r.state!=='proposed'?r:{...r,against:touching(rows,r.decision,r.against).map(x=>x.id),together:plain(r,rows)})).filter(r=>r.state!=='settled');
   const count=s=>rows.filter(r=>r.state===s).length;
   const counts={current:count('current'),proposed:count('proposed'),conflict:count('conflict'),replaced:count('replaced'),withdrawn:count('withdrawn')};
-  const live=rows.filter(r=>r.state==='current');
-  rows=rows.map(r=>r.state==='proposed'?{...r,sensitive:SENSITIVE.includes(r.area),together:plain(r,live.filter(x=>x.space===r.space))}:r);
   if(area)rows=rows.filter(r=>r.area===area);
   if(state)rows=rows.filter(r=>r.state===state);
   if(query)rows=rank(rows,query,false).slice(0,40);else rows.sort(newest);
   return {ok:true,rows,counts,connected:{personal:!!both[0],technical:!!both[1]}};
  }
- const newest=(a,b)=>(b.decided||b.recorded).localeCompare(a.decided||a.recorded)||b.id.localeCompare(a.id);
- // The first record of the chain first. Both sides of a conflict are in it.
- async function history(id){
+ // Everything that led to a decision and came from it, the first one first: what was
+ // replaced, the proposal, the answer to it, and both sides of a conflict.
+ async function history({id,vault}={}){
   for(const space of ['personal','technical']){
-   const rows=await load(space);if(!one(rows,id))continue;
+   const rows=await load(space,vault);if(!one(rows,id))continue;
    const seen=new Set(),todo=[id];
-   while(todo.length){const r=one(rows,todo.pop());if(!r||seen.has(r.id))continue;seen.add(r.id);if(r.replaces)todo.push(r.replaces);todo.push(...r.replacedBy);}
-   const chain=rows.filter(r=>seen.has(r.id)),depth=r=>{let n=0;for(let x=r;x?.replaces&&n<200;n++)x=one(chain,x.replaces);return n;};
-   return {ok:true,rows:chain.sort((a,b)=>depth(a)-depth(b)||a.recorded.localeCompare(b.recorded))};
+   while(todo.length){const r=one(rows,todo.pop());if(!r||seen.has(r.id))continue;seen.add(r.id);todo.push(...(r.replaces?[r.replaces]:[]),...r.replacedBy,...r.settles,...r.settledBy);}
+   const chain=rows.filter(r=>seen.has(r.id)),depth=new Map();
+   const deep=(r,open=new Set())=>{if(depth.has(r.id))return depth.get(r.id);if(open.has(r.id))return 0;open.add(r.id);const n=Math.max(0,...[r.replaces,...r.settles,...r.against].map(x=>one(chain,x)).filter(Boolean).map(x=>deep(x,open)+1));open.delete(r.id);depth.set(r.id,n);return n;};
+   chain.forEach(r=>deep(r));
+   return {ok:true,rows:chain.sort((a,b)=>depth.get(a.id)-depth.get(b.id)||a.recorded.localeCompare(b.recorded)||a.id.localeCompare(b.id))};
   }
   return fail('not-found');
  }
@@ -199,8 +252,10 @@ function createDecisions({personal,technical,redact,terms=()=>[],known=()=>[],se
    .filter(x=>x.ok).sort((a,b)=>b.score-a.score||newest(a.r,b.r)).map(x=>x.r);
  }
  // What one reader may receive for one question. Only current ones, never all of them.
- async function relevant({query='',areas=null,spaces=['personal','technical'],max=1600,limit=5}){
-  const got=await Promise.all(spaces.map(load)),rows=got.flatMap(r=>r||[]).filter(r=>r.state==='current'&&(r.space==='technical'||!areas||areas.includes(r.area)));
+ // sensitive: only JARVIS itself, answering him. Everybody else gets none that touches
+ // health or money, whatever its area and whichever vault it is in.
+ async function relevant({query='',areas=null,sensitive=false,spaces=['personal','technical'],max=1600,limit=5,vault}){
+  const got=await Promise.all(spaces.map(s=>load(s,vault))),rows=got.flatMap(r=>r||[]).filter(r=>r.state==='current'&&(sensitive||!r.sensitive)&&(r.space==='technical'||!areas||areas.includes(r.area)));
   const best=(String(query).trim()?rank(rows,query,true):rows.sort(newest)).slice(0,limit),out=[];let left=max;
   for(const r of best){
    const head='Decided '+(r.decided||r.recorded)+(r.reason?'':' · reason not given')+'\n',more=(r.refused?'\nRefused: '+r.refused:'')+(r.reason?'\nReason: '+r.reason:'')+(r.note?'\nNote: '+r.note:'');
@@ -212,18 +267,19 @@ function createDecisions({personal,technical,redact,terms=()=>[],known=()=>[],se
  }
 
  // ---- A file of his, read here and brought in as proposals he reviews ----
- async function bring(text){
+ async function bring({text,vault}={}){
   const items=readFile(text,now().getFullYear());if(!items.length)return fail('empty');
   if(items.length>200)return fail('limit');
+  if(writing()!==true)return fail('off');
   return inTurn(async()=>{
-   const rows=await load('personal');if(!rows)return fail('missing',{space:'personal'});
+   const rows=await load('personal',vault);if(!rows)return fail('missing',{space:'personal'});
    // A decision that came in once never comes again, not even one he turned down.
-   const seen=new Set([...rows.map(r=>PRINT(r.decision)),...known().map(PRINT)]),live=rows.filter(r=>r.state==='current'),out={ok:true,added:0,duplicates:0,refused:[]};
+   const seen=new Set([...rows.map(r=>PRINT(r.decision)),...known().map(PRINT)]),out={ok:true,added:0,duplicates:0,refused:[]};
    for(const d of items){
-    const mark=PRINT(d.decision);if(seen.has(mark)){out.duplicates++;continue;}
-    const against=live.filter(r=>clash(d.decision,r.decision)).slice(0,3).map(r=>r.id);
-    const r=await put('personal',d,{author:'jarvis',origin:'file imported by the user',state:'proposed',...(d.ref?{ref:d.ref}:{}),against,confirm:d.confirm});
-    if(r.ok){seen.add(mark);out.added++;}else out.refused.push({ref:d.ref||null,error:r.error});
+    const print=PRINT(d.decision);if(seen.has(print)){out.duplicates++;continue;}
+    const against=touching(rows,d.decision).slice(0,8).map(r=>r.id);
+    const r=await put('personal',vault,d,{author:'jarvis',origin:'file imported by the user',state:'proposed',...(d.ref?{ref:d.ref}:{}),against,confirm:d.confirm||privacyOf(d).length>0});
+    if(r.ok){seen.add(print);out.added++;}else out.refused.push({ref:d.ref||null,error:r.error});
    }
    return out;
   });
@@ -261,6 +317,6 @@ function readFile(text,thisYear){
   const d=read(block);if(d.decision.length<4||d.decision.length>600)continue;
   items.push({ref:null,...d,reason:d.reason||'',refused:d.refused||'',note:d.note||'',area:areaOf(d.decision,/^#+\s+(.+)$/m.exec(block)?.[1]||'')});
  }
- return items.map(i=>({...i,confirm:!!i.ref&&doubt.has(i.ref)||SENSITIVE.includes(i.area)}));
+ return items.map(i=>({...i,confirm:!!i.ref&&doubt.has(i.ref)||privacyOf(i).length>0}));
 }
-module.exports={createDecisions,AREAS:[...Object.keys(AREAS),'general'],SENSITIVE,areaOf,clash,read,readFile,looksLike};
+module.exports={createDecisions,AREAS:[...Object.keys(AREAS),'general'],SENSITIVE,areaOf,privacyOf,clash,read,readFile,looksLike};

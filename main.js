@@ -305,8 +305,11 @@ ipcMain.handle('vault:pick', async (e) => {
 const { readVault } = require('./vault-read');
 // The records of his decisions go to the window only through decisions:do.
 ipcMain.handle('vault:read', async (e, vaultPath) => {
-  if (!isOurSender(e) || await vaultRefused(vaultPath)) return { ok: false, error: 'Refused', notes: [] };
-  const r = await readVault(vaultPath);
+  if (!isOurSender(e)) return { ok: false, error: 'Refused', notes: [] };
+  if (!vaultPath) return readVault('');
+  const root = await vaultRoot(vaultPath);
+  if (!root) return { ok: false, error: 'Vault folder not found, or not allowed', notes: [] };
+  const r = await readVault(root);
   return r.ok ? { ...r, notes: r.notes.filter(n => !looksLike(n)) } : r;
 });
 // Which folder may be read or written as his vault (cortex/identity.js).
@@ -322,7 +325,16 @@ function vaultAccess() {
       detail: p + '\n\nJARVIS asks once for a folder that is not the clone of your private repository.\nO JARVIS pergunta uma vez quando a pasta não é o clone do seu repositório privado.' })).response === 0
   });
 }
-const vaultRefused = async p => await vaultAccess().allowed(p) === false;
+// The real, authorised path for one operation. Nothing keeps it for the next one.
+const vaultRoot = p => vaultAccess().resolve(p);
+// "Shared memory" in Settings, told by the window when it opens and at every change.
+// Until then nothing is written: every writer of notes below asks here.
+let memoryWriting = false;
+ipcMain.handle('memory:writing', (e, on) => { if (isOurSender(e)) memoryWriting = on === true; return { ok: true, on: memoryWriting }; });
+async function vaultForWriting(p) {
+  if (!memoryWriting) return { error: 'Memory writing is off in Settings' };
+  const root = await vaultRoot(p); return root ? { root } : { error: 'Refused' };
+}
 
 // Vault daily-note writes (journal + second-brain capture) share
 // one hardened append-only writer (vaultappend.js): the vault must
@@ -353,6 +365,8 @@ function memoryStore() {
 }
 ipcMain.handle('mnemosyne:action', (e, action, payload) => {
   if (!isOurSender(e)) return {ok:false,error:'refused'};
+  // Removing stays possible; writing anything new about him does not.
+  if (!memoryWriting && ['add','suggest','edit','reflection-save','strategy-save'].includes(action)) return {ok:false,error:'off'};
   try {
     const r = memoryStore().dispatch(action,payload);
     if (typeof action === 'string' && action.startsWith('reminder-') && action !== 'reminder-list') reminderClock.arm();
@@ -501,9 +515,9 @@ app.on('before-quit',()=>{try{mnemonicStore?.close();}catch{}});
 ipcMain.handle('vault:appendJournal', async (e, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const { vaultPath, dateISO, entry } = payload || {};
-  if (await vaultRefused(vaultPath)) return { ok: false, error: 'Refused' };
+  const to = await vaultForWriting(vaultPath); if (to.error) return { ok: false, error: to.error };
   return appendDailyNote({
-    vaultPath, dateISO, subdirParts: ['Memory', 'journal'],
+    vaultPath: to.root, dateISO, subdirParts: ['Memory', 'journal'],
     header: '# ' + dateISO + '\n',
     entry: typeof entry === 'string' ? redactSecrets(entry) : entry
   });
@@ -512,9 +526,9 @@ ipcMain.handle('vault:appendJournal', async (e, payload) => {
 ipcMain.handle('vault:appendInbox', async (e, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const { vaultPath, dateISO, entry } = payload || {};
-  if (await vaultRefused(vaultPath)) return { ok: false, error: 'Refused' };
+  const to = await vaultForWriting(vaultPath); if (to.error) return { ok: false, error: to.error };
   return appendDailyNote({
-    vaultPath, dateISO, subdirParts: ['Inbox'],
+    vaultPath: to.root, dateISO, subdirParts: ['Inbox'],
     header: '# Inbox ' + dateISO + '\n',
     entry: typeof entry === 'string' ? redactSecrets(entry) : entry,
     entryPattern: /^\n- (?:\d{2}:\d{2} )?[^\n\r\0]{1,2100}\n$/
@@ -527,9 +541,9 @@ ipcMain.handle('vault:appendInbox', async (e, payload) => {
 ipcMain.handle('vault:appendConversation', async (e, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const { vaultPath, dateISO, entry } = payload || {};
-  if (await vaultRefused(vaultPath)) return { ok: false, error: 'Refused' };
+  const to = await vaultForWriting(vaultPath); if (to.error) return { ok: false, error: to.error };
   return appendDailyNote({
-    vaultPath, dateISO, subdirParts: ['Memory', 'conversations'],
+    vaultPath: to.root, dateISO, subdirParts: ['Memory', 'conversations'],
     header: '# Conversations ' + dateISO + '\n',
     entry: typeof entry === 'string' ? redactSecrets(entry) : entry
   });
@@ -540,8 +554,8 @@ ipcMain.handle('vault:appendConversation', async (e, payload) => {
 ipcMain.handle('vault:appendNote', async (e, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const { vaultPath, kind, agent, dateISO, entry } = payload || {};
-  if (await vaultRefused(vaultPath)) return { ok: false, error: 'Refused' };
-  return appendVaultNote({ vaultPath, kind, agent, dateISO,
+  const to = await vaultForWriting(vaultPath); if (to.error) return { ok: false, error: to.error };
+  return appendVaultNote({ vaultPath: to.root, kind, agent, dateISO,
     entry: typeof entry === 'string' ? redactSecrets(entry) : entry });
 });
 
@@ -663,8 +677,9 @@ ipcMain.handle('video:do', async (e, action, data) => {
 ipcMain.handle('vault:appendBriefingTask', async (e, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const { vaultPath, entry } = payload || {};
+  const to = await vaultForWriting(vaultPath); if (to.error) return { ok: false, error: to.error };
   return appendBriefingTask({
-    vaultPath,
+    vaultPath: to.root,
     entry: typeof entry === 'string' ? redactSecrets(entry) : entry
   });
 });
@@ -682,9 +697,9 @@ ipcMain.handle('vault:info', async (e, vaultPath) => {
 const { syncVault, inspectVault } = require('./sync');
 ipcMain.handle('vault:sync', async (_e, vaultPath) => {
   try {
-    if (!isOurSender(_e) || await vaultRefused(vaultPath)) return { ok: false, error: 'Refused' };
+    const root = isOurSender(_e) && await vaultRoot(vaultPath); if (!root) return { ok: false, error: 'Refused' };
     const technical = await syncCortex().catch(() => ({ ok: false }));
-    return { ...await syncVault(vaultPath, undefined, undefined, localProfile.memoryRemote), cortex: technical ? technical.ok : null };
+    return { ...await syncVault(root, undefined, undefined, localProfile.memoryRemote), cortex: technical ? technical.ok : null };
   } catch (err) { return { ok: false, error: String(err.message || err) }; }
 });
 
@@ -701,42 +716,49 @@ async function cortexRoot() {
   cortexChecked = null; return null;
 }
 async function syncCortex() { const root = await cortexRoot(); return root && await require('./cortex/privacy').hiddenFromStrangers(localProfile.cortexRemote) ? syncVault(root, undefined, undefined, localProfile.cortexRemote, 'jarvis-cortex') : null; }
-// His decisions (cortex/decisions.js). The personal vault is the last one the window
-// named that passed the check above; the window never chooses a file or a record's fields.
-let personalRoot = null;
+// His decisions (cortex/decisions.js). Each operation brings its own vault, checked above;
+// the window never chooses a file or a record's fields.
 const cardTerms = () => {
   const s = memoryStore(), c = s.dispatch('company-get'), a = s.dispatch('about-get');
   return [...(c.items || []).map(i => i.text), ...Object.values(c.settings?.business || {}).flatMap(v => String(v || '').split(/\n+/)), ...(a.about ? [...a.about.training, ...a.about.notes] : [])];
 };
 const decisions = createDecisions({
-  personal: async () => personalRoot, technical: cortexRoot, redact: redactSecrets, terms: cardTerms,
+  technical: cortexRoot, redact: redactSecrets, terms: cardTerms,
   known: () => { try { return memoryStore().dispatch('list').rows.map(r => r.text); } catch { return []; } },
-  sent: syncCortex
+  sent: syncCortex, writing: () => memoryWriting,
+  confirm: async plan => {
+    const o = mainWin && !mainWin.isDestroyed() && !quiet.active('recording') && describe(plan, plan.lang === 'pt');
+    return !!o && (await dialog.showMessageBox(mainWin, o)).response === 1 && memoryWriting && !quiet.active('recording');
+  }
 });
+const { describe } = require('./cortex/confirm');
 const presence = createPresence();
-const usePersonal = async p => { const ok = await vaultAccess().allowed(p); if (ok) personalRoot = p; else if (!p || ok === false) personalRoot = null; };
 // Reading needs our window. Whatever changes a decision also needs a person at the Mac.
 ipcMain.handle('decisions:do', async (e, action, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'refused' };
   if (quiet.active('recording')) return { ok: false, error: 'recording' };
   const p = payload && typeof payload === 'object' ? payload : {};
   const change = ['say', 'settle', 'settle-all', 'withdraw', 'import'].includes(action);
-  if (change && !presence.here(p.voice === true && ['say', 'settle'].includes(action))) return { ok: false, error: 'person' };
+  if (change && !memoryWriting) return { ok: false, error: 'off' };
+  if (change && !presence.take(p.voice === true && ['say', 'settle'].includes(action))) return { ok: false, error: 'person' };
   try {
-    await usePersonal(p.vaultPath);
+    // No path: only the technical vault. A path that is wrong or refused: nothing at all.
+    const vault = p.vaultPath ? await vaultRoot(p.vaultPath) : null;
+    if (p.vaultPath && !vault) return { ok: false, error: 'vault' };
+    const op = { vault, lang: p.lang === 'pt' ? 'pt' : 'en' }; // the language of the question
     switch (action) {
-      case 'list': return await decisions.list({ space: p.space, area: p.area, state: p.state, query: typeof p.query === 'string' ? p.query : '' });
-      case 'history': return await decisions.history(p.id);
-      case 'say': return await decisions.say(p.text, { voice: p.voice === true });
-      case 'settle': return await decisions.settle({ id: p.id, choice: p.choice, text: p.text });
-      case 'settle-all': return await decisions.settleAll(p.ids);
-      case 'withdraw': return await decisions.withdraw(p.id);
+      case 'list': return await decisions.list({ space: p.space, area: p.area, state: p.state, query: typeof p.query === 'string' ? p.query : '', ...op });
+      case 'history': return await decisions.history({ id: p.id, ...op });
+      case 'say': return await decisions.say({ text: p.text, voice: p.voice === true, ...op });
+      case 'settle': return await decisions.settle({ id: p.id, choice: p.choice, text: p.text, against: p.against, ...op });
+      case 'settle-all': return await decisions.settleAll({ ids: p.ids, ...op });
+      case 'withdraw': return await decisions.withdraw({ id: p.id, ...op });
       case 'import': {
-        if (!personalRoot) return { ok: false, error: 'missing' };
+        if (!vault) return { ok: false, error: 'missing' };
         const pick = await dialog.showOpenDialog(mainWin, { properties: ['openFile'], title: 'Choose the file with your decisions', filters: [{ name: 'Markdown', extensions: ['md', 'txt'] }] });
         if (pick.canceled || !pick.filePaths.length) return { ok: false, error: 'cancelled' };
         if ((await fs.stat(pick.filePaths[0])).size > 400000) return { ok: false, error: 'limit' };
-        return await decisions.bring(await fs.readFile(pick.filePaths[0], 'utf8'));
+        return memoryWriting ? await decisions.bring({ text: await fs.readFile(pick.filePaths[0], 'utf8'), ...op }) : { ok: false, error: 'off' };
       }
       default: return { ok: false, error: 'invalid' };
     }
@@ -748,7 +770,7 @@ const gate = require('./cortex/gate').createGate({
     paused: () => memoryStore().dispatch('company-get').settings?.paused === true
   }),
   decisions,
-  readPersonal: async p => await vaultRefused(p) ? { ok: false, notes: [] } : readVault(p),
+  readPersonal: readVault, // cortex:context hands over the checked path
   readTechnical: async () => { const root = await cortexRoot(); return root ? readVault(root) : null; },
   local: ({ query, aboutOnly }) => {
     const ask = (action, payload) => { try { const r = memoryStore().dispatch(action, payload); return r.ok ? r.notes : []; } catch { return []; } };
@@ -758,16 +780,17 @@ const gate = require('./cortex/gate').createGate({
 });
 ipcMain.handle('cortex:context', async (e, request) => {
   if (!isOurSender(e)) return { ok: false, error: 'refused', notes: [] };
-  try { await usePersonal(request?.vaultPath); return await gate.context(request); } catch { return { ok: false, error: 'unavailable', notes: [] }; }
+  try { return await gate.context({ ...request, vaultPath: request?.vaultPath ? await vaultRoot(request.vaultPath) || '' : '' }); } catch { return { ok: false, error: 'unavailable', notes: [] }; }
 });
-ipcMain.handle('cortex:status', async e => {
+ipcMain.handle('cortex:status', async (e, vaultPath) => {
   if (!isOurSender(e)) return { ok: false, error: 'refused' };
-  try { return await gate.status(); } catch { return { ok: false, error: 'unavailable' }; }
+  try { return await gate.status(vaultPath ? await vaultRoot(vaultPath) : null); } catch { return { ok: false, error: 'unavailable' }; }
 });
 // A handoff he dictated for the engineers. It is written as his own words.
 ipcMain.handle('cortex:handoff', async (e, text) => {
   if (!isOurSender(e)) return { ok: false, error: 'refused' };
   if (quiet.active('recording')) return { ok: false, error: 'recording' };
+  if (!memoryWriting) return { ok: false, error: 'off' };
   try {
     const root = await cortexRoot(); if (!root) return { ok: false, error: 'missing' };
     const said = String(text || '').trim(), terms = cardTerms();
@@ -849,11 +872,10 @@ ipcMain.handle('hands:openNamedApp', async (e, name) => {
 ipcMain.handle('hands:openContainedPath', async (e, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const { scope, rel, vaultPath } = payload || {};
-  const root = scope === 'vault' ? vaultPath
+  const root = scope === 'vault' ? await vaultRoot(vaultPath)
     : scope === 'home' ? os.homedir() : null;
   if (!root || typeof root !== 'string')
     return { ok: false, error: scope === 'vault' ? 'No vault connected' : 'Refused' };
-  if (scope === 'vault' && await vaultRefused(root)) return { ok: false, error: 'Refused' };
   const target = hands.resolveContained(root, typeof rel === 'string' ? rel : '');
   if (!target) return { ok: false, error: 'Path refused' };
   let realRoot, realTarget, stat;

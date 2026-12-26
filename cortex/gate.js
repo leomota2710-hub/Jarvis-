@@ -3,7 +3,7 @@
 // database to an AI model is chosen here, in the main process, by who asks and
 // what for. Who is not on the list receives nothing.
 const I=require('../renderer/intelligence'),Records=require('./records');
-const {looksLike,AREAS,SENSITIVE}=require('./decisions'),{createIdentity}=require('./identity');
+const {looksLike}=require('./decisions'),{createIdentity}=require('./identity');
 const mem=name=>new RegExp('(^|/)Memory/'+name+'\\.md$','i'),within=name=>new RegExp('^'+name+'/','i');
 const CHANNEL=[mem('channel'),within('Channel')];
 // What each agent may find in the personal vault besides its own past work.
@@ -12,11 +12,10 @@ const GRANTS={'Chief of Staff':[mem('projects'),mem('tasks')],Training:[mem('tra
 const TECHNICAL=['Builder','Senior Dev'];
 // Which vaults a reader's decisions come from; the areas are in cortex/identity.js.
 const BOTH=['personal','technical'];
-// With no question on the table (the voice, at its start) nothing about health or money goes.
-const QUIET=AREAS.filter(a=>!SENSITIVE.includes(a));
+// Only the chat and the council, answering a question of his, receive health and money.
 const READERS={
- chat:{max:22000,local:true,technical:true,decisions:BOTH},
- council:{max:14000,technical:true,decisions:BOTH},
+ chat:{max:22000,local:true,technical:true,decisions:BOTH,sensitive:true},
+ council:{max:14000,technical:true,decisions:BOTH,sensitive:true},
  research:{max:6000,matchedOnly:true,technical:true,decisions:['technical']},
  voice:{max:9000,about:true,fixed:{profile:3400,briefing:3400,decisions:1600},decisions:BOTH},
  agent:{max:6000,decisions:BOTH},
@@ -73,7 +72,7 @@ function createGate({readPersonal,readTechnical=async()=>null,local=()=>[],recor
   const query=String(who.query??req.query??'').slice(0,2000),max=rule.max,out=[];
   const room=()=>max-out.reduce((n,x)=>n+x.text.length,0);
   // His decisions first, so that a long note never pushes one out.
-  if(decisions&&rule.decisions)out.push(...await decisions.relevant({query,areas:who.areas||(query.trim()?null:QUIET),spaces:rule.decisions,max:Math.min(1600,rule.only?max:max/5),limit:5}).catch(()=>[]));
+  if(decisions&&rule.decisions)out.push(...await decisions.relevant({query,areas:who.areas,sensitive:!!rule.sensitive&&!!query.trim(),vault:req.vaultPath||null,spaces:rule.decisions,max:Math.min(1600,rule.only?max:max/5),limit:5}).catch(()=>[]));
   if(rule.only)return done(recording()?[]:out);
   if(rule.local||rule.about)out.push(...local({query,aboutOnly:!rule.local}).map(n=>({...n,kind:n.kind||'approved-local'})));
   const r=typeof req.vaultPath==='string'&&req.vaultPath?await readPersonal(req.vaultPath):null,personal=r&&r.ok?r.notes.filter(n=>!looksLike(n)):[];
@@ -88,9 +87,9 @@ function createGate({readPersonal,readTechnical=async()=>null,local=()=>[],recor
   if(recording())return done([]);
   return done(out);
  }
- async function status(){
+ async function status(vault=null){
   const cur=await technicalNotes();
-  return {ok:true,technical:cur?{connected:true,current:cur.rows.length,proposed:cur.proposed.length,conflicts:cur.conflicts,held:cur.held.length,unlabelled:cur.unlabelled.length}:{connected:false},decisions:decisions?(await decisions.list().catch(()=>null))?.counts||null:null,log:log.slice(-50).reverse()};
+  return {ok:true,technical:cur?{connected:true,current:cur.rows.length,proposed:cur.proposed.length,conflicts:cur.conflicts,held:cur.held.length,unlabelled:cur.unlabelled.length}:{connected:false},decisions:decisions?(await decisions.list({vault}).catch(()=>null))?.counts||null:null,log:log.slice(-50).reverse()};
  }
  return {context,status};
 }

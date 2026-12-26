@@ -27,7 +27,7 @@ app.whenReady().then(async () => {
   const win = BrowserWindow.getAllWindows()[0], page = code => win.webContents.executeJavaScript(code, true);
   if (win.webContents.isLoading()) await new Promise(r => win.webContents.once('did-finish-load', r));
   await new Promise(r => setTimeout(r, 1500));
-  await page(`settings.vaultPath=${JSON.stringify(vault)};settings.useVault=true;settings.writeMemory=true;0`);
+  await page(`settings.vaultPath=${JSON.stringify(vault)};settings.useVault=true;settings.writeMemory=true;tellWriting();0`);
   const ask = (reader, query, agent) => page(`cortexNotes(${JSON.stringify(reader)},${JSON.stringify(query)},${JSON.stringify(agent)})`).then(n => n.map(x => x.text).join('\n'));
   const word = await ask('chat', 'Which word was agreed for the exchange test?');
   assert.ok(word.includes('turquoise') && word.includes('By claude') && !word.includes('LOOSEMARK') && !word.includes('HEALTHMARK')); console.log('ok: the chat finds the message Claude left, with its author');

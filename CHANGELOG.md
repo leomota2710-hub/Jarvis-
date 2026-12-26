@@ -7,6 +7,7 @@
 - **Relevância:** cada pergunta leva até 5 decisões ligadas a ela, em até 1.600 caracteres. Agentes e missões só recebem as da sua área, e nunca as de saúde ou dinheiro.
 - **Importação:** um arquivo escolhido no Mac entra como proposta, sem repetir nem alterar memórias. Saúde e dinheiro pedem um sim individual.
 - **Segurança:** o processo principal confere agente, missão e pasta do cofre, e exige uma pessoa no Mac para mudar uma decisão.
+- **Depois da revisão do ChatGPT:** saúde e dinheiro reconhecidos em qualquer campo e nunca aprovados em lote; pergunta do próprio Mac, com o texto exato, para o que é sensível; contradições conferidas de novo ao aprovar; caminho do cofre conferido a cada operação; histórico com as propostas respondidas; a gravação de memória desligada em Settings agora barra toda escrita no processo principal.
 - Tela simples no painel Memória. Contrato para a definitiva em `DECISIONS.md`. Aceitação no Mac pendente.
 
 ## v0.49.6 — 26/12/2026 (PR #31)

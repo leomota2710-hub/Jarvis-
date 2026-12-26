@@ -91,6 +91,9 @@ settings.formalPersona = settings.formalPersona !== false;
 // gates disagree about whether vault writing is on.
 settings.writeMemory = settings.writeMemory !== false;
 settings.useVault = settings.useVault !== false;
+// The main process keeps every writer shut until it hears this.
+const tellWriting = () => void window.jarvisAPI?.memoryWriting?.(settings.writeMemory !== false);
+tellWriting();
 // Reply-language pin persists as settings.replyLanguage; normalise
 // on boot so only auto/en-GB/pt-BR can ever reach a prompt.
 settings.replyLanguage = (typeof JarvisPersonality !== 'undefined')
@@ -946,20 +949,20 @@ async function leaveHandoff(text, pt) {
 // Returns the line to say, or null when it is none of these. No AI is called.
 let openDecision = null;
 const decisionCall = (action, payload) => settings.useVault === false ? Promise.resolve({ ok: false, error: 'missing' })
-  : Promise.resolve(window.jarvisAPI?.decisions?.(action, { ...payload, vaultPath: settings.vaultPath || '' })).then(r => r || { ok: false }).catch(() => ({ ok: false }));
+  : Promise.resolve(window.jarvisAPI?.decisions?.(action, { ...payload, lang: lang2(), vaultPath: settings.vaultPath || '' })).then(r => r || { ok: false }).catch(() => ({ ok: false }));
+const askWhich = q => { openDecision = { id: q.id, against: q.against.map(a => a.id), at: Date.now() }; };
 function decisionTurn(text, voice) {
-  const W = JarvisDecisionWords, open = openDecision && Date.now() - openDecision.at < 600000 ? openDecision : null, pick = open && W.choice(text);
-  const pt = lang2() === 'pt', off = pt ? 'A gravação de memória está desligada em Settings.' : 'Memory writing is off in Settings.';
+  const W = JarvisDecisionWords, open = openDecision && Date.now() - openDecision.at < 600000 ? openDecision : null, pick = open && W.choice(text), pt = lang2() === 'pt';
   if (pick) return async () => {
-    if (settings.writeMemory === false) return off;
-    const r = await decisionCall('settle', { id: open.id, choice: pick, voice });
+    const r = await decisionCall('settle', { id: open.id, choice: pick, against: open.against, voice });
+    // Something else may be contradicted by now: he is asked again, with all of it.
+    if (r.error === 'conflict' && r.question) { askWhich(r.question); return JarvisDecisionsUI.said(r, pt); }
     if (r.ok || r.error === 'settled') openDecision = null;
     return JarvisDecisionsUI.settled(r, pt);
   };
   if (W.parse(text, { voice })) return async () => {
-    if (settings.writeMemory === false) return off;
     const r = await decisionCall('say', { text, voice });
-    if (r.question) openDecision = { id: r.question.id, at: Date.now() };
+    if (r.question) askWhich(r.question);
     return JarvisDecisionsUI.said(r, pt);
   };
   const asked = W.asked(text);
@@ -2016,7 +2019,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
   settings.googleKey = nextGoogle;
   const gs = $('#garminStatus'); if (gs) gs.textContent = settings.garminKey ? 'Garmin key available on this Mac. Open Health to test it live.' : 'No Garmin key saved.';
   settings.vaultPath = $('#vaultPath').value.trim();
-  settings.useVault = $('#useVault').checked; settings.writeMemory = $('#writeMemory').checked; settings.speakReplies = $('#speakReplies').checked;
+  settings.useVault = $('#useVault').checked; settings.writeMemory = $('#writeMemory').checked; tellWriting(); settings.speakReplies = $('#speakReplies').checked;
   settings.formalPersona = $('#formalPersona').checked; settings.realtimeVoice = $('#realtimeVoice').checked;
   settings.interruptible = $('#interruptible').checked;
   window.JarvisCalling?.readSettings();
@@ -4131,7 +4134,7 @@ async function renderMemoryPanel(lang) {
   await loadVault();
   if (panelStale(body) || body.dataset.gen !== gen) return;
   const connected = !!(settings.vaultPath && vaultVerified);
-  const cortexStatus = !showcaseState.active ? await window.jarvisAPI?.cortex?.status().catch(()=>null) : null;
+  const cortexStatus = !showcaseState.active ? await window.jarvisAPI?.cortex?.status(settings.vaultPath || '').catch(()=>null) : null;
   if (panelStale(body) || body.dataset.gen !== gen) return;
   JarvisDashboardUI.memory(body, {
     lang, connected, notes: connected && !showcaseState.active ? vaultNotes : [],

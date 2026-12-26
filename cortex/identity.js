@@ -30,11 +30,13 @@ function createIdentity({core=()=>({missions:[],agents:[]}),paused=()=>false}={}
   return null;
  };
 }
-// Proof that a person is there: the system told this process of a key, a click or, for
-// the voice, of the microphone he opened. Code inside the window cannot make these.
-function createPresence({now=()=>Date.now(),typed=120000,spoken=2*3600000}={}){
+// One real key or click, seen by this process, is good for one change and for a few
+// seconds. The voice has no key: the microphone he opened stands for him, but only for
+// changes that are not private. The private ones ask for themselves (cortex/confirm.js).
+function createPresence({now=()=>Date.now(),typed=15000,spoken=2*3600000}={}){
  let hand=-Infinity,mic=-Infinity;
- return {touch:()=>{hand=now();},microphone:()=>{mic=now();},here:voice=>now()-hand<=typed||voice===true&&now()-mic<=spoken};
+ return {touch:()=>{hand=now();},microphone:()=>{mic=now();},
+  take(voice){if(now()-hand<=typed){hand=-Infinity;return true;}return voice===true&&now()-mic<=spoken;}};
 }
 // Which folder is his vault. It holds after he picked it in the Mac's own window, when it
 // is the clone of his private repository, or after he answered once. Nothing else is read.
@@ -49,13 +51,14 @@ function createVaultAccess({file,verified,ask,fs=require('node:fs/promises'),pat
   if(await Promise.resolve(verified(p)).catch(()=>false)||await Promise.resolve(ask(p)).catch(()=>false))return grant(p);
   refused.add(p);return false;
  }
- // true, false, or null when there is no such folder: then nothing can be read anyway.
- async function allowed(p){
+ // The real path of the vault, good for the operation that asked, or null. A folder that
+ // does not exist, a relative path and one he refused are all null.
+ async function resolve(p){
   if(typeof p!=='string'||!p||p.length>1000||p.includes('\0')||!path.isAbsolute(p))return null;
   const r=await real(p);if(!r)return null;
   if(!open.has(r))open.set(r,check(r).finally(()=>open.delete(r)));
-  return open.get(r);
+  return await open.get(r)&&await real(p)===r?r:null;
  }
- return {allowed,grant};
+ return {resolve,grant};
 }
 module.exports={createIdentity,createPresence,createVaultAccess,AGENT_AREAS,TEAM_AREAS};

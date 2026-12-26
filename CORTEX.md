@@ -42,7 +42,7 @@ Regras:
 5. Nenhum arquivo do `renderer` escolhe notas por conta própria: `test/cortex.test.js` falha se isso voltar.
 
 **Até onde a porta protege hoje:** desde a v0.50.0, o processo principal confere o agente, a missão, a pasta do cofre e a presença de uma pessoa
-(`cortex/identity.js`). A janela ainda carrega as notas por `vault:read` e ainda chama as IAs, então isso não basta contra um código malicioso dentro
+(`cortex/identity.js`), e pergunta pelo Mac antes de uma mudança sensível (`cortex/confirm.js`). A janela ainda carrega as notas por `vault:read` e ainda chama as IAs, então isso não basta contra um código malicioso dentro
 dela. Tirar as notas da janela é a v0.50.3, e vem antes da v0.51.
 
 `jarvisAPI.cortex.status()` serve aos painéis: diz se o cofre técnico está ligado, quantos registros valem, quantos são propostas,
