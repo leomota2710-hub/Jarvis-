@@ -1,6 +1,6 @@
 # Histórico de versões
 
-## v0.49.3 — 26/12/2026 (rascunho)
+## v0.49.3 — 26/12/2026 (PR #29)
 
 - **Sentinel:** uma lista do que precisa do usuário, montada com calendário, lembretes, metas, entregas dos agentes, Gmail, Garmin e, se ele escolher
   assuntos, notícias. Regras fixas, sem IA e sem custo. Cada item diz o motivo e a fonte. Só lê: não envia, não marca, não compra.
