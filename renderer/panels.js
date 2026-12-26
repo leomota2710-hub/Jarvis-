@@ -7,7 +7,7 @@
       detail: 'Brains (Muse, Claude, ChatGPT), voice, shared memory bridge, agent roster — shipped through v0.16.' },
     { id: 'clean-front-end', status: 'current',
       title: 'Personal briefing',
-      detail: 'v0.49.0: one door decides what each AI may read of your memory, on top of the new engine of v0.48.2. Verify it on the Mac.' },
+      detail: 'v0.49.1: one door decides what each AI may read of your memory, on top of the new engine of v0.48.2. Verify it on the Mac.' },
     { id: 'packaged-app', status: 'next',
       title: 'Packaged app + auto-open',
       detail: 'A proper Mac app that opens itself when the Mac starts — no Terminal, keys stored safely.' },

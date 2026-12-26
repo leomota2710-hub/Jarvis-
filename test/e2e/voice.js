@@ -28,6 +28,12 @@ app.whenReady().then(async () => {
   r = await run([false, false]); assert.deepEqual([r.sockets, r.mac], [2, 1]); assert.match(r.said.join(), /Usei a voz do Mac/); assert.match(r.labels.join(), /voz do Mac/); console.log('ok: twice dropped, the Mac voice says why, in the chat and on screen');
   r = await run([], 'T.refuse=429'); assert.deepEqual([r.sockets, r.mac], [0, 1]); assert.match(r.said.join(), /cr\u00e9ditos/); console.log('ok: no credits is not tried again');
   r = await run([], 'T.refuse=0;T.yes=false'); assert.deepEqual([r.sockets, r.mac], [0, 1]); assert.match(r.said.join(), /n\u00e3o foi autorizada/); console.log('ok: a declined question is said too');
+  // The local voice is switched on and its program is closed.
+  const local = "settings.localVoice={enabled:true,baseUrl:'http://127.0.0.1:9/v1',voice:''};localSynthesizeViaMain=async()=>{throw Error('unreachable')};T.yes=true;";
+  r = await run([true, true], local + "T.room=await mnemonicCall('company-get')"); assert.deepEqual([r.sockets, r.mac], [0, 1]); assert.match(r.said.join(), /voz local/); assert.ok(!/key is saved/.test(r.said.join())); console.log('ok: local voice closed and no ceiling: the Mac voice, without a question, says why');
+  r = await run([true, true], local + "paidRoom=async()=>'ok';allow=async()=>({ok:true})"); assert.deepEqual([r.sockets, r.mac, r.said.length], [1, 0, 1]); assert.match(r.said[0], /Uso a voz da OpenAI/); console.log('ok: local voice closed, inside the ceiling: the usual voice reads, and it is said');
+  r = await run([true, true], local); assert.deepEqual([r.sockets, r.mac, r.said.length], [1, 0, 0]); console.log('ok: and it is said only once');
+  r = await run([true], local + "allow=async()=>null;localSynthesizeViaMain=async()=>({audio:JarvisReadAloud.pcmToWav([new Uint8Array(4800)]),contentType:'audio/wav'})"); assert.deepEqual([r.sockets, r.mac, r.said.length], [0, 0, 0]); console.log('ok: when the local voice answers, nothing is paid or said');
   const log = fs.readFileSync(path.join(base, 'data', 'voice-log.txt'), 'utf8'); for (const c of ['openai', 'retry', 'failed', 'credits', 'declined']) assert.ok(log.includes('| ' + c + ' |'), c); assert.ok(!log.includes('sk-'));
   console.log('VOICE OK'); app.exit(0);
 }).catch(e => { console.error('VOICE FAILED', e && e.stack || e); app.exit(1); });

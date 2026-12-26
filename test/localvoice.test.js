@@ -170,7 +170,7 @@ const audioRes = (bytes) => ({ ok: true, status: 200,
     localVoice: { enabled: true, baseUrl: 'http://127.0.0.1:3900/v1' },
     fetchImpl: openAiOk, WebSocketImpl,
     localSynthesize: async () => { throw new Error('down'); } }),
-    (err) => /system voice instead/.test(err.fallbackNote) && /No ChatGPT/.test(err.message));
+    (err) => /system voice instead/.test(err.fallbackNote) && !/key/.test(err.message));
   // local fails, then OpenAI 429: error keeps status + fallback note
   await assert.rejects(V.synthesizeSpeechWithLocalFallback({ text: 'Hi', apiKey: 'sk-test',
     localVoice: { enabled: true, baseUrl: 'http://127.0.0.1:3900/v1' },

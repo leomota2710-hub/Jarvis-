@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## v0.49.1 — 26/12/2026
+
+Causa da voz robótica, vista no Mac do fundador: a voz local estava ligada em Settings, mas o programa dela não estava aberto. Respostas
+digitadas passavam então para a voz do Mac; numa conversa por voz, já autorizada, saía a voz da OpenAI.
+
+- Se a voz local não responde, a voz da OpenAI lê, desde que caiba no teto mensal. O JARVIS avisa uma vez por abertura. Sem teto e sem conversa
+  autorizada, continua a voz do Mac, sem pergunta e com o motivo no chat.
+- Saiu a frase "No ChatGPT (OpenAI) key is saved", que aparecia mesmo com a chave salva.
+
 ## v0.49.0 — 26/12/2026
 
 Na `main` pelo PR #26, com autorização do fundador, que testou o cofre técnico no Mac.
