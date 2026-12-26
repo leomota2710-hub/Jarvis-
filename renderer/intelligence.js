@@ -162,6 +162,9 @@
     'editor', 'designer', 'director', 'cinematographer', 'sound designer',
     'scriptwriter', 'roteirista', 'publisher', 'inbox', 'training'];
   function buildContext(notes, query, opts) {
+    // core: {kind: characters} picks the standing notes and their size; without it
+    // all of them ride along. recent and index can be left out; minScore asks for
+    // a closer match. Who may receive what is decided in cortex/gate.js.
     const o = opts || {};
     const maxChars = o.maxChars || 22000;
     const seen = new Set();
@@ -184,19 +187,21 @@
       new RegExp('\\b' + a.replace(/ /g, '\\s+') + '\\b').test(foldedQuery) &&
       (a.includes(' ') || /\b(doing|task|agent|status|assign|working|tarefa|agente)\b/.test(foldedQuery)));
     for (const spec of ALWAYS) {
+      const size = o.core ? o.core[spec.kind] : spec.cap;
+      if (!size) continue;
       const note = all.find(n => spec.re.test(n.path));
       if (!note) continue;
       alwaysPaths.add(note.path);
       // Agent questions get the full roster/task context, excerpted
       // around the named agent so its current task reaches the brain.
-      const cap = spec.kind === 'agents' && namedAgent ? 3000 : spec.cap;
+      const cap = spec.kind === 'agents' && namedAgent ? 3000 : size;
       const tokens = spec.kind === 'agents' && namedAgent
         ? [...new Set([...tokenize(namedAgent), ...qTokens])] : qTokens;
       push(note.path, excerpt(note, tokens, cap), spec.kind);
     }
     // Latest journal + conversation summary always ride along, so
     // yesterday's thread is in context on every message.
-    for (const re of [/(^|\/)Memory\/journal\/\d{4}-\d{2}-\d{2}\.md$/i,
+    for (const re of o.recent === false ? [] : [/(^|\/)Memory\/journal\/\d{4}-\d{2}-\d{2}\.md$/i,
                       /(^|\/)Memory\/conversations\/\d{4}-\d{2}-\d{2}\.md$/i]) {
       const recent = all.filter(n => re.test(n.path))
         .sort((a, b) => b.path.localeCompare(a.path))[0];
@@ -207,7 +212,7 @@
     }
     // Index of imported ChatGPT notes + other Memory notes: titles
     // only (cheap), so the brain can ask/say what exists honestly.
-    const indexNotes = all.filter(n =>
+    const indexNotes = o.index === false ? [] : all.filter(n =>
       /(^|\/)Memory\/(chatgpt|conversations)\//i.test(n.path));
     if (indexNotes.length) {
       const titles = indexNotes.slice(0, 40).map(n => {
@@ -221,9 +226,9 @@
     const rest = all.filter(n => !alwaysPaths.has(n.path) &&
       !/(^|\/)Templates\//i.test(n.path));
     const scored = rest.map(n => ({ n, score: scoreNote(n, qTokens) }))
-      .filter(s => s.score > 0)
+      .filter(s => s.score >= (o.minScore || 1))
       .sort((a, b) => b.score - a.score)
-      .slice(0, o.maxMatched || 8);
+      .slice(0, o.maxMatched ?? 8);
     let matchedPushed = 0;
     for (const s of scored) {
       const remaining = maxChars - used;
@@ -416,6 +421,9 @@
         m[1].trim().length <= 60 &&
         !/\b(why|should|buy|porque|devo|comprar|recommend)\b/i.test(m[1]))
       return { type: 'remember', arg: m[1].trim(), lang };
+    // "Cortex: ..." leaves a technical message for the engineers, word for word.
+    if ((m = /^cortex\s*[:,]\s*([\s\S]{8,4000})$/i.exec(raw)))
+      return { type: 'cortex', arg: m[1].trim(), lang: /[ãõçáéíóúâêô]|\b(o|os|as|que|para|com|nao|uma?)\b/i.test(m[1]) ? 'pt' : 'en' };
     if (/^(?:please )?(?:sync (?:the )?memory|synchroni[sz]e memory|sincroniza(?:r)? (?:a )?memoria)(?: please| por favor)?[!. ]*$/i.test(t))
       return { type: 'sync', arg: '', lang };
     if (/^(?:today'?s briefing|briefing(?: de hoje)?|show (?:me )?(?:today'?s )?briefing|mostra(?:-me)? o briefing)[!. ]*$/i.test(t))

@@ -590,8 +590,55 @@ ipcMain.handle('vault:info', async (e, vaultPath) => {
 // Shared-memory bridge: sync vault <-> private jarvis-memory repo (sync.js)
 const { syncVault, inspectVault } = require('./sync');
 ipcMain.handle('vault:sync', async (_e, vaultPath) => {
-  try { if (!isOurSender(_e)) return { ok: false, error: 'Refused' }; return await syncVault(vaultPath, undefined, undefined, localProfile.memoryRemote); }
-  catch (err) { return { ok: false, error: String(err.message || err) }; }
+  try {
+    if (!isOurSender(_e)) return { ok: false, error: 'Refused' };
+    const technical = await syncCortex().catch(() => ({ ok: false }));
+    return { ...await syncVault(vaultPath, undefined, undefined, localProfile.memoryRemote), cortex: technical ? technical.ok : null };
+  } catch (err) { return { ok: false, error: String(err.message || err) }; }
+});
+
+// ---------- Cortex: the one door to his memory (cortex/) ----------
+// What goes from the notes and the local database to an AI model is chosen here,
+// by who asks. The technical vault is optional and must be a clone of the private
+// jarvis-cortex repository named in the local profile.
+const records = require('./cortex/records');
+let cortexChecked = null;
+async function cortexRoot() {
+  if (!localProfile.cortexPath) return null;
+  cortexChecked ||= inspectVault(localProfile.cortexPath, undefined, localProfile.cortexRemote, 'jarvis-cortex').then(r => r.verifiedRemote, () => false);
+  if (await cortexChecked) return localProfile.cortexPath;
+  cortexChecked = null; return null;
+}
+async function syncCortex() { const root = await cortexRoot(); return root ? syncVault(root, undefined, undefined, localProfile.cortexRemote, 'jarvis-cortex') : null; }
+const gate = require('./cortex/gate').createGate({
+  readPersonal: readVault,
+  readTechnical: async () => { const root = await cortexRoot(); return root ? readVault(root) : null; },
+  local: ({ query, aboutOnly }) => {
+    const ask = (action, payload) => { try { const r = memoryStore().dispatch(action, payload); return r.ok ? r.notes : []; } catch { return []; } };
+    return [...(aboutOnly ? [] : [...ask('retrieve', { query, maxChars: 2400 }), ...ask('strategy-context', { query })]), ...ask('about-context')];
+  },
+  recording: () => quiet.active('recording')
+});
+ipcMain.handle('cortex:context', async (e, request) => {
+  if (!isOurSender(e)) return { ok: false, error: 'refused', notes: [] };
+  try { return await gate.context(request); } catch { return { ok: false, error: 'unavailable', notes: [] }; }
+});
+ipcMain.handle('cortex:status', async e => {
+  if (!isOurSender(e)) return { ok: false, error: 'refused' };
+  try { return await gate.status(); } catch { return { ok: false, error: 'unavailable' }; }
+});
+// A handoff he dictated for the engineers. It is written as his own words.
+ipcMain.handle('cortex:handoff', async (e, text) => {
+  if (!isOurSender(e)) return { ok: false, error: 'refused' };
+  if (quiet.active('recording')) return { ok: false, error: 'recording' };
+  try {
+    const root = await cortexRoot(); if (!root) return { ok: false, error: 'missing' };
+    const said = String(text || '').trim(), s = memoryStore(), c = s.dispatch('company-get'), a = s.dispatch('about-get');
+    const terms = [...(c.items || []).map(i => i.text), ...Object.values(c.settings?.business || {}).flatMap(v => String(v || '').split(/\n+/)), ...(a.about ? [...a.about.training, ...a.about.notes] : [])];
+    const done = await records.write(root, { type: 'handoffs', author: 'leonardo', state: 'approved', origin: 'said to JARVIS', title: said.split(/\n|(?<=[.!?])\s/)[0].slice(0, 100), text: said }, { redact: redactSecrets, terms });
+    if (!done.ok) return done;
+    const sent = await syncCortex().catch(() => null); return { ...done, sent: !!sent?.ok };
+  } catch { return { ok: false, error: 'unavailable' }; }
 });
 
 // ---------- Jarvis hands: Mac actions with approval gates ----------

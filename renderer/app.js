@@ -902,14 +902,26 @@ function mnemonicSuggest(text) {
   if(settings.writeMemory===false || showcaseState.active) return;
   void mnemonicCall('suggest',{text});
 }
-// His projects and training, known in every conversation. Kept on this Mac and
-// sent only to the brain or voice that answers him, like the other local notes.
-let aboutNotes = [];
-async function aboutContext() {
-  const r = reflectionAllowed() ? await mnemonicCall('about-context') : null;
-  aboutNotes = r && r.ok && reflectionAllowed() ? r.notes : [];
-  return aboutNotes;
+// The one door to his memory (cortex/gate.js, in the main process). What an AI may
+// receive is chosen there by who asks; nothing here puts notes in a prompt itself.
+async function cortexNotes(reader, query, agent) {
+  if (settings.useVault === false || showcaseState.active) return [];
+  const r = await window.jarvisAPI?.cortex?.context({ reader, query, agent, vaultPath: settings.vaultPath || '' }).catch(() => null);
+  return r && r.ok && settings.useVault !== false && !showcaseState.active ? r.notes : [];
 }
+async function leaveHandoff(text, pt) {
+  if (settings.writeMemory === false) return pt ? 'A gravação de memória está desligada em Settings.' : 'Memory writing is off in Settings.';
+  const r = await window.jarvisAPI?.cortex?.handoff(text).catch(() => null) || {};
+  if (r.ok) return (pt ? 'Registrado no cofre técnico, senhor: ' : 'Recorded in the technical vault, Sir: ') + r.id + '. ' +
+    (r.sent ? (pt ? 'Já foi enviado ao repositório privado.' : 'It is already in the private repository.') : (pt ? 'Ainda está só neste Mac; segue na próxima sincronização.' : 'It is still only on this Mac; it goes with the next sync.'));
+  const why = { missing: ['O cofre técnico ainda não está ligado neste Mac.', 'The technical vault is not connected on this Mac yet.'],
+    secret: ['Não registrei: o texto parece ter uma senha ou chave.', 'Not recorded: the text looks like it holds a password or key.'],
+    contact: ['Não registrei: o texto tem um e-mail ou telefone.', 'Not recorded: the text holds an e-mail address or phone number.'],
+    personal: ['Não registrei: o texto repete algo da sua Ficha ou do seu perfil, que são pessoais.', 'Not recorded: the text repeats something from your card or profile, which are personal.'] }[r.error];
+  return why ? why[pt ? 0 : 1] : (pt ? 'Não consegui registrar no cofre técnico.' : 'I could not record it in the technical vault.');
+}
+// What the live voice knows, read again when a conversation starts.
+let voiceNotes = [];
 // Everything said so far or, while he records, only what was said since it began.
 const brainHistory = () => window.JarvisScenes ? JarvisScenes.shareable(history) : history;
 async function ask(text, opts) {
@@ -920,19 +932,8 @@ async function ask(text, opts) {
   const userTurn={role:'user',content:text};history.push(userTurn);
   setOrb('thinking', 'Thinking');
   try {
-    // v0.18 rich context: profile+briefing+agents+index+matched
-    // excerpts, capped; badge shows honestly what was sent.
-    const localNotes = await mnemonicContext(text);
-    if (reflectionAllowed()) {
-      const strategyNotes=await mnemonicCall('strategy-context',{query:text});
-      if(reflectionAllowed()&&strategyNotes.ok) localNotes.push(...strategyNotes.notes);
-      localNotes.push(...await aboutContext());
-    }
-    const localChars=localNotes.reduce((n,v)=>n+v.text.length,0);
-    const ctx = (settings.useVault && typeof JarvisIntelligence !== 'undefined')
-      ? JarvisIntelligence.buildContext(vaultNotes, text,{maxChars:22000-localChars}) : null;
-    const notes = settings.useVault && !showcaseState.active
-      ? [...localNotes,...(ctx ? ctx.notes : JarvisBrain.memoryContext(vaultNotes, text))] : [];
+    const notes = await cortexNotes('chat', text);
+    const approvedCount = notes.filter(n => n.kind === 'approved-local').length;
 
     if (settings.useVault && !showcaseState.active && history.length > 16 && typeof JarvisIntelligence !== 'undefined' &&
         JarvisIntelligence.summariseTurns) {
@@ -947,7 +948,7 @@ async function ask(text, opts) {
     const ctxBadge = $('#contextBadge');
     if (ctxBadge) {
       const totalChars = notes.reduce((s, n) => s + (n.text || '').length, 0);
-      ctxBadge.textContent = ctx
+      ctxBadge.textContent = settings.useVault
         ? 'context: ' + notes.length + ' notes · ~' +
           Math.round(totalChars / 4) + ' tok' : 'context: off';
     }
@@ -964,7 +965,7 @@ async function ask(text, opts) {
     }
     voidFlow('Context prepared · requesting response');
     const r = await metered(hold, () => JarvisBrain.callBrainRouted({ text, settings, history: brainHistory(),
-      vaultNotes: notes, serious, contextMeta: ctx }), x => x.costUsd);
+      vaultNotes: notes, serious }), x => x.costUsd);
     voidFlow(r.demo?'Demo response ready':'Response received');
     if (r.modelUsed && r.fellBackFrom) {
       r.text += '\n\n(Model ' + r.fellBackFrom + ' unavailable; this reply used ' + r.modelUsed + '. Saved model unchanged.)';
@@ -972,7 +973,7 @@ async function ask(text, opts) {
     if (!r.demo) recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
     addMsg('assistant', r.text, r.brain.label + ' ' + (r.brain.model || '') +
       ' — ' + r.brain.reason +
-      (ctx ? ' · ' + ctx.label : '') + (localNotes.length ? ' · '+localNotes.length+' approved local memories' : '') +
+      (settings.useVault ? ' · context: ' + (notes.length - approvedCount) + ' notes' : '') + (approvedCount ? ' · ' + approvedCount + ' approved local memories' : '') +
       (!r.demo ? ' · ' + JarvisIntelligence.formatCost(r.costUsd) : ''));
     history.push({ role: 'assistant', content: r.text });
     history = history.slice(-60); store.set('history', history);
@@ -1272,7 +1273,7 @@ function realtimeInstructions() {
         traits: settings.personality, formalPersona: settings.formalPersona,
         replyLanguage: settings.replyLanguage, greatMen: settings.greatMen, feminine: feminineVoice() })
     : JarvisBrain.systemPromptFor(settings);
-  const notes = settings.useVault && !showcaseState.active ? [...(reflectionAllowed() ? aboutNotes : []), ...JarvisBrain.memoryContext(vaultNotes, 'profile decisions briefing', 9000)] : [];
+  const notes = settings.useVault && !showcaseState.active ? voiceNotes : [];
   const rules = (typeof JarvisIntelligence !== 'undefined')
     ? '\n\n' + JarvisIntelligence.nowLine() + '\n\n' + JarvisIntelligence.STANDING_RULES : '';
   return base + '\n\n' + JarvisUser.promptLine(settings.formalPersona) + '\n\n' + JarvisIdentity.realtimePrompt(settings.formalPersona!==false, feminineVoice()) + '\nDelivery: ' + (feminineVoice()
@@ -1308,7 +1309,7 @@ async function startRealtime(called) {
       }
     }
     await loadVault();
-    await aboutContext();
+    voiceNotes = await cortexNotes('voice', '');
     if (gen !== realtimeGen) return true;
     if (settings.realtimeVoice === false ||
         JarvisBrain.normalizeKeys(settings.keys).keys.openai !== key) {
@@ -2232,12 +2233,11 @@ async function agentTaskBrain(o) {
 }
 async function powerBrainText(prompt, maxTokens, opts) {
   const o = opts || {};
-  const notes = settings.useVault && o.memoryQuery
-    ? JarvisBrain.memoryContext(vaultNotes, o.memoryQuery, 6000) : [];
+  const notes = o.memoryQuery ? await cortexNotes(o.agent ? 'agent' : 'research', o.memoryQuery, o.agent) : [];
   const serious = (typeof JarvisPersonality !== 'undefined' &&
       JarvisPersonality.detectSensitiveTurn)
     ? JarvisPersonality.detectSensitiveTurn(o.leoText || '') : undefined;
-  const r = await (o.agentTask ? agentTaskBrain : approvedRoutedBrain)({ text: prompt, settings,
+  const r = await (o.agent ? agentTaskBrain : approvedRoutedBrain)({ text: prompt, settings,
     history: (o.withHistory ? brainHistory().slice(-6) : [])
       .concat([{ role: 'user', content: prompt }]),
     vaultNotes: notes,
@@ -2664,7 +2664,7 @@ async function executeIntent(intent) {
           const prompt = D.agentPrompt(intent.agent,
             task + (videoNote ? '\n' + videoNote : ''), intent.lang);
           const r = await powerBrainText(prompt, 2048,
-            { memoryQuery: intent.agent + ' ' + task, leoText: task, withHistory: true, agentTask: true,
+            { memoryQuery: task, leoText: task, withHistory: JarvisDispatch.refersBack(task), agent: intent.agent,
               fetchImpl: (url, init) => window.fetch(url, { ...init, signal: abort.signal }) });
           if (!r || r.demo) {
             if (!intent.approved) return keepHere(pt ? 'nenhum cérebro conectado' : 'no brain connected');
@@ -3389,6 +3389,8 @@ ask = async function (text, opts) {
       history.push({ role: 'assistant', content: reply });
       history = history.slice(-60); store.set('history', history);
       return;
+    } else if (li.type === 'cortex') {
+      reply = await leaveHandoff(li.arg, li.lang === 'pt');
     } else if (li.type === 'briefing') {
       await renderBriefingPanel(li.lang);
       reply = li.lang === 'pt' ? 'Briefing aberto, senhor.' : 'Briefing open, Sir.';
@@ -3677,7 +3679,6 @@ async function mountAbout(body,lang){
   if(!reflectionWriteAllowed()){status.textContent=pt?'A gravação de memória está desligada em Settings.':'Memory writing is off in Settings.';return;}
   const lines=k=>fields[k].value.split('\n').map(x=>x.trim()).filter(Boolean),saved=await mnemonicCall('about-save',{training:lines('training'),notes:lines('notes')});
   status.textContent=saved.ok?(pt?'Salvo neste Mac.':'Saved on this Mac.'):(pt?'Não salvo. Use linhas de 4 a 200 letras, até 10 treinos e 20 informações, sem senhas.':'Not saved. Use lines of 4 to 200 characters, up to 10 training items and 20 facts, and no passwords.');
-  if(saved.ok)void aboutContext();
  };
  card.append(save,status);body.append(card);
 }
@@ -5080,10 +5081,10 @@ async function runResearch(topic, lang, opts) {
   setOrb('thinking', pt ? 'A pesquisar…' : 'Researching…');
   try {
     await loadVault();
-    const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, topic) : [];
+    const notes = await cortexNotes('research', topic);
     const r = await approvedRoutedBrain({
       text: topic, settings, task: 'reasoning',
-      history: [...history.slice(-6), { role: 'user', content: JarvisRituals.researchPrompt(topic, lang) }],
+      history: [...brainHistory().slice(-6), { role: 'user', content: JarvisRituals.researchPrompt(topic, lang) }],
       vaultNotes: notes // personality/formal persona via settings, centrally
     });
     if (!r.demo) recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
@@ -5152,10 +5153,10 @@ async function runCouncil(cmd, opts) {
   setOrb('thinking', pt ? 'A reunir o conselho…' : 'Convening the council…');
   try {
     await loadVault();
-    const notes = settings.useVault ? JarvisBrain.memoryContext(vaultNotes, cmd.idea) : [];
+    const notes = await cortexNotes('council', cmd.idea);
     const r = await approvedRoutedBrain({
       text: cmd.idea, settings, task: 'reasoning', maxTokens: 2048, // 3 perspectives + synthesis
-      history: [...history.slice(-6),
+      history: [...brainHistory().slice(-6),
         { role: 'user', content: JarvisCouncil.councilPrompt(cmd.idea, cmd.lang) }],
       vaultNotes: notes // personality/formal persona via settings, centrally
     });

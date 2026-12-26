@@ -28,6 +28,22 @@ ou regra de autorização muda.
 **O que conferir na revisão:** o lançador e a lista de mudanças do Electron 40 a 45. `safeStorage` síncrono ainda funciona no 45, mas sai no 46:
 a próxima troca de versão precisa migrar `credentials.js` e `memory-sealed.js` para a forma assíncrona.
 
+### Em rascunho: v0.49.0, fundação do Cortex (Claude)
+
+Branch `claude/cortex-foundation`, sobre a v0.48.2. O contrato para as telas está em `CORTEX.md`. Nenhuma tela muda.
+
+| Arquivo | O que muda |
+| --- | --- |
+| `cortex/gate.js` | Quem lê o quê; negado por padrão |
+| `cortex/records.js` | Formato, leitura e escrita dos registros técnicos |
+| `main.js`, `preload.js` | `cortex:context`, `cortex:status`, `cortex:handoff` |
+| `renderer/app.js` | Cinco pontos que montavam contexto agora chamam a porta |
+| `renderer/intelligence.js`, `renderer/dispatch.js` | Tamanhos por pedido; comando `Cortex:`; quando a conversa acompanha a tarefa |
+| `sync.js`, `local-profile.js`, `vault-read.js` | Segundo repositório autorizado; notas iguais não são relidas |
+
+**O que conferir na revisão:** se alguma pergunta comum perde contexto útil (`about()` em `cortex/gate.js`), as listas por agente
+(`GRANTS`) e se ainda há um caminho de nota para IA fora da porta.
+
 ### Design integrado — PR #22 (inclui PR #18)
 
 O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado em uma única alteração da main. O ChatGPT assumiu o visual: Neural Constellation (opção C aprovada, mais volumétrica), núcleo espacial em `renderer/neural-core.js` com 1.568 pontos, 28 centros, 3.362 ligações e 650 partículas periféricas; perspectiva, rotação e contração espacial no canvas existente, com qualidade adaptativa: até 29% pelo volume suavizado da voz (ritmo estimado se áudio indisponível), pulso lento de 18–27% enquanto pensa/trabalha, retorno gradual ao repouso. Tema unificado em `renderer/atelier.css` (gelo, grafite e dourado discreto), cenas com transições corrigidas, interrupção de voz pelo botão, ciclo de vida da presença e validação/decodificação da figura local antes de substituir o arquivo de forma atômica. A revisão também verificou a remoção de arquivo inválido e impediu que legendas tardias reapareçam após interrupção. Os 231 testes automáticos passaram; a contração também passou na revisão estática independente. A constelação é visual artístico, não uma leitura do conteúdo da memória. Escopo e análise em `CINEMATIC-DESIGN.md`. A figura aprovada é um arquivo privado escolhido localmente; nenhum material gráfico derivado vai para o repositório. Não altera autorizações, custos, memória ou execução de agentes. Revisão estática independente por agente Senior Dev: PASS após correções. A linha contém a main anterior sem divergência; o fundador autorizou integrar após ser informado de que ainda falta revisão do Claude e teste em Mac Intel. Esses testes continuam pendentes. Não confundir publicação da versão com aceitação no Mac.
@@ -72,6 +88,7 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 | --- | --- | --- |
 | Visual do JARVIS, v0.48.0 | ChatGPT | Na `main` pelo PR #22. Testado pelo fundador no Mac e revisado pelo Claude |
 | v0.48.2, base do app | Claude | Rascunho. Falta o fundador testar no Mac |
+| v0.49.0, fundação do Cortex | Claude | Rascunho, sobre a v0.48.2. Falta a revisão do ChatGPT e o teste no Mac |
 | Protótipo visual do Cortex e do Sentinel | ChatGPT | PR #24, rascunho, isolado em `design/cortex-sentinel/` |
 | Correções da v0.48.1 | Claude | Na `main` pelo PR #23. Falta o fundador abrir no Mac e o ChatGPT conferir |
 | Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. O ChatGPT assumiu a atualização. Os achados 1 e 2 já estão corrigidos na `main` |

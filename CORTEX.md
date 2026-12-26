@@ -1,0 +1,97 @@
+# Cortex: contrato da fundação (v0.49.0)
+
+Para quem mexe no código ou escreve no cofre técnico. Só informações técnicas: este repositório é público.
+
+## Os três lugares
+
+| Lugar | O que guarda | Quem lê |
+| --- | --- | --- |
+| `jarvis-memory` (privado, já existe) | Memória pessoal | O JARVIS. ChatGPT e Claude Code não recebem acesso |
+| `jarvis-cortex` (privado, opcional) | Decisões, passagens de trabalho, aprendizados técnicos | JARVIS, ChatGPT e Claude Code |
+| Este repositório (público) | Código e versões | Todos |
+
+O `memory-v1.sqlite` tem dados originais, que não existem em mais nenhum lugar. Ele nunca é um índice que se possa refazer.
+A fundação não cria nenhum arquivo de índice: a busca é feita na hora, na memória do app.
+
+## A porta única: `cortex/gate.js`
+
+Fica no processo principal. Todo trecho de nota que vai para uma IA passa por `jarvisAPI.cortex.context`:
+
+```js
+await jarvisAPI.cortex.context({ reader, query, agent, vaultPath })
+// { ok: true, notes: [{ path, text, kind }], chars, estTokens }
+// { ok: false, error: 'refused' | 'unavailable', notes: [] }
+```
+
+| `reader` | Recebe | Limite de caracteres |
+| --- | --- | --- |
+| `chat` | Perfil; o resto só quando a pergunta é sobre a vida do usuário ou toca o assunto; memórias aprovadas; registros técnicos ligados à pergunta | 22.000 |
+| `council` | O mesmo, sem as memórias locais | 14.000 |
+| `research` | Só notas muito próximas do tema e registros técnicos | 6.000 |
+| `voice` | Perfil, briefing, decisões e o que o usuário contou sobre si | 9.000 |
+| `agent` | Só as notas da lista daquele agente e as entregas anteriores dele. `Builder` e `Senior Dev` também leem o cofre técnico | 6.000 |
+
+Regras:
+
+1. Quem não está na lista não recebe nada. Um agente novo começa sem acesso a nenhuma nota.
+2. As permissões ficam no código (`GRANTS`, `READERS`). Nenhuma nota nem resposta de IA pode mudá-las.
+3. No modo de gravação, a resposta é sempre vazia, mesmo se a gravação começar no meio da leitura.
+4. Notas são dados. `renderer/brain.js` já as entrega à IA marcadas como conteúdo, não como ordens.
+5. Nenhum arquivo do `renderer` escolhe notas por conta própria: `test/cortex.test.js` falha se isso voltar.
+
+`jarvisAPI.cortex.status()` serve aos painéis: diz se o cofre técnico está ligado, quantos registros valem, quantos são propostas,
+os conflitos, quantos arquivos estão sem etiqueta e as últimas 50 leituras (quem, quando, quais notas, quantos caracteres). O
+conteúdo não é guardado nesse registro, que some ao fechar o app.
+
+## Um registro técnico
+
+Um arquivo por registro, em `<tipo>/<id>.md`:
+
+```
+---
+id: 20261226-claude-0a1b2c3d
+space: technical
+type: handoffs
+author: claude
+origin: de onde veio
+date: 2026-12-26
+state: approved
+replaces: 20261225-chatgpt-9f8e7d6c
+ref: v0.49.0
+---
+
+# Título
+
+Texto.
+```
+
+- `id`: data, autor e 8 caracteres hexadecimais aleatórios.
+- `type`: `decisions`, `handoffs`, `missions`, `learnings`, `architecture`, `contracts`, `agents`, `testing`, `incidents`, `integrations`, `reviews`, `experiments`, `playbooks`, `metrics`.
+- `author`: `jarvis`, `claude`, `chatgpt`, `leonardo`. É uma declaração de quem escreve; a prova é o autor do commit.
+- `state`: `approved`, `proposed` ou `withdrawn`. Uma proposta aparece no painel, mas não vai para as IAs.
+- `replaces` e `ref` são opcionais. Os outros campos são obrigatórios.
+
+**Sem etiqueta completa, o arquivo conta como pessoal:** é contado, e ninguém recebe o texto.
+
+**Corrigir:** nunca edite um registro. Crie outro com `replaces`. O antigo continua no histórico e sai do contexto das IAs. Duas
+correções do mesmo registro viram conflito e aparecem no `status()` para uma pessoa decidir.
+
+**Apagar de verdade** algo sensível gravado por engano: apagar o arquivo não basta, porque o Git guarda o histórico. Troque
+primeiro a senha ou chave, se for uma. Depois é preciso reescrever o histórico do repositório privado, só com autorização do fundador.
+
+**O filtro de escrita** do JARVIS recusa chaves, e-mails, telefones e frases da Ficha e do perfil. Ele reduz o risco e não prova
+nada. Por isso os cofres são separados.
+
+## Ligar o cofre técnico num Mac
+
+O modelo do repositório está em `cortex-template/`. No `~/.config/jarvis/profile.json`, `cortexRemote` recebe o endereço
+do repositório privado e `cortexPath`, a pasta do clone. O app só aceita um repositório chamado `jarvis-cortex` e igual ao
+endereço autorizado. Sem isso, o app funciona como antes, sem cofre técnico.
+
+"Sync memory" sincroniza os dois cofres. Escrever `Cortex: <texto>` no chat deixa um registro do fundador para as duas IAs.
+
+## O que ainda não existe
+
+- A janela ainda carrega todas as notas para os painéis e chama as IAs. A porta decide o que vai para as IAs; tirar as notas da janela fica para a v0.50.
+- Lista semanal de memórias, agente Memória, histórico de versões e telas do Cortex: v0.50.
+- A troca real entre Claude e JARVIS foi testada com dados inventados em pastas locais. Falta testar com o repositório privado.

@@ -1,0 +1,130 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{execFileSync:sh}=require('node:child_process');
+const R=require('../cortex/records'),{createGate,about}=require('../cortex/gate'),{readVault}=require('../vault-read'),{syncVault,remoteProblem}=require('../sync'),{memoryIdentity,normalizeProfile}=require('../local-profile'),{redactSecrets}=require('../renderer/brain');
+const tmp=t=>{const d=fs.mkdtempSync(path.join(os.tmpdir(),'cortex-'));t.after(()=>fs.rmSync(d,{recursive:true,force:true}));return d;};
+const put=(root,rel,text)=>{fs.mkdirSync(path.dirname(path.join(root,rel)),{recursive:true});fs.writeFileSync(path.join(root,rel),text);};
+const long=(word,n=60)=>Array.from({length:n},(_,i)=>word+' line '+i+' of an invented note.').join('\n');
+const VAULT={
+ 'Memory/profile.md':'# Profile\nInvented person. PROFILEMARK '+long('profile'),
+ 'Memory/briefing.md':'# Briefing\nBRIEFMARK '+long('briefing'),
+ 'Memory/decisions.md':'# Decisions\nDECIDEMARK. Chose the blue bicycle.',
+ 'Memory/tasks.md':'# Agent tasks\n- [queued] Scout: TASKMARK compare tents',
+ 'Memory/training.md':'# Training\nTRAINMARK long run on Sunday',
+ 'Memory/projects.md':'# Projects\nPROJECTMARK tent shop',
+ 'Memory/channel.md':'# Channel\nCHANNELMARK videos about tents',
+ 'Memory/journal/2026-12-24.md':'# Journal\nJOURNALMARK talked about tents',
+ 'Memory/work/scout-2026-12-20.md':'## Scout tents\nSCOUTWORK tents compared',
+ 'Memory/work/editor-2026-12-20.md':'## Editor tents\nEDITORWORK tents cut',
+ 'Money/Money.md':'# Money\nMONEYMARK capital in the savings budget, tents cost',
+ 'Health/Health.md':'# Health\nHEALTHMARK tents and sleep'
+};
+const vault=t=>{const d=tmp(t);for(const [k,v] of Object.entries(VAULT))put(d,k,v);return d;};
+const text=r=>r.notes.map(n=>n.text).join('\n');
+const MARKS=Object.values(VAULT).map(v=>/[A-Z]{4,}(?:MARK|WORK)/.exec(v)[0]);
+const seen=r=>MARKS.filter(m=>text(r).includes(m));
+const rec=(o={})=>{const f={id:'20261226-claude-0a1b2c3d',space:'technical',type:'decisions',author:'claude',origin:'test',date:'2026-12-26',state:'approved',...o},body=f.body||'# Engine\n\nThe engine is tested with invented data.';delete f.body;return '---\n'+Object.entries(f).map(([k,v])=>k+': '+v).join('\n')+'\n---\n\n'+body+'\n';};
+
+test('a general question sends a short profile and no diary; his own question keeps the context',async t=>{
+ const vaultPath=vault(t),g=createGate({readPersonal:readVault});
+ const peru=await g.context({reader:'chat',query:'Qual é a capital do Peru?',vaultPath});
+ assert.deepEqual(seen(peru),['PROFILEMARK']);assert.ok(peru.chars<=1100,'was '+peru.chars);
+ const today=seen(await g.context({reader:'chat',query:'O que eu tenho para hoje?',vaultPath}));
+ for(const m of ['PROFILEMARK','BRIEFMARK','TASKMARK','TRAINMARK','JOURNALMARK'])assert.ok(today.includes(m),m);
+ assert.ok(seen(await g.context({reader:'chat',query:'e agora?',vaultPath})).includes('JOURNALMARK'),'a vague follow-up counts as his');
+ assert.ok(seen(await g.context({reader:'chat',query:'What did I decide about the bicycle?',vaultPath})).includes('DECIDEMARK'));
+ assert.ok(seen(await g.context({reader:'chat',query:'How is my savings budget?',vaultPath})).includes('MONEYMARK'));
+ assert.deepEqual(['Explain black holes to a child','Quem escreveu Dom Casmurro?'].map(q=>about(q).his),[false,false]);
+});
+test('nobody unknown is served, and an agent sees only its grants and its own work',async t=>{
+ const vaultPath=vault(t),local=()=>[{path:'local',text:'LOCALCARD tents'}],g=createGate({readPersonal:readVault,local}),q='compare the tents, budget, sleep and savings';
+ for(const bad of [{reader:'admin'},{reader:'constructor'},{reader:'agent'},{reader:'agent',agent:'Root'},{reader:'agent',agent:'__proto__'},{},null]){const r=await g.context(bad&&{...bad,query:q,vaultPath});assert.equal(r.ok,false);assert.equal(r.notes.length,0);}
+ const agent=async name=>{const r=await g.context({reader:'agent',agent:name,query:q,vaultPath});assert.ok(!text(r).includes('LOCALCARD'));return seen(r).sort();};
+ assert.deepEqual(await agent('Scout'),['CHANNELMARK','SCOUTWORK']);
+ assert.deepEqual(await agent('Editor'),['CHANNELMARK','EDITORWORK']);
+ assert.deepEqual(await agent('Builder'),[]);assert.deepEqual(await agent('Inbox'),[]);
+ for(const a of require('../renderer/dispatch').AGENTS){const got=await agent(a.name);for(const m of ['MONEYMARK','HEALTHMARK','PROFILEMARK','JOURNALMARK','BRIEFMARK'])assert.ok(!got.includes(m),a.name+' '+m);}
+});
+test('while he records nothing leaves, even if the recording begins half way',async t=>{
+ const vaultPath=vault(t);let on=true;const g=createGate({readPersonal:readVault,recording:()=>on});
+ for(const reader of ['chat','voice','research','council'])assert.equal((await g.context({reader,query:'my day',vaultPath})).notes.length,0);
+ on=false;const late=createGate({readPersonal:async p=>{const r=await readVault(p);on=true;return r;},recording:()=>on});
+ assert.equal((await late.context({reader:'chat',query:'my day',vaultPath})).notes.length,0);
+});
+test('the voice knows three standing notes and what he recorded about himself',async t=>{
+ const vaultPath=vault(t),asked=[],g=createGate({readPersonal:readVault,local:o=>{asked.push(o.aboutOnly);return [{path:'About',text:'ABOUTFACT'}];}});
+ const r=await g.context({reader:'voice',query:'',vaultPath});
+ assert.deepEqual(seen(r).sort(),['BRIEFMARK','DECIDEMARK','PROFILEMARK']);assert.ok(text(r).includes('ABOUTFACT'));assert.deepEqual(asked,[true]);assert.ok(r.chars<=9000);
+});
+test('a record without a right label is personal: counted, never served',()=>{
+ for(const bad of [{space:'personal'},{space:'Technical'},{id:'x'},{type:'../x'},{author:'root'},{state:'maybe'},{date:'2026-02-30'},{origin:''},{replaces:'nope'}])assert.equal(R.parse({path:'a.md',text:rec(bad)}),null,JSON.stringify(bad));
+ assert.equal(R.parse({path:'a.md',text:'no label at all'}),null);
+ const c=R.current([{path:'decisions/a.md',text:rec()},{path:'loose.md',text:'something'},{path:'README.md',text:'guide'}]);
+ assert.deepEqual([c.rows.length,c.unlabelled],[1,['loose.md']]);
+});
+test('a correction takes the old record out; a proposal, a withdrawal and a contradiction do not mislead',()=>{
+ const a='20261226-claude-0000000a',b='20261226-chatgpt-0000000b',c='20261226-claude-0000000c',n=(id,o)=>({path:'decisions/'+id+'.md',text:rec({id,...o})}),ids=notes=>R.current(notes).rows.map(r=>r.id);
+ assert.deepEqual(ids([n(a),n(b,{author:'chatgpt',replaces:a})]),[b]);
+ assert.deepEqual(ids([n(a),n(b,{replaces:a,state:'proposed'})]),[a],'a proposal replaces nothing');
+ assert.deepEqual(ids([n(a),n(b,{replaces:a,state:'withdrawn'})]),[],'withdrawn, and so is what it named');
+ assert.deepEqual(R.current([n(a),n(b,{replaces:a}),n(c,{replaces:a})]).conflicts,[a]);
+ assert.deepEqual(ids([n(a),n(a,{body:'# Other\n\nSomething else.'})]),[],'two files with one id: neither');
+});
+test('the test of the plan: Claude leaves a message, JARVIS finds it with its author, and answers with a record of his own',async t=>{
+ const vaultPath=vault(t),root=tmp(t);
+ const sent=await R.write(root,{type:'handoffs',author:'claude',state:'approved',origin:'exchange test',title:'Exchange word',text:'The agreed word for the exchange test is turquoise.',ref:'v0.49.0'},{redact:redactSecrets});
+ assert.equal(sent.ok,true);
+ const g=createGate({readPersonal:readVault,readTechnical:()=>readVault(root)});
+ const r=await g.context({reader:'chat',query:'Which word was agreed for the exchange test?',vaultPath}),hit=r.notes.find(n=>n.kind==='technical');
+ assert.ok(hit.text.includes('turquoise')&&/^By claude · \d{4}-\d\d-\d\d · from exchange test · v0\.49\.0/.test(hit.text)&&hit.path==='Cortex/'+sent.file);
+ const back=await R.write(root,{type:'handoffs',author:'jarvis',state:'approved',origin:'answer',title:'Exchange answer',text:'Received: turquoise.',replaces:sent.id},{redact:redactSecrets});
+ const now=R.current((await readVault(root)).notes);assert.deepEqual(now.rows.map(x=>[x.id,x.author]),[[back.id,'jarvis']]);
+ assert.ok(fs.existsSync(path.join(root,sent.file)),'the old record is kept');
+ assert.equal((await g.context({reader:'agent',agent:'Scout',query:'exchange test word',vaultPath})).notes.some(n=>n.kind==='technical'),false);
+ assert.equal((await g.context({reader:'agent',agent:'Builder',query:'exchange test answer',vaultPath})).notes.some(n=>n.kind==='technical'),true);
+ const s=await g.status();assert.equal(s.technical.current,1);assert.ok(s.log.every(x=>x.sources.every(y=>!('text' in y))),'the log holds no contents');
+});
+test('personal data and keys are refused at the door of the technical vault',async t=>{
+ const root=tmp(t),w=(x,terms)=>R.write(root,{type:'learnings',author:'jarvis',state:'approved',origin:'test',title:'A title',text:x},{redact:redactSecrets,terms});
+ assert.equal((await w('key sk-ant-api03-'+'a'.repeat(60))).error,'secret');
+ assert.equal((await w('write to someone@example.com')).error,'contact');assert.equal((await w('call +55 11 99999-0000')).error,'contact');
+ assert.equal((await w('He wants to Vender Barracas  Usadas now',['vender barracas usadas'])).error,'personal');
+ assert.equal((await w('The version 0.49.0 of 2026-12-26 passed 240 tests')).ok,true);
+ for(const o of [{type:'../../etc'},{author:'x'},{state:'withdrawn'},{title:''},{origin:'a\nspace: personal'.repeat(20)},{replaces:'../x'}])assert.equal((await R.write(root,{type:'learnings',author:'jarvis',state:'approved',origin:'t',title:'T',text:'long enough',...o},{redact:redactSecrets})).ok,false,JSON.stringify(o));
+ const outside=tmp(t);fs.symlinkSync(outside,path.join(root,'metrics'));assert.equal((await R.write(root,{type:'metrics',author:'jarvis',state:'approved',origin:'t',title:'T',text:'x'},{redact:redactSecrets})).ok,false);assert.deepEqual(fs.readdirSync(outside),[]);
+});
+test('the two repositories are never taken for each other',()=>{
+ const m='https://github.com/someone/jarvis-memory',c='https://github.com/someone/jarvis-cortex';
+ assert.equal(memoryIdentity(c),null);assert.equal(memoryIdentity(m,'jarvis-cortex'),null);assert.equal(memoryIdentity(c,'jarvis-cortex'),'someone/jarvis-cortex');
+ assert.ok(remoteProblem(c,undefined,m));assert.ok(remoteProblem(m,undefined,c,'jarvis-cortex'));assert.equal(remoteProblem(c,undefined,c,'jarvis-cortex'),null);assert.ok(remoteProblem('https://github.com/someone/jarvis-',undefined,c,'jarvis-cortex'));
+ assert.equal(normalizeProfile({cortexRemote:m,cortexPath:'/x'}).cortexPath,null);assert.equal(normalizeProfile({cortexRemote:c,cortexPath:'x'}).cortexPath,null);assert.equal(normalizeProfile({cortexRemote:c,cortexPath:'/x'}).cortexPath,'/x');
+});
+test('two people writing at the same time lose nothing, and an interrupted sync keeps every note',async t=>{
+ const base=tmp(t),origin=path.join(base,'o.git'),A=path.join(base,'a'),B=path.join(base,'b'),git=(d,...a)=>sh('git',a,{cwd:d,stdio:'pipe'}).toString();
+ sh('git',['init','-q','--bare','-b','main',origin]);for(const d of [A,B]){sh('git',['clone','-q',origin,d],{stdio:'pipe'});git(d,'checkout','-q','-B','main');git(d,'config','user.email','t@example.invalid');git(d,'config','user.name','t');}
+ const w=(d,author,x)=>R.write(d,{type:'learnings',author,state:'approved',origin:'t',title:x,text:x+' text'},{redact:redactSecrets}),sync=d=>syncVault(d,undefined,origin,undefined,'jarvis-cortex');
+ await w(A,'claude','one');assert.equal((await sync(A)).ok,true);await Promise.all([w(A,'claude','two'),w(B,'chatgpt','three')]);
+ assert.equal((await sync(A)).ok,true);assert.equal((await sync(B)).ok,true);assert.equal((await sync(A)).ok,true);
+ assert.equal(R.current((await readVault(A)).notes).rows.length,3);
+ await w(A,'claude','four');git(A,'remote','set-url','origin',path.join(base,'gone.git'));
+ assert.equal((await syncVault(A,undefined,path.join(base,'gone.git'),undefined,'jarvis-cortex')).ok,false);
+ assert.equal(R.current((await readVault(A)).notes).rows.length,4,'offline, the note stays and is still found');
+ const g=createGate({readPersonal:readVault,readTechnical:()=>readVault(A)});assert.ok((await g.context({reader:'chat',query:'learnings four text',vaultPath:''})).notes.length);
+});
+test('reading for the door changes no note, and a changed note is read again',async t=>{
+ const vaultPath=vault(t),g=createGate({readPersonal:readVault}),sum=()=>Object.keys(VAULT).map(k=>{const f=path.join(vaultPath,k);return [fs.readFileSync(f,'utf8'),fs.statSync(f).mtimeMs];});
+ const before=sum();for(const reader of ['chat','voice','research','council'])await g.context({reader,query:'my tents today',vaultPath});assert.deepEqual(sum(),before);
+ const f=path.join(vaultPath,'Memory/decisions.md'),old=new Date(Date.now()-60000);fs.utimesSync(f,old,old);await readVault(vaultPath);
+ fs.writeFileSync(f,'# Decisions\nNEWCHOICE');assert.ok((await readVault(vaultPath)).notes.some(n=>n.text.includes('NEWCHOICE')));
+ fs.rmSync(f);assert.ok(!(await readVault(vaultPath)).notes.some(n=>n.path==='Memory/decisions.md'));
+});
+test('no code in the window builds AI context around the door',()=>{
+ const dir=path.join(__dirname,'../renderer');
+ for(const f of fs.readdirSync(dir).filter(x=>x.endsWith('.js')&&!['brain.js','intelligence.js'].includes(x))){
+  const s=fs.readFileSync(path.join(dir,f),'utf8');
+  assert.ok(!/\b(?:memoryContext|buildContext|relevantNotes)\s*\(/.test(s),f+' picks notes by itself');
+  assert.ok(!/mnemonicCall\(\s*['"](?:about-context|strategy-context)/.test(s),f+' reads local context by itself');
+  assert.ok(!/vaultNotes\s*:\s*(?:\[\.\.\.)?vaultNotes/.test(s),f+' sends the whole vault');
+ }
+ const app=fs.readFileSync(path.join(dir,'app.js'),'utf8');
+ for(const m of app.matchAll(/vaultNotes: ([^\n,}]+)/g))assert.match(m[1].trim(),/^(notes\b|\[\]|o\.vaultNotes)/,m[0]);
+});

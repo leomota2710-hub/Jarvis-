@@ -5,9 +5,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const PROFILE_PATH = path.join(os.homedir(), '.config', 'jarvis', 'profile.json');
-function memoryIdentity(url) {
-  const match = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([A-Za-z0-9-]+)\/jarvis-memory(?:\.git)?\/?$/i.exec(String(url||''));
-  return match && match[0] === url ? match[1].toLowerCase() + '/jarvis-memory' : null;
+// The personal vault is jarvis-memory; the technical one is jarvis-cortex. Neither
+// name is ever accepted in the place of the other.
+function memoryIdentity(url, repo='jarvis-memory') {
+  const match = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([A-Za-z0-9-]+)\/(jarvis-memory|jarvis-cortex)(?:\.git)?\/?$/i.exec(String(url||''));
+  return match && match[0] === url && match[2].toLowerCase() === repo ? match[1].toLowerCase() + '/' + repo : null;
 }
 // A short human name only: letters, spaces, apostrophes, dots and hyphens.
 function validName(value) {
@@ -23,7 +25,7 @@ function macFirstName(run=require('node:child_process').execFileSync, platform=p
   } catch { return null; }
 }
 function normalizeProfile(raw) {
-  const out = {weather:null,scheduledJobs:[],legacyGoals:[],missionLabels:{},memoryRemote:null,userName:null};
+  const out = {weather:null,scheduledJobs:[],legacyGoals:[],missionLabels:{},memoryRemote:null,cortexRemote:null,cortexPath:null,userName:null};
   if (validName(raw?.userName)) out.userName=raw.userName.trim();
   const w = raw?.weather;
   if (typeof w?.name === 'string' && w.name.trim() && w.name.length <= 80 &&
@@ -44,6 +46,7 @@ function normalizeProfile(raw) {
   if(Array.isArray(raw?.legacyGoals))out.legacyGoals=raw.legacyGoals.filter(x=>typeof x==='string'&&x.trim()&&x.length<=100).slice(0,30);
   for(const id of ["mountain","ironman"]) {const label=raw?.missionLabels?.[id];if(typeof label==="string"&&label.trim()&&label.length<=80)out.missionLabels[id]=label.trim();}
   if(memoryIdentity(raw?.memoryRemote))out.memoryRemote=raw.memoryRemote;
+  if(memoryIdentity(raw?.cortexRemote,'jarvis-cortex')&&typeof raw.cortexPath==='string'&&path.isAbsolute(raw.cortexPath)&&raw.cortexPath.length<=1000){out.cortexRemote=raw.cortexRemote;out.cortexPath=raw.cortexPath;}
   return out;
 }
 function readLocalProfile(file=PROFILE_PATH) {
