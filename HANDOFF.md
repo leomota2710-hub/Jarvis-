@@ -35,6 +35,8 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.42.0,
 
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
+| Editor de vídeo, v0.45.0 | Claude | PR #19, em teste. Só acrescenta uma tela e um item no menu |
+| Visual do JARVIS, a partir do PR #18 (v0.44.x) | ChatGPT | Em andamento |
 | Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` v0.43.0 e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
 | Fase 1: contexto do negócio na Ficha, agente Argos, playbooks do Roteirista e do Editor (v0.46.0) | Claude | PR #20, rascunho, pronto para o teste do fundador. **Não está na `main`** |
 | Revisão da v0.43.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |

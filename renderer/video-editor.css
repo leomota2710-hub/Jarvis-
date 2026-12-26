@@ -1,0 +1,52 @@
+/* The Editor's desk. Uses the app's own colours and buttons. */
+.videoDesk{font-size:14px;line-height:1.5}
+.videoDesk img{display:block;border-radius:12px;background:var(--deep)}
+.veLead{margin:0 0 16px;font-size:16px;color:var(--soft);max-width:62ch}
+.veDim{color:var(--muted)}
+.veNote{margin:0 0 14px;color:var(--ember)}
+.veRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.veLabel{display:block;font-weight:600}
+.veScript,.veTitle,.veSet select{width:100%;margin-top:6px;padding:10px 12px;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:10px;font:inherit;font-weight:400}
+.veScript{resize:vertical;line-height:1.55}
+.veRow .veTitle{flex:1 1 180px;width:auto;margin:0}
+.veSet select{width:auto;padding:6px 10px}
+.veCols{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:32px;align-items:start}
+.veSide{position:sticky;top:0}
+.veLine{padding:14px 0;border-top:1px solid var(--line)}
+.veLine:first-of-type{margin-top:16px}
+.veLine.off .veWords{opacity:.45;text-decoration:line-through}
+.veHead{display:flex;gap:12px;align-items:baseline}
+.veHead input[type=checkbox]{flex:none;accent-color:var(--accent)}
+.veWords{margin:0;font-size:17px;line-height:1.7}
+.veWord{padding:0 2px;border-radius:5px}
+.veWord:hover{background:var(--veil)}
+.veWord.key{color:#ffcc33;font-weight:700}
+.veWord.cut{color:var(--muted);text-decoration:line-through}
+.veCue{display:flex;gap:14px;margin:10px 0 4px 26px;padding:12px 14px;border-radius:12px;background:var(--surface)}
+.veCue>div{flex:1;min-width:0}
+.veCue p{margin:2px 0;overflow-wrap:anywhere}
+.veCue>img{width:64px;height:80px;object-fit:cover;flex:none}
+.veGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:8px 0}
+.veGrid img{width:100%;height:120px;object-fit:cover}
+.vePick{border-radius:12px;text-align:left}
+.vePick:hover img,.vePick:focus-visible img{outline:2px solid var(--accent)}
+.vePick:disabled{opacity:.5}
+.veList .vePick{display:block;width:100%;padding:8px 10px;overflow-wrap:anywhere}
+.veList .vePick:hover{background:var(--veil)}
+.veLook img{width:100%;aspect-ratio:9/16;object-fit:cover}
+.veLook img[hidden]{display:none}
+.veLook input{width:100%;accent-color:var(--accent)}
+.veChecks{margin:18px 0;padding:0;list-style:none}
+.veChecks li{position:relative;padding:4px 0 4px 22px;overflow-wrap:anywhere}
+.veChecks li::before{position:absolute;left:0;content:"✓";color:var(--pine)}
+.veChecks li.warn::before{content:"!";left:4px;color:var(--accent);font-weight:700}
+.veChecks li.stop::before{content:"✕";color:var(--ember)}
+.veChecks span{color:var(--soft)}
+.veSet{display:flex;flex-direction:column;gap:6px;margin:16px 0}
+.veSet p{margin:0;overflow-wrap:anywhere}
+.veDone{display:flex;gap:24px;align-items:center;margin-bottom:28px;padding:20px;border-radius:16px;background:var(--surface)}
+.veDone img{width:126px;height:224px;object-fit:cover;flex:none}
+.veDone h3{margin:0;font-size:24px}
+.veWork{max-width:460px}
+.veWork progress{display:block;width:100%;height:6px;margin:14px 0;accent-color:var(--accent)}
+@media(max-width:1080px){.veCols{grid-template-columns:minmax(0,1fr) 220px;gap:20px}}

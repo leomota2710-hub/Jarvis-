@@ -9,7 +9,7 @@
   const B = load('JarvisIntentBrain', './intentbrain.js');
   const R = load('JarvisReminders', './reminders.js');
 
-  const PANELS = ['news', 'briefing', 'calendar', 'health', 'memory', 'agents', 'projects', 'weather', 'deliveries', 'settings', 'home'];
+  const PANELS = ['news', 'briefing', 'calendar', 'health', 'memory', 'agents', 'projects', 'weather', 'deliveries', 'video', 'settings', 'home'];
   const fold = s => I.fold(s).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
   const list = s => new Set(s.split(' '));
 
@@ -93,7 +93,7 @@
   // ---------- the model's reading ----------
   // action name -> what its fields mean. The model sees exactly this list.
   const ACTIONS = {
-    open_panel: 'what = one of: ' + PANELS.join(', ') + '. Use home to close a panel. deliveries = finished work of the agents',
+    open_panel: 'what = one of: ' + PANELS.join(', ') + '. Use home to close a panel. deliveries = finished work of the agents, video = the video editor, to edit a video he filmed',
     show_news: 'headlines; what = topic, or empty',
     explain_story: 'explain a headline from the list; what = its position as digits, or words from it',
     open_article: 'open the original article of a headline in the browser; what = position as digits, or words from it',

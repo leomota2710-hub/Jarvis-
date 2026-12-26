@@ -20,6 +20,7 @@ ficam no Mac do fundador e em um repositório privado separado.
 | Interface | `renderer/app.js`, `renderer/index.html` | Chat, painéis e orquestração |
 | Aparência | `renderer/styles.css` (cores em variáveis), `renderer/command-center.css`, `renderer/space.js`, `renderer/awaken.js`, `renderer/horizon.js`, `renderer/neural-void.js` | Paleta, tela inicial, abertura do dia e núcleo do JARVIS. Dourado (`--gold`) só para o JARVIS |
 | Health e Legacy | `renderer/garmin.js`, `renderer/healthcharts.js`, `renderer/health-ui.js`, `renderer/strategy-ui.js` | Leituras da Garmin, gráficos e metas |
+| Editor de vídeo | `video/` (ver o `README.md` de lá), `renderer/video-editor.js` | Da gravação e do roteiro ao Reel pronto, tudo neste Mac |
 | Provedores de IA | `renderer/brain.js`, `renderer/intelligence.js` | Modelos, roteamento, contexto e custos |
 | Personalidade | `renderer/personality.js`, `renderer/username.js` | Tom, idioma e nome do usuário |
 | Entender pedidos | `renderer/intents.js`, `renderer/understand.js`, `renderer/intentbrain.js` | Comandos fixos, leitura local e leitura pelo sentido, com ações validadas |

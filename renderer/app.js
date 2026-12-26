@@ -3181,7 +3181,7 @@ async function openSection(panel, opts) {
       (w && Number.isFinite(w.tempC) ? (pt ? ' Agora: ' : ' Right now: ') + Math.round(w.tempC) + ' °C.' : ''), opts);
   }
   const open = { briefing: () => renderBriefingPanel(lang), calendar: () => renderCalendarPanel(lang), memory: () => renderMemoryPanel(lang),
-    agents: () => runAgents(lang, { quiet: true, panel: true }), projects: () => renderProjectsPanel(lang), deliveries: () => openDeliveries(lang),
+    agents: () => runAgents(lang, { quiet: true, panel: true }), projects: () => renderProjectsPanel(lang), deliveries: () => openDeliveries(lang), video: () => window.JarvisVideo.open(),
     settings: () => $('#settingsBtn').click(), home: () => { closePanel(); setCommandView('home'); } };
   await open[panel]();
   return tell(panel === 'home' ? (pt ? 'Pronto' + sirWord() + '.' : 'Done' + sirWord() + '.') : (pt ? 'Aberto' + sirWord() + '.' : 'Open' + sirWord() + '.'), opts);
@@ -3255,6 +3255,7 @@ ask = async function (text, opts) {
     }
   }
   if (await JarvisScenes.command(text, opts)) return;
+  if (await window.JarvisVideo?.command?.(text, opts)) return;
   const askedLang = applyLanguageRequest(text);
   if (askedLang) {
     const formal = settings.formalPersona !== false;
@@ -4632,6 +4633,8 @@ async function runOrder(o,lang,terms={}){
   return {ok:r.ok,line:r.ok?(pt?'Agentes pausados'+sir+'. Entregas e fila preservadas; retome em Settings. Consultas enviadas podem ser cobradas.':'Agents paused'+sir+'. Deliveries and queue preserved; resume in Settings. Sent requests may be billed.'):(pt?'Não consegui persistir a pausa. Feche o aplicativo.':'Could not persist the pause. Quit the app.')};
  }
  if(o.type==='deliveries'){void openDeliveries(lang);return {ok:true,line:pt?'Aqui estão as entregas'+sir+'.':'Here are the deliveries'+sir+'.'};}
+ // Cutting a video is work for the Editor's own desk, not for a paid mission.
+ if(o.type==='order'&&o.to==='editor'&&window.JarvisVideo?.open&&JarvisVideo.detect(o.goal)){await JarvisVideo.open();return {ok:true,line:JarvisVideo.line(false)};}
  if(o.type==='answer'){void answerQuestion(o.better);return {ok:true,line:''};}
  if(o.type==='status'){
   const r=await mnemonicCall('core-list');if(!r.ok)return {ok:false,line:pt?'A memória local não abriu.':'Local memory did not open.'};
