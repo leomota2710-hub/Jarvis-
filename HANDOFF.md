@@ -2,6 +2,14 @@
 
 Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
 
+## PR #27 — Briefing diário (proposta isolada, 26/12/2026)
+
+ChatGPT, a pedido do fundador: reformulação da composição local do briefing e das instruções da voz em tempo real. Base fixada na main v0.48.2 (571c112), sem incrementar a versão nem alterar a linha de produção. Clima, até cinco notícias de diferentes fontes/mesas (contexto curto do RSS, quando disponível), agenda, Gmail, lembretes, Garmin, projetos/agentes e sugestão de prioridade com base em registros. Sexta e domingo têm sugestões locais de revisão semanal, sem acesso financeiro ou execução de tarefas. Dados salvos, sem data e indisponíveis são indicados; detalhes completos retornados pelas integrações continuam no painel. Showcase e horário de silêncio preservados.
+
+Arquivos: `renderer/daybrief.js`, `renderer/dashboard-ui.js`, `renderer/voice-tools.js`, `test/daybrief.test.js`, `test/briefing-refinement.test.js`. Não toca `renderer/app.js`, main/preload, integrações, Cortex/Sentinel, permissões, custos, cofre ou dados locais. O texto local mantém trechos RSS no idioma original; a voz em tempo real é instruída a traduzi-los fielmente com a sessão existente, sem ferramentas pagas adicionais. Não oferece cotações de mercado nem cobertura geográfica não sustentada pelos feeds. Ver `BRIEFING-REFINEMENT.md`.
+
+Validação: 249/249 testes npm em snapshot v0.48.2; 11/11 focados após correções recomendadas pelo Senior Dev (PASS independente). Ainda não houve teste no Mac nem com contas/fontes reais; validar nesses cenários. O PR é rascunho: não integrar sem autorização do fundador; reconciliar HANDOFF/CHANGELOG com PRs #24/#26 (documentação compartilhada).
+
 ## Onde estamos (26/12/2026): comece por aqui
 
 **`main` é a v0.48.2**, a base do app com o Electron 45 (PR #25). Para voltar à v0.48.1, use a branch `backup/v0.48.1`

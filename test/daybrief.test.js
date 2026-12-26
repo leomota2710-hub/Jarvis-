@@ -14,19 +14,19 @@ const full={now,lang:'en',formal:true,watchtower:W,
  about:{training:['strength training','running'],notes:[]},first:true,sarcasm:4,
  news:{fetchedAt:now,items:[{title:'Markets rise after central bank decision',source:'BBC Business'},{title:'Central bank decision lifts markets',source:'CNN'},{title:'New telescope finds distant planet',source:'BBC World'},{title:'Is this the end?',source:'Fox News'}]}};
 const day=B.compose(full),part=id=>day.sections.find(s=>s.id===id);
-assert.deepEqual(day.sections.map(s=>s.id),['inbox','reminders','agenda','health','news','weather','projects','agents','commitments']);
-assert.match(day.text,/^[^\n]*Sir[^\n]* Today is Thursday,? 24 December\.\n2 important emails\. From Example Clinic: Appointment moved/);
+assert.deepEqual(day.sections.map(s=>s.id),['weather','news','agenda','inbox','reminders','health','projects','agents','commitments','priority']);
+assert.match(day.text,/^[^\n]*Sir[^\n]* Today is Thursday,? 24 December\.\nExample City: 8 degrees/);
 assert.deepEqual(part('agenda').lines,['09:30 · Team call','14:00 · Dentist']);
 assert.deepEqual(part('reminders').lines,['Pay rent · Was due 07:00','15:00 · Call the bank']);
 assert.match(part('weather').say,/8 degrees, light rain, with a high of 11 and a 70% chance of rain/);
 assert.match(part('projects').lines[0],/Example Mountain · next step: Book guide · 0\/1 steps/);
 assert.match(part('inbox').lines.at(-1),/^4 other unread/);
-assert.match(part('agents').say,/Waiting for your review, Scout: Compare tents\. Finished in the last 24 hours, Mission: Plan the launch\./);assert.doesNotMatch(part('agents').say,/Old one/);
+assert.match(part('agents').say,/waiting for your review: 1; finished in the last 24 hours: 1/);assert.doesNotMatch(part('agents').say,/Old one/);
 assert.match(part('health').lines.join(),/Body Battery 78.*7h12.*HRV 62 ms \(23\/12\).*18\.4 km of running and 2 strength sessions.*a run of 8\.2 km, yesterday.*Train as planned/);
 assert.match(part('health').say,/Last session: a run of 8\.2 km, yesterday\. Recovery supports training today\./);
 assert.equal(part('news').stories.length,3,'one event told twice counts once');
 assert.match(part('commitments').say,/from your note of 23 December: Send invoice/);
-assert.match(day.text,/Pay rent[\s\S]*Team call[\s\S]*Markets rise/);
+assert.match(day.text,/Markets rise[\s\S]*Team call[\s\S]*Pay rent/);
 // Portuguese
 const pt=B.compose({...full,lang:'pt'});assert.match(pt.text,/^[^\n]*senhor[^\n]* Hoje é quinta-feira/);assert.match(pt.text,/chuva fraca/);assert.match(pt.text,/18,4 km de corrida e 2 treinos de musculação/);assert.doesNotMatch(pt.text,/undefined|null|NaN/);
 // Nothing connected: every part says so, nothing is invented or spoken as fact.
@@ -37,10 +37,10 @@ assert.doesNotMatch(empty.text,/undefined|null|NaN/);
 const saved=B.compose({...full,note:Rit.parseBriefingNote('Updated: 2026-12-20\n## Weather\n- Sunny'),weather:{configured:false}}).sections.find(s=>s.id==='weather');
 assert.equal(saved.state,'saved');assert.match(saved.say,/note of 20 December: Sunny/);assert.ok(saved.why);
 // Old readings are dated; yesterday's sleep is not called today's.
-assert.match(B.compose({...full,weather:{...full.weather,now:{...full.weather.now,fetchedAt:at(3)}}}).text,/as of 03:00/);
+assert.match(B.compose({...full,weather:{...full.weather,now:{...full.weather.now,fetchedAt:at(3)}}}).text,/as of .*03:00/);
 assert.doesNotMatch(B.compose({...full,health:{...full.health,series:{sleep:[{date:'2026-12-22',seconds:25920}]}}}).text,/minutes of sleep/);
 // On camera: public parts only.
-const cam=B.compose({...full,publicOnly:true});assert.deepEqual(cam.sections.map(s=>s.id),['news','weather']);assert.doesNotMatch(cam.text,/rent|Dentist|Battery|Mountain|Clinic|Scout|strength/);
+const cam=B.compose({...full,publicOnly:true});assert.deepEqual(cam.sections.map(s=>s.id),['weather','news']);assert.doesNotMatch(cam.text,/rent|Dentist|Battery|Mountain|Clinic|Scout|strength/);
 // The hour sets the opening; only a first briefing may guess he overslept.
 const V2=require('../renderer/briefvoice'),noon=new Date(2026,11,24,12,5).getTime(),deep=new Date(2026,11,24,2,10).getTime();
 assert.deepEqual([2,5,8,11,12,16,21].map(h=>V2.band(h,true)),['night','dawn','morning','late','noon','afternoon','evening']);
@@ -56,8 +56,8 @@ for(const calm of [{...full,sarcasm:0},{...full,health:{...full.health,pain:true
 // Projects: deadline, blocker, and none left out in silence.
 const g=(id,title,more)=>({id,title,priority:2,due:'',status:'active',blocker:'',lastProgress:'2026-12-20',milestones:[],...more});
 const many=B.compose({...full,goals:[g('1','Alpha',{due:'2027-01-03'}),g('2','Beta',{blocker:'waiting for parts'}),g('3','Gamma'),g('4','Delta')]}).sections.find(s=>s.id==='projects');
-assert.match(many.say,/4 projects under way.*Beta: blocked: waiting for parts\. Alpha: 10 days to go\. Gamma and Delta have no next step yet\./);
-assert.match(B.compose({...full,core:{agents:[1,2],jobs:[],missions:[]}}).sections.find(s=>s.id==='agents').say,/no work in the last 24 hours/);
+assert.match(many.say,/4 projects under way.*1 with blockers\. Beta: blocked: waiting for parts\./);
+assert.match(B.compose({...full,core:{agents:[1,2],jobs:[],missions:[]}}).sections.find(s=>s.id==='agents').say,/no work recorded in the last 24 hours/);
 assert.match(B.compose({...full,mail:{ok:false,error:'login'}}).sections.find(s=>s.id==='inbox').lines[0],/refused the sign-in/);
 // The day changes at four in the morning.
 assert.equal(B.dayKey(at(3,59)),'2026-12-23');assert.equal(B.dayKey(at(4)),'2026-12-24');

@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## Em proposta — PR #27 (26/12/2026, sem release)
+
+- Briefing com ordem editorial, notícias diversas e breve contexto fornecido pelo RSS, dados de clima/agenda/Gmail/Garmin, resumo de projetos/agentes e uma prioridade sugerida; revisão de orçamento na sexta e planejamento no domingo, sem dados financeiros novos.
+- Texto e painel mais concisos, com fonte, data e rótulos claros para leituras salvas/indisponíveis; preserva o modo de demonstração e a leitura reduzida na madrugada.
+- Voz em tempo real recebe instruções para relatar no idioma do usuário, sem inventar contextos nem chamar ferramentas pagas extras. O briefing local conserva o idioma original de títulos e descrições dos feeds.
+- 249/249 testes automáticos; 11/11 focados e Senior Dev PASS. Validação real no Mac pendente. Não altera main, infraestrutura de agência, memória ou integrações.
+
 ## v0.48.2 — 26/12/2026
 
 Na `main` pelo PR #25, com autorização do fundador, que testou no Mac.

@@ -22,7 +22,7 @@
     for(const part of opts.day.sections){
       const card=e('section','dashCard briefCard brief-'+part.id),top=e('div','dashCardHead');
       top.append(e('h3','',part.title));if(opts.go[part.id])top.append(button(l('Abrir','Open'),opts.go[part.id]));card.append(top);
-      if(part.id==='news'&&part.stories?.length)part.stories.forEach(n=>{const row=button('',()=>opts.story(n),'briefStory');row.append(e('span','',n.title),e('small','',n.source));card.append(row);});
+      if(part.id==='news'&&part.stories?.length)part.stories.forEach(n=>{const row=button('',()=>opts.story(n),'briefStory');row.append(e('span','',textSafe(n.title)));if(n.briefingContext)row.append(e('p','',textSafe(n.briefingContext)));row.append(e('small','',textSafe(n.source+(n.briefingDate?' · '+n.briefingDate:''))));card.append(row);});
       else if(part.state==='missing')card.append(e('p','dashEmpty',textSafe(part.lines[0])));
       else card.append(detailsList(part.lines,5));
       if(part.why)card.append(e('p','dashMeta',textSafe(part.why)));
@@ -35,7 +35,7 @@
     if(saved.length){const d=e('details','dashCard dashDetails');d.append(e('summary','',l('Nota do cofre completa','Full vault note')));for(const [id,title] of saved)d.append(e('h3','',title),detailsList(note[id]));body.append(d);}
     const imp=b.sections.find(s=>s.id==='improvements');
     if(imp?.lines.length){const d=e('details','dashCard dashDetails');d.append(e('summary','',l('Melhorias do JARVIS','JARVIS improvements')+' · '+imp.lines.length));d.append(detailsList(imp.lines,2));body.append(d);}
-    body.append(e('p','dashMeta',l('Tudo é consultado na hora, sem IA. Do e-mail, só remetente e assunto. Pendências vêm de Memory/briefing.md.','Everything is read live, with no AI. From email, only sender and subject. Commitments come from Memory/briefing.md.')));
+    body.append(e('p','dashMeta',l('O briefing local não usa IA paga. Notícias incluem contexto do feed quando disponível; data e fonte identificam dados salvos. E-mail: só remetente e assunto.','The local briefing uses no paid AI. News includes feed context when available; dates and sources identify saved data. Email: sender and subject only.')));
   }
   function memory(body,opts) {
     const pt=opts.lang==='pt',l=(a,z)=>pt?a:z;
