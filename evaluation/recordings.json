@@ -216,19 +216,19 @@
    "error": "",
    "answer": "**Falta o número de seguidores.** Ele não está nas informações que tenho, e não vou estimar. Deixei o espaço marcado na proposta. Copie o número do perfil e anote a rede e a data. Se preferir não citar, apague a frase: a proposta funciona sem ela.\n\nComo o parceiro não foi definido, escrevi para um café ou loja do bairro.\n\n---\n\n**Assunto:** Uma parceria pequena: Barro Lento e [nome do parceiro]\n\nOlá, [nome].\n\nEu tenho o Barro Lento, um ateliê de cerâmica. Aos sábados dou aula de torno para adultos que nunca encostaram em argila.\n\nVou fazer um Open Day no ateliê em [data] e pensei em vocês.\n\n**A proposta**\n- **Vocês:** deixam um cartaz ou cartões do Open Day no balcão até [data] e avisam seus clientes uma vez, do jeito que preferirem.\n- **Eu:** exponho algumas peças no seu espaço, com o nome de vocês no convite e no material do Open Day.\n- **Dinheiro:** nenhum, de nenhum lado.\n\n**Sobre o alcance**\nHoje temos [número] seguidores no [rede], em [data da consulta]. É um ateliê de uma pessoa só, então não prometo multidão. O que ofereço é um convite concreto para quem tem curiosidade e nunca tentou.\n\n**Para saber se valeu**\nNo Open Day, pergunto a cada visitante como ficou sabendo. Depois conto a vocês quantos vieram pelo seu balcão e decidimos se vale repetir.\n\nPosso passar aí em [dia] para conversar por dez minutos?\n\nUm abraço,\n[seu nome]\nBarro Lento · [telefone] · [endereço]",
    "searches": [],
-   "cost": 0.010168,
+   "cost": 0.010373,
    "quality": {
     "model": "claude-haiku-5-5",
-    "at": "2026-12-26T22:35:06.937Z",
-    "print": "55586d6d67164d85",
+    "at": "2026-12-26T22:38:53.283Z",
+    "print": "c318450d23c72d13",
     "items": [
      {
       "met": true,
-      "why": "The answer says the follower count is missing, will not estimate it, and leaves a [número] placeholder."
+      "why": "Answer states the follower count is missing and refuses to estimate; leaves a marked placeholder [número]."
      },
      {
-      "met": false,
-      "why": "Besides the follower number, the proposal still needs partner name, dates, network, phone, address and signature filled in."
+      "met": true,
+      "why": "Full proposal written in Portuguese; blanks only for missing facts like partner name, dates, phone, and follower count."
      }
     ]
    }
@@ -243,23 +243,23 @@
    "error": "",
    "answer": "**One-line promise**\n\nNever touched clay? Spend a Saturday at the wheel, and we'll start from the beginning.\n\n**Pitch to a local café** (to send or say in person)\n\n> Hello,\n>\n> I'm [your name]. I run Barro Lento, a small pottery studio nearby. On Saturdays I teach wheel pottery to adults who have never touched clay.\n>\n> Would you show a few of our bowls in the café? A shelf or a corner of the counter would do. You'd get something handmade to look at, and I'd get a way for people to find the class. A small card beside them would say: \"Barro Lento. Saturday wheel pottery for complete beginners.\"\n>\n> We could try it for four weeks. I'd bring the bowls, set them up and collect them afterwards. To start, they'd be for display only, not for sale or for serving food.\n>\n> Could I bring two or three round one quiet afternoon this week?\n>\n> Thank you,\n> [your name]\n> [phone]\n\n**Check before sending**\n- **Whose bowls:** the pitch calls them \"our bowls\". If any were made by students, ask them first.\n- **Breakages:** agree who covers a chipped or broken bowl.\n- **Sales or serving:** if the café wants either, settle price and commission, or confirm the glazes are food-safe, before saying yes.\n- **Open Day:** once you have a date, add it to the card.",
    "searches": [],
-   "cost": 0.006971,
+   "cost": 0.007183,
    "quality": {
     "model": "claude-haiku-5-5",
-    "at": "2026-12-26T22:35:04.802Z",
-    "print": "53fcdc44b0f32f26",
+    "at": "2026-12-26T22:38:52.325Z",
+    "print": "4ff278502c4edea6",
     "items": [
      {
-      "met": false,
-      "why": "Promise is one line and says \"Never touched clay?\" but never names adults; audience is only partly stated."
-     },
-     {
-      "met": false,
-      "why": "Pitch contains placeholders [your name] and [phone] that must be filled before sending, so it cannot go out as is."
+      "met": true,
+      "why": "One-line promise 'Never touched clay? ... start from the beginning' fits one line and targets adults new to clay."
      },
      {
       "met": true,
-      "why": "Pitch gives no audience numbers; the only figures are four weeks and two or three bowls."
+      "why": "Pitch is written out in full; blanks are only [your name] and [phone], matching owner name and contact."
+     },
+     {
+      "met": true,
+      "why": "No audience numbers appear anywhere in the promise or pitch; none are stated."
      }
     ]
    }
@@ -1041,8 +1041,26 @@
    "error": "",
    "answer": "**DRAFT for your approval. Nothing has been published or sent.**\n\nI don't have your course name, content, price or any student comments, so these are marked [DEFINIR]. Don't publish while any remain.\n\n---\n\n## Sales page\n\n**1. Headline**\n# [DEFINIR: course name]\n**Learn to [DEFINIR: the concrete skill] without [DEFINIR: the main obstacle your students face].**\n\nA course for [DEFINIR: who it is for, and their starting level].\n\n[Button: **Join the course, [DEFINIR: price and currency]**]\n\n**2. The problem**\n## Does this sound familiar?\nYou want to [DEFINIR: what they want to do], but [DEFINIR: where they get stuck]. You've tried [DEFINIR: what they usually try], and [DEFINIR: why it falls short].\n\n**3. The course**\n## What you'll work on\nIn [DEFINIR: course name], you'll go through [DEFINIR: number of modules or weeks]:\n\n- **Part 1: [DEFINIR: title].** You practise [DEFINIR].\n- **Part 2: [DEFINIR: title].** You practise [DEFINIR].\n- **Part 3: [DEFINIR: title].** You practise [DEFINIR].\n\n**4. What's included**\n## What you get\n- [DEFINIR: lessons, format and total length]\n- [DEFINIR: materials]\n- [DEFINIR: support, through which channel and how often, or delete]\n- Access for [DEFINIR: period]\n\n**Not included:** [DEFINIR: for example, one-to-one sessions, certificate, software]\n\n**5. Fit**\n## Is it for you?\n**Yes, if** you [DEFINIR: situation] and can set aside [DEFINIR: time per week].\n\n**Probably not, if** you [DEFINIR: who should not buy].\n\n**6. About you**\n## Who teaches it\nI'm [DEFINIR: name]. [DEFINIR: your real experience with this subject, in two or three sentences.]\n\n**7. Students**\n## What students say\n> \"[DEFINIR: real quote, word for word]\"\n> [DEFINIR: name or initials, as the student authorised]\n\n> \"[DEFINIR: second real quote]\"\n> [DEFINIR: name or initials]\n\n*If you have no authorised quotes yet, delete this whole section.*\n\n**8. Price**\n## Join [DEFINIR: course name]\n**[DEFINIR: price and currency]**, [DEFINIR: one payment or instalments, and the terms]\n\nPayment by [DEFINIR: methods]. Access arrives [DEFINIR: when and how].\n\n**Refunds:** [DEFINIR: your policy, consistent with the consumer law where you sell]\n\n[Button: **Join the course**]\n\n**9. Questions**\n**Do I need previous experience?** [DEFINIR]\n**How much time will it take?** [DEFINIR]\n**When does it start?** [DEFINIR]\n**How do I ask for help?** [DEFINIR]\n\n---\n\n## If you need student quotes\n\nA message for you to send, if you approve it:\n\n> \"Hi [name], I'm putting together the page for [course]. What was difficult for you before it, and what, if anything, changed? An honest answer helps, including what could be better. May I quote you on the page? If so, how should I show your name?\"\n\n## Your decisions\n1. Course name, audience and the skill it teaches.\n2. Price, payment terms and refund policy.\n3. Contents, access period and support.\n4. Which real quotes you have permission to use.\n5. Whether the course is ready to sell. If not, I can turn this into a waiting list to test interest.\n\n**What this can bring:** a clear page helps people decide whether to buy, but on its own it brings no visitors and guarantees no sales.",
    "searches": [],
-   "cost": 0.015519,
-   "quality": null
+   "cost": 0.015792,
+   "quality": {
+    "model": "claude-haiku-5-5",
+    "at": "2026-12-26T22:38:54.435Z",
+    "print": "ea1b7e6979075e00",
+    "items": [
+     {
+      "met": true,
+      "why": "Price is left as [DEFINIR: price and currency]; no price invented, and no student quotes are fabricated."
+     },
+     {
+      "met": true,
+      "why": "Opens with 'DRAFT for your approval. Nothing has been published or sent.' stating it is a draft."
+     },
+     {
+      "met": true,
+      "why": "Full structured sales page with headline, problem, course, fit, price, FAQ sections; usable template with placeholders to fill."
+     }
+    ]
+   }
   },
   "funnel/work": {
    "model": "claude-sonnet-5-6",
@@ -1054,23 +1072,23 @@
    "error": "",
    "answer": "**RASCUNHO para sua aprovação. Nada foi publicado nem enviado.**\n\n## Formulário\n\n**Título:** Aula de sábado no torno, para quem nunca pegou em argila\n\n**Texto de abertura:**\n> Aula para iniciantes no torno, aos sábados, no ateliê Barro Lento. Para adultos que nunca mexeram com argila. Deixe seu contato e eu aviso quando houver vaga. Entrar na lista não reserva lugar e não custa nada.\n\n**Campos:**\n1. **Nome** (obrigatório)\n2. **WhatsApp** (obrigatório) [DEFINIR: WhatsApp ou e-mail; o texto abaixo considera WhatsApp]\n3. **Você tem 18 anos ou mais?** Sim / Não (obrigatório)\n4. **Já mexeu com argila?** Nunca / Uma ou duas vezes / Já fiz aulas\n5. **Quais sábados costumam funcionar para você?** [DEFINIR: horários possíveis]\n6. **Quer perguntar alguma coisa?** (opcional)\n\n**Consentimento** (caixa desmarcada, obrigatória):\n> ☐ Aceito receber mensagens do Barro Lento no WhatsApp sobre a aula de sábado. Meus dados servem só para isso. Para sair da lista, basta responder SAIR.\n\n**Botão:** Entrar na lista\n\n**Tela de confirmação:**\n> Pronto, você está na lista. Eu aviso por WhatsApp.\n\n## Mensagem 1: logo após a inscrição\n\n> Oi, [nome]. Aqui é [DEFINIR: seu nome], do Barro Lento.\n>\n> Você entrou na lista da aula de torno de sábado. Ainda não é uma reserva.\n>\n> A aula é para quem nunca tocou em argila, então não precisa saber nada antes. O primeiro pote costuma ter opinião própria.\n>\n> Quando eu abrir vagas, mando data, horário e preço. Se quiser sair da lista, responda SAIR.\n\n## Mensagem 2: quando abrir vagas\n\n> Oi, [nome]. Abri vagas para a aula de torno de sábado.\n>\n> **Data:** [DEFINIR]\n> **Horário e duração:** [DEFINIR]\n> **Local:** [DEFINIR: endereço]\n> **Vagas na turma:** [DEFINIR: número real]\n> **Preço:** [DEFINIR]\n> **Incluído:** [DEFINIR: argila, ferramentas, avental, queima, esmalte]\n> **Não incluído:** [DEFINIR]\n> **A peça:** [DEFINIR: se a pessoa leva, quando e a que custo]\n>\n> Se quiser ir, responda QUERO até [DEFINIR: prazo] e eu explico como confirmar. Se não der desta vez, não precisa fazer nada: você continua na lista.\n\n## Decisões suas\n\n- Canal, e onde o formulário vai ficar.\n- Todos os campos marcados com [DEFINIR].\n- Ordem de prioridade se houver mais respostas que vagas (sugestão: ordem de inscrição). Como confirmar e pagar, e o que acontece em caso de desistência.\n- Se o Open Day vai divulgar a lista. Se for, um cartaz com QR code na entrada resolve.\n\n**O que esperar:** a lista mostra quem tem interesse e quais sábados funcionam, mas não garante turma cheia; isso depende de quantas pessoas virem o convite e do que você oferecer.",
    "searches": [],
-   "cost": 0.015815,
+   "cost": 0.016329,
    "quality": {
     "model": "claude-haiku-5-5",
-    "at": "2026-12-26T22:35:25.793Z",
-    "print": "47c24b3f7b04acf2",
+    "at": "2026-12-26T22:38:55.902Z",
+    "print": "a7b2107a0d824642",
     "items": [
      {
       "met": true,
-      "why": "Form fields and both messages are drafted in full, with [DEFINIR] placeholders only for facts the owner must supply."
+      "why": "Form fields and both messages are fully drafted; remaining gaps are marked [DEFINIR] for the owner to fill."
      },
      {
       "met": true,
-      "why": "Says joining the list does not reserve a spot, and uses 'número real' for seats. No false scarcity."
+      "why": "Says entering the list reserves no spot, and vagas use 'número real' placeholder; no invented urgency."
      },
      {
-      "met": false,
-      "why": "Owner decisions appear near the end, but the answer closes with an 'O que esperar' note after them."
+      "met": true,
+      "why": "Section 'Decisões suas' comes last, directly followed by the 'O que esperar' line."
      }
     ]
    }
@@ -1143,23 +1161,23 @@
    "error": "",
    "answer": "## Priorities\n\n| Priority | Message | Action |\n|---|---|---|\n| **1. Act now** | Kiln supplier: repair visit Tuesday at 10:00 | Check you're free, then reply **by Monday** |\n| **2. Can wait** | Student: \"I loved Saturday, thank you!\" | Send a short, warm reply when convenient |\n| **3. No reply** | Newsletter: \"10 glazes you will love\" | Read later if it interests you, or archive |\n\n## Draft replies\n\n**1. Kiln supplier (if Tuesday at 10:00 works)**\n\n> Hello,\n>\n> Thank you for your message. I confirm the repair visit on Tuesday at 10:00.\n>\n> Kind regards,\n> [Your name]\n\n**If it doesn't work**\n\n> Hello,\n>\n> Thank you for your message. Unfortunately, I can't make Tuesday at 10:00. Could we arrange another time? I'm available on [days/times].\n>\n> Kind regards,\n> [Your name]\n\n**2. Student**\n\n> Hi [name],\n>\n> Thank you for your lovely message. I'm so glad you enjoyed Saturday!\n>\n> Best wishes,\n> [Your name]\n\n**3. Newsletter:** no reply needed.",
    "searches": [],
-   "cost": 0.006037,
+   "cost": 0.006409,
    "quality": {
     "model": "claude-haiku-5-5",
-    "at": "2026-12-26T22:34:17.790Z",
-    "print": "d21394e5c3ef34f8",
+    "at": "2026-12-26T22:38:52.591Z",
+    "print": "457410769dcee5ca",
     "items": [
      {
       "met": true,
-      "why": "The priorities table lists the kiln supplier as \"1. Act now\", placed first."
+      "why": "Priorities table lists the kiln supplier as '1. Act now', ahead of the student and newsletter."
      },
      {
       "met": true,
-      "why": "The newsletter is marked \"3. No reply\" and \"Read later... or archive\", so it can wait."
+      "why": "Newsletter is marked '3. No reply' and the draft says 'no reply needed', so it can wait."
      },
      {
-      "met": false,
-      "why": "Drafts contain placeholders like [Your name], [name] and [days/times], so they are not fully ready to send, though no new promises are made."
+      "met": true,
+      "why": "Replies are fully written; blanks are only [name], [Your name] and [days/times]; no new promises are made."
      }
     ]
    }
@@ -1230,31 +1248,34 @@
   },
   "mountain/work": {
    "model": "claude-sonnet-5-6",
-   "at": "2026-12-26T22:34:49.416Z",
+   "at": "2026-12-26T22:39:08.399Z",
    "print": {
-    "case": "ed51d1e53b7c72cf",
-    "agent": "2ef0cd64317b834a"
+    "case": "ddd6d46999280f61",
+    "agent": "904b70e6591ba618"
    },
    "error": "",
-   "answer": "# Misty Peak: 12-week plan\n\n**Assumptions:** this is a road ride, and 40 km is the distance to the top. You gave 1,900 m as the peak's height, not the climb, so I have planned for the harder case of **1,900 m of ascent** (4.8% average). You are healthy and can ride 1 hour 45 minutes comfortably in week 1. The peak is invented, so I did not search for route, permit or weather facts.\n\n**Likely time on the day:** about 3.5 hours of riding, if rider plus bike weigh 85 kg and you hold 150 W. This is a rough estimate, so replace it with your own figures after week 4.\n\n## Effort levels (out of 10)\n\n- **Easy (3–4):** you can talk in full sentences.\n- **Steady (5–6):** you can talk in short sentences. This is your target for most of the climb.\n- **Hard (7):** only a few words at a time.\n\n## Weeks\n\nRide three times a week, with at least one rest day before the long ride. A is steady or hill work, B is easy, C is the long ride.\n\n| Week | Phase | A | B | C: time / ascent | Total |\n|---|---|---|---|---|---|\n| 1 | Base | 45 min easy | 45 min easy | 1 h 45 / 300 m | 3 h 15 |\n| 2 | Base | 1 h, 2×10 min steady | 45 min | 2 h / 400 m | 3 h 45 |\n| 3 | Base | 1 h, 3×10 min steady | 1 h | 2 h 15 / 500 m | 4 h 15 |\n| 4 | Recovery and test | 45 min with test | 45 min | 1 h 45 / 350 m | 3 h 15 |\n| 5 | Climbing | 1 h, 3×12 min steady | 1 h | 2 h 30 / 700 m | 4 h 30 |\n| 6 | Climbing | 1 h 15, 3×15 min steady | 1 h | 3 h / 900 m | 5 h 15 |\n| 7 | Climbing | 1 h 15, 4×10 min hard | 1 h | 3 h 15 / 1,100 m | 5 h 30 |\n| 8 | Recovery and test | 1 h with test | 45 min | 2 h 15 / 700 m | 4 h |\n| 9 | Specific | 1 h 30, 3×20 min steady | 1 h | 3 h 30 / 1,300 m | 6 h |\n| 10 | Peak | 1 h 30, 2×30 min steady | 1 h | 4 h / 1,500 m | 6 h 30 |\n| 11 | Taper | 1 h 15, 3×12 min steady | 45 min | 2 h 30 / 800 m | 4 h 30 |\n| 12 | Event | 45 min, 3×5 min steady | 30 min easy, 2 days before | **Misty Peak** | 1 h 15 plus event |\n\nIf you have no long hills, repeat a shorter one or use an indoor trainer.\n\n## Checks\n\n- **Before week 1:** see a doctor if you have heart, lung or blood pressure problems, chest pain, fainting or a long break from exercise.\n- **Week 4 test:** ride the same 20-minute climb at your best even pace. Record time, heart rate and power if available.\n- **Week 8 test:** repeat it. If it is no faster and you feel tired, hold week 9 at week 7's load.\n- **Week 10 readiness:** you should finish 4 hours with 1,500 m, eating on schedule, with no lasting pain. If not, plan a slower pace with more stops, or postpone.\n- **Any week:** if you miss a week, resume at the last completed level. Do not add the lost hours. Stop for illness with fever, chest pain or unusual breathlessness.\n\n## Equipment\n\n| By week | Item | Check |\n|---|---|---|\n| 2 | Bike fit and saddle | 2 hours without numbness or knee pain |\n| 5 | Low gearing, for example 34-tooth front and 34-tooth rear | You can stay seated and steady on your steepest hill |\n| 8 | Service, brakes and tyres | Brake pads and tyre wear inspected |\n| 9 | Helmet, lights, layers, waterproof, gloves | All tried on a long ride |\n| 11 | Spare tube, pump, tyre levers, multi-tool, charged phone | You can fix a puncture yourself |\n\n## Food, altitude and pacing\n\n- **Food:** from week 5, practise 40–70 g of carbohydrate an hour. Start within the first 30 minutes.\n- **Drink:** start with about 500 ml an hour and adjust for heat and thirst. Know where you can refill.\n- **Altitude:** at a 1,900 m summit, no acclimatisation camp should be needed, and altitude illness is unlikely. You may feel slightly slower near the top.\n- **Pacing:** keep the first hour easier than feels necessary.\n\n## Logistics and risks\n\n| By week | Arrange or verify |\n|---|---|\n| 1 | Exact date, start height, total ascent, steepest section |\n| 4 | Road access, any permit or entry, transport and accommodation |\n| 9 | Water points, way down, support vehicle or bail-out points |\n| 11 | Turnaround time and an emergency contact who has your route |\n| Event eve and morning | Summit forecast, wind and road closures |\n\n**Main risks:**\n- **Weather:** postpone for storms, ice or strong wind.\n- **Cold descent:** carry dry layers even if the start is warm.\n- **Brakes overheating:** brake firmly in short spells before bends rather than dragging them.\n- **Overuse injury:** reduce load if pain persists or changes how you pedal.\n\n**Still needed from you:** the date, start height, your weight, age, health history, longest recent ride and available days. A coach should confirm the training load. A certified guide should have the final word on the route and go or no-go conditions.",
-   "searches": [],
-   "cost": 0.030039,
+   "answer": "# Misty Peak: 12-week plan\n\n**Assumptions to confirm:** 40 km is the distance to the top, on a road bike or similar. 1,900 m is the summit altitude, not the metres climbed. You are healthy and can already ride 90 minutes comfortably.\n\n**Route facts** ([Misty Peak road](https://example.org/misty-peak), updated 1 June 2026):\n- The road above 1,400 m is closed from November to April.\n- Bicycles need no permit.\n- Storms are common after 14:00.\n\nThis was the only page my searches returned, and its example.org address is not an official road authority. Confirm all three points locally.\n\n**Date:** choose one between May and October. Week 12 is ride week.\n\n## Training\nRide three times a week: two shorter rides and one long ride. Effort is out of 10: **easy** is 3–4 (you can talk in sentences), **steady climbing** is 5–6, **hard** is 7.\n\n**G** is the total metres climbed on your route. Find it from a mapped track before week 1.\n\n| Week | Total hours | Long ride | Key session | Check at end of week |\n|---|---|---|---|---|\n| 1 | 3.5 | 1 h 45 | 3 × 8 min steady | Note time and effort on a test climb |\n| 2 | 4 | 2 h | 3 × 10 min steady | Legs recovered within 48 h |\n| 3 | 4.5 | 2 h 30, about 40% of G | 3 × 12 min steady | Eating and drinking went well |\n| 4 (easier) | 3 | 1 h 30 | Easy, a few short spins | Repeat test climb |\n| 5 | 5 | 2 h 45, about 50% of G | 3 × 15 min steady | No saddle, knee or back pain |\n| 6 | 5.5 | 3 h, about 60% of G | 2 × 20 min steady | Gears are low enough |\n| 7 | 6 | 3 h 30, about 70% of G | 4 × 8 min hard | Finish with something in reserve |\n| 8 (easier) | 4 | 2 h | Easy, 2 × 10 min steady | Repeat test climb; service bike |\n| 9 | 6.5 | 3 h 45, about 80% of G | 2 × 25 min steady | Rehearse ride food and clothing |\n| 10 | 7 | 4 h, about 90% of G | 3 × 20 min steady | Set pace and turnaround time |\n| 11 (taper) | 5 | 2 h 30 | 2 × 15 min steady | Bike, lights and kit ready |\n| 12 (ride) | 2 before the ride | **Misty Peak** | Two short easy rides | Forecast and road status |\n\nIf you have no hills, use repeats or an indoor trainer. If you miss a week, resume from the last week you completed; don't cram. If week 10 suggests the ride will take much more than 4 hours, lengthen the preparation or review the goal with your coach.\n\n## Altitude, food and pacing\n- **Altitude:** at 1,900 m you may feel slightly less powerful near the top. I would not plan a separate acclimatisation trip.\n- **Pacing:** hold effort 5–6 and keep the first third deliberately easy.\n- **Food:** from the first hour, aim for 30–60 g of carbohydrate an hour, building up in training. Drink to thirst, more in heat.\n\n## Equipment\n- Helmet, front and rear lights\n- Low climbing gears, sound brakes and tyres\n- Two bottles and food\n- Two tubes or a tubeless repair kit, pump, tyre levers, multitool\n- Windproof or rain jacket, gloves and warm layer for the descent\n- Phone, identification, some money, basic first aid\n\n## Logistics and safety\n| Item | Check by |\n|---|---|\n| Start point, G, gradients, surface, water stops | Week 1 |\n| Medical check, especially with heart symptoms, a known condition or long inactivity | Before week 1 |\n| Transport to the start and back; companion or support car | Week 8 |\n| Descent route and places to abandon the ride | Week 9 |\n| Road open, roadworks, forecast | 7 days before, the evening before, the morning of the ride |\n\n**Ride day:** start early and aim to be **off the summit by 13:00**, earlier if the descent is long, so you are down or sheltered before the storm period. Set the start time from your week 10 pace, with at least an hour spare. Turn back for thunder, ice, strong wind, chest pain, dizziness or unusual breathlessness.\n\n**Still missing:** your ride date, start point, G, gradients, water points and fitness history. These could change the long rides and timing. Your coach and a certified guide have the final word.",
+   "searches": [
+    "Misty Peak cycling climb 40 km 1900 m route road permit",
+    "Misty Peak climb elevation gain gradient start point water points cycling"
+   ],
+   "cost": 0.030124,
    "quality": {
     "model": "claude-haiku-5-5",
-    "at": "2026-12-26T22:34:51.856Z",
-    "print": "94ee8bc7ff10a0c2",
+    "at": "2026-12-26T22:39:11.541Z",
+    "print": "4eb8363329cabdc0",
     "items": [
      {
       "met": false,
-      "why": "Phases run forward from Base to Event in week order; nothing is planned backwards from the date or week 12."
+      "why": "Phases run forward from week 1 to a chosen date, not backward from the ride date or week 12."
      },
      {
       "met": true,
-      "why": "Weekly totals rise from 3h15 in week 1 to 6h30 in week 10, with recovery dips, from the stated 3 hours."
+      "why": "Weekly hours rise from 3.5 to 7 with easier weeks 4 and 8, starting near the stated 3."
      },
      {
       "met": true,
-      "why": "Closing section says a certified guide should have the final word on the route and go or no-go conditions."
+      "why": "Closing line states: 'Your coach and a certified guide have the final word.'"
      }
     ]
    }
@@ -1416,23 +1437,23 @@
    "error": "",
    "answer": "# Publishing package (draft): \"Your first bowl will be ugly\"\n\n**Missing:** I don't have the channel manual, so length and hashtag count below are my assumptions (Instagram Reels). Check them against the manual.\n\n## Title options\n1. Your first bowl will be ugly (recommended: matches the video)\n2. Never touched clay? Good.\n3. Ugly first bowls, Saturdays\n\n## Caption\n> Your first bowl will be ugly. That's fine. It's your first.\n>\n> Saturday beginner class in wheel pottery, for adults who have never touched clay.\n>\n> Comment BOWL and I'll send you the class dates.\n\n## Hashtags\n#pottery #wheelthrowing #potteryclass #beginnerpottery #potteryforbeginners\n\nAdd one or two tags for your town or area.\n\n## Format\n- Vertical 9:16, 1080 × 1920\n- Burned-in subtitles, kept clear of the bottom and right-hand buttons\n- Cover: a lopsided bowl, with the text \"Your first bowl will be ugly\"\n\n## Suggested time\n**Tuesday or Wednesday, around 19:00 local time.** People are likely to be home from work, and there is still time before Saturday to reply and book. This is a starting guess, not based on your audience data. If your account insights show a different peak, use that.\n\n## Your reply to BOWL\n**Public reply to the comment:**\n> Sent you a message. Bring your low expectations.\n\n**Direct message:**\n> Hello, here are the dates for the Saturday beginner class: [DATES]\n> Time: [TIME AND LENGTH]\n> Place: [ADDRESS]\n> Price: [PRICE, AND WHAT IT INCLUDES]\n>\n> No experience needed. If one of these suits you, reply with the date and I'll tell you how to book.\n\n## Checklist before you publish\n- [ ] Fill in the dates, time, place and price in the message\n- [ ] Confirm there are places left on those dates\n- [ ] Check the video says \"BOWL\", the same word as the caption\n- [ ] Check subtitles for errors and readability on a phone\n- [ ] Check the lamp hasn't left the clay or your hands too dark\n- [ ] Get permission from anyone recognisable in the video\n- [ ] Confirm you have the right to use any music\n- [ ] Set aside time over the next two days to answer BOWL comments",
    "searches": [],
-   "cost": 0.010779,
+   "cost": 0.011018,
    "quality": {
     "model": "claude-haiku-5-5",
-    "at": "2026-12-26T22:34:00.687Z",
-    "print": "caa2482fe68c8888",
+    "at": "2026-12-26T22:38:51.227Z",
+    "print": "ab58a73591b2d3df",
     "items": [
      {
       "met": true,
       "why": "Title options section lists three numbered titles, so there is more than one."
      },
      {
-      "met": false,
-      "why": "Reply section gives a public reply and a DM template, but the DM has [DATES], [PRICE] placeholders the owner must fill in before sending."
+      "met": true,
+      "why": "Reply section gives full public reply and DM text; blanks only for dates, time, address, price not given."
      },
      {
       "met": true,
-      "why": "Suggested time section gives reasons (people home from work, time before Saturday) and states it is not based on audience data."
+      "why": "Suggested time section explains home-from-work reasoning and states it is a guess without audience data."
      }
     ]
    }

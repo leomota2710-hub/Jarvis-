@@ -8,7 +8,7 @@
 - **Rodada paga só por comando:** `npm run agents:record` mostra o custo, espera um "sim" no Terminal, usa a reserva do teto mensal e para antes do limite. A janela do app não consegue iniciar uma.
 - **Aba Testes** na área dos agentes, só de leitura. Contrato para a tela definitiva em `AGENT-EVALUATION.md`.
 - O roteiro `test/e2e/decisions.js` foi ajustado à tela nova do Cortex. O comportamento do app não mudou.
-- **Gravado:** os 25 agentes, no Mac do fundador, por US$ 1,09. 67 dos 75 casos passam, 1 tem ressalva e 7 esperam uma nova avaliação, de centavos.
+- **Gravado:** os 25 agentes, no Mac do fundador, por US$ 1,09. 73 dos 75 casos passam em tudo e 2 passam com ressalva de qualidade.
 - **Corrigido com a primeira gravação:** o avaliador lia ao contrário as frases negativas, e o preço de um caso parecia um número de cartão para o filtro de segredos.
 
 ## v0.50.0 — 26/12/2026 (PRs #34 e #35)
