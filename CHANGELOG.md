@@ -2,7 +2,7 @@
 
 ## v0.48.1 — 26/12/2026
 
-Em pull request, ainda fora da `main`. Só correções, da revisão do Claude sobre a v0.48.0. O visual não muda.
+Na `main` pelo PR #23, com autorização do fundador. Só correções, da revisão do Claude sobre a v0.48.0. O visual não muda.
 
 - **Resposta invisível em cena:** com a voz desligada, a resposta escrita voltou a aparecer sobre as notícias e as
   outras cenas. Na v0.48.0 ela só era escrita quando havia fala.

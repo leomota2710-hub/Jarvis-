@@ -4,6 +4,9 @@ Só informações técnicas próprias para um repositório público. A entrega m
 
 ## Onde estamos (26/12/2026): comece por aqui
 
+**`main` é a v0.48.1**, com as correções da revisão (PR #23) sobre a v0.48.0. Para desfazer só as correções, volte ao
+commit `93642d8`.
+
 **v0.48.0 — Neural Constellation**, integração autorizada pelo fundador no PR #22, que inclui o PR #18.
 A `main` é a única linha de produção. A v0.47.0 foi preservada antes da integração na branch
 `backup/v0.47.0-before-neural-20261226`, commit `047d5d64fc792796d5d7ea860dc1a929f2539524`.
@@ -17,7 +20,7 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 
 | Versão | Conteúdo | PR |
 | --- | --- | --- |
-| v0.48.1 | Correções da revisão da v0.48.0, sem mudar o visual | rascunho, fora da `main` |
+| v0.48.1 | Correções da revisão da v0.48.0, sem mudar o visual | #23 |
 | v0.48.0 | Neural Constellation, humanoide local, cenas e tema unificado | #22 (inclui #18) |
 | v0.47.0 | Linha de vídeos com uma aprovação só no fim, números reais, Community e Funnel | #21 (inclui #19 e #20) |
 | v0.46.0 | Contexto do negócio na Ficha, Argos e playbooks do canal | #20, dentro do #21 |
@@ -52,7 +55,7 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
 | Visual do JARVIS, v0.48.0 | ChatGPT | Na `main` pelo PR #22. Testado pelo fundador no Mac e revisado pelo Claude |
-| Correções da v0.48.1 | Claude | PR de rascunho, espera a autorização do fundador |
+| Correções da v0.48.1 | Claude | Na `main` pelo PR #23. Falta o fundador abrir no Mac e o ChatGPT conferir |
 | Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` atual e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
 | Fase 3: agente Memória, missões agendadas e avaliação por agente | Claude | Não começou; espera o teste da v0.47.0 |
 | Revisão da v0.43.0 e da v0.45.0 à v0.47.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
@@ -77,8 +80,8 @@ continue esse PR. O PR #18 (novo visual e cenas) foi incluído no PR #22; não i
 
 ## Revisão da v0.48.0 pelo Claude (26/12/2026), com correções na v0.48.1
 
-Comparação da v0.47.0 (`047d5d6`) com a `main` (`93642d8`). As correções estão num PR de rascunho, fora da `main`
-até o fundador autorizar. O desenho é do ChatGPT e não foi alterado.
+Comparação da v0.47.0 (`047d5d6`) com a `main` (`93642d8`). As correções entraram na `main` pelo PR #23, com
+autorização do fundador. O desenho é do ChatGPT e não foi alterado.
 
 ### Resultado
 
