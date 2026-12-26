@@ -1,0 +1,3 @@
+# Briefing: relevance before volume
+
+Spoken briefing targets 60–90 seconds in normal use, not a mandatory length. Keep complete source details in the dashboard. Speak concise weather, up to three meaningful news headlines without RSS excerpts, Garmin, upcoming agenda and important reminders/email, and project/agent issues only when attention is warranted. No retrospective inventory, arbitrary goal selection, stale notes or duplicate suggestions. Preserve source uncertainty, privacy and existing call budget. English and Portuguese remain supported. Synthetic validation; real Mac acceptance pending.

@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## v0.49.6 — 26/12/2026 (PR #31)
+
+- Briefing spoken relevance-first: até três manchetes relevantes sem extratos RSS, Garmin e agenda futura; e-mails e lembretes importantes.
+- Projetos/agentes apenas quando requerem atenção. Sem repetir metas, ler notas antigas ou acrescentar a reflexão à fala. Painel completo preservado; voz ao vivo recebe a mesma edição local.
+- Mantidas as correções de calendário/Sentinel da v0.49.5, as autorizações e o orçamento de API. 304/304 testes automatizados; aceitação no Mac pendente.
+
 ## v0.49.5 — 26/12/2026 (revisão do Claude sobre a v0.49.4)
 
 - **Google Calendar:** os limites da v0.49.4 cortavam compromissos em calendários comuns. Com 150 aniversários anuais ou três séries longas antes

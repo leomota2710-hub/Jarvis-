@@ -3996,8 +3996,7 @@ async function briefingForVoice() {
   voiceRead = voiceRead || 'headlines';
   voiceStories = built.day.stories;
   return { ok: true, opened: 'briefing panel', opening: built.day.intro, closing: built.day.closing, small_hours: built.day.night,
-    report: built.day.sections.map(s => ({ part: s.title, status: s.state, source: s.source,
-      details: s.lines.slice(0, 6).map(x => JarvisBrain.redactSecrets(x)) })) };
+    spoken_text: built.day.text };
 }
 
 async function renderTopicPanel(topic, lang) {
@@ -4219,19 +4218,9 @@ async function runBriefing(lang, opts) {
     if (!showcaseState.active) hudSection(body, ident.labelConfirmed, [ident.confirmed]);
     paintDay(body, built, lang);
   }
-  let spokenBriefing = built.day.body;
-  if(!opts?.auto&&!built.publicOnly&&reflectionAllowed()&&!built.day.night){
-    try{
-      const review=await reflectionModel(JarvisReflection.yesterday());
-      const priority=review&&reflectionAllowed()?JarvisReflection.label(review.snapshot.priorities[0],lang):'';
-      if(priority)spokenBriefing+='\n'+(pt?'Sugestão da revisão local: ':'Local review suggestion: ')+priority;
-      const saved=await mnemonicCall('reflection-list');
-      const prior=saved.ok&&saved.rows.find(r=>r.date===JarvisReflection.yesterday());
-      if(prior?.nextStep&&reflectionAllowed())spokenBriefing+='\n'+(pt?'Na revisão de ontem, você registrou este próximo passo: ':'Yesterday’s saved next step: ')+JarvisBrain.redactSecrets(prior.nextStep);
-    }catch{}
-  }
+  // Detailed reflection remains accessible on the panel, not in daily speech.
   if(showcaseState.active&&!built.publicOnly)return;
-  spokenBriefing += '\n' + built.day.closing;
+  const spokenBriefing = built.day.text;
   addMsg('assistant', spokenBriefing);
   if (realtimeActive) return; // the live voice speaks from its own tool
   setOrb('speaking', ident.labelSpeaking);

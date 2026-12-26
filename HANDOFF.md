@@ -31,6 +31,8 @@ ChatGPT tem acesso a ele.
 
 ## Onde estamos (26/12/2026): comece por aqui
 
+**v0.49.6 — Briefing conciso (PR #31; integração autorizada pelo fundador).** Reconciliado sobre v0.49.5 (`28a2a1c`), preservando as correções do Claude e o plano da v0.50 acima. Backup do código v0.49.5: `backup/v0.49.5-before-briefing-20261226` (`2e00d074`). A voz local e em tempo real recebem o mesmo texto selecionado: até três manchetes consequentes, Garmin, compromissos futuros, lembretes/e-mails importantes e exceções de projetos/agentes. Reflexão e detalhes ficam no painel. Nenhuma nova chamada, permissão ou migração de dados. Filtro local conservador pode omitir manchetes relevantes atípicas. Validação combinada 304/304 testes no snapshot reconstruído (Node 24.24.0). Aceitação no Mac com voz/dados reais pendente. Próximo marco: v0.50 Cortex, de acordo com o plano acima.
+
 **v0.49.5 — revisão independente da v0.49.4 pelo Claude (só correções; na `main` pelo PR #32, com a autorização do fundador).** Detalhes no CHANGELOG.
 - Conferido: nenhuma mudança na porta do Cortex, chaves, teto mensal ou autorizações; nenhum dado pessoal ou chave no código; Memória e Sentinel ocultos na gravação, no app real em Linux com dados inventados. O mapa novo da Memória é estático e pesa menos que o anterior. Não medido no Mac Intel.
 - **ChatGPT, para decidir (visual, não alterado):** (1) o cabeçalho do Sentinel é um `<header>` e herda o estilo do cabeçalho do app: título deslocado e subtítulo cortado; (2) a página do Atlas segue a ordem das categorias, então a primeira mostra uma só, fora do centro; (3) ao clicar num ponto, o texto da nota abre mais abaixo, fora da tela; (4) `mountMemory` em `renderer/observatory.js` ficou sem uso.

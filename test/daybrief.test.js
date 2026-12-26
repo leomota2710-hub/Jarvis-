@@ -18,16 +18,16 @@ assert.deepEqual(day.sections.map(s=>s.id),['weather','news','health','agenda','
 assert.match(day.text,/^[^\n]*Sir[^\n]* Today is Thursday,? 24 December\.\nExample City: 8 degrees/);
 assert.deepEqual(part('agenda').lines,['09:30 · Team call','14:00 · Dentist']);
 assert.deepEqual(part('reminders').lines,['Pay rent · Was due 07:00','15:00 · Call the bank']);
-assert.match(part('weather').say,/8 degrees, light rain, with a high of 11 and a 70% chance of rain/);
+assert.match(part('weather').say,/8 degrees, light rain, with a high of 11, daily rain probability: 70%/);
 assert.match(part('projects').lines[0],/Example Mountain · next step: Book guide · 0\/1 steps/);
 assert.match(part('inbox').lines.at(-1),/^4 other unread/);
-assert.match(part('agents').say,/waiting for your review: 1; finished in the last 24 hours: 1/);assert.doesNotMatch(part('agents').say,/Old one/);
+assert.match(part('agents').say,/waiting for your review: 1/);assert.doesNotMatch(part('agents').say,/Old one/);
 assert.match(part('health').lines.join(),/Body Battery 78.*7h12.*HRV 62 ms \(23\/12\).*18\.4 km of running and 2 strength sessions.*a run of 8\.2 km, yesterday.*Train as planned/);
 assert.match(part('health').say,/Last session: a run of 8\.2 km, yesterday\. Recovery supports training today\./);
 assert.equal(part('news').stories.length,3,'one event told twice counts once');
-assert.match(part('commitments').say,/from your note of 23 December: Send invoice/);
+assert.equal(part('commitments').say,'');assert.match(part('commitments').lines.join(' '),/Send invoice/);
 assert.match(day.text,/Markets rise[\s\S]*Garmin: Body Battery 78[\s\S]*Team call[\s\S]*Pay rent/);
-assert.match(fs.readFileSync(path.join(__dirname,'../renderer/voice-tools.js'),'utf8'), /Follow this order: weather;[^\n]*Garmin health and the recorded training verdict; today’s agenda/);
+assert.match(fs.readFileSync(path.join(__dirname,'../renderer/voice-tools.js'),'utf8'), /Follow this order: weather;[^\n]*Garmin health and the recorded training verdict when provided; today’s agenda/);
 // Portuguese
 const pt=B.compose({...full,lang:'pt'});assert.match(pt.text,/^[^\n]*senhor[^\n]* Hoje é quinta-feira/);assert.match(pt.text,/chuva fraca/);assert.match(pt.text,/18,4 km de corrida e 2 treinos de musculação/);assert.doesNotMatch(pt.text,/undefined|null|NaN/);
 // Nothing connected: every part says so, nothing is invented or spoken as fact.
@@ -62,8 +62,8 @@ for(const x of [neutral,calm])assert.doesNotMatch(x.text,/legs have been|told yo
 // Projects: deadline, blocker, and none left out in silence.
 const g=(id,title,more)=>({id,title,priority:2,due:'',status:'active',blocker:'',lastProgress:'2026-12-20',milestones:[],...more});
 const many=B.compose({...full,goals:[g('1','Alpha',{due:'2027-01-03'}),g('2','Beta',{blocker:'waiting for parts'}),g('3','Gamma'),g('4','Delta')]}).sections.find(s=>s.id==='projects');
-assert.match(many.say,/4 projects under way.*1 with blockers\. Beta: blocked: waiting for parts\./);
-assert.match(B.compose({...full,core:{agents:[1,2],jobs:[],missions:[]}}).sections.find(s=>s.id==='agents').say,/no work recorded in the last 24 hours/);
+assert.match(many.say,/Project: Beta — blocked: waiting for parts\./);
+assert.equal(B.compose({...full,core:{agents:[1,2],jobs:[],missions:[]}}).sections.find(s=>s.id==='agents').say,'');
 assert.match(B.compose({...full,mail:{ok:false,error:'login'}}).sections.find(s=>s.id==='inbox').lines[0],/refused the sign-in/);
 // The day changes at four in the morning.
 assert.equal(B.dayKey(at(3,59)),'2026-12-23');assert.equal(B.dayKey(at(4)),'2026-12-24');
