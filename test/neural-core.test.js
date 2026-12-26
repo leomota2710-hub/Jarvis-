@@ -36,6 +36,42 @@ test('projection has coherent rotation and distance-dependent perspective', () =
   assert.notDeepEqual(a,N.project({x:.3,y:.1,z:.6,phase:0},d));
   for (const n of graph.nodes) assert.ok(Object.values(N.project(n,c)).every(Number.isFinite));
 });
+test('voice compresses the whole 3D network in proportion to loudness', () => {
+  const view = v => N.camera(900,600,{...state,voice:v},.7);
+  const a=view(0), b=view(.35), c=view(1);
+  assert.equal(a.radius,1);
+  assert.ok(a.radius>b.radius && b.radius>c.radius);
+  assert.ok(c.radius>=.7 && c.radius<=.72);
+  for (const n of [...graph.nodes,...graph.dust]) {
+    const p=N.project(n,a), q=N.project(n,c);
+    const distance = v => Math.hypot(v.x-450,v.y-300);
+    assert.ok(distance(q)<=distance(p)+1e-8);
+  }
+});
+test('thinking and working contract slowly, overlapping states remain bounded', () => {
+  const thinking = t => N.camera(900,600,{...state,time:t,swirl:1},.7);
+  const peak=thinking(Math.PI/4.8), trough=thinking(Math.PI*3/4.8);
+  assert.ok(peak.radius < trough.radius && trough.radius < 1);
+  assert.ok(peak.radius >= .73 && peak.radius <= .74);
+  const working=N.camera(900,600,{...state,shape:{ball:0,whirl:1}},.7);
+  assert.ok(working.radius < .83);
+  const both=N.camera(900,600,{...state,voice:1,swirl:1},.7);
+  assert.ok(both.radius>=.7);
+});
+test('existing smoothed pose and voice release the contraction back to idle', () => {
+  const st=D.start(), r=()=>N.camera(900,600,st,.7).radius;
+  for(let i=0;i<30;i++) D.step(st,'speaking',{voice:.8},.04,'neural');
+  assert.ok(r()<.74);
+  const speaking=r();
+  D.step(st,'idle',null,.04,'neural');
+  assert.ok(r()>=speaking && r()<1);
+  for(let i=0;i<100;i++) D.step(st,'idle',null,.04,'neural');
+  assert.ok(r()>.999);
+  for(let i=0;i<40;i++) D.step(st,'thinking',null,.04,'neural');
+  assert.ok(r()<.85);
+  for(let i=0;i<100;i++) D.step(st,'idle',null,.04,'neural');
+  assert.ok(r()>.9999);
+});
 test('neutral and thinking remain constellation, real topic forms retain original rendering', () => {
   assert.equal(N.weight({shape:{ball:1}}),1);
   assert.equal(N.weight({shape:{whirl:1}}),1);

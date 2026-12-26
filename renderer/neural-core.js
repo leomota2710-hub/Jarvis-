@@ -72,13 +72,23 @@
   // A true 3D model projected with perspective. Time, sound and the existing
   // stardust state control rotation and pulse, not the contents of the graph.
   function camera(w, h, s, zoom) {
-    const t = Number.isFinite(s.time) ? s.time : 0, slow = Number.isFinite(s.slow) ? s.slow : t, voice = clamp(s.voice || 0), ear = clamp(s.ear || 0), think = clamp(s.swirl || 0);
+    const t = Number.isFinite(s.time) ? s.time : 0, slow = Number.isFinite(s.slow) ? s.slow : t, voice = clamp(s.voice || 0), ear = clamp(s.ear || 0);
+    // The existing smoothed loudness and pose values are our animation envelope.
+    // The shape also covers 'working', whose original pose has no swirl.
+    const think = clamp(Math.max(s.swirl || 0, s.shape?.whirl || 0));
+    const speech = smooth(0, .66, voice);
+    const thoughtPulse = .5 + .5 * Math.sin(t * 2.4);
+    // Real spatial compression, not a CSS zoom: all nodes, dust and their
+    // connected lines move inward together. Overlapping states cannot stack
+    // into an excessively small core. Silence/idle naturally releases it.
+    const contraction = Math.max(.29 * speech, think * (.18 + .09 * thoughtPulse));
+    const radius = 1 - contraction;
     const yaw = slow * .23 + t * .035, pitch = -.22 + .15 * Math.sin(t * .17), roll = -.14 + .07 * Math.sin(t * .23);
     const extent = Math.min(w * .345, h * .405, Math.min(w, h) * .49 * clamp((zoom || .7) / .70, .5, 1.15));
-    return { w, h, t, voice, ear, think, extent, cy: Math.cos(yaw), sy: Math.sin(yaw), cp: Math.cos(pitch), sp: Math.sin(pitch), cr: Math.cos(roll), sr: Math.sin(roll) };
+    return { w, h, t, voice, ear, think, speech, contraction, radius, extent, cy: Math.cos(yaw), sy: Math.sin(yaw), cp: Math.cos(pitch), sp: Math.sin(pitch), cr: Math.cos(roll), sr: Math.sin(roll) };
   }
   function project(p, c) {
-    const breath = 1 + .023 * Math.sin(c.t * 1.4 + p.phase) + .051 * c.voice * (.45 + .55 * Math.sin(c.t * 5 + p.phase) ** 2);
+    const breath = c.radius * (1 + .023 * Math.sin(c.t * 1.4 + p.phase) + .013 * c.speech * Math.sin(c.t * 5 + p.phase));
     const x = p.x * breath, y = p.y * breath, z = p.z * breath;
     const x1 = x * c.cy + z * c.sy, z1 = z * c.cy - x * c.sy, y1 = y * c.cp - z1 * c.sp, z2 = z1 * c.cp + y * c.sp;
     const xx = x1 * c.cr - y1 * c.sr, yy = x1 * c.sr + y1 * c.cr;
@@ -109,9 +119,9 @@
     const fineCut = share < .55 ? .52 : share < .82 ? .78 : 1;
     const pixel = clamp(c.extent / 205, .45, 2.3), pts = graph.nodes.map(p => project(p, c));
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = strength;
-    glow(ctx, w / 2, h / 2, c.extent * 1.35, DARK, .18 + c.voice * .08);
+    glow(ctx, w / 2, h / 2, c.extent * 1.35 * c.radius, DARK, .18 + c.voice * .08);
     // Outer and inner layers of light. No opaque ball or circular wire shell.
-    glow(ctx, w / 2, h / 2, c.extent * .52, COLD, .24 + c.ear * .10 + c.voice * .10);
+    glow(ctx, w / 2, h / 2, c.extent * .52 * c.radius, COLD, .24 + c.ear * .10 + c.voice * .10 + c.contraction * .24);
     const layers = Array.from({ length: 10 }, () => []);
     for (const e of graph.edges) {
       const na = graph.nodes[e.a], nb = graph.nodes[e.b];
