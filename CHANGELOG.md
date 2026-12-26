@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## v0.48.0 — Neural Constellation (26/12/2026; PR #22, inclui PR #18)
+
+- Novo núcleo Neural Constellation: 28 centros, 1.568 pontos conectados e 650 partículas periféricas em perspectiva 3D, animação e pulsos reagindo ao estado existente; as formas de Terra e montanha foram preservadas. Não representa dados reais da memória. Contração orgânica de até 29% do raio pela intensidade da fala, pulso lento de 18–27% durante pensamento/trabalho e retorno ao repouso, usando o sinal disponível ou o ritmo estimado existente.
+- Sistema visual em grafite, gelo e dourado discreto aplicado ao aplicativo, incluindo navegação, chat, painéis, cenas, foco, editor e configurações; mantém dados reais e identidades dos agentes.
+- Qualidade reduzida elimina detalhes, não os centros; usa o canvas e o ciclo de presença existentes, sem biblioteca adicional. 231 testes automáticos passam.
+- Transição entre notícias e relatório corrigida; controle de interrupção chama a voz existente; legendas temporizadas param quando a fala termina.
+- Presença para de atualizar quando invisível; importação e leitura da figura usam a mesma validação e decodificação; salvamento atômico, limite de pixels, remoção de arquivo inválido e falhas informadas. Legendas tardias não reaparecem enquanto a voz está parada. Imagem e mapas privados continuam fora do GitHub.
+- Integração autorizada pelo fundador em um único PR; inclui o novo visual e as cenas de corrida, metas, agentes e humanoide do PR #18 (v0.44.0 a v0.44.2). Revisão estática Senior Dev PASS; teste visual em Electron/Mac e revisão do Claude pendentes.
+- Recuperação do código anterior: `backup/v0.47.0-before-neural-20261226` aponta para `047d5d64fc792796d5d7ea860dc1a929f2539524`, verificado idêntico à main anterior. O backup não contém dados pessoais.
+
 ## v0.47.0 — 26/12/2026
 
 Na `main` desde 26/12/2026 pelo PR #21, com autorização do fundador. Fase 2 do plano dele. Inclui a
@@ -56,6 +66,44 @@ Na `main` dentro da v0.47.0 (PR #21). Não inclui o novo visual (v0.44.x, PR #18
 - **Entrega:** vídeo, capa, fontes de cada imagem, passo a passo para o CapCut, legendas e materiais. Uma
   conferência mostra duração, ritmo, título, citações e direitos antes de exportar.
 - **Neste Mac:** sem custo por vídeo. As ferramentas, cerca de 130 MB, são baixadas uma vez.
+
+## v0.44.2 — 25/12/2026
+
+Em pull request, com a v0.44.0. Pedido do fundador depois de testar a v0.44.1 no Mac.
+
+- **Poeira de estrelas:** em repouso, o JARVIS agora é uma esfera 3D de pontos que gira devagar, e não mais uma
+  galáxia. A frente é mais clara e maior que o fundo. O desenho pelo processador tem a mesma forma, com mais pontos.
+- **Modo humanoide:** aceita uma figura de frente e nasce da mesma esfera.
+
+## v0.44.1 — 25/12/2026
+
+Em pull request, com a v0.44.0. Correção após o primeiro teste no Mac.
+
+- **JARVIS e humanoide não apareciam no Mac Intel:** a poeira e a figura agora são copiadas para uma tela comum.
+  Se a placa de vídeo devolver uma imagem vazia ou parar, o processador desenha o mesmo visual com menos
+  pontos. Settings diz qual dos dois está em uso.
+- O JARVIS ficou maior na tela inicial. O botão "Eclipse" agora se chama "Full view" (só o JARVIS na tela).
+- Os botões da tela inicial não quebram mais em duas linhas.
+
+## v0.44.0 — 25/12/2026
+
+Em pull request, ainda fora da `main`. Pedido do fundador: um JARVIS mais bonito no vídeo e no dia a dia,
+sem atrapalhar o uso.
+
+- **Poeira de estrelas:** o corpo do JARVIS agora é uma galáxia de pontos com núcleo dourado. Vira esfera
+  ao ouvir, redemoinho ao pensar e pulsa com o som da voz. Vira a Terra em notícias e uma montanha em saúde.
+  O visual anterior continua em Settings ("JARVIS's look": Mind).
+- **Modo humanoide:** uma figura de luz que se forma da poeira, só quando pedida ("modo humanoide",
+  "sai do modo humanoide" ou o botão). Ela vem de um arquivo que o usuário escolhe em Settings. O arquivo
+  fica no Mac e não faz parte deste repositório.
+- **Corridas com o trajeto:** "mostra minha última corrida" desenha em 3D o caminho gravado pelo relógio,
+  com ritmo, coração e cada quilômetro. Sem mapa de terceiros. Na gravação, início, fim e números somem.
+- **Metas como montanhas:** "mostra minhas metas". A meta citada na conversa vem para a frente, e a trilha
+  acesa são as etapas concluídas.
+- **Agentes como constelação:** "mostra os agentes". Só acende quem está trabalhando de verdade.
+- **Telas mais fluidas:** transições curtas que não bloqueiam nada, com opção de desligar em Settings.
+- **Corrigido:** botões espremidos na tela de conversa. O botão da guia 9:16 saiu da barra de gravação;
+  o comando por texto continua.
 
 ## v0.43.0 — 25/12/2026
 

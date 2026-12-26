@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, session, screen, systemPreferences, desktopCapturer, clipboard, safeStorage, Notification, powerMonitor, utilityProcess, shell: electronShell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, screen, systemPreferences, desktopCapturer, clipboard, safeStorage, nativeImage, Notification, powerMonitor, utilityProcess, shell: electronShell } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 const { createCredentialStore } = require('./credentials');
@@ -448,6 +448,47 @@ ipcMain.handle('vault:appendNote', async (e, payload) => {
   const { vaultPath, kind, agent, dateISO, entry } = payload || {};
   return appendVaultNote({ vaultPath, kind, agent, dateISO,
     entry: typeof entry === 'string' ? redactSecrets(entry) : entry });
+});
+
+// The picture for the humanoid mode: one PNG that he picks, copied into the
+// app's own folder. It is never part of the repository and never leaves the Mac.
+const figurePath = () => path.join(app.getPath('userData'), 'figure.png');
+const { LIMIT: FIGURE_LIMIT, valid: isPng, decoded: decodeFigure } = require('./figure-file.js');
+const figureUrl = b => 'data:image/png;base64,' + b.toString('base64');
+ipcMain.handle('figure:choose', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  const r = await dialog.showOpenDialog({ properties: ['openFile'], title: 'Choose the humanoid file', filters: [{ name: 'PNG', extensions: ['png'] }] });
+  if (r.canceled || !r.filePaths.length) return { ok: false, cancelled: true };
+  try {
+    if ((await fs.stat(r.filePaths[0])).size > FIGURE_LIMIT) return { ok: false, error: 'too large' };
+    const bytes = await fs.readFile(r.filePaths[0]);
+    // Three equal parts side by side: width and height are in the PNG's first bytes.
+    if (!isPng(bytes)) return { ok: false, error: 'not a figure' };
+    if (!decodeFigure(bytes, nativeImage)) return { ok: false, error: 'unreadable PNG' };
+    // Never truncate the figure already on disk: a failed import keeps it.
+    const tempDir = await fs.mkdtemp(path.join(app.getPath('userData'), '.figure-'));
+    try {
+      const temp = path.join(tempDir, 'figure.png');
+      await fs.writeFile(temp, bytes, { mode: 0o600 });
+      await fs.rename(temp, figurePath());
+    } finally { await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {}); }
+    return { ok: true, url: figureUrl(bytes) };
+  } catch { return { ok: false, error: 'unreadable' }; }
+});
+ipcMain.handle('figure:read', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  let exists = false;
+  try {
+    const stat = await fs.stat(figurePath()); exists = true;
+    if (stat.size > FIGURE_LIMIT) return { ok: false, exists, error: 'too large' };
+    const bytes = await fs.readFile(figurePath());
+    return isPng(bytes) && decodeFigure(bytes, nativeImage) ? { ok: true, exists, url: figureUrl(bytes) } : { ok: false, exists, error: 'not a figure' };
+  } catch { return { ok: false, exists, error: exists ? 'unreadable' : 'missing' }; }
+});
+ipcMain.handle('figure:forget', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  try { await fs.rm(figurePath(), { force: true }); return { ok: true }; }
+  catch { return { ok: false, error: 'could not remove file' }; }
 });
 
 let pickedVideoPath = null;

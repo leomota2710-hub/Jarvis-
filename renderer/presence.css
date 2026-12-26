@@ -1,0 +1,37 @@
+/* JARVIS's body: stardust, and the figure he can call. */
+#stardust,#figure{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#stardust{transition:opacity .9s ease}
+#horizonOrbit{transition:opacity .9s ease}
+body.figureOn :is(#stardust,#horizonOrbit){opacity:0!important}
+body.figure[data-view=home]:not(.panel-open):not(.mini):not(.showcase) #homeIntro{visibility:hidden}
+#figureBtn{min-height:42px;padding:9px 18px;border:1px solid var(--edge);border-radius:12px;background:color-mix(in srgb,var(--field) 70%,transparent);color:var(--text);font-size:14px}
+#figureBtn:hover{border-color:var(--accent)}
+#figureBtn[hidden],body:is(.mini,.showcase) #figureBtn,body[data-view=chat] #figureBtn{display:none}
+#figureRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
+#figureRow p{flex-basis:100%;margin:0}
+@media (prefers-reduced-motion:reduce){#stardust{transition:none}}
+body:not(.mini):not(.showcase) #talkRow{width:max-content;max-width:none}
+body:not(.mini):not(.showcase) #talkRow button{white-space:nowrap}
+
+/* Everyday movement: short, never in the way. Everything can be used while it
+   plays, and "Smooth transitions" in Settings turns all of it off. */
+@keyframes flowUp{0%{opacity:0;transform:translateY(9px)}}
+@keyframes flowIn{0%{opacity:0;transform:scale(.985)}}
+@keyframes toHome{0%{opacity:.25;transform:scale(.90)}}
+@keyframes toChat{0%{opacity:.25;transform:scale(1.12)}}
+body:not(.plain):not(.mini){
+  & #panelBody>*{animation:flowUp .26s cubic-bezier(.2,.7,.2,1) backwards}
+  & #panelBody>:nth-child(2){animation-delay:.03s}
+  & #panelBody>:nth-child(3){animation-delay:.06s}
+  & #panelBody>:nth-child(n+4){animation-delay:.09s}
+  & #messages .msg:last-child{animation:flowUp .22s cubic-bezier(.2,.7,.2,1)}
+  &:not(.showcase):not(.awakening)[data-view=home] #blackHoleArt{animation:toHome .42s cubic-bezier(.2,.7,.2,1)}
+  &:not(.showcase):not(.awakening)[data-view=chat] #blackHoleArt{animation:toChat .34s cubic-bezier(.2,.7,.2,1)}
+  & #settings[open]{animation:flowIn .2s ease-out}
+  & :is(#talkBtn,#eclipseBtn,#figureBtn,#wakeBtn,#sendBtn,#sideNav button,#rail button,.dashButton,.hqBtn,.cinButton){transition:background-color .16s,color .16s,border-color .16s,scale .12s}
+  & :is(#talkBtn,#eclipseBtn,#figureBtn,#wakeBtn,#sendBtn,#sideNav button,#rail button,.dashButton,.hqBtn,.cinButton):active{scale:.97}
+}
+body.plain :is(#panelView,#panelBody>*,.msg,#blackHoleArt){animation:none}
+/* He films in the wide format; the guide still answers to "show the 9:16 guide". */
+body.showcase:not(.guide) #guideBtn{display:none}
+body.showcase .cinCaption{font-size:clamp(23px,2.5vw,38px);line-height:1.28}

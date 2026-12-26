@@ -304,6 +304,27 @@
     return pt ? 'Esta semana: ' + n(a.km) + ' km em ' + a.runs + (a.runs === 1 ? ' corrida' : ' corridas') + pace(a) + '. Nos mesmos dias da semana passada: ' + n(b.km) + ' km' + pace(b) + '.'
       : 'This week: ' + n(a.km) + ' km in ' + a.runs + (a.runs === 1 ? ' run' : ' runs') + pace(a) + '. The same days last week: ' + n(b.km) + ' km' + pace(b) + '.';
   }
+  // His runs of the last months, newest first. What Garmin did not send is null.
+  function readRuns(rows) {
+    return (Array.isArray(rows) ? rows : []).filter(a => a && typeof a.startTimeLocal === 'string' && !a.isParent && /^\d{1,20}$/.test(String(a.activityId)) && /running|^run$/.test(String(a.activityType?.typeKey || '').toLowerCase()))
+      .sort((a, b) => b.startTimeLocal.localeCompare(a.startTimeLocal)).map(a => {
+        const metres = pick(a, ['distance'], [1, 1000000]), seconds = pick(a, ['duration'], [1, 1000000]);
+        return { id: String(a.activityId), start: a.startTimeLocal.replace(' ', 'T'), km: metres === null ? null : metres / 1000, seconds, pace: metres && seconds ? seconds / (metres / 1000) : null,
+          heart: pick(a, ['averageHR'], [30, 240]), climb: pick(a, ['elevationGain'], [0, 20000]) };
+      });
+  }
+  // Opened once for the run scene: the list, and the file of one run on demand.
+  // The file stays in memory and holds where he ran, so it is never saved.
+  async function openRuns(apiKey, opts) {
+    const o = opts || {}, token = await obtainToken(apiKey, o.fetchFn), f = o.fetchFn ? o.fetchFn.bind(global) : global.fetch.bind(global);
+    const answer = await getJson('/activitylist-service/activities/search/activities?start=0&limit=60&startDate=' + daysAgo(120, o.now) + '&endDate=' + isoDate(o.now || Date.now()), token, o.fetchFn);
+    return { list: readRuns(Array.isArray(answer) ? answer : answer?.data), async file(id) {
+      if (!/^\d{1,20}$/.test(String(id))) throw new Error('Unknown activity.');
+      const r = await f(BASE + '/download-service/files/activity/' + id, { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(25000) });
+      if (!r.ok) { const e = new Error('Garmin did not send the activity file (HTTP ' + r.status + ')'); e.status = r.status; throw e; }
+      return r.arrayBuffer();
+    } };
+  }
   async function fetchPerformance(token,o) {
     const now=o.now||Date.now(),today=isoDate(now),start=daysAgo(90,now);
     const result=await Promise.allSettled([
@@ -338,7 +359,7 @@
     return { summary: summarise(data), series: series(data), data, diagnostics, performance, day };
   }
   const api = { BASE, TOKEN_URL, KEY_PAGE, UNAVAILABLE, isoDate, endpoints,
-    obtainToken, getJson, summarise, healthLines, fetchHealth, unwrapList, series, performanceData, compareWeeks, weeksForVoice, weeksLine, paceText, monday, readings, zoneFloors, zoneSeconds };
+    obtainToken, getJson, summarise, healthLines, fetchHealth, unwrapList, series, performanceData, readRuns, openRuns, compareWeeks, weeksForVoice, weeksLine, paceText, monday, readings, zoneFloors, zoneSeconds };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisGarmin = api;
 })(typeof window !== 'undefined' ? window : globalThis);

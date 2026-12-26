@@ -7,6 +7,7 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-26', title: 'v0.48.0 Neural Constellation: a 3D body of light that contracts with speech and thinking, a unified visual theme, a humanoid mode from a picture you choose, runs drawn in 3D from the watch, goals as mountains and agents as a constellation.' },
     { date: '2026-12-26', title: 'v0.47.0 The video line: reference, script, edit plan and publishing package, each by its own agent, with one review by you at the end; the real figures of the agents, counted from what is saved; Community, who reads the figures and comments you paste, and Funnel, who drafts offers and pages. Nobody posts, sends or sells.' },
     { date: '2026-12-26', title: 'v0.46.0 Your business on the card, field by field, each read only by the teams that need it; Argos, who studies a reference video and works only on what was really read; and a scriptwriter and an editor that follow the current standard of the channel.' },
     { date: '2026-12-25', title: 'v0.45.0 Video editor: a recording from the phone and a ready script become a finished vertical video on this Mac: pauses, hesitations and first tries cut, captions word by word, fixed title, texts and sourced quotations on screen, B-roll and music, a cover, the list of sources and steps for CapCut. The original is never changed and nothing is posted.' },

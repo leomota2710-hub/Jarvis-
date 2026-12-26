@@ -1,5 +1,9 @@
 # JARVIS — personal desktop assistant
 
+## v0.48.0 — Neural Constellation, humanoid mode and living scenes
+
+JARVIS is a volumetric neural constellation that contracts with speech and thinking, with a unified visual theme. Runs, goals and agents have scenes of their own; the optional humanoid picture remains local. The previous v0.47.0 source is preserved at `backup/v0.47.0-before-neural-20261226`. The real Intel Mac acceptance test remains pending.
+
 ## v0.47.0 — Video line and real figures
 
 One idea goes through reference, script, edit plan and publishing package. Each step is done by its own

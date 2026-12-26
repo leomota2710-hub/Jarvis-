@@ -4,7 +4,7 @@
 (function (global) {
   'use strict';
 
-  const PANELS = ['news', 'briefing', 'calendar', 'health', 'memory', 'agents', 'projects', 'weather', 'deliveries', 'video', 'settings', 'home', 'back'];
+  const PANELS = ['news', 'briefing', 'calendar', 'health', 'memory', 'agents', 'goals', 'projects', 'weather', 'deliveries', 'video', 'settings', 'home', 'back'];
   const VOICES = ['cedar', 'ash', 'ballad', 'echo', 'verse', 'marin', 'coral', 'sage', 'shimmer'];
   const tool = (name, description, properties, required) => ({
     type: 'function', name, description,
@@ -14,7 +14,7 @@
     description: 'Number of the story in the latest list_news result.' };
 
   const DEFINITIONS = [
-    tool('show_panel', 'Open one of the app\'s panels on screen. For news use list_news instead, which also opens the panel. "video" is the video editor, where he edits a video he filmed: cuts, captions, B-roll and export, by hand on screen. "back" returns to what was on screen before.',
+    tool('show_panel', 'Open one of the app\'s panels on screen. For news use list_news instead, which also opens the panel. "video" is the video editor, where he edits a video he filmed: cuts, captions, B-roll and export, by hand on screen. "goals" shows his goals as mountains, "agents" his company of agents and who is working now. "back" returns to what was on screen before.',
       { panel: { type: 'string', enum: PANELS } }, ['panel']),
     tool('list_news', 'Open the news panel and get the current real headlines with their sources and ages. Use it whenever User asks for the news, headlines or what is happening. Free.',
       { topic: { type: 'string', description: 'Optional word to filter by, in English.' } }),
@@ -31,8 +31,12 @@
     tool('get_briefing', 'Open and get the briefing of User\'s day: important email, reminders, calendar, Garmin and training, headlines, weather, projects and agents. Use it when User says good morning (or "bom dia") or asks for the briefing or what today looks like. Free.'),
     tool('get_health', 'Open the Health panel and get his Garmin figures: today\'s with the training verdict, or, with compare "week", his running this week against last week. Use compare whenever he asks how his running went, about this week, or to compare weeks.',
       { compare: { type: 'string', enum: ['week'] } }),
+    tool('show_run', 'Show one of his runs on screen: the real route from his watch in 3D, with distance, time, pace, heart rate and each kilometre. Use it when he asks to see a run, his runs, or a route. Free.',
+      { which: { type: 'string', enum: ['latest', 'older', 'newer'], description: 'latest, or the one before or after the run on screen.' } }),
     tool('change_voice', 'Change your own voice when he asks for another one: a woman, a man, or one by name. The conversation goes on in the new voice. Free.',
       { voice: { type: 'string', enum: ['female', 'male', ...VOICES] } }, ['voice']),
+    tool('humanoid_mode', 'Show or leave the humanoid mode, the figure made of light on the home screen. Only when he asks for it. Free.',
+      { on: { type: 'boolean', description: 'true to show it, false to leave it' } }),
     tool('lock_in', 'Start or end Lock In, User\'s focus session: calm screen, notices held, classical music on Spotify. Only when he asks for it. Starting it also ends this live conversation. Free.',
       { action: { type: 'string', enum: ['start', 'stop'] }, minutes: { type: 'integer', minimum: 1, maximum: 720, description: 'Only if he gave a duration.' }, task: { type: 'string', description: 'What he said he will work on, if anything.' } }, ['action']),
     tool('get_weather', 'Get the current weather and forecast shown in the app.'),
@@ -44,7 +48,7 @@
   const INSTRUCTIONS = 'Tools (these replace any earlier line about only acknowledging what the app does): ' +
     'you can act in the app through your tools. When User asks for something a tool covers, call the tool first, then speak from its result. ' +
     'He speaks informally, often in Brazilian Portuguese, with slang and half sentences: go by what he means, never by exact words, and keep answering in the language set above. If you cannot tell which of two things he wants, ask one short question. ' +
-    'Before a slow tool (research_web, explain_story, get_health, get_briefing) say one very short line, such as "One moment, Sir." ' +
+    'Before a slow tool (research_web, explain_story, get_health, show_run, get_briefing) say one very short line, such as "One moment, Sir." ' +
     'Never say something is open, done, found or sent unless the tool result says ok. If it says ok false, say plainly what failed. ' +
     'If it says waiting_for_confirmation, ask User to confirm and do not call the tool again. ' +
     'News: call list_news, then give a spoken briefing of the three or four stories that matter most, in your own words and with their sources, and offer to explain one. Do not read the list out. ' +
@@ -86,9 +90,11 @@
         return ['status', 'stop', 'deliveries'].includes(a.action) ? { ok: true, args: { action: a.action, agent: text(a.agent, 60).replace(/:/g, '') } }
           : { ok: false, error: 'Use status, stop or deliveries.' };
       case 'get_health': return { ok: true, args: { compare: a.compare === 'week' ? 'week' : '' } };
+      case 'show_run': return { ok: true, args: { which: ['older', 'newer'].includes(a.which) ? a.which : 'latest' } };
       case 'change_voice': return a.voice === 'female' || a.voice === 'male' || VOICES.includes(a.voice) ? { ok: true, args: { voice: a.voice } }
         : { ok: false, error: 'No voice with that name. The names are: ' + VOICES.join(', ') };
       case 'get_weather': case 'get_briefing': return { ok: true, args: {} };
+      case 'humanoid_mode': return { ok: true, args: { on: a.on !== false } };
       case 'lock_in': {
         if (!['start', 'stop'].includes(a.action)) return { ok: false, error: 'Use start or stop.' };
         const m = Number(a.minutes);
