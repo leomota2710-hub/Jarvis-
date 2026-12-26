@@ -52,6 +52,6 @@ só aviso. Se o limite do dia acabar, um compromisso próximo aparece na lista, 
 
 ### Limites da v0.49.4
 
-- O parser do calendário sinaliza leitura parcial ao atingir 5.000 eventos de origem, 1.000 ocorrências ou 15.000 passos de recorrência. Regras não suportadas e fusos inválidos não são adivinhados.
-- A lista é limitada a 300 sinais, 100 conflitos, com indicação de truncamento. Fontes antigas não geram avisos de compromisso ou conflito. A leitura de cada fonte tem prazo independente; falha não se transforma em zero.
+- O parser do calendário sinaliza leitura parcial ao atingir 50.000 eventos de origem, 1.000 linhas (ficam as mais próximas de agora), 400.000 dias percorridos ou 20.000 horários calculados (v0.49.5). Um evento ilegível que já acabou antes da janela não conta. Regras não suportadas e fusos inválidos não são adivinhados.
+- A lista é limitada a 300 sinais, 100 conflitos, com indicação de truncamento. Fontes antigas não geram avisos de compromisso ou conflito; por isso, sem rede, o Google é consultado de novo a cada minuto. A leitura de cada fonte tem prazo independente; falha não se transforma em zero.
 - O Calendário e o briefing apresentam a leitura parcial/antiga/indisponível. Somente a janela entre 31 dias atrás e 92 dias adiante da última consulta é coberta pelo Google. O painel indica o estado de cada fonte, não modifica permissões.

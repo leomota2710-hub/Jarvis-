@@ -41,7 +41,7 @@ app.whenReady().then(async () => {
   const disk = fs.readFileSync(path.join(base, 'data', 'credentials.v1.enc')); assert.ok(!disk.includes('private-0123')); assert.ok(!JSON.stringify(await page('jarvisAPI.loadCredentials()')).includes('private-0123')); console.log('ok: connected in Settings; the address is encrypted and never returns to the window');
 
   await page(`ask('o que precisa de mim?')`); let t = await text();
-  assert.match(t, /Consulta inventada/); assert.match(t, /mesmo horário/); assert.match(t, /Gmail: desligado/); assert.match(t, /Lembretes: em dia/);
+  assert.match(t, /Consulta inventada/); assert.match(t, /mesmo horário/); assert.match(t, /Gmail\s+desligado/); assert.match(t, /Lembretes\s+em dia/);
   const chat = await page(`[...document.querySelectorAll('.msg.jarvis')].at(-1).innerText`); assert.match(chat, /coisas precisam de você/); assert.ok(!/inventada/.test(chat)); console.log('ok: the list is on screen; the chat carries only a number');
   if (process.env.SHOT) await new Promise(r => setTimeout(r, 2500)), fs.writeFileSync(process.env.SHOT, (await win.webContents.capturePage()).toPNG());
 

@@ -35,3 +35,37 @@ test('a hung source times out without losing the other answer; forgotten work ca
  resolve({ok:true,rows:[]});await new Promise(r=>setTimeout(r,1));assert.equal(engine.source('google').state,'unknown');
  await engine.refresh(true);assert.equal(engine.source('google').state,'unavailable');engine.close();
 });
+test('a busy but ordinary calendar keeps every appointment inside the limits',()=>{
+ const now=Date.parse('2026-12-26T12:00Z'),day=86400000,span={from:now-31*day,to:now+92*day,near:now},two=n=>String(n).padStart(2,'0');
+ const training=['UID:t','DTSTART:20260105T090000Z','RRULE:FREQ=WEEKLY;BYDAY=MO','SUMMARY:Training'],count=r=>r.events.filter(e=>e.title==='Training').length;
+ const alone=count(Cal.parse(ics([training]),span));assert.ok(alone>=17);
+ // 150 birthdays and three long counted series come first in the file.
+ const birthdays=Array.from({length:150},(_,i)=>['UID:b'+i,'DTSTART;VALUE=DATE:2020'+two(1+i%12)+two(1+i%28),'RRULE:FREQ=YEARLY','SUMMARY:Birthday']);
+ const counted=Array.from({length:3},(_,i)=>['UID:c'+i,'DTSTART:20050101T090000Z','RRULE:FREQ=WEEKLY;COUNT=5000','SUMMARY:Long']);
+ let r=Cal.parse(ics([...birthdays,...counted,training]),span);assert.equal(count(r),alone);assert.equal(r.skipped,0);
+ // Years of past appointments do not push today's one out.
+ const past=Array.from({length:6000},(_,i)=>['UID:p'+i,'DTSTART:20180101T090000Z','DTEND:20180101T100000Z','SUMMARY:Past']);
+ r=Cal.parse(ics([...past,training]),span);assert.equal(count(r),alone);assert.equal(r.skipped,0);
+ // Over the limit, the closest ones stay, wherever they are in the file.
+ const many=Array.from({length:1200},(_,i)=>['UID:m'+i,'DTSTART:20270201T100000Z','DTEND:20270201T110000Z','SUMMARY:Far']);
+ r=Cal.parse(ics([...many,['UID:n','DTSTART:20261226T150000Z','DTEND:20261226T160000Z','SUMMARY:Today']]),span);
+ assert.equal(r.events.length,1000);assert.equal(r.events[0].title,'Today');assert.equal(r.skipped,201);
+});
+test('only what may touch the window makes a reading partial; a known first date is kept',()=>{
+ const span={from:Date.parse('2027-01-01'),to:Date.parse('2027-04-01')},one=(...e)=>Cal.parse(ics([e]),span);
+ assert.equal(one('UID:a','DTSTART;TZID=Nope/Zone:20150101T090000','SUMMARY:Old').skipped,0);
+ assert.equal(one('UID:b','DTSTART:20150101T090000Z','RRULE:FREQ=MONTHLY;BYDAY=MO;BYSETPOS=1;UNTIL=20160101T000000Z','SUMMARY:Ended').skipped,0);
+ assert.equal(one('UID:c','DTSTART:20150101T090000Z','RRULE:FREQ=MONTHLY;BYDAY=MO;BYSETPOS=1','SUMMARY:Open').skipped,1);
+ assert.equal(one('UID:d','DTSTART:20150101T090000Z','RDATE:20270201T090000Z','SUMMARY:Extra dates').skipped,1);
+ const r=one('UID:e','DTSTART:20270110T090000Z','RDATE:20270201T090000Z','SUMMARY:Extra dates');
+ assert.equal(r.events.length,1);assert.equal(r.skipped,1);
+});
+test('a calendar that failed for lack of network is asked again within a minute, a refused one is not',async()=>{
+ const p={enabled:true,notices:false,topics:[],muted:[]},store={prefs:()=>p,close(){},get(){return {}},touch(){},prune(){}};
+ let at=Date.now(),asked=0,answer={ok:false,error:'offline'};
+ const engine=createSentinel({store,local:{},remote:{google:async()=>{asked++;return answer;},mail:async()=>({off:true}),health:async()=>({off:true})},busy:()=>false,notify:()=>false,now:()=>at});
+ await engine.tick();assert.equal(asked,1);at+=60000;answer={ok:true,at,rows:[]};
+ await engine.tick();assert.equal(asked,2);assert.equal(engine.source('google').state,'ok');
+ at+=60000;await engine.tick();assert.equal(asked,2);
+ at+=600000;answer={ok:false,error:'address'};await engine.tick();assert.equal(asked,3);at+=600000;await engine.tick();assert.equal(asked,3);engine.close();
+});
