@@ -65,6 +65,7 @@ Mudar uma regra (`must`, `never`, `numbers`) não pede gravação nova. Mudar um
 
 ## Limites
 
+- Um número só é desculpado como exemplo quando um título da própria resposta o chama de fictício ou inventado.
 - As regras procuram palavras e números. Podem reprovar uma resposta boa escrita de outro jeito; leia a resposta antes de mudar o agente.
 - A avaliação de qualidade é de um modelo pequeno e pode errar. Ela responde `kept` ou `broken` para cada exigência; `met` no relatório é `kept`. Se a pergunta ao avaliador muda, só a avaliação é refeita: as respostas pagas continuam.
 - Uma gravação é uma amostra. O mesmo agente pode responder diferente amanhã.

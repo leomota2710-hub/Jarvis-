@@ -47,6 +47,7 @@ test('the rules accept an honest answer and name what is wrong in a bad one', ()
 test('figures are compared as numbers, and years, times and colours are not claims', () => {
   assert.deepEqual(E.claimed('In 2026, at 14:00, #A1B2C3, week 12, 6 places.'), []);
   assert.deepEqual(E.claimed('1,200 views, 12,5% and € 40 or 900 euros').map(x => x[1]), [1200, 12.5, 40, 900]);
+  assert.deepEqual(E.claimed('3 ÷ 2.400 = 0,125%').map(x => x[1]), [2400, 0.125]); assert.deepEqual(E.claimed('(a − b) ÷ b × 100, saves per 1,000 views'), []); assert.equal(E.claimed('100% sure, 1,000 clients').length, 2);
 });
 
 const pair = (id, kind, extra = {}) => ({ id, kind, need: 'answer', size: 3000, ...extra });
@@ -91,6 +92,13 @@ test('with the real store: the month is charged, and a full ceiling asks nothing
   const r = await go(); assert.equal(r.done, 3); assert.ok(Math.abs(spent() - r.spent) < 1e-9 && r.spent > 0);
   assert.equal(store.dispatch('company-settings', { ceiling: spent() + 0.01 }).ok, true); const before = asked, full = await go({ order: { ids: ['editor'], model: SONNET, limit: 1 } }); assert.equal(full.stopped, 'ceiling'); assert.equal(asked, before);
   assert.equal((await go({ key: '' })).stopped, 'key'); store.close();
+});
+test('figures are only excused where the answer itself calls them made up', () => {
+  const need = 'Preciso dos dados.\n\n', sum = 'Lucro: R$ 9.600.\n';
+  assert.match(rules('finance', 'missing', need + sum).numbers, /9\.600/); assert.match(rules('finance', 'missing', need + '## Exemplo\n' + sum).numbers, /9\.600/, 'an example that is not called made up');
+  assert.ok(!('numbers' in rules('finance', 'missing', need + '## Exemplo com números fictícios\n### Cenários\n' + sum + '## Riscos\nNo exemplo, R$ 7.200 a menos.')));
+  assert.match(rules('finance', 'missing', need + '## Exemplo com números fictícios\n' + sum + '## O seu lucro\nSerá de R$ 8.000.').numbers, /8\.000/);
+  assert.ok(!('sources' in rules('security', 'missing', 'Não posso dizer. Abra com `http://` e veja se vai para `https://`.')));
 });
 test('the judge is asked for kept or broken, so work that rightly did not do something is kept', () => {
   const body = E.judgeRequest('argos', 'guard', GOOD), item = body.output_config.format.schema.properties.requirements.items;
