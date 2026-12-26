@@ -25,6 +25,13 @@ ou regra de autorização muda.
 | `renderer/voice.js`, `renderer/realtime.js` | Só `gpt-transcribe` |
 | `test/e2e/engine.js`, `.github/workflows/engine-mac.yml` | Troca de motor testada no app real, num Mac Intel |
 
+**Chaveiro do macOS:** para o sistema, o motor novo é outro programa. Na primeira abertura ele pede uma vez a senha do Mac para usar a
+chave que protege as credenciais: digitar a senha e escolher "Sempre Permitir". O app faz essa pergunta antes de criar a janela.
+
+**Provado num Mac Intel do GitHub (macOS 15), com dados inventados:** o que o Electron 39 gravou (chaves, memória, armazenamento da
+janela) é lido pelo 45 depois da pergunta, e a segunda abertura não pergunta nada. Lá o aviso do Electron falha, porque o app não é assinado;
+o `mac-notify.js` passa então para o aviso por `osascript`. Aquela máquina não tem placa gráfica: o visual precisa ser visto no Mac do fundador.
+
 **O que conferir na revisão:** o lançador e a lista de mudanças do Electron 40 a 45. `safeStorage` síncrono ainda funciona no 45, mas sai no 46:
 a próxima troca de versão precisa migrar `credentials.js` e `memory-sealed.js` para a forma assíncrona.
 

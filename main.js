@@ -88,6 +88,9 @@ function createWindow() {
   mainWin = win;
   win.loadFile(path.join(__dirname, 'renderer', 'index.html')); miniMode = false; fullBounds = null;
   fullWasMaximized = false; fullWasFullScreen = false;
+  // A first load that never ends is tried once more, so no window stays blank.
+  const late = setTimeout(() => { if (!win.isDestroyed()) win.webContents.reload(); }, 20000);
+  win.webContents.once('did-finish-load', () => clearTimeout(late)); win.once('closed', () => clearTimeout(late));
   win.webContents.on('did-start-loading', endQuiet);
   win.on('closed', () => { endQuiet(); systemVoice.stop(); wakeHost.stop(); if (mainWin === win) mainWin = null; });
 }
@@ -267,11 +270,16 @@ ipcMain.handle('rail:news', async (e) => {
     error: items.length ? null : 'No headlines returned' };
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // After an engine update macOS asks once for the keychain password, and the app
   // stands still until it is answered. Asked here, before the window exists: a
   // window caught half way through loading would stay blank.
-  if (process.platform === 'darwin') try { safeStorage.isEncryptionAvailable(); } catch {}
+  if (process.platform === 'darwin') {
+    const asked = Date.now();
+    try { safeStorage.isEncryptionAvailable(); } catch {}
+    // Chromium restarts one of its services after standing still; let it finish.
+    if (Date.now() - asked > 2000) await new Promise(r => setTimeout(r, 2000));
+  }
   configureMediaPermissions(); createWindow();
   reminderClock.check();
   powerMonitor.on('resume', () => reminderClock.check());

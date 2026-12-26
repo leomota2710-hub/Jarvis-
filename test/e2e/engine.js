@@ -32,6 +32,7 @@ app.on('browser-window-created', (_e, win) => win.webContents.on('console-messag
 require('../../main.js');
 const FAKE = { openai: 'sk-test-not-a-real-key', anthropic: 'not-a-real-key-either' }, NOTE = 'Prefiro testar com dados inventados';
 app.whenReady().then(async () => {
+  while (!BrowserWindow.getAllWindows()[0]) await new Promise(r => setTimeout(r, 50));
   const win = BrowserWindow.getAllWindows()[0], page = code => win.webContents.executeJavaScript(code, true);
   if (win.webContents.isLoading()) await new Promise(r => win.webContents.once('did-finish-load', r));
   // Linux without a key store refuses to keep keys, by design. The Mac must keep them.
