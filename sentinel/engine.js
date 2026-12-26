@@ -7,9 +7,10 @@ const MIN=60000,HOUR=3600000,TICK=MIN;
 // How often each outside source is asked, and for how long its last answer still counts.
 const REMOTE={google:{every:10*MIN,valid:24*HOUR},mail:{every:20*MIN,valid:2*HOUR},health:{every:3*HOUR,valid:24*HOUR},news:{every:HOUR,valid:6*HOUR}};
 const REFUSED=['login','address','invalid','key']; // asking again would not help; he has to fix it
-function createSentinel({store,local,remote,notify,busy,changed=()=>{},now=()=>Date.now()}){
- const kept=Object.fromEntries(Object.keys(REMOTE).map(k=>[k,{asked:0,answer:null,error:null,off:false}]));
- let calendar={state:'unknown'},lang='en',ticked=0,pruned=0,held=new Set(),running=null;
+const empty=()=>({asked:0,answer:null,error:null,off:false,pending:null});
+function createSentinel({store,local,remote,notify,busy,changed=()=>{},now=()=>Date.now(),deadlineMs=35000}){
+ const kept=Object.fromEntries(Object.keys(REMOTE).map(k=>[k,empty()]));
+ let calendar={state:'unknown'},lang='en',ticked=0,pruned=0,held=new Set(),closed=false;
  function remoteState(k){
   const c=kept[k],at=c.answer?.at;
   if(c.off)return {state:'off'};
@@ -22,33 +23,40 @@ function createSentinel({store,local,remote,notify,busy,changed=()=>{},now=()=>D
    google:remoteState('google'),mail:remoteState('mail'),health:remoteState('health'),news:topics.length?remoteState('news'):{state:'off'}};
  }
  function look(prefs){
-  const input=inputs(prefs.topics),signals=evaluate(input).filter(s=>!prefs.muted.includes(s.kind)).map(s=>({...s,...store.get(s.id)}));
-  return {input,signals};
+  const input=inputs(prefs.topics),evaluated=evaluate(input),signals=evaluated.filter(s=>!prefs.muted.includes(s.kind)).map(s=>({...s,...store.get(s.id)}));
+  return {input,signals,truncated:!!evaluated.truncated};
  }
  const isQuiet=(p,at)=>{const h=new Date(at).getHours();return p.quietFrom===p.quietTo?false:p.quietFrom<p.quietTo?h>=p.quietFrom&&h<p.quietTo:h>=p.quietFrom||h<p.quietTo;};
  // A failed source keeps its last answer, marked as old, until that is too old to use.
  function refresh(force=false){
-  if(running)return running;
+  if(closed)return Promise.resolve();
   const p=store.prefs();if(!p.enabled)return Promise.resolve();
   const due=Object.keys(REMOTE).filter(k=>{
    if(k==='news'&&!p.topics.length)return false;
-   return force||now()-kept[k].asked>=(REFUSED.includes(kept[k].error)?12*HOUR:REMOTE[k].every);
+   return kept[k].pending||force||!kept[k].asked||now()-kept[k].asked>=(REFUSED.includes(kept[k].error)?12*HOUR:REMOTE[k].every);
   });
   if(!due.length)return Promise.resolve();
-  running=Promise.all(due.map(async k=>{
-   const c=kept[k];c.asked=now();
-   const r=await Promise.resolve().then(()=>remote[k]()).catch(()=>({ok:false,error:'offline'}));
-   if(r?.off){Object.assign(c,{off:true,answer:null,error:null});return;}
-   c.off=false;
-   if(r?.ok){const {ok,...answer}=r;c.answer={at:now(),...answer};c.error=null;}else c.error=r?.error||'offline';
-  })).then(()=>{},()=>{}).finally(()=>{running=null;});
-  return running;
+  // Each source owns its own in-flight operation and deadline. A hung Garmin
+  // token exchange, for example, cannot freeze the calendar or keep pending
+  // timer callbacks alive, and a disconnected source cannot restore old data.
+  return Promise.all(due.map(k=>{
+   const c=kept[k];if(c.pending)return c.pending;c.asked=now();let timer;
+   const request=Promise.resolve().then(()=>remote[k]()).catch(()=>({ok:false,error:'offline'}));
+   const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve({ok:false,error:'timeout'}),deadlineMs);});
+   c.pending=Promise.race([request,timeout]).then(r=>{
+    if(closed||kept[k]!==c)return;
+    if(r?.off){Object.assign(c,{off:true,answer:null,error:null});return;}
+    c.off=false;
+    if(r?.ok){const {ok,...answer}=r;c.answer={at:now(),...answer};c.error=null;}else c.error=r?.error||'offline';
+   }).finally(()=>{clearTimeout(timer);c.pending=null;});
+   return c.pending;
+  })).then(()=>{},()=>{});
  }
- function forget(k){if(kept[k])kept[k]={asked:0,answer:null,error:null,off:false};}
+ function forget(k){if(kept[k])kept[k]=empty();}
  function line(s){return s.title+' · '+s.why;}
  function speak(){
   const p=store.prefs();if(!p.enabled||!p.notices)return;
-  const at=now(),fresh=look(p).signals.filter(s=>s.notify&&!s.noticed&&!s.answer);
+  const at=now(),fresh=look(p).signals.filter(s=>s.notify&&s.freshness.state==='ok'&&!s.noticed&&!s.answer);
   if(busy()){for(const s of fresh)held.add(s.id);return;} // Lock In or recording: nothing now
   if(isQuiet(p,at))return;
   const midnight=new Date(at);midnight.setHours(0,0,0,0);
@@ -68,8 +76,9 @@ function createSentinel({store,local,remote,notify,busy,changed=()=>{},now=()=>D
   tick(){
    ticked=now();
    if(ticked-pruned>=24*HOUR){pruned=ticked;try{store.prune(ticked);}catch{}}
-   try{speak();}catch{}
-   return refresh().then(()=>{try{speak();}catch{}changed();});
+   // Read a due source before speaking: otherwise its previous answer could
+   // trigger an alert a moment before the new read marks it stale.
+   return refresh().then(()=>{if(!closed){try{speak();}catch{}changed();}});
   },
   refresh,forget,
   setLang(l){lang=l==='pt'?'pt':'en';},
@@ -85,8 +94,8 @@ function createSentinel({store,local,remote,notify,busy,changed=()=>{},now=()=>D
   snapshot(){
    const p=store.prefs();
    if(!p.enabled)return {ok:true,enabled:false,at:now(),prefs:p,signals:[],sources:[]};
-   const {input,signals}=look(p);store.touch(signals.map(s=>s.id),now());
-   return {ok:true,enabled:true,at:now(),lang,prefs:p,
+   const {input,signals,truncated}=look(p);store.touch(signals.map(s=>s.id),now());
+   return {ok:true,enabled:true,at:now(),lang,prefs:p,truncated,
     signals:signals.map(({noticed,answer,notify:_n,...s})=>({...s,status:noticed?'noticed':'new',dismissed:answer==='dismissed',useful:answer==='useful'})),
     sources:['google','calendar','reminders','goals','deliveries','mail','health','news'].map(id=>({id,state:input[id].state,at:input[id].at||null,error:input[id].error||null,skipped:input[id].skipped||0}))};
   },
@@ -101,7 +110,7 @@ function createSentinel({store,local,remote,notify,busy,changed=()=>{},now=()=>D
   setPrefs(v){const p=store.setPrefs(v);return p?{ok:true,prefs:p}:{ok:false,error:'invalid'};},
   // Google events for the calendar screen; null when there is no usable answer.
   events(){const g=remoteState('google');return g.state==='ok'||g.state==='stale'?g.rows:null;},
-  source:remoteState,close:()=>store.close()
+  source:remoteState,close:()=>{closed=true;store.close();}
  };
 }
 module.exports={createSentinel,REMOTE};

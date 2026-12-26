@@ -4,9 +4,16 @@ Só informações técnicas próprias para um repositório público. A entrega m
 
 ## Onde estamos (26/12/2026): comece por aqui
 
+**v0.49.4 — Cortex Neural Atlas + Sentinel (PR #30).** Base real: v0.49.3 do Claude, commit `53c22ff`, preservada em `backup/v0.49.3-before-atlas-20261226`. A main do Claude avançou durante a integração; os 28 arquivos de código do PR #29 foram conferidos byte a byte e as três diferenças de documentação preservadas. Não houve descarte de trabalho do Claude nem alterações no acesso/autorizações do Cortex. PR #24 permanece como referência visual isolada, sem dados de exemplo no app.
+- A tela Memória exibe notas reais do cofre pessoal com atlas estático, até 60 pontos/página, busca, categorias, referências explícitas e navegação. O cofre técnico exibe somente os indicadores já retornados pelo status do Cortex. Revisão semanal e alteração de acessos não estão implementadas.
+- Sentinel exibe sinais reais classificados por prioridade, motivo, ação local, estado e parcialidade das fontes. Não cria regras novas de autonomia. Agenda e briefing distinguem leitura parcial, desconectada, antiga e falha de consulta.
+- Hardening: limite de recorrências, eventos e conflitos, datas locais no horário de verão, prazos independentes de fontes, sem avisos baseados em fonte antiga. Guarda de privacidade entre briefing assíncrono e Showcase.
+- Validação automatizada: 298/298 testes; revisão independente Senior Dev PASS para a implementação, mais regressão do evento longo. O Mac real ainda precisa validar esta versão (o Claude reportou confirmação de calendário e aviso na v0.49.3). Nenhuma migração de dados pessoais.
+- PR #30 substitui a proposta de design do PR #24. PRs #12 e #14 são históricos, não reaplicar sobre esta main. Continuar o plano do Cortex completo, com testes por agente, antes de missões autônomas.
+
 **v0.49.3 — Sentinel (PR #29), na `main` com a autorização do fundador.** Para voltar, `backup/v0.49.2` (`241db5f`).
 
-**v0.49.2 — Briefing diário personalizado (PR #27), integração autorizada pelo fundador.** Base v0.49.1 (`6318be5`), preservada em `backup/v0.49.1-before-briefing-20261226`. Mantém a fundação do Cortex (v0.49.0, PR #26), a correção de voz (v0.49.1, PR #28) e o Electron 45 (PR #25). Para voltar à v0.48.1, a branch `backup/v0.48.1` (`6574154`) permanece disponível. O próximo release do Sentinel deve partir desta main e usar o próximo número livre.
+**v0.49.2 — Briefing diário personalizado (PR #27), integração autorizada pelo fundador.** Base v0.49.1 (`6318be5`), preservada em `backup/v0.49.1-before-briefing-20261226`. Mantém a fundação do Cortex (v0.49.0, PR #26), a correção de voz (v0.49.1, PR #28) e o Electron 45 (PR #25). Para voltar à v0.48.1, a branch `backup/v0.48.1` (`6574154`) permanece disponível. O Sentinel foi entregue no PR #29.
 
 **v0.48.0 — Neural Constellation**, integração autorizada pelo fundador no PR #22, que inclui o PR #18.
 A `main` é a única linha de produção. A v0.47.0 foi preservada antes da integração na branch
@@ -23,7 +30,7 @@ Branch `claude/project-thread-8s0d5u`, a partir da `main` v0.49.2 (`241db5f`). C
 | `sentinel/rules.js` | Regras fixas que geram e ordenam os sinais |
 | `sentinel/engine.js`, `sentinel/store.js`, `sentinel/sources.js` | Leitura das fontes, avisos, respostas (só impressões digitais, 30 dias) |
 | `reminder-scheduler.js` | Aceita outros trabalhos no mesmo relógio |
-| `renderer/sentinel-view.js` | Lista provisória com estilos existentes. **ChatGPT: a tela definitiva substitui este arquivo** |
+| `renderer/sentinel-view.js` | Lista provisória com estilos existentes. Substituída pela tela do PR #30. |
 | `renderer/app.js`, `renderer/dashboard-ui.js`, `renderer/index.html` | Settings, comando "o que precisa de mim" e eventos do Google no Calendário |
 
 O briefing não mudou de texto nem de ordem; a agenda dele passa a receber também os eventos do Google. O teto mensal e as autorizações não mudaram.
@@ -35,7 +42,7 @@ confirmou, sem detalhes, que o compromisso do Google apareceu e que o aviso cheg
 - Clima, notícias com contexto RSS, Garmin em terceiro, agenda, mensagens, lembretes, projetos/agentes e prioridade sugerida. Abertura e encerramento variam com o horário e contador do briefing; ironia original ocasional conforme as configurações de sarcasmo. O fim do sono só é mencionado quando o Garmin fornece registro válido de hoje, sem presumir o momento em que o usuário acordou. Sem ironia em situações sensíveis.
 - O briefing local conserva o idioma original dos trechos RSS. A voz em tempo real é instruída a traduzir fielmente sem chamar ferramentas pagas extras. A regra de fallback de voz e os limites mensais da v0.49.1 permanecem como estavam.
 - Reconciliados apenas HANDOFF/CHANGELOG e metadados/assertivas de versão; nenhuma implementação do Claude foi descartada. `renderer/app.js`, cofre, autorização, memória, integrações e Cortex não foram modificados para a integração. Escopo em `BRIEFING-REFINEMENT.md`.
-- Validação combinada: 274/274 testes aprovados (base anterior 260/260), Senior Dev PASS independente. Falta o teste do briefing no Mac com dados e vozes reais. O PR #24 de visual Cortex/Sentinel segue separado; usar a main atual e reconciliar documentação ao integrar.
+- Validação combinada: 274/274 testes aprovados (base anterior 260/260), Senior Dev PASS independente. Falta o teste do briefing no Mac com dados e vozes reais. O design do PR #24 foi adaptado sobre a main no PR #30.
 
 ### v0.48.2, base do app (Claude, na `main` pelo PR #25)
 

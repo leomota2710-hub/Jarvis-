@@ -48,3 +48,10 @@ só aviso. Se o limite do dia acabar, um compromisso próximo aparece na lista, 
 - Repetições com regras raras (`BYSETPOS`, `RDATE`) ficam de fora e são contadas em `skipped`.
 - Um compromisso salvo no JARVIS não tem fim, então só gera conflito se começar dentro de outro.
 - Na conversa ao vivo por voz não há ferramenta para o Sentinel: o comando funciona por texto e pela voz clássica.
+
+
+### Limites da v0.49.4
+
+- O parser do calendário sinaliza leitura parcial ao atingir 5.000 eventos de origem, 1.000 ocorrências ou 15.000 passos de recorrência. Regras não suportadas e fusos inválidos não são adivinhados.
+- A lista é limitada a 300 sinais, 100 conflitos, com indicação de truncamento. Fontes antigas não geram avisos de compromisso ou conflito. A leitura de cada fonte tem prazo independente; falha não se transforma em zero.
+- O Calendário e o briefing apresentam a leitura parcial/antiga/indisponível. Somente a janela entre 31 dias atrás e 92 dias adiante da última consulta é coberta pelo Google. O painel indica o estado de cada fonte, não modifica permissões.

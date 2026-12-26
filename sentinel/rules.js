@@ -6,25 +6,31 @@ const crypto=require('node:crypto');
 const D=require('../renderer/dashboard'),S=require('../renderer/strategy'),I=require('../renderer/intelligence');
 const MIN=60000,HOUR=3600000,DAY=86400000;
 const SOON=2*HOUR,NOTICE=15*MIN,AHEAD=2*DAY,SHORT_NIGHT=6*3600;
+const MAX_CONFLICTS=100,MAX_SIGNALS=300;
 const KINDS=['event','conflict','reminder','goal','delivery','mail','health','news'];
 const key=(...parts)=>crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0,24);
 const has=s=>!!s&&(s.state==='ok'||s.state==='stale');
 const cut=(s,n)=>{s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1).trimEnd()+'…':s;};
 // The same appointment can be in Google and on this Mac: one is kept.
 function mergeEvents(...lists){
- const rows=[];
+ const rows=[],seen=new Set();
  for(const e of lists.flat()){
-  if(rows.some(r=>r.start===e.start&&r.allDay===e.allDay&&I.fold(r.title)===I.fold(e.title)))continue;
+  const identity=JSON.stringify([e.start,!!e.allDay,I.fold(e.title)]);
+  if(seen.has(identity))continue;
+  seen.add(identity);
   rows.push(e);
  }
  return rows.sort((a,b)=>a.start-b.start);
 }
 // Only where both hold a time, and the end is known for at least the one under way.
 function conflicts(rows,now){
- const timed=rows.filter(e=>!e.allDay&&e.busy!==false&&e.start>now&&e.start<now+AHEAD),out=[];
+ const timed=rows.filter(e=>!e.allDay&&e.busy!==false&&e.start>now&&e.start<now+AHEAD).sort((a,b)=>a.start-b.start),out=[];
  for(let i=0;i<timed.length;i++)for(let j=i+1;j<timed.length;j++){
   const a=timed[i],b=timed[j];
-  if(b.start===a.start||a.end>b.start)out.push([a,b]);
+  // Later events begin no earlier than b. No need to scan disjoint pairs.
+  if(b.start!==a.start&&!(a.end>b.start))break;
+  if(out.length>=MAX_CONFLICTS){out.truncated=true;return out;}
+  out.push([a,b]);
  }
  return out;
 }
@@ -45,11 +51,16 @@ function evaluate(input){
   const covered=reminders.upcoming.some(r=>Math.abs(r.due-e.start)<=NOTICE&&I.fold(r.text)===I.fold(e.title));
   put('event',e.source,[e.start,I.fold(e.title)],{priority:e.start-now<=30*MIN?1:2,due:e.start,destination:'calendar',title:cut(e.title,120),
    why:t('Começa às ','Starts at ')+clock(e.start)+(minutes>1?t(', em '+minutes+' min',', in '+minutes+' min'):t(', agora',', now')),
-   notify:!covered&&e.start-now<=NOTICE&&e.start>now-MIN});
+   notify:input[e.source].state==='ok'&&!covered&&e.start-now<=NOTICE&&e.start>now-MIN});
  }
- for(const [a,b] of conflicts(events,now))put('conflict',a.source,[a.start,I.fold(a.title),b.start,I.fold(b.title)],{priority:2,due:b.start,destination:'calendar',
+ const overlaps=conflicts(events,now);
+ for(const [a,b] of overlaps){
+  // If either side is stale, show it as that source's stale result, not a current conflict.
+  const source=input[b.source].state==='stale'?b.source:a.source;
+  put('conflict',source,[a.start,I.fold(a.title),b.start,I.fold(b.title)],{priority:2,due:b.start,destination:'calendar',
   title:t('Dois compromissos no mesmo horário','Two events at the same time'),
-  why:cut(a.title,60)+' ('+clock(a.start)+') '+t('e','and')+' '+cut(b.title,60)+' ('+clock(b.start)+'), '+day(b.start),notify:b.start-now<=DAY});
+  why:cut(a.title,60)+' ('+clock(a.start)+') '+t('e','and')+' '+cut(b.title,60)+' ('+clock(b.start)+'), '+day(b.start),notify:input[a.source].state==='ok'&&input[b.source].state==='ok'&&b.start-now<=DAY});
+ }
 
  for(const r of reminders.ringing)put('reminder','reminders',[r.id,r.due],{priority:1,due:r.due,destination:'reminders',title:cut(r.text,120),why:t('Lembrete esperando a sua resposta','Reminder waiting for your answer')});
  for(const r of reminders.upcoming.filter(r=>r.due>now&&r.due<=now+SOON))put('reminder','reminders',[r.id,r.due],{priority:2,due:r.due,destination:'reminders',title:cut(r.text,120),why:t('Lembrete às ','Reminder at ')+clock(r.due)});
@@ -91,6 +102,9 @@ function evaluate(input){
   }
  }
  const seen=new Set();
- return out.filter(s=>!seen.has(s.id)&&seen.add(s.id)).sort((a,b)=>a.priority-b.priority||(a.due??Infinity)-(b.due??Infinity)||KINDS.indexOf(a.kind)-KINDS.indexOf(b.kind));
+ const ordered=out.filter(s=>!seen.has(s.id)&&seen.add(s.id)).sort((a,b)=>a.priority-b.priority||(a.due??Infinity)-(b.due??Infinity)||KINDS.indexOf(a.kind)-KINDS.indexOf(b.kind));
+ const signals=ordered.slice(0,MAX_SIGNALS);
+ if(overlaps.truncated||ordered.length>MAX_SIGNALS)signals.truncated=true;
+ return signals;
 }
 module.exports={evaluate,mergeEvents,conflicts,KINDS,NOTICE};

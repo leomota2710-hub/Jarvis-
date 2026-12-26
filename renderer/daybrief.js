@@ -68,7 +68,7 @@
 
   // Events saved in the app plus vault agenda lines that name today's date.
   function agendaToday(note, local, watchtower, now) {
-    const today = D.dateKey(now), rows = D.localEvents(local).filter(e => e.date === today).map(e => ({ time: e.time, title: e.title }));
+    const today = D.dateKey(now), rows = D.localEvents((Array.isArray(local)?local:[]).filter(e => e?.date === today)).map(e => ({ time: e.time, title: e.title }));
     const vault = note && watchtower ? D.agendaRecords(note, watchtower, now).records.filter(r => r.date === today) : [];
     for (const text of note ? Rituals.todayAgenda(note, now) : [])
       if (!vault.some(v => v.title.includes(text) || text.includes(v.title))) vault.push({ time: '', title: text });
@@ -319,7 +319,15 @@
     const note = input.note || {};
     const todaysAgenda = input.publicOnly ? [] : agendaToday(input.note, input.events, input.watchtower, d);
     const parts = {
-      inbox: () => inbox(input.mail, c), reminders: () => reminders(input.reminders, c), agenda: () => agenda(todaysAgenda, c),
+      inbox: () => inbox(input.mail, c), reminders: () => reminders(input.reminders, c), agenda: () => {
+        const section=agenda(todaysAgenda,c),g=input.googleStatus;
+        if(!g||g.state==='off')return section;
+        if(g.state==='ok'&&!g.skipped){section.source=c.t('Calendário do JARVIS · Google Calendar','JARVIS calendar · Google Calendar');return section;}
+        const status=g.state==='stale'?c.t('Google Calendar: última leitura salva.','Google Calendar: last saved reading.')
+          :g.state==='ok'?c.t('Google Calendar: leitura parcial.','Google Calendar: partial reading.')
+          :c.t('Google Calendar ainda não pôde ser consultado.','Google Calendar could not be checked yet.');
+        section.lines.unshift(status);section.say=status+' '+section.say;section.source=c.t('Calendário do JARVIS · Google Calendar','JARVIS calendar · Google Calendar');section.state=g.state==='stale'?'saved':'partial';return section;
+      },
       health: () => health(input.health, c), news: () => news(input.news, c), weather: () => weather(input.weather, c),
       projects: () => projects(input.goals, c), agents: () => agents(input.core, c)
     };

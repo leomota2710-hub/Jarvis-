@@ -7,6 +7,7 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-26', title: 'v0.49.4 Cortex Neural Atlas and Sentinel dashboard: real vault notes, explicit links, technical vault status, ranked signals and source health. Hardened calendar parsing, deadlines, DST and private briefing during recording.' },
     { date: '2026-12-26', title: 'v0.49.3 Sentinel: Google Calendar, read-only, and one list of what needs you, from your calendar, reminders, goals, deliveries, Gmail, Garmin and the news topics you choose. A few Mac notices a day by fixed rules, none while you are locked in. No AI, and it never acts for you.' },
     { date: '2026-12-26', title: 'v0.49.2 Daily briefing: weather, contextual news, Garmin third, today’s plans and a changing personal greeting, with occasional dry wit and a recorded Garmin sleep end when available.' },
     { date: '2026-12-26', title: 'v0.49.1 Voice: when the local voice is switched on but its program is closed, the usual OpenAI voice reads inside your monthly ceiling, and JARVIS says so once.' },

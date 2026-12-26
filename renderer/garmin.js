@@ -28,7 +28,7 @@
   async function obtainToken(apiKey, fetchFn) {
     if (!apiKey) throw new Error('No Garmin Personal API key saved in Settings.');
     const f = fetchFn ? fetchFn.bind(global) : global.fetch.bind(global);
-    const r = await f(TOKEN_URL, { method: 'POST',
+    const r = await f(TOKEN_URL, { method: 'POST', signal: AbortSignal.timeout(12000),
       headers: { Authorization: 'ApiKey ' + apiKey } });
     if (!r.ok) throw new Error('Garmin token exchange failed (HTTP ' + r.status +
       '). Check the key in Settings — it may have expired (Garmin keys last 30–365 days).');
