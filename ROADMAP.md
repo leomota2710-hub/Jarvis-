@@ -14,6 +14,7 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 - [ ] Restaurar cópias da memória pelo próprio app
 - [ ] v0.49.0: fundação do Cortex, com uma porta única para a memória (na `main`; contrato em `CORTEX.md`)
 - [ ] v0.49.3: Sentinel, com Google Calendar só leitura e avisos por regras fixas (na `main`; calendário e aviso confirmados no Mac; contrato em `SENTINEL.md`)
+- [ ] v0.49.4: Cortex Neural Atlas e painel Sentinel reais, hardening do calendário e teste de privacidade (PR #30; validar telas e comportamento no Mac).
 
 - [ ] v0.36.0: briefing do dia e lembretes (na `main`; falta confirmar cada item no Mac)
 - [ ] v0.37.0: briefing personalizado, Gmail, projetos e treinos (na `main`; falta confirmar cada item no Mac)

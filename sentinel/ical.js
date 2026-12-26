@@ -3,6 +3,9 @@
 // is a key: anyone who has it can read the calendar, so it is kept encrypted with
 // the other keys and never reaches the window. Only title, start and end are kept.
 const HOST='calendar.google.com',MAX_BYTES=8e6,TIMEOUT=20000,DAY=86400000;
+// The parser runs in the main process. A small malicious/old recurring series
+// must not block Electron indefinitely, and no truncated result may look complete.
+const MAX_EVENTS=5000,MAX_ROWS=1000,MAX_RECURRENCE_STEPS=15000;
 const DAYS=['SU','MO','TU','WE','TH','FR','SA'];
 function checkAddress(value){
  let u;try{u=new URL(String(value||'').trim());}catch{return null;}
@@ -35,8 +38,10 @@ function instant(wall,zone){
 function when(p){
  const m=/^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)(Z?))?$/.exec(p.value.trim());if(!m)return null;
  const wall=Date.UTC(+m[1],+m[2]-1,+m[3],+(m[4]||0),+(m[5]||0),+(m[6]||0));
+ const d=new Date(wall);
+ if(d.getUTCFullYear()!==+m[1]||d.getUTCMonth()!==+m[2]-1||d.getUTCDate()!==+m[3]||d.getUTCHours()!==+(m[4]||0)||d.getUTCMinutes()!==+(m[5]||0)||d.getUTCSeconds()!==+(m[6]||0))return null;
  let zone=m[7]?'UTC':p.params.TZID||'';
- if(zone&&zone!=='UTC')try{offset(zone,0);}catch{zone='';}
+ if(zone&&zone!=='UTC')try{offset(zone,0);}catch{return null;} // never invent a local time for an unknown zone
  return {wall,zone,allDay:!m[4],at:instant(wall,m[4]?zone:'')};
 }
 function duration(s){
@@ -75,9 +80,9 @@ function falls(r,day,start){
 function parse(source,{from,to,self=''}){
  const lines=String(source).replace(/\r?\n[ \t]/g,'').split(/\r?\n/);
  if(!/^BEGIN:VCALENDAR/i.test(lines[0]||''))throw Object.assign(Error('format'),{code:'format'});
- const events=[];let e=null,depth=0,skipped=0;
+ const events=[];let e=null,depth=0,skipped=0,steps=0;
  for(const line of lines){
-  if(/^BEGIN:VEVENT$/i.test(line)){e={ex:[],guests:[]};depth=0;continue;}
+  if(/^BEGIN:VEVENT$/i.test(line)){if(events.length>=MAX_EVENTS){skipped++;continue;}e={ex:[],guests:[]};depth=0;continue;}
   if(!e)continue;
   if(/^BEGIN:/i.test(line)){depth++;continue;}
   if(/^END:VEVENT$/i.test(line)){events.push(e);e=null;continue;}
@@ -93,28 +98,37 @@ function parse(source,{from,to,self=''}){
  for(const x of events)if(x['RECURRENCE-ID']){const at=when(x['RECURRENCE-ID']);if(at)moved.set(x.UID?.value+'|'+at.at,x);}
  const rows=[];
  const gone=x=>x.STATUS?.value==='CANCELLED'||!!self&&x.guests.some(g=>g.params.PARTSTAT==='DECLINED'&&g.value.toLowerCase()==='mailto:'+self);
- const put=(x,at,length,allDay,ownId)=>{
-  if(gone(x)||at>=to||at+Math.max(length,1)<=from)return;
-  rows.push({id:(x.UID?.value||'')+'|'+ownId,title:text(x.SUMMARY?.value||'')||'…',start:at,end:at+length,allDay,busy:x.TRANSP?.value!=='TRANSPARENT'});
+ const put=(x,at,end,allDay,ownId)=>{
+  if(gone(x)||at>=to||Math.max(end,at+1)<=from)return;
+  if(rows.length>=MAX_ROWS){skipped++;return;}
+  rows.push({id:(x.UID?.value||'')+'|'+ownId,title:text(x.SUMMARY?.value||'')||'…',start:at,end,allDay,busy:x.TRANSP?.value!=='TRANSPARENT'});
  };
  for(const x of events){
   const start=x.DTSTART&&when(x.DTSTART);if(!start){skipped++;continue;}
-  const end=x.DTEND&&when(x.DTEND),length=Math.max(0,end?end.at-start.at:x.DURATION?duration(x.DURATION.value):start.allDay?DAY:0);
-  if(x['RECURRENCE-ID']||!x.RRULE){put(x,start.at,length,start.allDay,when(x['RECURRENCE-ID']||x.DTSTART)?.at);if(x.unknown)skipped++;continue;}
+  const end=x.DTEND&&when(x.DTEND),recurrence=x['RECURRENCE-ID']&&when(x['RECURRENCE-ID']);
+  if((x.DTEND&&!end)||(x['RECURRENCE-ID']&&!recurrence)||x.ex.includes(null)||x.unknown){skipped++;continue;}
+  const length=Math.max(0,end?(start.allDay?end.wall-start.wall:end.at-start.at):x.DURATION?duration(x.DURATION.value):start.allDay?DAY:0);
+  // All-day dates are local calendar dates, not fixed 24-hour durations (DST).
+  const endOf=(at,wall)=>start.allDay?instant(wall+length,''):at+length;
+  if(recurrence||!x.RRULE){put(x,start.at,endOf(start.at,start.wall),start.allDay,(recurrence||start).at);continue;}
   const r=rule(x.RRULE.value);if(!r||x.unknown){skipped++;continue;}
   const first=Math.floor(start.wall/DAY),clock=start.wall-first*DAY,until=r.until?when({value:r.until,params:x.DTSTART.params}):null;
   if(r.until&&!until){skipped++;continue;}
   const last=until?until.allDay?until.at+DAY-1:until.at:Infinity,out=new Set(x.ex.filter(Boolean).map(d=>d.at));
-  const lastDay=Math.min(Math.ceil(to/DAY)+1,first+60*366);let n=0;
-  for(let day=r.count?first:Math.max(first,Math.floor((from-length)/DAY)-1);day<=lastDay;day++){
+  const lastDay=Math.ceil(to/DAY)+1,earliest=Math.max(first,Math.floor((from-length)/DAY)-1);let n=0,begin=r.count?first:earliest,step=1;
+  // For uncomplicated daily rules, jump directly to the first relevant occurrence
+  // and count skipped occurrences arithmetically, rather than revisiting decades.
+  if(r.freq==='DAILY'&&!r.days.length&&!r.monthDays.length&&!r.months.length){n=Math.ceil((earliest-first)/r.every);begin=first+n*r.every;step=r.every;}
+  for(let day=begin;day<=lastDay;day+=step){
+   if(++steps>MAX_RECURRENCE_STEPS){skipped++;break;}
    if(day!==first&&!falls(r,day,first))continue;
    if(r.count&&++n>r.count)break;
-   const at=instant(day*DAY+clock,start.allDay?'':start.zone);
+   const wall=day*DAY+clock,at=instant(wall,start.allDay?'':start.zone);
    if(at>last)break;
-   if(!out.has(at)&&!moved.has(x.UID?.value+'|'+at))put(x,at,length,start.allDay,at);
+   if(!out.has(at)&&!moved.has(x.UID?.value+'|'+at))put(x,at,endOf(at,wall),start.allDay,at);
   }
  }
- return {events:rows.sort((a,b)=>a.start-b.start).slice(0,1000),skipped};
+ return {events:rows.sort((a,b)=>a.start-b.start),skipped};
 }
 async function readCalendar(address,{from,to,fetchFn=fetch}={}){
  const url=checkAddress(address);if(!url)return {ok:false,error:'invalid'};

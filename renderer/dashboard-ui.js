@@ -39,11 +39,22 @@
   }
   function memory(body,opts) {
     const pt=opts.lang==='pt',l=(a,z)=>pt?a:z;
+    if(opts.showcase){body.append(e('p','dashEmpty',l('Memória oculta no modo de gravação.','Memory hidden in showcase mode.')));return;}
     const groups=D.groupNotes(opts.notes), hero=e('section','dashCard memoryHero');
-    const title=e('div','memoryTitle');title.append(e('div','dashEyebrow',l('Memória compartilhada','Shared memory')),e('h2','',l('Córtex neural','Neural cortex')),e('p','',opts.connected?l('Cofre verificado · ','Vault verified · ')+opts.notes.length+l(' notas carregadas',' loaded notes'):l('Cofre não verificado','Vault not verified')));
-    const atlas=e('div','memoryAtlas');hero.append(title,atlas);body.append(hero);
+    const title=e('div','memoryTitle');title.append(e('h2','',l('Cortex · Neural Atlas','Cortex · Neural Atlas')),e('p','',opts.connected?l('Cofre pessoal verificado · ','Personal vault verified · ')+opts.notes.length+l(' notas carregadas',' loaded notes'):l('Cofre pessoal não verificado','Personal vault not verified')));
+    const atlas=e('div','memoryAtlas');hero.append(title);body.append(hero);
     let selectAtlas=()=>{};
-    global.JarvisMemoryAtlas.mount(atlas,groups,{lang:opts.lang,safe:textSafe,select:n=>selectAtlas(n)});
+    if(opts.connected){hero.append(atlas);global.JarvisMemoryAtlas.mount(atlas,groups,{lang:opts.lang,safe:textSafe,select:n=>selectAtlas(n)});}
+    const tech=e('section','csTechnical'),t=opts.cortexStatus?.technical;
+    tech.append(e('h3','',l('Cofre técnico','Technical vault')));
+    if(opts.cortexStatus?.ok&&t?.connected){
+      const metrics=e('div','csTechnicalGrid');
+      for(const [k,label] of [['current',l('Registros atuais','Current records')],['proposed',l('Propostas','Proposed')],['conflicts',l('Conflitos','Conflicts')],['held',l('Retidos','Held')],['unlabelled',l('Sem classificação','Unlabelled')]]){
+        const m=e('div');m.append(e('strong','',Array.isArray(t[k])?String(t[k].length):Number.isInteger(t[k])?String(t[k]):'—'),e('span','dashMeta',label));metrics.append(m);
+      }
+      tech.append(metrics);
+    }else tech.append(e('p','dashMeta',opts.cortexStatus?.ok?l('Não conectado','Not connected'):l('Status indisponível','Status unavailable')));
+    hero.append(tech);
     const tools=e('div','dashActions');tools.append(button(l('Sincronizar','Sync memory'),opts.sync),button(l('Escolher cofre','Choose vault'),opts.choose));body.append(tools);
     if(!opts.showcase && !opts.connected){
       const diagnostic=e('section','dashCard memoryDiagnostic');
@@ -56,7 +67,7 @@
     const groupsEl=e('div','memoryGroups'), list=e('div','dashCard memoryList'), preview=e('div','dashCard memoryPreview');let selected='All';
     const search=e('input','dashInput');search.type='search';search.placeholder=l('Buscar no título ou conteúdo das notas…','Search note titles or content…');search.setAttribute('aria-label',search.placeholder);
     function showNote(n){if(n)preview.replaceChildren(e('h3','',textSafe(n.path)),e('pre','',textSafe(n.text||'').slice(0,12000)));}
-    selectAtlas=n=>{showNote(n);preview.scrollIntoView({block:'nearest'});};
+    selectAtlas=n=>{showNote(n);};
     const paint=()=>{groupsEl.replaceChildren();Object.entries({All:opts.notes,...groups}).forEach(([name,ns])=>groupsEl.append(button(name+' · '+ns.length,()=>{selected=name;preview.replaceChildren();paint();},'dashButton '+(name===selected?'selected':''))));
       list.replaceChildren();const source=selected==='All'?opts.notes:groups[selected];const q=search.value.trim();const I=global.JarvisIntelligence;
       const matches=q&&I?source.map(n=>({n,score:I.scoreNote(n,I.expandTokens(I.tokenize(q).slice(0,24)))+(I.fold(n.path).includes(I.fold(q))?20:0)+(I.fold(n.text).includes(I.fold(q))?4:0)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).map(x=>x.n):source;
@@ -69,6 +80,7 @@
   function calendar(body,opts) {
     const pt=opts.lang==='pt',l=(a,z)=>pt?a:z,locale=pt?'pt-BR':'en-GB',today=D.dateKey(new Date());
     const data=D.agendaRecords(opts.note,global.JarvisWatchtower,new Date());let local=D.localEvents(opts.local),selected=today,month=D.parseKey(today),editing=null;
+    if(opts.googleStatus)body.append(e('p','dashMeta',opts.googleStatus));
     const root=e('section','dashCard calendarCard'), toolbar=e('div','calendarToolbar'),grid=e('div','calendarGrid'),day=e('section','dashCard daySchedule');body.append(root,day);root.append(toolbar,grid);
     const persist=(next)=>{if(next.length>500){alert(l('Limite de 500 compromissos locais.','Limit of 500 local events.'));return false;}if(!opts.save(next)){alert(l('Não foi possível salvar neste Mac.','Could not save on this Mac.'));return false;}local=next;return true;};
     function paint() {

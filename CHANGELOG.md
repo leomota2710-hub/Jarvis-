@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## v0.49.4 — 26/12/2026 (PR #30)
+
+- Cortex Neural Atlas com notas pessoais reais, mapa estático paginado, pesquisa, categorias e referências explícitas; status do cofre técnico sem expor conteúdo novo.
+- Sentinel com painel de prioridades, origem, motivo, estados das fontes e ações locais já autorizadas.
+- Calendário/briefing mostram falhas e leituras parciais/antigas; parser limitado, datas de dia inteiro corretas no horário de verão, prazos por fonte e supressão de avisos obsoletos.
+- Proteção adicional em transições para o modo de gravação durante o briefing. Sem novas chamadas pagas, mudanças de autorização ou migração de memória.
+- 298/298 testes e revisão Senior Dev PASS; ainda requer validação desta versão no Mac.
+
 ## v0.49.3 — 26/12/2026 (PR #29)
 
 - **Sentinel:** uma lista do que precisa do usuário, montada com calendário, lembretes, metas, entregas dos agentes, Gmail, Garmin e, se ele escolher

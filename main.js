@@ -405,7 +405,11 @@ ipcMain.handle('sentinel:do', async (e, action, value) => {
       case 'answer': return s.act(String(value?.id || ''), value?.action);
       case 'prefs': { const r = s.setPrefs(value); reminderClock.arm(); return r; }
       case 'calendar': { const ok = s.setCalendar(value); return { ok }; }
-      case 'events': return { ok: true, rows: s.events() };
+      case 'events': {
+        const {values}=await credentials().load(),g=s.source('google');
+        const state=!values.calendarUrl||!s.prefs().enabled?'off':g.state;
+        return {ok:true,rows: state==='ok'||state==='stale'?s.events():null,source:{state,at:g.at||null,skipped:g.skipped||0}};
+      }
       default: return { ok: false, error: 'refused' };
     }
   } catch { return { ok: false, error: 'unavailable' }; }

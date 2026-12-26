@@ -1,0 +1,40 @@
+/* Neural Atlas + Sentinel. Static, composited surfaces; no continuous frame loop. */
+.csAtlas,.csSentinel,.csTechnical{--cs-line:#263445;--cs-ice:#c5e0f6;--cs-muted:#899bb2;--cs-surface:#101822;--cs-amber:#edb879;min-width:0}
+.csAtlasHeader,.csSentinelHead{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.csFilters,.csNoteList{display:flex;gap:6px;flex-wrap:wrap}
+.csFilters .dashButton,.csNoteList .dashButton{font-size:11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.csFilters [aria-pressed=true],.csNoteList [aria-pressed=true]{border-color:#9fc6ec;color:#e3f1ff;background:#21374a}
+.csGraph{height:clamp(245px,31vw,420px);position:relative;overflow:hidden;border:1px solid var(--cs-line);border-radius:16px;margin:14px 0;background:radial-gradient(ellipse at 48% 46%,#243950 0%,#111b29 39%,#0a111a 76%);}
+.csLinks,.csNodes{position:absolute;inset:0;width:100%;height:100%}
+.csNode{position:absolute;transform:translate(-50%,-50%);width:12px;height:12px;padding:0;border:1px solid #d5e5fb;border-radius:50%;background:var(--node);box-shadow:0 0 4px var(--node),0 0 12px var(--node);cursor:pointer}
+.csNode[aria-pressed=true]{width:17px;height:17px;background:#fff;box-shadow:0 0 5px #fff,0 0 18px var(--node);z-index:2}
+.csLegend,.csAtlasFooter{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center;color:var(--cs-muted);font-size:11px;margin:8px 0}
+.csRef:before,.csCategory:before{display:inline-block;content:'';width:24px;margin-right:6px;vertical-align:middle;border-top:1px solid #9fc6ec}
+.csCategory:before{border-top-style:dashed;border-color:#7892aa}
+.csNoteList{max-height:126px;overflow:auto;padding:5px 0}
+.csInspector,.csTechnical{margin-top:12px;border:1px solid var(--cs-line);background:#121c27;border-radius:11px;padding:14px;overflow-wrap:anywhere}
+.csInspector h3,.csTechnical h3{margin:0 0 6px;color:var(--cs-ice)}
+.csInspector .dashButton{margin:4px 5px 0 0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.csTechnicalGrid,.csMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:8px}
+.csTechnicalGrid>div,.csMetric{padding:10px;border:1px solid #263648;border-radius:10px;background:#0d1520}
+.csTechnicalGrid strong,.csMetric strong{display:block;font-size:23px;font-variant-numeric:tabular-nums;color:#d5e5f6}
+.csSentinelHead h2{color:#d8eafa;margin:0;font-size:24px}
+.csSentinelHead p{color:var(--cs-muted);font-size:12px;margin:5px 0}
+.csMetrics{margin:14px 0}
+.csMetric[data-priority="1"] strong{color:var(--cs-amber)}
+.csSentinelLayout{display:grid;grid-template-columns:minmax(0,2fr) minmax(200px,1fr);gap:12px;align-items:start}
+.csSignal{padding:14px;border:1px solid var(--cs-line);border-left:3px solid #7899bd;margin-bottom:10px;border-radius:11px;background:linear-gradient(100deg,#152230,#0f1721);min-width:0;overflow-wrap:anywhere}
+.csSignal[data-priority="1"]{border-left-color:var(--cs-amber)}
+.csSignal[data-priority="2"]{border-left-color:#a6c8ef}
+.csSignal[data-priority="3"]{border-left-color:#9bb9a8}
+.csSignal h3{font-size:15px;margin:7px 0}
+.csSignal p{margin:6px 0}
+.csSignalMeta{color:#99afc7;font-size:11px}
+.csSourceRow{border-bottom:1px solid var(--cs-line);padding:9px 0;font-size:12px;overflow-wrap:anywhere}
+.csSourceRow strong{display:block;color:#c5ddf1;margin-bottom:2px}
+.csSourceRow[data-state="ok"] span{color:#9bc7bf}
+.csSourceRow[data-state="stale"] span,.csSourceRow[data-state="unavailable"] span{color:#edb879}
+.csSources{padding:14px;border:1px solid var(--cs-line);border-radius:11px;background:var(--cs-surface)}
+.csSources h3{margin:0 0 6px}
+.csSources .dashActions{flex-wrap:wrap;margin-top:12px}
+@media(max-width:850px){.csSentinelLayout{grid-template-columns:1fr}.csGraph{height:285px}}

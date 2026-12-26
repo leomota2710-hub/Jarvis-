@@ -3922,7 +3922,7 @@ async function dayMail() {
 // first: this is his first briefing of the day (runBriefing and the live voice
 // know; otherwise it depends on whether today was already briefed).
 async function buildDay(lang, first) {
-  const publicOnly = showcaseState.active;
+  let publicOnly = showcaseState.active;
   await credentialsReady;
   const text = await briefingNoteText();
   const rail = within(12000, refreshRail(false)); // current weather and headlines
@@ -3936,9 +3936,12 @@ async function buildDay(lang, first) {
     reflectionAllowed() ? mnemonicCall('about-get') : null
   ]);
   const news = (store.get('railCache', {}) || {}).news;
+  publicOnly ||= showcaseState.active;
+  const agendaData = publicOnly ? { rows: [] } : await allEvents();
+  publicOnly ||= showcaseState.active;
   const note = JarvisRituals.parseBriefingNote(publicOnly || settings.useVault === false ? '' : text);
   const day = JarvisDayBrief.compose({ now: Date.now(), lang, formal: settings.formalPersona, publicOnly,
-    note, watchtower: JarvisWatchtower, events: publicOnly ? [] : await allEvents(),
+    note, watchtower: JarvisWatchtower, events: agendaData.rows, googleStatus: agendaData.status,
     weather: weather || { configured: !!JarvisRail.WEATHER_FULL_URL },
     health: health || { connected: !!settings.garminKey, error: lang === 'pt' ? 'tempo esgotado' : 'timed out' },
     first: first ?? store.get('dailyBriefingLast', '') !== JarvisDayBrief.dayKey(Date.now()), turn: store.get('briefingTurn', 0), sarcasm: JarvisPersonality.normalizeTraits(settings.personality).sarcasm,
@@ -3946,11 +3949,12 @@ async function buildDay(lang, first) {
     goals: goals && goals.ok ? goals.goals : null, reminders: reminders && reminders.ok ? reminders : null,
     news: { items: newsItems(), fetchedAt: news && news.fetchedAt } });
   for (const k of ['text', 'body', 'intro', 'closing']) day[k] = JarvisBrain.redactSecrets(day[k]);
-  return { day, noteText: publicOnly ? '' : text };
+  return { day, publicOnly, noteText: publicOnly ? '' : text };
 }
 function paintDay(body, built, lang) {
   const pt = lang === 'pt';
-  if (showcaseState.active) {
+  if (showcaseState.active && !built.publicOnly) {body.append(hudEl('p','hudNote',pt?'Briefing privado oculto. Solicite novamente.':'Private briefing hidden. Request it again.'));return;}
+  if (showcaseState.active || built.publicOnly) {
     for (const s of built.day.sections) hudSection(body, s.title, s.lines);
     body.append(hudEl('p', 'hudNote', pt ? 'Dados pessoais ficam ocultos no modo de demonstração.' : 'Personal details are hidden in showcase mode.'));
     return;
@@ -3988,6 +3992,7 @@ async function renderBriefingPanel(lang, first) {
 async function briefingForVoice() {
   const first = markBriefed();
   const built = await renderBriefingPanel(lastLang, first);
+  if(showcaseState.active&&!built.publicOnly)return {ok:false,error:'private briefing hidden; request again'};
   voiceRead = voiceRead || 'headlines';
   voiceStories = built.day.stories;
   return { ok: true, opened: 'briefing panel', opening: built.day.intro, closing: built.day.closing, small_hours: built.day.night,
@@ -4084,9 +4089,11 @@ async function renderMemoryPanel(lang) {
   await loadVault();
   if (panelStale(body) || body.dataset.gen !== gen) return;
   const connected = !!(settings.vaultPath && vaultVerified);
+  const cortexStatus = !showcaseState.active ? await window.jarvisAPI?.cortex?.status().catch(()=>null) : null;
+  if (panelStale(body) || body.dataset.gen !== gen) return;
   JarvisDashboardUI.memory(body, {
     lang, connected, notes: connected && !showcaseState.active ? vaultNotes : [],
-    showcase: showcaseState.active,
+    showcase: showcaseState.active, cortexStatus: showcaseState.active ? null : cortexStatus,
     diagnostic: showcaseState.active?'':memoryDiagnostic(lang),
     verify: async()=>{await loadVault();if(!panelStale(body)&&body.dataset.gen===gen)renderMemoryPanel(lang);},
     repairRoot: !showcaseState.active && vaultInfoStatus?.suggestedRoot ? async()=>{await useVerifiedMemoryRoot();if(!panelStale(body)&&body.dataset.gen===gen)renderMemoryPanel(lang);} : null,
@@ -4104,12 +4111,12 @@ async function renderCalendarPanel(lang) {
   const body = openPanel(lang === 'pt' ? 'Calendário' : 'Calendar');
   if (showcaseState.active) { body.append(hudEl('p','hudNote','Calendar details hidden in showcase mode.')); return; }
   const gen = body.dataset.gen;
-  const [text, googleRows] = await Promise.all([briefingNoteText(), googleEvents()]);
+  const [text, google] = await Promise.all([briefingNoteText(), googleEvents()]);
   if (panelStale(body) || body.dataset.gen !== gen) return;
   JarvisDashboardUI.calendar(body, {
     lang, note: JarvisRituals.parseBriefingNote(vaultVerified ? text : ''),
     local: store.get('calendarEvents', []),
-    google: googleRows,
+    google: google.rows, googleStatus: JarvisSentinelView.calendarStatus(google.status,lang,true),
     save: events => { const kept = store.set('calendarEvents', events); void sendCalendar(); return kept; },
     remind: async ({ text: title, due }) => {
       const r = await mnemonicCall('reminder-add', { text: title, due });
@@ -4124,10 +4131,11 @@ async function renderCalendarPanel(lang) {
 }
 // ---------- Sentinel (sentinel/ in the main process, sentinel-view.js here) ----------
 const sentinelCall = (action, value) => window.jarvisAPI?.sentinel?.do(action, value).catch(() => null) ?? Promise.resolve(null);
-async function googleEvents() { const r = await sentinelCall('events'); return JarvisSentinelView.calendarRows(r && r.rows); }
+async function googleEvents() { const r = await sentinelCall('events'); return {rows:JarvisSentinelView.calendarRows(r?.rows,r?.source?.at),status:r?.source || {state:'unavailable'}}; }
 async function allEvents() {
   const own = store.get('calendarEvents', []);
-  return [...own, ...JarvisSentinelView.newTo(await googleEvents(), JarvisDashboard.localEvents(own))].filter(e => e.date >= JarvisDashboard.dateKey(new Date()));
+  const google = await googleEvents();
+  return {rows:[...own, ...JarvisSentinelView.newTo(google.rows, JarvisDashboard.localEvents(own))].filter(e => e.date >= JarvisDashboard.dateKey(new Date())),status:google.status};
 }
 // The calendar kept in this window, for the notices. It stays in memory there.
 async function sendCalendar() {
@@ -4135,6 +4143,8 @@ async function sendCalendar() {
   const rows = [...JarvisDashboard.localEvents(store.get('calendarEvents', [])), ...(note ? JarvisDashboard.agendaRecords(note, JarvisWatchtower, new Date()).records : [])];
   await sentinelCall('calendar', JarvisSentinelView.moments(rows));
 }
+let refreshVisibleSentinel = null;
+window.jarvisAPI?.sentinel?.onChange(()=>{void refreshVisibleSentinel?.();});
 async function renderSentinelPanel(lang) {
   const body = openPanel('Sentinel');
   if (showcaseState.active) {
@@ -4145,10 +4155,12 @@ async function renderSentinelPanel(lang) {
   await sendCalendar();
   let last = null;
   const show = s => { last = s; if (here()) JarvisSentinelView.paint(body, s, view); };
-  const again = async () => show(await sentinelCall('snapshot', lang));
+  let request=0;
+  const again = async () => {if(!here())return;const id=++request;const s=await sentinelCall('snapshot',lang);if(here()&&id===request)show(s);};
+  refreshVisibleSentinel=again;
   const view = { lang, safe: s => JarvisBrain.redactSecrets(String(s)), refresh: async () => { await sentinelCall('refresh'); await again(); },
     answer: async (id, action) => { await sentinelCall('answer', { id, action }); await again(); },
-    unmute: async kind => { await sentinelCall('prefs', { muted: last.prefs.muted.filter(k => k !== kind) }); await again(); },
+    unmute: async kind => { await sentinelCall('prefs', { muted: (last?.prefs?.muted||[]).filter(k => k !== kind) }); await again(); },
     go: { calendar: () => renderCalendarPanel(lang), reminders: () => renderCalendarPanel(lang), goals: () => renderProjectsPanel(lang), deliveries: () => openDeliveries(lang), health: () => renderTopicPanel('training', lang), news: renderNewsPanel } };
   await again();
   return JarvisSentinelView.line(last, lang, sirWord());
@@ -4200,6 +4212,7 @@ async function runBriefing(lang, opts) {
   hudSection(idBody, ident.labelChecking, [ident.checking]);
   const [built] = await Promise.all([buildDay(lang, first), new Promise(r => setTimeout(r, 650))]);
   setOrb('idle', ident.labelConfirmed);
+  if(showcaseState.active&&!built.publicOnly)return;
   // He may have moved to another panel meanwhile: the words still come.
   if (!panelStale(idBody) && idBody.dataset.gen === idGen) {
     const body = showHud(title);
@@ -4207,7 +4220,7 @@ async function runBriefing(lang, opts) {
     paintDay(body, built, lang);
   }
   let spokenBriefing = built.day.body;
-  if(!opts?.auto&&reflectionAllowed()&&!built.day.night){
+  if(!opts?.auto&&!built.publicOnly&&reflectionAllowed()&&!built.day.night){
     try{
       const review=await reflectionModel(JarvisReflection.yesterday());
       const priority=review&&reflectionAllowed()?JarvisReflection.label(review.snapshot.priorities[0],lang):'';
@@ -4217,6 +4230,7 @@ async function runBriefing(lang, opts) {
       if(prior?.nextStep&&reflectionAllowed())spokenBriefing+='\n'+(pt?'Na revisão de ontem, você registrou este próximo passo: ':'Yesterday’s saved next step: ')+JarvisBrain.redactSecrets(prior.nextStep);
     }catch{}
   }
+  if(showcaseState.active&&!built.publicOnly)return;
   spokenBriefing += '\n' + built.day.closing;
   addMsg('assistant', spokenBriefing);
   if (realtimeActive) return; // the live voice speaks from its own tool
