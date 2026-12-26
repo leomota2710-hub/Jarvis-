@@ -37,7 +37,7 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
    - [ ] v0.38.0: empresa de agentes, com diretores, Ficha, teto e ordens pelo chat (na main desde o PR #7; o fundador testou no Mac)
    - [ ] v0.38.1: página Entregas e aviso em toda tela (na main desde o PR #7)
    - [ ] v0.46.0, Fase 1: contexto do negócio na Ficha, Argos e playbooks do canal (PR #20, falta o teste no Mac)
-   - [ ] Fase 2: números reais das missões, pipeline de conteúdo com aprovação em cada etapa, agentes Analytics/Comunidade e Produto/Funil
+   - [ ] v0.47.0, Fase 2: linha de vídeos com aprovação em cada etapa, números reais, Community e Funnel (em rascunho, falta o teste no Mac)
    - [ ] Fase 3: agente Memória, missões agendadas dentro do teto e avaliação por agente
    - [ ] Edição real de vídeo no Mac (próxima fase da empresa)
    - [ ] Dados reais para Performance e Operações

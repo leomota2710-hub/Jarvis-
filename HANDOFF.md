@@ -39,6 +39,7 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.42.0,
 | Visual do JARVIS, a partir do PR #18 (v0.44.x) | ChatGPT | Em andamento |
 | Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` v0.43.0 e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
 | Fase 1: contexto do negócio na Ficha, agente Argos, playbooks do Roteirista e do Editor (v0.46.0) | Claude | PR #20, rascunho, pronto para o teste do fundador. **Não está na `main`** |
+| Fase 2: linha de vídeos, números, Community e Funnel (v0.47.0) | Claude | PR de rascunho, sobre os PRs #20 e #19. **Não está na `main`** |
 | Revisão da v0.43.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
 
 O PR #14 (Cinematic e Lock In) foi substituído pela v0.43.0: ele só tinha o escopo, já aproveitado. Não
@@ -58,6 +59,51 @@ continue esse PR. Outros PRs do Claude à espera do fundador: #18 (novo visual e
 - **v0.33.1 a v0.38.1, v0.40.x, v0.42.0, v0.42.1 e v0.43.0:** feitas pelo Claude, sem revisão do ChatGPT. Cada seção
   abaixo diz o que conferir. Comece pela v0.43.0. A v0.39.0 e a v0.41.0 estão no PR #12.
 - **v0.38.2:** feita pelo ChatGPT e revisada pelo Claude. Falta o ChatGPT conferir as correções.
+
+## v0.47.0: linha de vídeos, números e dois agentes (Claude, 26/12/2026)
+
+**Situação:** Fase 2 de 3 pedida pelo fundador, em PR de rascunho. Parte da branch do PR #20 e junta o PR
+#19, porque precisa do Argos, do novo Roteirista e da mesa do Editor. Não inclui o PR #18. Falta o teste no
+Mac, a revisão e a autorização. Se o #19 e o #20 entrarem antes, o diff deste PR fica só com a Fase 2.
+
+| Parte | O que faz | Arquivos |
+| --- | --- | --- |
+| Linha de vídeos | Regras das etapas e dos portões | `renderer/line.js`, `agent-core-store.js` (`core-line-*`) |
+| Números | Conta o que está guardado, sem estimar | `renderer/figures.js`, `core-figures` |
+| Agentes | Community (Conteúdo) e Funnel (Negócios) | `renderer/commander.js`, `company.js`, `agent-core.js` |
+| Telas e chat | Abas Video line e Figures, "Pipeline: ideia" | `renderer/hq.js`, `renderer/app.js` (`startLine`, `beginLine`) |
+
+### Decisões para conhecer
+
+- **O portão está no banco, não na tela.** A ordem de cada etapa é escrita pelo banco a partir do que foi
+  aprovado; `core-mission-create` recusa uma etapa sem a aprovação da anterior.
+- **Cada etapa é uma missão comum:** mesmo teto, mesma pausa, mesma fila e mesma conferência do JARVIS. A
+  regra de quando pedir autorização não mudou.
+- **Reabrir uma etapa** desfaz as seguintes, porque foram feitas sobre a versão devolvida. O custo delas fica.
+- **Publisher usa o Haiku na linha**, por ser arrumação de texto pronto. As outras etapas usam o modelo do usuário.
+- **O texto colado para o Community e o texto aprovado** vão em blocos que o conteúdo não consegue fechar.
+- **Números:** aceita ou rejeitada é só resposta do usuário; a conferência do JARVIS não conta como aceite.
+  Excluir uma missão guarda agente, tempo e custo em `core_figures`, sem nenhum texto.
+- **Preço da Ficha** chega ao Funnel só em ordem direta à equipe de Negócios, como antes.
+
+### Verificado
+
+- `npm test`: 200 testes, 7 novos.
+- Electron em Linux com IA simulada: quatro etapas, mudança pedida, correção à mão, reabertura, parada no
+  meio e nova tentativa, sem teto, com teto, transcrição para o Argos, link que não abre e chat.
+
+### Limites
+
+- IA real (qualidade, tempo e custo) e o Mac não foram testados.
+- O Community só vê o que é colado. Não há ligação com Instagram, TikTok ou YouTube.
+- A voz ao vivo não abre a linha de forma confiável: use o chat ou a tela.
+- O limite de 100 missões guardadas continua, e cada vídeo usa pelo menos 4.
+
+### O que o ChatGPT precisa revisar
+
+1. `decide` e `stateOf` em `line.js`: algum caminho que passe por um portão sem aprovação.
+2. `summary` em `figures.js`: alguma conta que engane.
+3. Aparência das duas abas, em `renderer/hq.css`: usa só as variáveis existentes.
 
 ## v0.46.0: contexto do negócio, Argos e playbooks (Claude, 26/12/2026)
 
@@ -115,6 +161,34 @@ a revisão e a autorização. Não inclui os PRs #18 e #19: quem entrar depois r
 1. `leaks` e `forMission`: algum campo do negócio que chegue a quem não devia ou a uma busca.
 2. `clean`, `forAgent` e o playbook do Argos: ordem escondida na referência que seja obedecida.
 3. `readVideo`: reserva que não seja acertada quando uma das duas leituras falha.
+
+## v0.45.0: Editor de vídeo (Claude, 25/12/2026)
+
+**Situação:** em teste no PR #19, a partir da `main` v0.43.0. Não está na `main` e não inclui o PR #18.
+
+Lógica, arquivos, licenças e medições: `video/README.md`. A tela é `renderer/video-editor.js`.
+
+### Decisões para conhecer
+
+- **A janela nunca envia caminhos de arquivo.** Todo arquivo vem de um diálogo aberto por `main.js`.
+- **O pedido de editar um vídeo não vira missão paga:** `JarvisVideo.detect` abre a tela do Editor. Planos
+  de edição continuam com o agente.
+- **Fala reconhecida no Mac**, por um modelo só de português. O roteiro corrige a grafia.
+- **Falta de fonte em citação** é a única conferência que impede a exportação. As outras avisam.
+- **Direitos:** a busca só oferece domínio público e CC0. Arquivos do usuário são responsabilidade dele, e o
+  arquivo de fontes diz isso.
+
+### Limites
+
+- Vídeo real de iPhone, voz do usuário e o Mac dele ainda não foram testados.
+- O programa não vê rostos: a posição das legendas é fixa, com três alturas e um quadro para conferir.
+- Não avalia se o gancho é bom; só confere se a fala começa logo.
+
+### O que o ChatGPT precisa revisar
+
+1. `dropFillers`, `dropStutters` e `dropTakes` em `plan.js`: alguma palavra real que seja cortada.
+2. `parseScript` em `script.js`: formatos de roteiro que ele leia errado.
+3. Aparência da tela, em `renderer/video-editor.css`: usa só as variáveis existentes.
 
 ## v0.43.0: cenas, Lock In e modo de gravação (Claude, 25/12/2026)
 

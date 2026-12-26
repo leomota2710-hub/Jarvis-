@@ -403,12 +403,13 @@
       for (const line of data.lines) view.append(lineCard(line));
     }
     const LINE = { waiting: l('Espera', 'Waiting'), ready: l('Pronta para começar', 'Ready to start'), queued: l('Na fila', 'Queued'), running: l('Trabalhando', 'Working'), gate: l('Falta a sua aprovação', 'Needs your approval'), changes: l('Você pediu mudança', 'You asked for a change'), failed: l('Falhou', 'Failed'), approved: l('Aprovada por você', 'Approved by you') };
+    const stateText = (line, i, state) => (state === 'failed' && Line.lastOf(line.steps[i], data.missions).error === 'cancelled' ? STATUS.cancelled : LINE[state]);
     const LOOK = { gate: 'review', approved: 'accepted', changes: 'queued', ready: 'queued', waiting: 'queued' };
     function lineCard(line) {
       const key = 'line:' + line.id, over = Line.finished(line), state = over ? '' : Line.stateOf(line, line.at, data.missions), d = e('details', 'hqMission ' + (over ? 'done' : state === 'gate' ? 'question' : state)); d.dataset.mission = line.id; d.open = opened.has(key);
       const total = line.steps.map(s => Line.costOf(s, data.missions)).reduce((a, b) => ({ spent: a.spent + b.spent, held: a.held + b.held })), s = e('summary'), text = e('span', 'hqGoal');
       text.append(e('strong', '', line.idea), e('small', '', (over ? '' : l('Etapa ', 'Step ') + (line.at + 1) + l(' de ', ' of ') + Line.STEPS.length + ': ' + Line.STEPS[line.at][pt ? 'pt' : 'en'] + ' · ' + nameOf(Line.owner(line, line.at)) + ' · ') + costText(total)));
-      s.append(text, e('span', 'hqState', over ? l('Pronto para você publicar', 'Ready for you to publish') : LINE[state]), e('span', 'hqBtn hqOpen')); d.append(s);
+      s.append(text, e('span', 'hqState', over ? l('Pronto para você publicar', 'Ready for you to publish') : stateText(line, line.at, state)), e('span', 'hqBtn hqOpen')); d.append(s);
       const fill = () => {
         for (let i = 0; i < Line.STEPS.length; i++) d.append(lineStep(line, i));
         const bar = e('div', 'hqBar');
@@ -427,7 +428,7 @@
     function lineStep(line, i) {
       const S = Line.STEPS[i], step = line.steps[i], state = Line.stateOf(line, i, data.missions), m = Line.lastOf(step, data.missions), cost = Line.costOf(step, data.missions), tries = step.past.length + step.missions.length;
       const box = e('div', 'hqStep ' + (LOOK[state] || state)), h = e('div'), bar = e('div', 'hqBar'); box.dataset.state = state;
-      h.append(e('strong', '', (i + 1) + '. ' + S[pt ? 'pt' : 'en'] + ' · ' + nameOf(Line.owner(line, i))), e('span', 'hqState', LINE[state])); box.append(h);
+      h.append(e('strong', '', (i + 1) + '. ' + S[pt ? 'pt' : 'en'] + ' · ' + nameOf(Line.owner(line, i))), e('span', 'hqState', stateText(line, i, state))); box.append(h);
       if (tries) box.append(e('p', 'hqNote', costText(cost) + (tries > 1 ? ' · ' + tries + l(' versões', ' versions') : '') + (m && m.model ? ' · ' + (NAMES[m.model] || m.model) : '')));
       if (step.note) box.append(e('p', 'hqNote', l('Mudança pedida: ', 'Change requested: ') + step.note));
       if (state === 'failed') box.append(e('p', 'hqWarn', errorText(m.error, o.lang)));

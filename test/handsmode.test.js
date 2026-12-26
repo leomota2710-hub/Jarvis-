@@ -139,7 +139,7 @@ for (const banned of ['getDisplayMedia', 'desktopCapturer', 'capturePage',
 const css = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'styles.css'), 'utf8');
 assert.ok(/\.modeCard\.not-available/.test(css));
 const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-assert.strictEqual(pkg.version, '0.46.0'); // fetch-binding hotfix on second brain 0.10.0
+assert.strictEqual(pkg.version, '0.47.0'); // fetch-binding hotfix on second brain 0.10.0
 assert.ok(pkg.scripts.test.includes('test/*.test.js'));
 const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
 assert.ok(/Hands — computer control \(v0\.7\.0\)/.test(readme) &&

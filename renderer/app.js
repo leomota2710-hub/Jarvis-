@@ -4664,7 +4664,7 @@ function readOrder(text){
 }
 async function runOrder(o,lang,terms={}){
  // An order is answered in its own language, from the first line to the delivery.
- if(o.type==='order')lang=JarvisCompany.orderLang(o.goal,lang);
+ if(o.type==='order'||o.type==='line')lang=JarvisCompany.orderLang(o.goal||o.idea,lang);
  const pt=lang==='pt',sir=settings.formalPersona!==false?(pt?', senhor':', Sir'):'';
  if(o.type==='stop'){
   const r=await stopAgents();

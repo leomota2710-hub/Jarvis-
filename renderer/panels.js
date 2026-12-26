@@ -7,7 +7,7 @@
       detail: 'Brains (Muse, Claude, ChatGPT), voice, shared memory bridge, agent roster — shipped through v0.16.' },
     { id: 'clean-front-end', status: 'current',
       title: 'Personal briefing',
-      detail: 'v0.46.0: your business on the company card, Argos for reference videos, and the channel standard for scripts and edits. Verify it on the Mac.' },
+      detail: 'v0.47.0: the video line with your approval after each step, real figures of the agents, Community and Funnel. Verify it on the Mac.' },
     { id: 'packaged-app', status: 'next',
       title: 'Packaged app + auto-open',
       detail: 'A proper Mac app that opens itself when the Mac starts — no Terminal, keys stored safely.' },
@@ -25,7 +25,7 @@
       detail: 'Cinematic mode polished for recording Jarvis for the channel.' }
   ];
   const JARVIS_NEXT_STEPS = [
-    { who: 'Owner', text: 'Test v0.46.0 on the MacBook: fill in the business fields, give Argos a video file and a link, then order a script and an edit plan.' },
+    { who: 'Owner', text: 'Test v0.47.0 on the MacBook: take one video through the four steps, then open Figures.' },
     { who: 'Owner', text: 'Approve the GitHub push when the test looks right.' },
     { who: 'Muse', text: 'Keep the vault briefing (Memory/briefing.md) fresh daily so panels show real data.' },
     { who: 'Muse', text: 'Package Jarvis as a Mac app with "open when my Mac starts".' }

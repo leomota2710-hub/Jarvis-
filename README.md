@@ -1,5 +1,11 @@
 # JARVIS — personal desktop assistant
 
+## v0.47.0 — Video line and real figures
+
+One idea goes through reference, script, edit plan and publishing package. Each step is done by its own
+agent and waits for the owner's approval; the store enforces the gates. Figures counts missions, cost, time
+and verdicts from saved records only. Nothing is published, sent or sold.
+
 ## v0.46.0 — Business context and Argos
 
 The company card holds the business (offer, client, price, voice, tools, projects) in the local
