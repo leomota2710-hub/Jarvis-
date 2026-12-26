@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
     status: () => ipcRenderer.invoke('cortex:status'),
     handoff: (text) => ipcRenderer.invoke('cortex:handoff', text)
   },
+  decisions: (action, payload) => ipcRenderer.invoke('decisions:do', action, payload),
   vaultInfo: (vaultPath) => ipcRenderer.invoke('vault:info', vaultPath),
   openMicSettings: () => ipcRenderer.invoke('mic:openSettings'),
   voiceLog: (entry) => ipcRenderer.invoke('voice:log',entry),

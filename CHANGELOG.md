@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## v0.50.0 — 26/12/2026 (Claude, PR rascunho)
+
+- **Registro de decisões:** `Decisão: ...` no chat ou na voz grava na hora, sem IA e sem custo. `Decisão técnica: ...` vai para o cofre técnico. Sem motivo dito, fica "não informado".
+- **Contradições:** se a nova pode contradizer uma que vale, o JARVIS pergunta qual fica. Até a resposta, a antiga continua valendo. Nada é apagado: há histórico.
+- **Relevância:** cada pergunta leva até 5 decisões ligadas a ela, em até 1.600 caracteres. Agentes e missões só recebem as da sua área, e nunca as de saúde ou dinheiro.
+- **Importação:** um arquivo escolhido no Mac entra como proposta, sem repetir nem alterar memórias. Saúde e dinheiro pedem um sim individual.
+- **Segurança:** o processo principal confere agente, missão e pasta do cofre, e exige uma pessoa no Mac para mudar uma decisão.
+- Tela simples no painel Memória. Contrato para a definitiva em `DECISIONS.md`. Aceitação no Mac pendente.
+
 ## v0.49.6 — 26/12/2026 (PR #31)
 
 - Briefing spoken relevance-first: até três manchetes relevantes sem extratos RSS, Garmin e agenda futura; e-mails e lembretes importantes.

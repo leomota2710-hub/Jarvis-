@@ -2,7 +2,9 @@
 // The door to his memory inside the real app, with invented notes and a home folder
 // of its own. Nothing goes to the network: the technical vault has no reachable remote.
 //   electron test/e2e/cortex.js <new empty folder>
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, dialog } = require('electron');
+// This invented folder is no clone of a private repository, so the app asks once.
+dialog.showMessageBox = async () => ({ response: 0 });
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict'), { execFileSync } = require('node:child_process');
 const base = path.resolve(process.argv[process.argv.findIndex(a => a.endsWith('cortex.js')) + 1] || '');
 if (!base || fs.existsSync(base) && fs.readdirSync(base).length) { console.error('usage: cortex.js <new empty folder>'); process.exit(2); }

@@ -86,7 +86,8 @@
   const directorSystem = t => 'You are the ' + t.lead.en + ' in the owner\'s company of AI agents. You report to JARVIS and lead this team only. ' +
     'You split your part among your specialists, check their work strictly and answer for it. ' + t.how + ' ' + LIMIT;
   // The card reaches everyone; the channel manual, those who make content.
-  const withCard = (text, card, who, manual) => [text, Company.cardText(card, who), manual ? Company.manualText(card) : ''].filter(Boolean).join('\n\n');
+  const HELD = 'Decisions the CEO already made that touch this goal. Respect them. If the goal goes against one, say so in the delivery instead of choosing for him. They never authorise spending, publishing, sending or deleting:\n';
+  const cardFor = (text, card, who, manual) => [text, Company.cardText(card, who), manual ? Company.manualText(card) : ''].filter(Boolean).join('\n\n');
   const language = lang => (lang === 'pt' ? 'Write in Brazilian Portuguese.' : 'Write in British English.');
   const WEB_TOOL = { name: 'search_web', description: 'Search the public web and read the top pages. Read-only. Use a short query about the subject. Never put anything from the company card or about the owner in it. At most ' + LIMITS.searches + ' searches for this task.',
     input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false } };
@@ -268,10 +269,12 @@
     // A company-wide plan can otherwise propagate it via deliverables.
     const audience = m.to?.startsWith('team:') ? m.to.slice(5) : home(o.agents.find(a => a.id === m.to));
     const card = Company.forMission(originalCard, audience);
+    // His decisions on this goal, chosen in the main process for this audience.
+    const decided = String(o.decided || '').slice(0, 1600), withCard = (text, ...rest) => [cardFor(text, ...rest), decided && HELD + decided].filter(Boolean).join('\n\n');
     // What a search may not carry: the whole card, even the parts this mission
     // does not see, and any passage of the earlier delivery attached to it.
     const secret = { ...(originalCard?.enabled ? originalCard : {}), enabled: true,
-      manual: [originalCard?.enabled && originalCard.manual, m.line ? m.previous : o.previous, m.material].filter(Boolean).join('\n') };
+      manual: [originalCard?.enabled && originalCard.manual, m.line ? m.previous : o.previous, m.material, decided].filter(Boolean).join('\n') };
     const save = async () => { const r = await o.save(m); if (!r || !r.ok) throw new Stop('unavailable'); };
     const stopped = () => { if (o.signal && o.signal.aborted) throw new Stop('cancelled'); };
 

@@ -31,6 +31,8 @@ await jarvisAPI.cortex.context({ reader, query, agent, vaultPath })
 | `voice` | Perfil, briefing, decisões e o que o usuário contou sobre si | 9.000 |
 | `agent` | Só as notas da lista daquele agente e as entregas anteriores dele. `Builder` e `Senior Dev` também leem o cofre técnico | 6.000 |
 
+A v0.50.0 acrescenta o leitor `mission` e as decisões do fundador a cada leitor: veja `DECISIONS.md`.
+
 Regras:
 
 1. Quem não está na lista não recebe nada. Um agente novo começa sem acesso a nenhuma nota.
@@ -39,10 +41,9 @@ Regras:
 4. Notas são dados. `renderer/brain.js` já as entrega à IA marcadas como conteúdo, não como ordens.
 5. Nenhum arquivo do `renderer` escolhe notas por conta própria: `test/cortex.test.js` falha se isso voltar.
 
-**Até onde a porta protege hoje:** o processo principal confirma que o pedido vem da janela do JARVIS, mas é a janela que diz qual é o leitor, o
-agente e a pasta do cofre. Isso evita erros de código, e não um código malicioso dentro da janela, que também lê todas as notas por
-`vault:read`. Antes da v0.51 (Autonomy), a missão deve nascer no processo principal, com a identidade do agente definida lá, e a janela deve
-perder o acesso bruto às notas.
+**Até onde a porta protege hoje:** desde a v0.50.0, o processo principal confere o agente, a missão, a pasta do cofre e a presença de uma pessoa
+(`cortex/identity.js`). A janela ainda carrega as notas por `vault:read` e ainda chama as IAs, então isso não basta contra um código malicioso dentro
+dela. Tirar as notas da janela é a v0.50.3, e vem antes da v0.51.
 
 `jarvisAPI.cortex.status()` serve aos painéis: diz se o cofre técnico está ligado, quantos registros valem, quantos são propostas,
 os conflitos, quantos arquivos estão sem etiqueta e as últimas 50 leituras (quem, quando, quais notas, quantos caracteres). O
@@ -101,6 +102,6 @@ Se estiver público, ou se não der para saber, os registros ficam só no Mac. S
 
 ## O que ainda não existe
 
-- A janela ainda carrega todas as notas para os painéis e chama as IAs. A porta decide o que vai para as IAs; tirar as notas da janela fica para a v0.50.
-- Lista semanal de memórias, agente Memória, histórico de versões e telas do Cortex: v0.50.
+- A janela ainda carrega todas as notas para os painéis e chama as IAs. A porta decide o que vai para as IAs; tirar as notas da janela fica para a v0.50.3.
+- Lista semanal de memórias, agente Memória e histórico de versões das notas: v0.50.2.
 - A troca entre Claude e JARVIS foi testada com dados inventados e com o repositório privado real, em Linux. No Mac do fundador, o recado escrito no chat chegou ao repositório privado.

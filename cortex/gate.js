@@ -3,19 +3,25 @@
 // database to an AI model is chosen here, in the main process, by who asks and
 // what for. Who is not on the list receives nothing.
 const I=require('../renderer/intelligence'),Records=require('./records');
-const {AGENTS}=require('../renderer/dispatch');
+const {looksLike,AREAS,SENSITIVE}=require('./decisions'),{createIdentity}=require('./identity');
 const mem=name=>new RegExp('(^|/)Memory/'+name+'\\.md$','i'),within=name=>new RegExp('^'+name+'/','i');
 const CHANNEL=[mem('channel'),within('Channel')];
 // What each agent may find in the personal vault besides its own past work.
 const GRANTS={'Chief of Staff':[mem('projects'),mem('tasks')],Training:[mem('training'),within('Training')],
  Scout:CHANNEL,Editor:CHANNEL,Designer:CHANNEL,Director:CHANNEL,Cinematographer:CHANNEL,'Sound Designer':CHANNEL,Scriptwriter:CHANNEL,Roteirista:CHANNEL,Publisher:CHANNEL};
 const TECHNICAL=['Builder','Senior Dev'];
+// Which vaults a reader's decisions come from; the areas are in cortex/identity.js.
+const BOTH=['personal','technical'];
+// With no question on the table (the voice, at its start) nothing about health or money goes.
+const QUIET=AREAS.filter(a=>!SENSITIVE.includes(a));
 const READERS={
- chat:{max:22000,local:true,technical:true},
- council:{max:14000,technical:true},
- research:{max:6000,matchedOnly:true,technical:true},
- voice:{max:9000,about:true,fixed:{profile:3400,briefing:3400,decisions:1600}},
- agent:{max:6000}
+ chat:{max:22000,local:true,technical:true,decisions:BOTH},
+ council:{max:14000,technical:true,decisions:BOTH},
+ research:{max:6000,matchedOnly:true,technical:true,decisions:['technical']},
+ voice:{max:9000,about:true,fixed:{profile:3400,briefing:3400,decisions:1600},decisions:BOTH},
+ agent:{max:6000,decisions:BOTH},
+ // A mission receives the decisions its goal touches and no note at all, as before.
+ mission:{max:1200,decisions:BOTH,only:true}
 };
 const words=q=>new Set(I.fold(q).split(/[^a-z0-9]+/));
 const HIS='eu meu meus minha minhas mim comigo estou devo tenho preciso posso sou nosso nossa i my mine myself am ive should we our'.split(' ');
@@ -38,11 +44,11 @@ function choose(notes,query,max){
  return I.buildContext(notes,query,{maxChars:max,core,recent:q.his,index:q.past||q.his,maxMatched:q.his?8:4});
 }
 const slug=name=>name.toLowerCase().replace(/\s+/g,'-');
-function createGate({readPersonal,readTechnical=async()=>null,local=()=>[],recording=()=>false,now=()=>Date.now()}){
+function createGate({readPersonal,readTechnical=async()=>null,local=()=>[],recording=()=>false,now=()=>Date.now(),identify=createIdentity(),decisions=null}){
  const log=[];
  const technicalNotes=async()=>{const r=await readTechnical();return r&&r.ok?Records.current(r.notes):null;};
  function technicalMatches(cur,query,max){
-  const notes=cur.rows.map(r=>({path:'Cortex/'+r.path,text:r.text,r}));
+  const notes=cur.rows.filter(r=>!decisions||r.type!=='decisions').map(r=>({path:'Cortex/'+r.path,text:r.text,r}));
   const tokens=I.expandTokens([...new Set(I.tokenize(query))].slice(0,24)).slice(0,40);
   const best=notes.map(n=>({n,score:I.scoreNote(n,tokens)})).filter(x=>x.score>=6).sort((a,b)=>b.score-a.score||b.n.r.date.localeCompare(a.n.r.date)).slice(0,4),out=[];
   // One limit for all of them together, names and signatures included.
@@ -55,20 +61,22 @@ function createGate({readPersonal,readTechnical=async()=>null,local=()=>[],recor
   return out;
  }
  async function context(req){
-  const reader=typeof req?.reader==='string'&&Object.hasOwn(READERS,req.reader)?req.reader:null,rule=reader&&READERS[reader];
-  const agent=reader==='agent'?AGENTS.find(a=>a.name===req.agent)?.name:null;
+  const who=identify(req),reader=who&&Object.hasOwn(READERS,who.reader)?who.reader:null,rule=reader&&READERS[reader],agent=who?.agent||null;
   const done=(notes,refused)=>{
    const chars=notes.reduce((n,x)=>n+x.text.length,0);
    log.push({at:now(),reader:reader||'unknown',agent:agent||null,refused:refused||null,chars,sources:notes.map(n=>({path:n.path,kind:n.kind||null,chars:n.text.length}))});
    if(log.length>200)log.shift();
    return refused?{ok:false,error:refused,notes:[]}:{ok:true,notes,chars,estTokens:Math.round(chars/4)};
   };
-  if(!rule||reader==='agent'&&!agent)return done([],'refused');
+  if(!rule)return done([],'refused');
   if(recording()||req.recording===true)return done([]);
-  const query=String(req.query||'').slice(0,2000),max=rule.max,out=[];
+  const query=String(who.query??req.query??'').slice(0,2000),max=rule.max,out=[];
   const room=()=>max-out.reduce((n,x)=>n+x.text.length,0);
+  // His decisions first, so that a long note never pushes one out.
+  if(decisions&&rule.decisions)out.push(...await decisions.relevant({query,areas:who.areas||(query.trim()?null:QUIET),spaces:rule.decisions,max:Math.min(1600,rule.only?max:max/5),limit:5}).catch(()=>[]));
+  if(rule.only)return done(recording()?[]:out);
   if(rule.local||rule.about)out.push(...local({query,aboutOnly:!rule.local}).map(n=>({...n,kind:n.kind||'approved-local'})));
-  const r=typeof req.vaultPath==='string'&&req.vaultPath?await readPersonal(req.vaultPath):null,personal=r&&r.ok?r.notes:[];
+  const r=typeof req.vaultPath==='string'&&req.vaultPath?await readPersonal(req.vaultPath):null,personal=r&&r.ok?r.notes.filter(n=>!looksLike(n)):[];
   if(rule.fixed)out.push(...I.buildContext(personal,'',{maxChars:room(),core:rule.fixed,recent:false,index:false,maxMatched:0}).notes);
   else if(reader==='agent'){
    const own=new RegExp('(^|/)Memory/work/'+slug(agent)+'-\\d{4}-\\d{2}-\\d{2}\\.md$','i'),grants=[...(GRANTS[agent]||[]),own];
@@ -82,7 +90,7 @@ function createGate({readPersonal,readTechnical=async()=>null,local=()=>[],recor
  }
  async function status(){
   const cur=await technicalNotes();
-  return {ok:true,technical:cur?{connected:true,current:cur.rows.length,proposed:cur.proposed.length,conflicts:cur.conflicts,held:cur.held.length,unlabelled:cur.unlabelled.length}:{connected:false},log:log.slice(-50).reverse()};
+  return {ok:true,technical:cur?{connected:true,current:cur.rows.length,proposed:cur.proposed.length,conflicts:cur.conflicts,held:cur.held.length,unlabelled:cur.unlabelled.length}:{connected:false},decisions:decisions?(await decisions.list().catch(()=>null))?.counts||null:null,log:log.slice(-50).reverse()};
  }
  return {context,status};
 }

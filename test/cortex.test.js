@@ -128,7 +128,7 @@ test('personal data and keys are refused at the door of the technical vault',asy
  assert.equal((await w('write to someone@example.com')).error,'contact');assert.equal((await w('call +55 11 99999-0000')).error,'contact');
  assert.equal((await w('He wants to Vender Barracas  Usadas now',['vender barracas usadas'])).error,'personal');
  assert.equal((await w('The version 0.49.0 of 2026-12-26 passed 240 tests')).ok,true);
- for(const o of [{type:'../../etc'},{author:'x'},{state:'withdrawn'},{title:''},{origin:'a\nspace: personal'.repeat(20)},{replaces:'../x'}])assert.equal((await R.write(root,{type:'learnings',author:'jarvis',state:'approved',origin:'t',title:'T',text:'long enough',...o},{redact:redactSecrets})).ok,false,JSON.stringify(o));
+ for(const o of [{type:'../../etc'},{author:'x'},{state:'maybe'},{title:''},{origin:'a\nspace: personal'.repeat(20)},{replaces:'../x'}])assert.equal((await R.write(root,{type:'learnings',author:'jarvis',state:'approved',origin:'t',title:'T',text:'long enough',...o},{redact:redactSecrets})).ok,false,JSON.stringify(o));
  const outside=tmp(t);fs.symlinkSync(outside,path.join(root,'metrics'));assert.equal((await R.write(root,{type:'metrics',author:'jarvis',state:'approved',origin:'t',title:'T',text:'x'},{redact:redactSecrets})).ok,false);assert.deepEqual(fs.readdirSync(outside),[]);
 });
 test('the two repositories are never taken for each other',()=>{

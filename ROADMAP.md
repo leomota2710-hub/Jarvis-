@@ -28,7 +28,7 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 O JARVIS, os agentes, o Claude e o ChatGPT consultam as mesmas decisões, cada um só no que pode ver. Regras e divisão do trabalho no topo do
 `HANDOFF.md`. Espera a autorização do fundador para começar.
 
-- [ ] v0.50.0: registro de decisões
+- [ ] v0.50.0: registro de decisões (construída, em PR rascunho; contrato em `DECISIONS.md`)
 - [ ] v0.50.1: testes por agente
 - [ ] v0.50.2: agente Memória, lista semanal, histórico de versões e lixeira
 - [ ] v0.50.3: notas inteiras fora da janela do app

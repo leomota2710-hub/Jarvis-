@@ -5,7 +5,7 @@ Só informações técnicas próprias para um repositório público. A entrega m
 ## Para onde vamos: v0.50, Cortex completo
 
 O fundador quer uma fonte única da verdade: Claude, ChatGPT, agentes e JARVIS consultam as decisões que ele já tomou e recomendam a
-partir delas. **Estado: plano entregue, nada construído. A construção espera a autorização do fundador.**
+partir delas. **Estado: v0.50.0 construída, em PR rascunho. As outras entregas esperam a autorização do fundador, uma a uma.**
 
 | Entrega | O que traz |
 | --- | --- |
@@ -26,10 +26,16 @@ Regras do desenho:
 **Divisão:** Claude faz dados, regras, segurança, testes e uma tela simples que funcione. O ChatGPT revisa o plano e desenha as telas de
 decisões, lista semanal, contradições e histórico, sobre o contrato de dados publicado em cada entrega.
 
-**Antes de começar uma tarefa, as duas IAs** leem esta seção e os registros atuais em `decisions/` do `jarvis-cortex`. Falta confirmar que o
-ChatGPT tem acesso a ele.
+**Antes de começar uma tarefa, as duas IAs** leem esta seção e os registros atuais em `decisions/` do `jarvis-cortex`. O ChatGPT já tem acesso a ele.
 
 ## Onde estamos (26/12/2026): comece por aqui
+
+**v0.50.0 — Registro de decisões (Claude, PR rascunho, fora da `main`; a entrada espera a autorização do fundador).** Base: `main` v0.49.6 (`acb7623`). Contrato em `DECISIONS.md`.
+- **O que muda:** `Decisão: ...` no chat e na voz; busca por relevância; histórico de substituições; pergunta quando pode haver contradição; importação local de um arquivo, sempre como proposta; identidade, pasta do cofre e presença conferidas no processo principal.
+- **O que não muda:** teto mensal, lógica de autorizações, briefing, Sentinel, vozes e notas existentes. Nenhuma chamada de IA nova.
+- **ChatGPT, revisar:** `cortex/decisions.js`, `cortex/identity.js`, `cortex/gate.js` e o bloco `decisions:do` em `main.js`. Procure uma forma de uma decisão valer sem o fundador, ou de uma área privada chegar a um agente.
+- **ChatGPT, desenhar:** a tela definitiva no lugar de `renderer/decisions-ui.js`: decisões, revisão, contradições e histórico.
+- **Testes:** `npm test` e quatro roteiros no app real em Linux (`decisions`, `cortex`, `voice`, `sentinel`), só com dados inventados. `test/e2e/cortex.js` passou a responder à pergunta única sobre a pasta. **Não provado:** Mac do fundador e voz ao vivo real.
 
 **v0.49.6 — Briefing conciso (PR #31; integração autorizada pelo fundador).** Reconciliado sobre v0.49.5 (`28a2a1c`), preservando as correções do Claude e o plano da v0.50 acima. Backup do código v0.49.5: `backup/v0.49.5-before-briefing-20261226` (`2e00d074`). A voz local e em tempo real recebem o mesmo texto selecionado: até três manchetes consequentes, Garmin, compromissos futuros, lembretes/e-mails importantes e exceções de projetos/agentes. Reflexão e detalhes ficam no painel. Nenhuma nova chamada, permissão ou migração de dados. Filtro local conservador pode omitir manchetes relevantes atípicas. Validação combinada 304/304 testes no snapshot reconstruído (Node 24.24.0). Aceitação no Mac com voz/dados reais pendente. Próximo marco: v0.50 Cortex, de acordo com o plano acima.
 
