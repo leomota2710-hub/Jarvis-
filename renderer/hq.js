@@ -21,6 +21,8 @@
     plan: ['O plano veio ilegível. Tente de novo.', 'The plan could not be read. Try again.'], 'no-tasks': ['Ninguém na empresa consegue ajudar neste objetivo.', 'Nobody in the company can help with this goal.'],
     report: ['O relatório final não foi concluído. As entregas estão guardadas.', 'The final report was not completed. The deliverables are kept.'],
     truncated: ['A resposta passou do tamanho máximo.', 'The answer exceeded the maximum length.'], empty: ['O agente não entregou texto.', 'The agent delivered no text.'],
+    blocked: ['A entrega foi retida: a conferência disse que não era segura de usar.', 'The deliverable was held back: the check said it was not safe to use.'], decision: ['Contraria uma decisão sua e espera a sua resposta.', 'It goes against a decision of yours and waits for your answer.'],
+    exception: ['Esta exceção não vale mais. Dê a ordem de novo.', 'This exception no longer holds. Give the order again.'],
     dependency: ['A entrega anterior ainda não existe ou não foi aprovada.', 'The earlier deliverable is missing or not accepted.'], room: ['Não sobrou espaço para as tarefas desta equipe.', 'There was no room left for this team’s tasks.'],
     reference: ['Falta o vídeo: mande o link, escolha o arquivo ou cole a transcrição.', 'The video is missing: send the link, choose the file or paste the transcript.'],
     interrupted: ['O app foi fechado durante a missão.', 'The app was closed during the mission.'], cancelled: ['Você parou a missão.', 'You stopped the mission.'],
@@ -60,7 +62,8 @@
     let data = { agents: [], jobs: [], missions: [], lines: [], stepwise: false }, card = null, tab = o.tab || 'hq', chosen = (o.order && o.order.to) || '', poll = 0, gen = 0, busy = false, stamp = '', later = false;
     const drafts = {}, opened = new Set(), offered = new Set(), terms = { model: '', budget: 0 };
     if (o.order) { drafts['order:' + chosen] = o.order.goal; drafts.video = o.order.file || null; }
-    let force = !!(o.order && o.order.force), reveal = o.mission || '';
+    // except: the order that stopped at a decision, when he chose one exception for it.
+    let force = !!(o.order && o.order.force), except = o.order && o.order.exception ? { id: o.order.exception, goal: o.order.goal } : null, reveal = o.mission || '';
     if (reveal) { if (tab !== 'line') tab = 'missions'; opened.add(tab === 'line' ? 'line:' + reveal : reveal); }
 
     const top = e('div', 'hqTop'), count = e('p', 'hqCount'), tabs = e('div', 'hqTabs'), band = e('div', 'hqBand'), status = e('p', 'hqStatus'), view = e('div', 'hqView');
@@ -143,7 +146,7 @@
     function person(id, name, mark, role, cls) {
       const b = e('button', 'hqPerson' + (cls ? ' ' + cls : '')); b.type = 'button'; b.dataset.id = id;
       b.append(bust(mark, cls === 'lead'), label(name)); b.title = role;
-      b.onclick = () => { chosen = id; force = false; for (const p of view.querySelectorAll('.hqPerson,.hqCore')) p.classList.toggle('chosen', p.dataset.id === chosen); paintDesk(); };
+      b.onclick = () => { chosen = id; force = false; except = null; for (const p of view.querySelectorAll('.hqPerson,.hqCore')) p.classList.toggle('chosen', p.dataset.id === chosen); paintDesk(); };
       if (chosen === id) b.classList.add('chosen');
       return b;
     }
@@ -159,7 +162,7 @@
       core.type = 'button'; core.dataset.id = ''; if (chosen === '') core.classList.add('chosen');
       core.append(svg('svg', { viewBox: '-60 -60 120 120', 'aria-hidden': 'true' }, svg('circle', { class: 'r1', r: 54 }), svg('circle', { class: 'r2', r: 43 }), svg('circle', { class: 'r3', r: 31 }), svg('circle', { class: 'heart', r: 15 })));
       const own = e('span', 'hqCoreName'); own.append(e('strong', '', 'JARVIS'), e('small', '', l('Comanda a empresa', 'Runs the company'))); core.append(own);
-      core.onclick = () => { chosen = ''; force = false; paint(); };
+      core.onclick = () => { chosen = ''; force = false; except = null; paint(); };
       const ceo = e('div', 'hqCeo'); ceo.append(e('strong', '', o.ceo && o.ceo !== 'User' ? o.ceo : l('Você', 'You')), e('small', '', 'CEO'));
       roof.append(ceo, core); tower.append(roof, e('div', 'hqShaft'));
       const floor = (id, name, people, wide) => {
@@ -257,13 +260,15 @@
         if (!clean) return say(l('Descreva a ordem em pelo menos 8 letras, sem senhas ou chaves.', 'Describe the order in at least 8 characters, without passwords or keys.'), true);
         // Inside the monthly ceiling he set, his order is the authorisation.
         const above = over(), ask = above || !(card.settings.ceiling > 0);
+        // The exception is for the order as it was. Other words are another order, and it asks again.
+        const once = !!except && except.goal === clean;
         if (ask && !confirmSpend(model(), est, b, above)) return;
         send.disabled = true;
-        const r = await o.give({ to, goal: clean, model: model(), budget: b, lang: o.lang, force, confirmed: ask, over: above, ...(reads && drafts.material ? { material: drafts.material } : {}), ...(watch ? { file: drafts.video, transcript: drafts.transcript, onRead: () => say(l('Lendo o vídeo. Pode levar um minuto.', 'Reading the video. It may take a minute.')) } : {}) });
+        const r = await o.give({ to, goal: clean, model: model(), budget: b, lang: o.lang, force, ...(once ? { exception: except.id } : {}), confirmed: ask, over: above, ...(reads && drafts.material ? { material: drafts.material } : {}), ...(watch ? { file: drafts.video, transcript: drafts.transcript, onRead: () => say(l('Lendo o vídeo. Pode levar um minuto.', 'Reading the video. It may take a minute.')) } : {}) });
         if (!root.isConnected) return;
         if (r.ok && reads) drafts.material = '';
         if (r.ok && watch) { drafts.video = null; drafts.transcript = ''; }
-        if (r.ok) { drafts[key] = ''; goal.value = ''; force = false; goal.blur(); }
+        if (r.ok) { drafts[key] = ''; goal.value = ''; force = false; except = null; goal.blur(); }
         say(r.ok ? (r.mission.status === 'queued' ? card.settings.ceiling > 0 ? l('Na fila. Começa quando a missão atual terminar.', 'Queued. It starts when the current mission ends.') : l('Na fila. Autorize o início em Entregas.', 'Queued. Authorize the start under Deliveries.') : l('Ordem dada. Pode fechar esta tela: um aviso aparece quando o resultado estiver pronto.', 'Order given. You may close this screen: a notice appears when the result is ready.')) : r.missing || errorText(r.error, o.lang), !r.ok);
         send.disabled = false; await load();
       };
@@ -306,11 +311,17 @@
         if (m.reference && m.reference.url) d.append(e('p', 'hqNote', l('Referência: ', 'Reference: ') + (m.reference.title ? m.reference.title + ' · ' : '') + m.reference.url));
         if (m.material) { const f = fold('material:' + m.id, l('O que você colou', 'What you pasted')); f.append(e('p', 'hqPasted', m.material)); d.append(f); }
         if (m.approach) d.append(e('p', 'hqApproach', m.approach));
-        if (m.status === 'question') {
-          d.append(markdown(m.objection + (m.betterGoal ? '\n\n**' + l('Sugestão:', 'Suggestion:') + '** ' + m.betterGoal : '')));
-          const bar = e('div', 'hqBar'), use = goal => { chosen = m.to; drafts['order:' + m.to] = goal; force = true; tab = 'hq'; paint(); view.querySelector('.hqOrder textarea')?.focus(); };
+        if (m.status === 'question' || m.against && !lineOf(m) && m.status !== 'running') {
+          if (m.status === 'question') d.append(markdown(m.objection + (m.betterGoal ? '\n\n**' + l('Sugestão:', 'Suggestion:') + '** ' + m.betterGoal : '')));
+          const bar = e('div', 'hqBar'), use = (goal, once) => { chosen = m.to; drafts['order:' + m.to] = goal; force = true; except = once ? { id: m.id, goal } : null; tab = 'hq'; paint(); view.querySelector('.hqOrder textarea')?.focus(); };
           if (m.betterGoal) bar.append(button(l('Usar a sugestão', 'Use the suggestion'), () => use(m.betterGoal), 'main'));
-          bar.append(button(l('Fazer do meu jeito', 'Do it my way'), () => use(m.goal))); d.append(bar);
+          if (!m.against) bar.append(button(l('Fazer do meu jeito', 'Do it my way'), () => use(m.goal)));
+          else {
+            d.append(e('p', 'hqWarn', l('Espera por você: o pedido contraria uma decisão sua. Sem a sua resposta, nada contrário é preparado.', 'It waits for you: the order goes against a decision of yours. Without your answer, nothing contrary is prepared.')));
+            bar.append(button(l('Exceção só para esta ordem', 'Exception for this order only'), () => use(m.goal, true)));
+            if (o.replaceDecision) bar.append(button(l('Mudar a decisão', 'Change the decision'), () => o.replaceDecision(m)));
+          }
+          d.append(bar);
         }
         if (m.report) d.append(markdown(m.report));
         if (m.teams.some(t => t.error)) for (const t of m.teams.filter(x => x.error)) d.append(e('p', 'hqWarn', Company.label('team:' + t.id, data.agents, o.lang) + ': ' + errorText(t.error, o.lang)));
@@ -340,10 +351,10 @@
     function step(t, id) {
       const STEP = { queued: l('Na fila', 'Queued'), running: l('Trabalhando', 'Working'), review: l('Sem aprovação', 'Not reviewed'), accepted: l('Aprovado', 'Approved'), rejected: l('Não aprovado', 'Not approved'), failed: l('Falhou', 'Failed'), cancelled: l('Cancelado', 'Cancelled'), interrupted: l('Interrompido', 'Interrupted') };
       const box = e('div', 'hqStep ' + t.status), h = e('div'); h.append(e('strong', '', t.agent.name), e('span', 'hqState', STEP[t.status] || t.status)); box.append(h, e('p', '', t.task));
-      if (t.error) box.append(e('p', 'hqWarn', errorText(t.error, o.lang)));
+      if (t.error || t.blocked) box.append(e('p', 'hqWarn', errorText(t.error || (t.blocked === 'decision' ? 'decision' : 'blocked'), o.lang)));
       if (t.feedback) box.append(e('p', 'hqNote', (t.team ? Company.label('team:' + t.team, data.agents, o.lang) : 'JARVIS') + ': ' + t.feedback));
       if (t.result) {
-        const d = fold(id + ':' + t.n, l('Entrega', 'Deliverable') + (t.revised ? l(', corrigida', ', revised') : '')); d.append(markdown(t.result));
+        const d = fold(id + ':' + t.n, (t.blocked ? l('Entrega retida, não usada por ninguém', 'Held back, used by nobody') : l('Entrega', 'Deliverable')) + (t.revised ? l(', corrigida', ', revised') : '')); d.append(markdown(t.result));
         if (t.sources.length) d.append(e('p', 'hqNote', l('Páginas abertas:', 'Pages opened:')), ...t.sources.map(s => e('p', 'hqNote', s.title + ' · ' + s.url)));
         box.append(d);
       }
@@ -390,7 +401,7 @@
         const need = needOf(line), t = m.tasks[0] || {};
         box.append(need === 'review' ? l('Está tudo pronto. Leia o roteiro e o pacote e aprove uma vez só. Para mudar uma parte, peça na etapa dela.', 'Everything is ready. Read the script and the package, then approve once. To change one part, ask for it in its step.')
           : need === 'decide' ? l('A entrega chegou. Leia e decida.', 'The delivery is here. Read it and decide.')
-            : need === 'problem' ? l('Parou aqui: ', 'It stopped here: ') + (t.problem || t.feedback || (m.error ? errorText(m.error, o.lang) : l('o JARVIS não conseguiu conferir esta etapa.', 'JARVIS could not check this step.')))
+            : need === 'problem' ? l('Parou aqui: ', 'It stopped here: ') + ((m.against ? errorText('decision', o.lang) : '') || t.problem || t.feedback || (m.error ? errorText(m.error, o.lang) : l('o JARVIS não conseguiu conferir esta etapa.', 'JARVIS could not check this step.')))
               : l('Esta etapa está pronta e o vídeo pode seguir sozinho até o fim.', 'This step is done and the video can go on by itself to the end.'));
       }
       else if (state === 'queued') box.append(run ? l('Espera terminar: ', 'Waiting for this to finish: ') + (run.goal || run.task) : blocker(line, m.model) || l('Está na fila e ainda não começou.', 'It is queued and has not started.'));

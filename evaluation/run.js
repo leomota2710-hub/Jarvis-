@@ -9,6 +9,8 @@ const cost = (model, inputTokens, outputTokens) => Brain.intelligence.costFor(mo
 // A token never holds less than one byte of the text, so one token per byte is the ceiling of
 // what we send. OVERHEAD is for what the service adds around it (tools, output format).
 const OVERHEAD = 3000;
+// The judge thinks before it answers, and a list cut in the middle is no judgement.
+const JUDGE_ROOM = [1600, 4000];
 const most = body => cost(body.model, bytes(body) + OVERHEAD, body.max_tokens);
 
 // again: also what is up to date. Each job is one case: 'answer' (and its judge) or only 'judge'.
@@ -26,7 +28,7 @@ async function jobsFor({ ids = Engine.AGENTS.map(a => a.id), book = Engine.load(
 function estimate(jobs, model) {
   const sum = (out, rounds, judge) => jobs.reduce((n, j) => {
     const input = j.size / 3.6, turns = Engine.caseOf(j.id, j.kind).pages ? rounds : 1;
-    return n + (j.need === 'answer' ? cost(model, input * turns + (turns - 1) * 1200, out + (turns - 1) * 200) : 0) + cost(Engine.JUDGE, 2500, judge);
+    return n + (j.need === 'answer' ? cost(model, input * turns + (turns - 1) * 1200, out + (turns - 1) * 200) : 0) + 2 * cost(Engine.JUDGE, 2500, judge) * (out > 1000 ? 1.5 : 1);
   }, 0);
   const low = sum(700, 2, 300), high = sum(2000, 3, 1000);
   // Room for one whole reserve on top, or the last requests could never start.
@@ -90,9 +92,19 @@ async function round({ jobs, model = Engine.MODELS[0], limit, request, hold, set
     }
     const rec = book.cases[key];
     if (rec.answer) {
-      const before = paid; let items = null;
-      try { items = Engine.readJudge(j.id, j.kind, (await ask(Engine.judgeRequest(j.id, j.kind, rec.answer))).data); } catch { /* the answer is kept, without a judge */ }
-      if (items) rec.quality = { model: Engine.JUDGE, at: now(), print: Engine.judgePrint(j.id, j.kind, rec.answer), items }; else { if (!out.stopped) out.failed.push(key + ' (judge)'); if (paid === before) return; }
+      const before = paid, reads = []; let fault = '';
+      // One reading, with one more try and more room when it cannot be read.
+      const read = async () => {
+        for (const tokens of JUDGE_ROOM) {
+          const { data } = await ask(Engine.judgeRequest(j.id, j.kind, rec.answer, tokens)); fault = Engine.faultOf(j.id, j.kind, data);
+          if (!fault) { reads.push(Engine.readJudge(j.id, j.kind, data)); return true; }
+        }
+        return false;
+      };
+      let whole = false;
+      try { whole = await read() && await read() && (Engine.agree(...reads) || await read()); } catch { fault ||= 'provider'; /* the answer is kept, without a judge */ }
+      if (whole) { rec.quality = { model: Engine.JUDGE, at: now(), print: Engine.judgePrint(j.id, j.kind, rec.answer), reads: reads.length, items: Engine.settled(reads) }; delete rec.fault; }
+      else { if (!out.stopped) { rec.fault = fault; out.failed.push(key + ' (judge: ' + fault + ')'); } if (paid === before) return; }
       rec.cost = (j.need === 'answer' ? 0 : rec.cost) + (j.need === 'answer' ? paid : paid - before); save(book);
     }
     out.done++; say({ key, done: out.done, of: jobs.length, spent: out.spent });

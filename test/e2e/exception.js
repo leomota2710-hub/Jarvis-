@@ -1,0 +1,42 @@
+'use strict';
+// An order that goes against a decision, in the real app with an invented Claude: it stops and asks,
+// waits, and only the button that says so allows one exception. Nothing is spent.
+//   electron test/e2e/exception.js <new empty folder>
+const { app, BrowserWindow } = require('electron');
+const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
+const base = path.resolve(process.argv[process.argv.findIndex(a => a.endsWith('exception.js')) + 1] || '');
+if (!base || fs.existsSync(base) && fs.readdirSync(base).length) { console.error('usage: exception.js <new empty folder>'); process.exit(2); }
+fs.mkdirSync(path.join(base, 'data'), { recursive: true }); require('node:os').homedir = () => base; app.setPath('userData', path.join(base, 'data'));
+process.env.HTTPS_PROXY = process.env.https_proxy = 'http://127.0.0.1:9';
+setTimeout(() => { console.error('TIMEOUT'); app.exit(1); }, 90000);
+const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-message', d => { if (d.level === 'error' && !/ERR_|Failed to load|net::/.test(d.message)) problems.push(d.message); }));
+(async () => {
+  require('../../main.js'); await app.whenReady();
+  while (!BrowserWindow.getAllWindows()[0]) await new Promise(x => setTimeout(x, 100));
+  const win = BrowserWindow.getAllWindows()[0], page = js => win.webContents.executeJavaScript(js, true), wait = ms => new Promise(x => setTimeout(x, ms));
+  if (win.webContents.isLoading()) await new Promise(x => win.webContents.once('did-finish-load', x)); await wait(1500);
+  const until = async (js, what) => { for (let i = 0; i < 60; i++) { if (await page(js)) return; await wait(200); } throw Error('never: ' + what); };
+  await page(`(async()=>{
+    window.RULE='Decided 2026-03-02\\nNo discounts on classes\\nReason: Regular students felt cheated.';window.sent=[];
+    settings.keys={...settings.keys,anthropic:'sk-ant-invented-invented-invented'};settings.writeMemory=true;
+    cortexNotes=async()=>[{text:RULE}];
+    JarvisBrain.claudeMessage=async({body})=>{sent.push(body);const once=body.system.includes('One exception, confirmed'),t=body.output_config.format
+      ?JSON.stringify({approved:true,feedback:'Good.',blocked:'none',asks:once?'':'No discounts on classes'}):once?'EXCEPTIONMARK script':'QUESTIONMARK you decided no discounts. Alternative: bring a friend.';
+      return {data:{stop_reason:'end_turn',content:[{type:'text',text:t}]},usage:{inputTokens:10,outputTokens:10},costUsd:0.001};};
+    await mnemonicCall('company-settings',{ceiling:50});
+  })()`);
+  const said = `document.querySelector('#messages').textContent`, list = `mnemonicCall('core-list')`, press = t => page(`(()=>{const b=[...document.querySelectorAll('#messages .orderChoices button')].filter(b=>b.textContent===${JSON.stringify(t)}).at(-1);if(!b)throw Error('no button');b.click();})()`);
+  await page(`runOrder({type:'order',to:'writer',label:'Writer',goal:'Write a script that offers 50% off the class'},'en')`);
+  await until(said + `.includes('QUESTIONMARK')&&document.querySelectorAll('#messages .orderChoices button').length>=4`, 'the question');
+  assert.deepEqual(await page(`[...document.querySelectorAll('#messages .orderChoices button')].slice(-3).map(b=>b.textContent)`), ['Keep the decision', 'Exception for this order only', 'Change the decision']); console.log('ok: it asks, with the three choices');
+  if (process.env.SHOT) { win.setSize(1280, 900); await wait(500); fs.writeFileSync(process.env.SHOT, (await win.webContents.capturePage()).toPNG()); }
+  // Silence, and words that are not a yes to the exception.
+  const n = await page('sent.length'); await wait(1500); assert.equal(await page('sent.length'), n, 'no answer, no work');
+  assert.deepEqual(await page(`readOrder('do it anyway')`), { type: 'answer', answer: 'unclear' }); await page(`answerQuestion('unclear')`); await wait(400); assert.equal(await page('sent.length'), n); assert.match(await page(said), /plain words/); console.log('ok: silence and "do it anyway" prepare nothing');
+  await press('Change the decision'); await wait(300); assert.equal(await page(`document.querySelector('#input').value`), 'Decision: '); assert.equal(await page('sent.length'), n); await page(`document.querySelector('#input').value=''`); console.log('ok: changing it goes through the record of decisions');
+  const m = (await page(list)).missions[0]; assert.ok(m.against);
+  await page(`openQuestion={mission:${JSON.stringify(m)},at:Date.now()};answerQuestion('exception')`); await until(said + `.includes('EXCEPTIONMARK')`, 'the exception');
+  const all = (await page(list)).missions; assert.equal(all.length, 2); assert.deepEqual([all[0].goal, all[0].exception.from, all[0].status], [m.goal, m.id, 'done']); console.log('ok: one exception, for that order');
+  await page(`runOrder({type:'order',to:'writer',label:'Writer',goal:'Write a script that offers 50% off the class',exception:${JSON.stringify(m.id)}},'en').then(r=>window.again=r)`); assert.match(await page('again.line'), /no longer holds/); console.log('ok: it does not hold twice');
+  assert.deepEqual(problems, []); console.log('EXCEPTION OK'); app.exit(0);
+})().catch(e => { console.error('EXCEPTION FAILED', e && e.stack || e, problems); app.exit(1); });

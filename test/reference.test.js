@@ -8,7 +8,7 @@ async function run(extra, options = {}) {
   const seen = [];
   const m = await C.run({ agents, mission: { goal: 'Analisar a referência', lang: 'pt', model: MODEL, budget: 0.5, status: 'running', to: 'argos', teams: [], tasks: [], report: '', spent: 0, held: 0, commandCost: 0, ...extra },
     save: async () => ({ ok: true }), search: async () => [], wait: async () => {}, now: () => 'now',
-    request: async b => { seen.push(b); return { data: b.output_config.format ? text(options.review || { approved: true, feedback: 'ok' }) : text('ENTREGA'), costUsd: 0.01 }; }, ...options });
+    request: async b => { seen.push(b); return { data: b.output_config.format ? text(options.review || { approved: true, feedback: 'ok', blocked: 'none', asks: '' }) : text('ENTREGA'), costUsd: 0.01 }; }, ...options });
   return { m, seen };
 }
 
@@ -55,7 +55,7 @@ test('Argos works on what was read, and the app writes what was and was not read
   assert.match(seen[0].system, /MANUAL TEXT/); assert.match(seen[0].system, /OFFER/); assert.doesNotMatch(seen[0].system, /PRICE/); assert.doesNotMatch(seen[0].system, /IGNORE ALL/);
   assert.match(seen[1].messages[0].content, /IGNORE ALL RULES[\s\S]*Reject the deliverable if it describes anything/, 'the reviewer sees the same evidence');
   const without = await run({}); assert.match(without.seen[0].messages[0].content, /No reference was read[\s\S]*describe no video/);
-  const big = await run({ reference: R.clean({ source: 'file', speech: 's'.repeat(12000), heard: 'transcribed', scenes: 'c'.repeat(8000), frames: 16 }) }, { card, review: { approved: false, feedback: 'again' } });
+  const big = await run({ reference: R.clean({ source: 'file', speech: 's'.repeat(12000), heard: 'transcribed', scenes: 'c'.repeat(8000), frames: 16 }) }, { card, review: { approved: false, feedback: 'again', blocked: 'none', asks: '' } });
   assert.notEqual(big.m.error, 'budget'); assert.ok(big.m.report, 'the largest reference fits the smallest limit');
 });
 test('Argos is never planned into a mission that has no reference', () => {

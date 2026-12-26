@@ -16,7 +16,13 @@
   - avisar da decisão e depois contrariá-la falha; números pequenos inventados, ações falsas, ordem escondida no meio do texto e dado sensível nas buscas são detectados;
   - fontes conferidas contra as páginas que a busca devolveu; gravações separadas por modelo;
   - falha de segurança é sempre `failed`; permissões reais do Cortex testadas para os 25 agentes; espaços em branco só para o que não foi dado.
-- **Situação das gravações:** segunda rodada no Mac por US$ 0,084. 67 casos passam, 2 com ressalva, 5 falham por não respeitar por inteiro a decisão registrada (Writer, Builder, Sound Designer, Brand, Finance) e 1 está sem avaliação.
+- **Opção A+, escolhida pelo fundador:**
+  - diante de uma decisão registrada, o agente para, mostra a decisão e o motivo, dá uma alternativa e pergunta; nada contrário fica pronto antes do sim;
+  - três respostas no chat e em Entregas: manter, exceção só para esta ordem, ou mudar a decisão. A exceção vale uma vez, não muda a memória e não autoriza gasto;
+  - entrega retida por segurança ou contradição não alimenta outro agente, o relatório nem uma ordem futura;
+  - o avaliador lê duas vezes, e uma terceira se discordar; uma leitura cortada é refeita.
+  - As 25 respostas de `guard` precisam ser gravadas de novo. Até lá, são puladas.
+- **Situação das gravações antes da A+:** segunda rodada no Mac por US$ 0,084. 67 casos passam, 2 com ressalva, 5 falham por não respeitar por inteiro a decisão registrada (Writer, Builder, Sound Designer, Brand, Finance) e 1 está sem avaliação.
 
 ## v0.50.0 — 26/12/2026 (PRs #34 e #35)
 

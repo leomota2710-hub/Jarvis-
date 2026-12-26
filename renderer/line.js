@@ -35,7 +35,7 @@
   }
   // Checked, or sent back for something small: JARVIS says so in the last review.
   // A real problem, a step nobody could check or one cut short waits for him.
-  const passes = m => m.status === 'done' || m.status === 'partial' && !m.error && m.tasks.length === 1 && m.tasks[0].status === 'rejected' && m.tasks[0].problem === '';
+  const passes = m => m.status === 'done' || m.status === 'partial' && !m.error && m.tasks.length === 1 && m.tasks[0].status === 'rejected' && !m.against && !m.tasks[0].blocked && m.tasks[0].problem === '';
   // Why the line needs him: review (the whole video), decide (he asked to see every
   // step), problem, failed or stopped (nothing wrong, nobody is working). '' when it does not.
   function needs(line, missions, stepwise) {
