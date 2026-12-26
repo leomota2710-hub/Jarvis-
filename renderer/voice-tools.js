@@ -39,6 +39,8 @@
       { on: { type: 'boolean', description: 'true to show it, false to leave it' } }),
     tool('lock_in', 'Start or end Lock In, User\'s focus session: calm screen, notices held, classical music on Spotify. Only when he asks for it. Starting it also ends this live conversation. Free.',
       { action: { type: 'string', enum: ['start', 'stop'] }, minutes: { type: 'integer', minimum: 1, maximum: 720, description: 'Only if he gave a duration.' }, task: { type: 'string', description: 'What he said he will work on, if anything.' } }, ['action']),
+    tool('recall_decisions', 'Look up what User already decided about a subject, with the date and the reason. Use it when he asks what he decided, or before advice on something he may have settled. Only "holds": true is in force. To record a decision he says "Decision: ..." himself: you cannot record one. Free.',
+      { topic: { type: 'string', description: 'The subject in a few words.' } }, ['topic']),
     tool('get_weather', 'Get the current weather and forecast shown in the app.'),
     tool('mac_action', 'Do one everyday action on the Mac: open an app, site or folder, web search, timer, music, volume, note, find a file, set, list, snooze or cancel a reminder, lock the screen. Pass it as one short English command, for example "set a timer for 5 minutes", "open Spotify", "remind me tomorrow at 15:00 to call the bank", "remind me every weekday at 8:00 to stretch", "show my reminders" or "cancel reminder 2". A reminder needs a time: if User gave none, ask for it. Some actions wait for User to confirm on screen or by saying yes.',
       { command: { type: 'string' } }, ['command'])
@@ -93,6 +95,7 @@
       case 'show_run': return { ok: true, args: { which: ['older', 'newer'].includes(a.which) ? a.which : 'latest' } };
       case 'change_voice': return a.voice === 'female' || a.voice === 'male' || VOICES.includes(a.voice) ? { ok: true, args: { voice: a.voice } }
         : { ok: false, error: 'No voice with that name. The names are: ' + VOICES.join(', ') };
+      case 'recall_decisions': { const topic = text(a.topic, 120); return topic.length >= 2 ? { ok: true, args: { topic } } : { ok: false, error: 'Say about what.' }; }
       case 'get_weather': case 'get_briefing': return { ok: true, args: {} };
       case 'humanoid_mode': return { ok: true, args: { on: a.on !== false } };
       case 'lock_in': {

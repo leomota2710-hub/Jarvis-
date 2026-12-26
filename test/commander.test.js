@@ -179,3 +179,13 @@ test('missions as jobs, and one roster with the sidebar', () => {
   assert.equal(C.asJobs(mission({ status: 'queued' }))[0].status, 'queued');
   const names = new Set(agents.map(a => a.name)); for (const a of require('../renderer/dispatch').AGENTS) assert.ok(names.has(a.name), a.name);
 });
+test('his decisions reach every agent of the mission, and a search that repeats one is refused', async () => {
+  const query = 'trilha secreta das garças douradas aos domingos bem cedo', decided = 'Decided 2025-02-03\nCorrer na ' + query, asked = [];
+  const script = () => ({ agent: (b, n) => n === 1 ? { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'search_web', input: { query } }] } : text('Work') });
+  const search = async q => { asked.push(q); return []; };
+  let h = harness(script(), { search, decided }), m = await h.go(mission());
+  assert.equal(m.status, 'done'); assert.deepEqual(asked, []);
+  for (const { body } of h.seen) assert.ok(JSON.stringify(body.system).includes('garças douradas') && JSON.stringify(body.system).includes('never authorise spending'));
+  h = harness(script(), { search }); await h.go(mission()); assert.deepEqual(asked, [query], 'without the decision, the same search goes');
+  for (const { body } of h.seen) assert.ok(!JSON.stringify(body.system).includes('CEO already made'));
+});
