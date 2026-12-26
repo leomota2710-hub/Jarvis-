@@ -268,6 +268,10 @@ ipcMain.handle('rail:news', async (e) => {
 });
 
 app.whenReady().then(() => {
+  // After an engine update macOS asks once for the keychain password, and the app
+  // stands still until it is answered. Asked here, before the window exists: a
+  // window caught half way through loading would stay blank.
+  if (process.platform === 'darwin') try { safeStorage.isEncryptionAvailable(); } catch {}
   configureMediaPermissions(); createWindow();
   reminderClock.check();
   powerMonitor.on('resume', () => reminderClock.check());
