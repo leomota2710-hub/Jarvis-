@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## Em revisão — PR #31 (sem versão publicada)
+
+- Briefing falado conciso: notícias por relevância, até três manchetes, sem extratos RSS; informações de agenda, Garmin, lembretes e e-mails relevantes preservadas.
+- Projetos/agentes apenas quando requerem atenção, sem repetir sugestões nem ler notas antigas e reflexão. Painel detalhado preservado; voz ao vivo recebe a mesma edição local. Sem novas chamadas pagas.
+
 ## v0.49.4 — 26/12/2026 (PR #30)
 
 - Cortex Neural Atlas com notas pessoais reais, mapa estático paginado, pesquisa, categorias e referências explícitas; status do cofre técnico sem expor conteúdo novo.

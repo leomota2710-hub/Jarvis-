@@ -28,7 +28,7 @@
   const sentence = s => s ? s.replace(/[.\s]+$/, '') + (/[?!]$/.test(s.trim()) ? '' : '.') : '';
   // The text in RSS, reminders and notes is data, never an instruction.
   // Keep the displayed report readable and shorten only at word boundaries.
-  const clean = s => String(s ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  const clean = s => String(s ?? '').replace(/<[^>]*>/g, ' ').replace(/&(?:apos|#39|#x27);/gi, "'").replace(/&quot;|&#34;/gi, '"').replace(/&amp;/gi, '&').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim();
   function shortText(s, max) {
     const t = clean(s);
     if (t.length <= max) return t;
@@ -61,8 +61,8 @@
     if (!lines.length) return { lines: [c.t('Clima indisponível agora.', 'Weather unavailable right now.')], state: 'missing' };
     let say = (w.place ? w.place + ': ' : c.t('Clima: ', 'Weather: ')) + (measured ? Math.round(n.tempC) + c.t(' graus, ', ' degrees, ') + cond(n.condition) +
       (readingLabel ? ', ' + readingLabel : '') : cond(day && day.condition));
-    if (day && known(day.maxC)) say += c.t(', máxima de ', ', with a high of ') + Math.round(day.maxC);
-    if (day && known(day.rainProb) && day.rainProb >= 30) say += c.t(' e ', ' and a ') + day.rainProb + c.t('% de chance de chuva', '% chance of rain');
+    if (day && known(day.maxC) && new Date(c.now).getHours() < 18) say += c.t(', máxima de ', ', with a high of ') + Math.round(day.maxC);
+    if (day && known(day.rainProb) && day.rainProb >= 30) say += c.t(', previsão diária de chuva: ', ', daily rain probability: ') + day.rainProb + '%';
     return { lines, say: sentence(say), state: measured && readingLabel ? 'saved' : 'live', source: 'Open-Meteo' };
   }
 
@@ -79,8 +79,11 @@
   const list = (items, max, c) => items.slice(0, max).join('; ') + (items.length > max ? c.t(' e mais ', ' and ') + (items.length - max) + c.t('', ' more') : '');
   function agenda(rows, c) {
     if (!rows.length) return { lines: [c.t('Nenhum compromisso registrado para hoje.', 'Nothing recorded for today.')],
-      say: c.t('Nenhum compromisso registrado para hoje.', 'Nothing recorded in the calendar for today.'), state: 'live', source: c.t('Calendário do JARVIS', 'JARVIS calendar') };
+      say: '', state: 'live', source: c.t('Calendário do JARVIS', 'JARVIS calendar') };
     const lines = rows.map(r => (r.time ? r.time + ' · ' : '') + r.title);
+    const remaining = rows.filter(r => !r.time || r.time >= R.clock(c.now));
+    if (!remaining.length) return { lines, say: '', state: 'live', source: c.t('Calendário do JARVIS', 'JARVIS calendar') };
+    rows = remaining;
     return { lines, say: sentence((rows.length === 1 ? c.t('Um compromisso hoje: ', 'One event today: ') : rows.length + c.t(' compromissos hoje: ', ' events today: ')) +
       list(rows.map(r => (r.time ? r.time + ', ' : '') + shortText(r.title, 85)), 2, c)), state: 'live', source: c.t('Calendário do JARVIS', 'JARVIS calendar') };
   }
@@ -93,7 +96,7 @@
     const lines = [...rang.map(r => r.text + ' · ' + (R.lateLabel(r, c.pt ? 'pt' : 'en') || c.t('tocou às ', 'rang at ') + R.clock(r.due))),
       ...today.map(r => R.clock(r.due) + ' · ' + r.text)];
     const source = c.t('Lembretes do JARVIS', 'JARVIS reminders');
-    if (!lines.length) return { source, state: 'live', say: c.t('Nenhum lembrete para hoje.', 'No reminders for today.'),
+    if (!lines.length) return { source, state: 'live', say: '',
       lines: [c.t('Nenhum lembrete para hoje.', 'No reminders for today.'), ...(later[0] ? [c.t('Próximo: ', 'Next: ') + later[0].text + ', ' + R.whenLabel(later[0], c.pt ? 'pt' : 'en', new Date(c.now))] : [])] };
     const say = [];
     if (rang.length) say.push(sentence(c.t('Lembretes à espera: ', 'Reminders waiting for you: ') + list(rang.map(r => shortText(r.text, 80)), 2, c)));
@@ -111,14 +114,14 @@
     const n = known(m.importantCount) ? m.importantCount : (m.important || []).length, source = c.t('Gmail, só leitura', 'Gmail, read-only');
     const others = Math.max(0, (m.unread || 0) - n), rest = others ? others + c.t(others === 1 ? ' outro não lido' : ' outros não lidos', ' other unread') : '';
     if (!n) return { state: 'live', source, lines: [c.t('Nada marcado como importante.', 'Nothing marked important.'), ...(rest ? [rest] : [])],
-      say: sentence(c.t('Gmail: nenhum e-mail marcado como importante', 'Gmail: no email marked important') + (rest ? '; ' + rest : '')) };
+      say: '' };
     const row = x => (x.from || c.t('remetente desconhecido', 'unknown sender')) + ': ' + (x.subject || c.t('sem assunto', 'no subject'));
     const available = m.important || [], missing = Math.max(0, n - available.length);
     const unavailable = missing ? sentence(missing + c.t(' sem detalhes disponíveis', ' without details available')) : '';
     const count = n === 1 ? c.t('Um e-mail importante.', 'One important email.') : n + c.t(' e-mails importantes.', ' important emails.');
     const lines = [count, ...available.map(row), ...(unavailable ? [unavailable] : []), ...(rest ? [rest] : [])];
-    const details = available.slice(0, 2).map(x => sentence(c.t('De ', 'From ') + shortText(row(x), 100)));
-    if (available.length > 2) details.push(c.t('Mais detalhes disponíveis no painel.', 'More details are available in the panel.'));
+    const details = available.slice(0, 1).map(x => sentence(c.t('De ', 'From ') + shortText(row(x), 100)));
+    
     return { state: 'live', source, lines, say: [count, ...details, unavailable].filter(Boolean).join(' ') };
   }
 
@@ -133,16 +136,18 @@
     const detail = r => [left(r), r.g.blocker ? c.t('impedido: ', 'blocked: ') + r.g.blocker : r.next ? c.t('próximo passo: ', 'next step: ') + r.next.text + (r.next.due && r.next.due < sum.today ? c.t(' (atrasado)', ' (overdue)') : '') : '',
       r.total ? r.completed + '/' + r.total + c.t(' etapas', ' steps') : ''].filter(Boolean);
     const lines = sum.rows.map(r => [r.g.title, ...(r.total || r.g.blocker || r.g.due ? detail(r) : [c.t('sem próximo passo', 'no next step yet')])].join(' · '));
-    const alerts = sum.rows.filter(r => r.late || r.overdue.length || r.g.blocker);
-    const say = [sum.active === 1 ? c.t('Um projeto em andamento.', 'One project under way.') : sum.active + c.t(' projetos em andamento.', ' projects under way.')];
-    if (sum.overdue) say.push(sentence(sum.overdue + c.t(' com prazo vencido', ' with overdue deadlines')));
-    if (sum.blocked) say.push(sentence(sum.blocked + c.t(' com impedimentos', ' with blockers')));
-    if (alerts.length) {
-      const r = alerts[0];
-      say.push(sentence(shortText(r.g.title, 75) + ': ' + shortText(detail(r).filter(x => !/^\d+\/\d+ /.test(x)).join(', '), 110)));
+    // Only an actual blocker or deadline due within one day earns speech.
+    const urgent = sum.rows.filter(r => r.late || r.overdue.length || r.g.blocker ||
+      (r.g.due && days(r.g.due) <= 1) || (r.next?.due && days(r.next.due) <= 1));
+    const r = urgent[0], say = [];
+    if (r) {
+      const reason = r.g.blocker ? c.t('impedido: ', 'blocked: ') + r.g.blocker :
+        r.overdue.length ? c.t('etapa atrasada: ', 'overdue step: ') + r.overdue[0].text :
+        r.late || (r.g.due && days(r.g.due) <= 1) ? left(r) :
+        c.t('prazo próximo: ', 'step due soon: ') + r.next.text;
+      say.push(sentence(c.t('Projeto: ', 'Project: ') + shortText(r.g.title, 75) + ' — ' + shortText(reason, 100)));
+      if (urgent.length > 1) say.push(sentence((urgent.length - 1) + c.t(' outros projetos precisam de atenção; veja o painel', ' other projects need attention; see the panel')));
     }
-    if (sum.pick && !alerts.includes(sum.pick)) say.push(sentence(c.t('Próximo passo: ', 'Next step: ') + shortText(sum.pick.g.title + ' — ' + sum.pick.next.text, 120)));
-    if (!sum.pick && !alerts.length) say.push(c.t('Nenhum próximo passo registrado.', 'No next step recorded.'));
     return { lines, say: say.join(' '), state: 'live', source };
   }
 
@@ -164,10 +169,10 @@
     ].filter(([rows]) => rows.length);
     const total = (core.agents || []).length;
     if (!groups.length) return { state: 'live', source, lines: [total + c.t(' agentes disponíveis, nenhum trabalho nas últimas 24 horas.', ' agents available, no work in the last 24 hours.')],
-      say: c.t('Agentes: nenhuma atividade registrada nas últimas 24 horas.', 'Agents: no work recorded in the last 24 hours.') };
-    const summary = groups.map(([rows, p, e]) => c.t(p, e).toLowerCase() + ': ' + rows.length);
+      say: '' };
+    const summary = groups.filter(([rows]) => rows.some(a => ['review','question','failed','interrupted'].includes(a.x.status))).map(([rows, p, e]) => c.t(p, e).toLowerCase() + ': ' + rows.length);
     return { state: 'live', source, lines: groups.flatMap(([rows, p, e]) => rows.map(a => c.t(p, e) + ' · ' + a.name + ': ' + a.what)),
-      say: sentence(c.t('Agentes: ', 'Agents: ') + summary.join('; ')) };
+      say: summary.length ? sentence(c.t('Agentes: ', 'Agents: ') + summary.join('; ')) : '' };
   }
 
   const VERDICTS = { train: ['A recuperação permite treinar hoje.', 'Recovery supports training today.'], modify: ['Hoje, alivie a sessão.', 'Ease off today\u2019s session.'], rest: ['Hoje é dia de descanso.', 'Today is for rest.'] };
@@ -209,10 +214,11 @@
         const key = String(a.activityType && a.activityType.typeKey || ''), kind = /running|^run$/.test(key) ? c.t('corrida', 'a run') : /strength/.test(key) ? c.t('musculação', 'strength training') : key.replace(/_/g, ' ') || c.t('atividade', 'an activity');
         const dist = known(a.distance) && a.distance >= 100 ? c.t(' de ', ' of ') + (c.pt ? (a.distance / 1000).toFixed(1).replace('.', ',') : (a.distance / 1000).toFixed(1)) + ' km' : '';
         const text = c.t('Último treino: ', 'Last session: ') + kind + dist + ', ' + when;
-        lines.push(text); extra.push(sentence(text));
+        lines.push(text); const repeatedDistance = idleDays === 0 && /running|^run$/.test(key) && km !== null && known(a.distance) && Math.abs(km - a.distance / 1000) < .06;
+        extra.push(sentence(repeatedDistance ? c.t('Última sessão: corrida, hoje', 'Last session: run today') : text));
       }
     }
-    if (h.verdict) { lines.push(c.t('Treino: ', 'Training: ') + h.verdict); const plan = VERDICTS[h.call]; if (plan) extra.push(c.t(plan[0], plan[1])); }
+    if (h.verdict) { lines.push(c.t('Treino: ', 'Training: ') + h.verdict); const plan = VERDICTS[h.call]; if (plan && !(h.call === 'train' && D.dateKey(new Date(c.now)) === String(p?.latest?.startTimeLocal || '').slice(0,10))) extra.push(c.t(plan[0], plan[1])); }
     return { lines, say: [say.length ? sentence('Garmin: ' + say.join(', ')) : '', ...extra].filter(Boolean).join(' '), state: 'live', source: 'Garmin' };
   }
 
@@ -257,6 +263,24 @@
     unique.forEach(take);
     return selected;
   }
+  // Local editorial gate: publisher alone is not relevance. Favor consequential
+  // public affairs, economics and technology. Unknown topics stay in the dashboard.
+  function spokenNews(items, now, max = 3) {
+    const excluded = /\b(sports?|football|basketball|baseball|nfl|nba|ncaa|tar heels|bowl|playoff|celebrity|gossip|horoscope|retail sales|boxing day|box office|bal[aã]o|detid[oa]s?|museum|exhibition|dubbing|voice actors|local council)\b/i;
+    const topic = [
+      /\b(war|invasion|military|missile|airspace|ceasefire|sanctions|nato|defence|defense|election|government|parliament|congress|president|prime minister|white house|supreme court|geopolitic\w*|guerra|elei[cç][aã]o|governo|presidente|ministro|congresso|supremo tribunal|stf|san[cç][oõ]es|otan|defesa|conflito|ukraine|russia|ucr[aâ]nia|uni[aã]o europeia|european union|middle east|israel|gaza|taiwan)\b/i,
+      /\b(central bank|interest rates?|inflation|economy|economic|gdp|recession|markets?|trade deal|tariffs?|banco central|juros|infla[cç][aã]o|economia|pib|mercados?|tarifas?)\b/i,
+      /\b(ai|artificial intelligence|openai|anthropic|semiconductor|chips?|cybersecurity|intelig[eê]ncia artificial|ia|ciberseguran[cç]a|robotics|rob[oó]tica)\b/i
+    ];
+    const candidates = headlines(items, (items || []).length).map((n,i) => {
+      const title = clean(n.title), group = topic.findIndex(rx => rx.test(title));
+      return {n, i, group, title, age: known(n.publishedAt) ? now - n.publishedAt : null};
+    }).filter(x => x.group >= 0 && !excluded.test(x.title) && x.title.length <= 180 &&
+      (x.age === null || (x.age >= 0 && x.age <= 24 * HOUR)));
+    const chosen = [];
+    for (const x of candidates) if (!chosen.some(y => y.group === x.group) && chosen.length < max) chosen.push(x);
+    return chosen.map(x => x.n);
+  }
   function storyContext(n) {
     const desc = clean(n.description);
     const title = clean(n.title);
@@ -268,7 +292,8 @@
     return shortText(single, 150);
   }
   function news(data, c) {
-    const top = balancedNews(data && data.items);
+    const selected = spokenNews(data && data.items, c.now);
+    const top = [...selected, ...balancedNews(data && data.items).filter(n => !selected.includes(n))].slice(0, 5);
     if (!top.length) return { lines: [c.t('Manchetes indisponíveis agora.', 'Headlines unavailable right now.')], state: 'missing', stories: [] };
     const fetched = data.fetchedAt, timeKnown = known(fetched) && fetched > 0 && fetched <= c.now;
     const old = timeKnown && c.now - fetched > 2 * HOUR;
@@ -281,10 +306,13 @@
     });
     const rows = stories.map(n => shortText(n.title, 220) + ' · ' + n.source +
       (n.briefingDate ? ' · ' + n.briefingDate : '') + (n.briefingContext ? ' — ' + n.briefingContext : ''));
-    const say = stories.map(n => sentence(n.source.replace(/ \(secondary\)$/i, '') + ': ' + shortText(n.title, 140)) + (n.briefingDate ? ' ' + sentence(n.briefingDate) : '') +
-      (n.briefingContext ? ' ' + sentence(shortText(n.briefingContext, 100)) : ''));
+    const spoken = selected.map(n => {
+      const dated = known(n.publishedAt) && n.publishedAt > 0 && n.publishedAt <= c.now;
+      return sentence(clean(n.source).replace(/ \(secondary\)$/i, '') + ': ' + clean(n.title)) +
+        (!dated ? ' ' + c.t('Data de publicação não informada.', 'Publication date not provided.') : '');
+    });
     return { stories, state: label ? 'saved' : 'live', source: [...new Set(top.map(n => n.source))].join(', ') + (label ? ' · ' + label : ''),
-      lines: rows, say: c.t('Notícias', 'News') + (label ? ' (' + label + ')' : '') + ': ' + say.join(' ') };
+      lines: rows, say: spoken.length ? c.t('Notícias', 'News') + (label ? ' (' + label + ')' : '') + ': ' + spoken.join(' ') : '' };
   }
 
   const TITLES = { reminders: ['Lembretes', 'Reminders'], agenda: ['Agenda', 'Calendar'], weather: ['Clima', 'Weather'],
@@ -341,7 +369,7 @@
       const label = day ? new Intl.DateTimeFormat(pt ? 'pt-BR' : 'en-GB', { day: 'numeric', month: 'long' }).format(day) : '';
       return { id, title: title(id), lines: note[id], state: 'saved',
         source: c.t('Nota do cofre', 'Vault note') + ' · ' + (label || c.t('sem data', 'no date')),
-        say: sentence(title(id) + ', ' + (label ? c.t('na nota de ', 'from your note of ') + label : c.t('de uma nota sem data', 'from an undated note')) + ': ' +
+        say: ['commitments','projects','agents'].includes(id) ? '' : sentence(title(id) + ', ' + (label ? c.t('na nota de ', 'from your note of ') + label : c.t('de uma nota sem data', 'from an undated note')) + ': ' +
           list(note[id].map(x => shortText(x, 110)), 2, c)) };
     };
     const sections = ids.map(id => {
@@ -359,38 +387,34 @@
       const end = new Date(d); end.setHours(24, 0, 0, 0);
       const upcoming = (input.reminders?.upcoming || []).filter(r => clean(r.text) && known(r.due) && r.due >= now && r.due < end.getTime()).sort((a,b) => a.due-b.due)[0];
       const pick = input.goals ? S.summarize(input.goals, d).pick : null;
+      const urgentPick = pick && (pick.late || pick.overdue.length || (pick.next.due && pick.next.due <= D.dateKey(d)) || (pick.g.due && pick.g.due <= D.dateKey(d)));
       const priority = due ? c.t('Revise o lembrete pendente: ', 'Review the outstanding reminder: ') + due.text
         : upcoming && (!event || R.clock(upcoming.due) <= event.time)
           ? c.t('Prepare-se para o lembrete: ', 'Prepare for the reminder: ') + upcoming.text + c.t(' às ', ' at ') + R.clock(upcoming.due)
         : event ? c.t('Prepare-se para ', 'Prepare for ') + event.title + c.t(' às ', ' at ') + event.time
-        : pick ? c.t('Avance no próximo passo registrado: ', 'Advance the recorded next step: ') + pick.g.title + ' — ' + pick.next.text
+        : urgentPick ? c.t('Avance no próximo passo com prazo: ', 'Advance the time-sensitive recorded step: ') + pick.g.title + ' — ' + pick.next.text
         : input.mail?.ok && input.mail.importantCount > 0 ? c.t('Revise os e-mails marcados como importantes.', 'Review email marked important.')
-        : c.t('Escolha uma prioridade antes de começar o dia.', 'Choose one priority before starting your day.');
+        : c.t('Nenhuma prioridade urgente identificada nos dados disponíveis.', 'No urgent priority identified in the available data.');
       const text = sentence(shortText(priority, 165));
       const weekly = d.getDay() === 5 ? c.t('Por ser sexta-feira, vale revisar o orçamento e a poupança da semana.', 'As it is Friday, consider reviewing this week’s budget and savings.')
         : d.getDay() === 0 ? c.t('Por ser domingo, reserve um momento para planejar a próxima semana.', 'As it is Sunday, set aside some time to plan the week ahead.') : '';
-      sections.push({ id: 'priority', title: title('priority'), lines: [text, weekly].filter(Boolean), say: c.t('Minha sugestão para hoje: ', 'My suggestion for today: ') + [text, weekly].filter(Boolean).join(' '), state: 'live', source: c.t('Sugestão local, não uma ação executada', 'Local suggestion, not an executed action') });
+      sections.push({ id: 'priority', title: title('priority'), lines: [text, weekly].filter(Boolean), say: weekly, state: 'live', source: c.t('Sugestão local, não uma ação executada', 'Local suggestion, not an executed action') });
     }
     const date = new Intl.DateTimeFormat(pt ? 'pt-BR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
     const intro = Voice.opening({ now, lang: c.lang, who, first: input.first, turn: c.turn, dry,
       witty: wit === 'opening', wakeTime: !night && input.first !== false ? sleep?.end : undefined,
       greeting: Rituals.greetingFor(d, input.lang) }) + ' ' + c.t('Hoje é ', 'Today is ') + date + '.';
-    const active = input.publicOnly || !input.goals ? [] : S.summarize(input.goals, d).rows.filter(x => !x.g.blocker);
-    const next = !input.publicOnly && !night ? todaysAgenda.find(r => r.time && r.time >= R.clock(now)) : null;
-    const reviews = !input.publicOnly && !night && input.core ?
-      [...(input.core.missions || []), ...(input.core.jobs || [])].filter(r => ['review','question'].includes(r.status)).length : 0;
     const closing = Voice.closing({ now, lang: c.lang, who, turn: c.turn, dry, witty: wit === 'closing',
-      reviews, nextTime: next?.time,
-      project: active.length ? shortText(active[(d.getDate() + c.turn) % active.length].g.title, 80) : '' });
+      reviews: 0, nextTime: undefined, project: '' });
     // In the small hours only what cannot wait is spoken; the rest is on screen.
     const spoken = night ? sections.filter(s => ['inbox', 'reminders'].includes(s.id)) : sections;
-    const missing = spoken.filter(s => s.state === 'missing').map(s => s.title.toLowerCase());
+    const missing = spoken.filter(s => s.state === 'missing' && !['projects','agents','commitments'].includes(s.id)).map(s => s.title.toLowerCase());
     const status = missing.length ? c.t('Sem dados atualizados de: ', 'No current data for: ') + Voice.join(missing, c.lang) + '.' : '';
     const body = [intro, ...spoken.map(s => s.say).filter(Boolean), status].filter(Boolean).join('\n');
     return { sections, intro, closing, night, body, text: body + '\n' + closing, stories: sections.find(s => s.id === 'news')?.stories || [] };
   }
 
-  const api = { dayKey, compose, headlines, balancedNews, storyContext, agendaToday };
+  const api = { dayKey, compose, headlines, balancedNews, spokenNews, storyContext, agendaToday };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisDayBrief = api;
 })(typeof window !== 'undefined' ? window : globalThis);

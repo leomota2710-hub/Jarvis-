@@ -28,12 +28,11 @@ const part=(d,id)=>d.sections.find(s=>s.id===id);
 test('news selects distinct general sources, market, technology and Brazil without making geographical claims',()=>{
   const d=B.compose(base),n=part(d,'news');
   assert.equal(n.stories.length,5);
-  assert.deepEqual(n.stories.map(x=>x.source),['CNN (via Google News)','BBC World','BBC Business','BBC Technology','G1 Brasil (secondary)']);
-  assert.match(n.lines[0],/consultation period/);
-  assert.match(n.say,/CNN.*consultation period/);
-  assert.match(n.say,/BBC Technology/);
-  assert.match(n.say,/G1 Brasil/);
-  assert.equal(n.stories[0].link,stories[0].link);
+  assert.deepEqual(n.stories.map(x=>x.source),['BBC Business','CNN (via Google News)','BBC World','BBC Technology','G1 Brasil (secondary)']);
+  assert.ok(n.lines.some(l=>/consultation period/.test(l)));
+  assert.match(n.say,/Central bank leaves rates unchanged/);
+  assert.doesNotMatch(n.say,/consultation period|BBC Technology|G1 Brasil/);
+  assert.ok(n.stories.some(x=>x.link===stories[0].link));
   assert.equal(stories[0].briefingContext,undefined,'does not mutate cached feeds');
 });
 test('publisher excerpt omits duplicate text, HTML and empty links, and truncates with ellipsis',()=>{
@@ -50,7 +49,8 @@ test('briefing stays readable and concise, gives recorded facts and a local sugg
   assert.match(d.text,/Example City: 7 graus, chuva fraca/);
   assert.match(d.text,/7 horas e 0 minutos de sono, nota 80/);
   assert.match(d.text,/0 km de corrida e 0 treinos de musculação/);
-  assert.match(d.text,/Minha sugestão para hoje: Prepare-se para Equipe às 11:00/);
+  assert.match(part(d,'priority').lines[0],/Prepare-se para Equipe às 11:00/);
+  assert.doesNotMatch(d.text,/Minha sugestão para hoje/);
   assert.match(d.text,/sexta-feira.*orçamento/);
   assert.match(en.text,/As it is Friday/);
   assert.ok(d.text.split(/\s+/).length<350, d.text);
@@ -81,13 +81,14 @@ test('extra items are not silently lost: spoken numbers and panel details surviv
   const day=B.compose({...base,reminders});
   assert.equal(part(day,'reminders').lines.length,3);
   assert.match(part(day,'reminders').say,/e mais 1/);
-  assert.match(part(day,'priority').say,/Example reminder 1/);
+  assert.match(part(day,'priority').lines[0],/Example reminder 1/);
+  assert.equal((day.text.match(/Example reminder 1/g)||[]).length,1);
 });
 test('real-time prompt asks for faithful translation, coverage, no extra paid tools and no made-up details',()=>{
   const source=fs.readFileSync(path.join(__dirname,'../renderer/voice-tools.js'),'utf8');
-  assert.match(source,/translate foreign-language headlines and publisher excerpts faithfully/);
+  assert.match(source,/translate foreign-language headlines faithfully/);
   assert.match(source,/Do not call explain_story or another paid tool for the briefing/);
-  assert.match(source,/never assume missing means zero/);
+  assert.match(source,/Never assume missing means zero/);
   assert.equal(V.checkArgs('get_briefing',{}).ok,true);
 });
 test('partial Gmail headers never claim omitted details are available',()=>{
@@ -101,7 +102,7 @@ test('partial Gmail headers never claim omitted details are available',()=>{
   assert.match(none.lines[0],/2 e-mails importantes/);
 });
 test('unknown weather measurement time and news publication time are explicitly marked',()=>{
-  const n=story('BBC World','Headline without date');delete n.publishedAt;
+  const n=story('BBC World','Government announces new policy without date');delete n.publishedAt;
   const d=B.compose({...base,weather:{configured:true,now:{tempC:7,condition:'Rain'}},news:{items:[n]}});
   const w=part(d,'weather'),news=part(d,'news');
   assert.equal(w.state,'saved');
@@ -113,7 +114,7 @@ test('unknown weather measurement time and news publication time are explicitly 
 });
 test('an earlier scheduled reminder comes before an event or undated project',()=>{
   const d=B.compose({...base,reminders:{ringing:[],upcoming:[{id:'a',text:'Example reminder',due:now+H}]}});
-  assert.match(part(d,'priority').say,/Example reminder às 09:00/);
+  assert.match(part(d,'priority').lines[0],/Example reminder às 09:00/);
 });
 test('briefing references only a valid Garmin sleep end, never assumes briefing time is wake time',()=>{
   const morning=new Date(2026,11,25,11,30).getTime();
@@ -182,7 +183,44 @@ test('personalized closing derives context from actual agenda, project or review
   assert.doesNotMatch(Voice.closing(o),/aguardam sua revisão|compromisso|Example Project/);
   assert.match(Voice.closing({...o,witty:false,reviews:3}),/revisão/i);
   const instruction=fs.readFileSync(path.join(__dirname,'../renderer/voice-tools.js'),'utf8');
-  assert.match(instruction,/use the provided opening line/);
+  assert.match(instruction,/Use the provided opening line/);
   assert.match(instruction,/never infer wake time from the briefing time/);
   assert.match(instruction,/do not add extra jokes/);
+});
+
+test('signal-first briefing: sports, low-value local stories, routine project and agent updates stay silent',()=>{
+  const eventTime = new Date(2026,11,28,19,30).getTime(), date2='2026-12-28';
+  const news = [
+    story('Fox News','Local football team expected to win the bowl','Long excerpt that should not be read.'),
+    story('BBC World','Government reports new airspace violation','Additional details that stay in the panel.'),
+    story('BBC Business','Boxing Day retail sales steady'),
+    story('BBC Technology','Voice actors fear dubbing by AI'),
+    story('G1 Brasil','Balão cai em área residencial'),
+    story('BBC Business','Central bank changes interest rates'),
+    story('BBC Technology','OpenAI releases new AI model')
+  ].map(n=>({...n,publishedAt:eventTime-H}));
+  const d=B.compose({...base,now:eventTime,lang:'en',events:[],mail:{connected:false},
+    news:{items:news,fetchedAt:eventTime},
+    goals:[{id:'p',title:'Synthetic long-term goal',status:'active',priority:3,due:'',blocker:'',lastProgress:date2,milestones:[{text:'Prepare gear',due:'',done:false}]}],
+    core:{agents:[],missions:[{status:'done',goal:'Routine completed',finished:new Date(eventTime-H).toISOString()}],jobs:[]},
+    note:{updated:'2026-12-22',commitments:['Old unstructured note to review']},
+    health:{...base.health,series:{sleep:[{date:date2,seconds:25200}],hrv:[{date:date2,hrv:58}]},performance:{runKm:6.4,strengthSessions:2,latest:{startTimeLocal:date2+' 09:00',distance:6400,activityType:{typeKey:'running'}}}}});
+  assert.match(d.text,/airspace violation/);assert.match(d.text,/interest rates/);assert.match(d.text,/new AI model/);
+  assert.doesNotMatch(d.text,/football|Boxing Day|Voice actors|Balão|Additional details|Synthetic long-term goal|Routine completed|Old unstructured note|No reminders|Nothing recorded|Recovery supports training today/);
+  assert.match(d.text,/Last session: run today/);
+  assert.equal((d.text.match(/6\.4 km/g)||[]).length,1);
+  assert.ok(part(d,'projects').lines.some(x=>x.includes('Synthetic long-term goal')));
+  assert.ok(part(d,'commitments').lines.length);
+  assert.ok(d.text.split(/\s+/).length<=170,d.text);
+});
+test('actionable project deadline and agent review still surface',()=>{
+  const d=B.compose({...base,goals:[{id:'p',title:'Example deadline',status:'active',priority:3,due:date,blocker:'',lastProgress:date,milestones:[]}],
+    core:{agents:[],jobs:[{status:'review',agent:{name:'Scout'},task:'Example task'}],missions:[]}});
+  assert.match(d.text,/Example deadline/);assert.match(d.text,/revisão/);
+});
+test('local and realtime paths share exactly the selected output without raw panel details',()=>{
+  const app=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8');
+  assert.match(app,/spoken_text: built\.day\.text/);
+  assert.match(app,/const spokenBriefing = built\.day\.text/);
+  assert.doesNotMatch(app,/Local review suggestion: /);
 });
