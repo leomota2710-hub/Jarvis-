@@ -4,15 +4,15 @@ Só informações técnicas próprias para um repositório público. A entrega m
 
 ## Onde estamos (26/12/2026): comece por aqui
 
-**`main` é a v0.48.1**, com as correções da revisão (PR #23) sobre a v0.48.0. Para desfazer só as correções, volte ao
-commit `93642d8`.
+**`main` é a v0.48.2**, a base do app com o Electron 45 (PR #25). Para voltar à v0.48.1, use a branch `backup/v0.48.1`
+(commit `6574154`).
 
 **v0.48.0 — Neural Constellation**, integração autorizada pelo fundador no PR #22, que inclui o PR #18.
 A `main` é a única linha de produção. A v0.47.0 foi preservada antes da integração na branch
 `backup/v0.47.0-before-neural-20261226`, commit `047d5d64fc792796d5d7ea860dc1a929f2539524`.
 A referência foi conferida e é idêntica à main anterior. Não contém memória nem configurações locais.
 
-### Em rascunho: v0.48.2, base do app (Claude)
+### v0.48.2, base do app (Claude, na `main` pelo PR #25)
 
 Branch `claude/project-thread-8s0d5u`, a partir da `main` v0.48.1. A v0.48.1 está guardada em `backup/v0.48.1`. Nenhuma tela, nota
 ou regra de autorização muda.
@@ -39,7 +39,7 @@ a próxima troca de versão precisa migrar `credentials.js` e `memory-sealed.js`
 
 ### Em rascunho: v0.49.0, fundação do Cortex (Claude)
 
-Branch `claude/cortex-foundation`, sobre a v0.48.2. O contrato para as telas está em `CORTEX.md`. Nenhuma tela muda.
+Branch `claude/cortex-foundation`, PR #26, a partir da `main` v0.48.2. O contrato para as telas está em `CORTEX.md`. Nenhuma tela muda.
 
 | Arquivo | O que muda |
 | --- | --- |
@@ -61,6 +61,7 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 
 | Versão | Conteúdo | PR |
 | --- | --- | --- |
+| v0.48.2 | Electron 45, transcrição, lançador que nunca perde o motor bom, motivo da voz do Mac no chat | #25 |
 | v0.48.1 | Correções da revisão da v0.48.0, sem mudar o visual | #23 |
 | v0.48.0 | Neural Constellation, humanoide local, cenas e tema unificado | #22 (inclui #18) |
 | v0.47.0 | Linha de vídeos com uma aprovação só no fim, números reais, Community e Funnel | #21 (inclui #19 e #20) |
@@ -96,8 +97,8 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
 | Visual do JARVIS, v0.48.0 | ChatGPT | Na `main` pelo PR #22. Testado pelo fundador no Mac e revisado pelo Claude |
-| v0.48.2, base do app | Claude | Rascunho. Falta o fundador testar no Mac |
-| v0.49.0, fundação do Cortex | Claude | Rascunho, sobre a v0.48.2. Falta a revisão do ChatGPT e o teste no Mac |
+| v0.49.0, fundação do Cortex | Claude | PR #26, rascunho. Primeira revisão do ChatGPT atendida. Falta o teste no Mac |
+| v0.48.2, base do app | Claude | Na `main` pelo PR #25. O fundador testou no Mac: "agora sim está funcionando", sem detalhar item a item. Revisão do ChatGPT atendida |
 | Protótipo visual do Cortex e do Sentinel | ChatGPT | PR #24, rascunho, isolado em `design/cortex-sentinel/` |
 | Correções da v0.48.1 | Claude | Na `main` pelo PR #23. Falta o fundador abrir no Mac e o ChatGPT conferir |
 | Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. O ChatGPT assumiu a atualização. Os achados 1 e 2 já estão corrigidos na `main` |
