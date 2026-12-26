@@ -12,7 +12,19 @@ if (!folder || !['write', 'read'].includes(phase) || data === app.getPath('userD
 if (phase === 'write' && fs.existsSync(data) && fs.readdirSync(data).length) { console.error('the folder must be new'); process.exit(2); }
 fs.mkdirSync(data, { recursive: true }); app.setName('jarvis-engine-test'); app.setPath('userData', data);
 const problems = [];
-const limit = setTimeout(() => { console.error('TIMEOUT after 90 s (a system question may be open)'); app.exit(3); }, 90000);
+const said = Date.now(), note = (...a) => console.log('at ' + ((Date.now() - said) / 1000).toFixed(1) + ' s:', ...a);
+// Says where it stopped: loading, or a window that no longer answers.
+const limit = setTimeout(async () => {
+  const c = BrowserWindow.getAllWindows()[0]?.webContents;
+  note('TIMEOUT', c && { loading: c.isLoading(), waiting: c.isWaitingForResponse(), crashed: c.isCrashed(), url: c.getURL().split('/').pop() });
+  const code = `JSON.stringify({ready:document.readyState,open:[...document.querySelectorAll('script[src],link[href],img[src],video[src],audio[src]')].map(e=>e.src||e.href).filter(u=>!performance.getEntriesByName(u).length).map(u=>u.split('/').pop()).slice(0,20)})`;
+  note(await Promise.race([c?.executeJavaScript(code).catch(String), new Promise(r => setTimeout(() => r('the window does not answer'), 5000))]));
+  app.exit(3);
+}, 90000);
+app.on('child-process-gone', (_e, d) => note('process gone', d.type, d.reason));
+app.on('web-contents-created', (_e, c) => {
+  for (const name of ['dom-ready', 'did-finish-load', 'did-fail-load', 'did-stop-loading', 'render-process-gone', 'unresponsive']) c.on(name, (_x, a, b) => note(name, a && a.reason || a || '', typeof b === 'string' ? b : ''));
+});
 app.on('browser-window-created', (_e, win) => win.webContents.on('console-message', (a, level, message) => {
   const bad = a && a.level ? a.level === 'error' : level === 3, text = a && a.message || message;
   if (bad && !/net::ERR|Failed to load resource/i.test(text)) problems.push(text);

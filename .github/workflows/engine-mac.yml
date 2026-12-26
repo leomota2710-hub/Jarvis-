@@ -47,9 +47,11 @@ jobs:
           osascript -e 'tell application "System Events" to tell process "SecurityAgent"' -e 'set value of text field 1 of window 1 to "test"' -e 'click button "Always Allow" of window 1' -e 'end tell'
           wait $pid
       - name: The new engine again, with no question
+        if: ${{ !cancelled() }}
         timeout-minutes: 3
         run: '"node_modules/electron/dist/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" read "$RUNNER_TEMP/shots/3-new.png"'
       - name: Read by the old engine again, as in a rollback
+        if: ${{ !cancelled() }}
         timeout-minutes: 3
         run: '"$RUNNER_TEMP/old/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" read "$RUNNER_TEMP/shots/4-back.png"'
       - uses: actions/upload-artifact@v4
