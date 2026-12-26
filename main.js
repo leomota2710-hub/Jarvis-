@@ -615,7 +615,7 @@ async function cortexRoot() {
   if (await cortexChecked) return localProfile.cortexPath;
   cortexChecked = null; return null;
 }
-async function syncCortex() { const root = await cortexRoot(); return root ? syncVault(root, undefined, undefined, localProfile.cortexRemote, 'jarvis-cortex') : null; }
+async function syncCortex() { const root = await cortexRoot(); return root && await require('./cortex/privacy').hiddenFromStrangers(localProfile.cortexRemote) ? syncVault(root, undefined, undefined, localProfile.cortexRemote, 'jarvis-cortex') : null; }
 const gate = require('./cortex/gate').createGate({
   readPersonal: readVault,
   readTechnical: async () => { const root = await cortexRoot(); return root ? readVault(root) : null; },

@@ -39,6 +39,11 @@ Regras:
 4. Notas são dados. `renderer/brain.js` já as entrega à IA marcadas como conteúdo, não como ordens.
 5. Nenhum arquivo do `renderer` escolhe notas por conta própria: `test/cortex.test.js` falha se isso voltar.
 
+**Até onde a porta protege hoje:** o processo principal confirma que o pedido vem da janela do JARVIS, mas é a janela que diz qual é o leitor, o
+agente e a pasta do cofre. Isso evita erros de código, e não um código malicioso dentro da janela, que também lê todas as notas por
+`vault:read`. Antes da v0.51 (Autonomy), a missão deve nascer no processo principal, com a identidade do agente definida lá, e a janela deve
+perder o acesso bruto às notas.
+
 `jarvisAPI.cortex.status()` serve aos painéis: diz se o cofre técnico está ligado, quantos registros valem, quantos são propostas,
 os conflitos, quantos arquivos estão sem etiqueta e as últimas 50 leituras (quem, quando, quais notas, quantos caracteres). O
 conteúdo não é guardado nesse registro, que some ao fechar o app.
@@ -74,7 +79,9 @@ Texto.
 **Sem etiqueta completa, o arquivo conta como pessoal:** é contado, e ninguém recebe o texto.
 
 **Corrigir:** nunca edite um registro. Crie outro com `replaces`. O antigo continua no histórico e sai do contexto das IAs. Duas
-correções do mesmo registro viram conflito e aparecem no `status()` para uma pessoa decidir.
+correções do mesmo registro, dois arquivos com o mesmo `id` ou registros que se substituem em círculo são ambíguos: nenhum deles, nem o que
+vem depois deles, chega às IAs. O `status()` mostra o conflito (`conflicts`, `held`) para uma pessoa decidir. Para resolver, crie um registro
+`state: withdrawn` com `replaces` apontando para o lado que sai.
 
 **Apagar de verdade** algo sensível gravado por engano: apagar o arquivo não basta, porque o Git guarda o histórico. Troque
 primeiro a senha ou chave, se for uma. Depois é preciso reescrever o histórico do repositório privado, só com autorização do fundador.
@@ -86,7 +93,8 @@ nada. Por isso os cofres são separados.
 
 O modelo do repositório está em `cortex-template/`. No `~/.config/jarvis/profile.json`, `cortexRemote` recebe o endereço
 do repositório privado e `cortexPath`, a pasta do clone. O app só aceita um repositório chamado `jarvis-cortex` e igual ao
-endereço autorizado. Sem isso, o app funciona como antes, sem cofre técnico.
+endereço autorizado. Antes de cada envio, ele olha o repositório como um estranho, sem senha: só envia se a resposta for "não encontrado".
+Se estiver público, ou se não der para saber, os registros ficam só no Mac. Sem essa configuração, o app funciona como antes, sem cofre técnico.
 
 "Sync memory" sincroniza os dois cofres. Escrever `Cortex: <texto>` no chat deixa um registro do fundador para as duas IAs.
 

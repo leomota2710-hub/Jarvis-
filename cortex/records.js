@@ -27,17 +27,38 @@ function parse(note){
  const title=(/^#\s+(.+)$/m.exec(l.body)?.[1]||l.id).slice(0,MAX_TITLE);
  return {id:l.id,type:l.type,author:l.author,origin:l.origin.slice(0,120),date:l.date,state:l.state,replaces:l.replaces||null,ref:REF.test(l.ref||'')?l.ref:null,title,text:l.body,path:note.path};
 }
-// What is true now. Two files with one id contradict each other, so neither is
-// used. A proposal does not replace anything until it is approved.
+// What is true now: the last approved correction of each record. A proposal changes
+// nothing until it is approved. Whatever is ambiguous is held back whole, and
+// nobody receives it until a person decides: two corrections of one record, two
+// files with one id, records that replace each other in a circle, and what follows
+// from them. Withdrawing one side settles it.
 function current(notes){
  const rows=[],unlabelled=[];
  for(const n of notes||[]){if(/(^|\/)(README|Home)\.md$/i.test(n.path))continue;const r=parse(n);if(r)rows.push(r);else unlabelled.push(n.path);}
- const times=new Map();for(const r of rows)times.set(r.id,(times.get(r.id)||0)+1);
- const conflicts=[...times].filter(([,n])=>n>1).map(([id])=>id);
- const approved=rows.filter(r=>r.state!=='proposed'&&!conflicts.includes(r.id)),replaced=new Set(approved.map(r=>r.replaces).filter(Boolean));
- // Two approved corrections of the same record disagree: a person decides.
- for(const id of replaced){const by=approved.filter(r=>r.replaces===id&&!replaced.has(r.id));if(by.length>1)conflicts.push(id);}
- return {rows:approved.filter(r=>r.state==='approved'&&!replaced.has(r.id)),proposed:rows.filter(r=>r.state==='proposed'),all:rows,unlabelled,conflicts};
+ const nodes=new Map(),after=new Map(),conflicts=new Set(),held=new Set(),get=(m,k,v)=>m.has(k)?m.get(k):(m.set(k,v),v);
+ for(const r of rows)if(r.state!=='proposed')get(nodes,r.id,[]).push(r);
+ for(const [id,same] of nodes)for(const r of same)if(r.replaces)get(after,r.replaces,new Set()).add(id);
+ // A record in a circle, or that follows from one, is ambiguous from the start.
+ const before=id=>{const seen=new Set(),todo=[id];while(todo.length)for(const r of nodes.get(todo.pop())||[])if(r.replaces&&!seen.has(r.replaces)){seen.add(r.replaces);todo.push(r.replaces);}return seen;};
+ const past=new Map([...nodes.keys()].map(id=>[id,before(id)])),circle=id=>!!past.get(id)?.has(id);
+ for(const [id,up] of past){if(circle(id))conflicts.add(id);if(circle(id)||[...up].some(circle))held.add(id);}
+ // The live ends below a record.
+ const ends=new Map(),open=new Set();
+ function walk(id){
+  if(ends.has(id))return ends.get(id);
+  if(open.has(id))return [];
+  open.add(id);
+  const next=[...(after.get(id)||[])],alive=next.map(walk).filter(e=>e.length),same=nodes.get(id)||[];
+  let out=[...new Set(alive.flat())];
+  if(alive.length>1&&out.length>1){conflicts.add(id);out.forEach(e=>held.add(e));}
+  if(!next.length){
+   if(same.length>1){conflicts.add(id);held.add(id);out=[id];}
+   else out=same[0]?.state==='approved'?[id]:[];
+  }
+  open.delete(id);ends.set(id,out);return out;
+ }
+ const live=new Set();for(const id of new Set([...nodes.keys(),...after.keys()]))walk(id).forEach(e=>live.add(e));
+ return {rows:rows.filter(r=>r.state==='approved'&&live.has(r.id)&&!held.has(r.id)),proposed:rows.filter(r=>r.state==='proposed'),all:rows,unlabelled,conflicts:[...conflicts],held:[...held]};
 }
 const fold=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ');
 // Looks for e-mail addresses, keys, phone numbers and words of the private card.

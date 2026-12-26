@@ -44,8 +44,15 @@ function createGate({readPersonal,readTechnical=async()=>null,local=()=>[],recor
  function technicalMatches(cur,query,max){
   const notes=cur.rows.map(r=>({path:'Cortex/'+r.path,text:r.text,r}));
   const tokens=I.expandTokens([...new Set(I.tokenize(query))].slice(0,24)).slice(0,40);
-  return notes.map(n=>({n,score:I.scoreNote(n,tokens)})).filter(x=>x.score>=6).sort((a,b)=>b.score-a.score||b.n.r.date.localeCompare(a.n.r.date)).slice(0,4)
-   .map(({n})=>({path:n.path,kind:'technical',text:'By '+n.r.author+' · '+n.r.date+' · from '+n.r.origin+(n.r.ref?' · '+n.r.ref:'')+'\n'+I.excerpt(n,tokens,Math.min(1600,max))}));
+  const best=notes.map(n=>({n,score:I.scoreNote(n,tokens)})).filter(x=>x.score>=6).sort((a,b)=>b.score-a.score||b.n.r.date.localeCompare(a.n.r.date)).slice(0,4),out=[];
+  // One limit for all of them together, names and signatures included.
+  let left=max;
+  for(const {n} of best){
+   const by='By '+n.r.author+' · '+n.r.date+' · from '+n.r.origin+(n.r.ref?' · '+n.r.ref:'')+'\n',cap=Math.min(1600,left-by.length-n.path.length);
+   if(cap<200)break;
+   const text=by+I.excerpt(n,tokens,cap).slice(0,cap);out.push({path:n.path,kind:'technical',text});left-=text.length+n.path.length;
+  }
+  return out;
  }
  async function context(req){
   const reader=typeof req?.reader==='string'&&Object.hasOwn(READERS,req.reader)?req.reader:null,rule=reader&&READERS[reader];
@@ -75,7 +82,7 @@ function createGate({readPersonal,readTechnical=async()=>null,local=()=>[],recor
  }
  async function status(){
   const cur=await technicalNotes();
-  return {ok:true,technical:cur?{connected:true,current:cur.rows.length,proposed:cur.proposed.length,conflicts:cur.conflicts,unlabelled:cur.unlabelled.length}:{connected:false},log:log.slice(-50).reverse()};
+  return {ok:true,technical:cur?{connected:true,current:cur.rows.length,proposed:cur.proposed.length,conflicts:cur.conflicts,held:cur.held.length,unlabelled:cur.unlabelled.length}:{connected:false},log:log.slice(-50).reverse()};
  }
  return {context,status};
 }

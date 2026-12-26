@@ -79,6 +79,35 @@ test('a correction takes the old record out; a proposal, a withdrawal and a cont
  assert.deepEqual(R.current([n(a),n(b,{replaces:a}),n(c,{replaces:a})]).conflicts,[a]);
  assert.deepEqual(ids([n(a),n(a,{body:'# Other\n\nSomething else.'})]),[],'two files with one id: neither');
 });
+test('an ambiguous chain is held back whole until a person settles it',async()=>{
+ const id=(who,x)=>'20261226-'+who+'-'+x.repeat(8),O=id('claude','0'),A=id('claude','a'),B=id('chatgpt','b'),C=id('claude','c'),D=id('chatgpt','d'),W=id('leonardo','e');
+ const n=(i,o={})=>({path:'decisions/'+i+'.md',text:rec({id:i,body:'# Cortex architecture correction\n\nVERSION'+i.slice(-1)+' of the architecture.',...o})}),served=notes=>R.current(notes).rows.map(r=>r.id).sort();
+ const fork=[n(O),n(A,{replaces:O}),n(B,{replaces:O})],gate=notes=>createGate({readPersonal:async()=>({ok:true,notes:[]}),readTechnical:async()=>({ok:true,notes})});
+ const sent=async notes=>text(await gate(notes).context({reader:'chat',query:'Cortex architecture correction',vaultPath:''}));
+ assert.deepEqual(served(fork),[]);assert.deepEqual(R.current(fork).conflicts,[O]);assert.equal(await sent(fork),'','neither side reaches the AI');
+ assert.deepEqual(served([...fork,n(C,{replaces:A})]),[],'what follows one side is ambiguous too');
+ assert.equal(await sent([...fork,n(C,{replaces:A}),n(D,{replaces:B})]),'');
+ const settled=[...fork,n(W,{replaces:B,state:'withdrawn'})];assert.deepEqual(served(settled),[A]);assert.ok((await sent(settled)).includes('VERSIONa'));assert.deepEqual(R.current(settled).conflicts,[]);
+ assert.deepEqual(served([n(A,{replaces:B}),n(B,{replaces:A})]),[],'a circle');assert.ok(R.current([n(A,{replaces:B}),n(B,{replaces:A})]).conflicts.length);
+ assert.deepEqual(served([n(A,{replaces:B}),n(B,{replaces:A}),n(C,{replaces:A})]),[],'what hangs from a circle');
+ assert.deepEqual(served([n(A,{replaces:A})]),[],'itself');
+ assert.deepEqual(served([n(O),n(A,{replaces:O}),n(A,{replaces:O})]),[],'a doubled correction does not bring the old record back');
+ assert.deepEqual(served([n(A,{replaces:O}),n(B,{replaces:O})]),[],'also when the original is missing');
+ assert.deepEqual(served([...fork,n(C,{replaces:O,state:'proposed'}),n(D)]),[D],'an unrelated record is not affected');
+ assert.equal((await gate(fork).status()).technical.held,2);
+});
+test('the technical records share one limit, names and signatures included',async()=>{
+ const notes=Array.from({length:6},(_,i)=>{const id='20261226-claude-0000000'+i;return {path:'decisions/'+id+'.md',text:rec({id,origin:'o'.repeat(100),body:'# Cortex architecture\n\n'+'cortex architecture detail. '.repeat(250)})};});
+ const g=createGate({readPersonal:async()=>({ok:true,notes:[]}),readTechnical:async()=>({ok:true,notes})});
+ for(const [reader,agent,max] of [['agent','Builder',6000],['research',null,6000],['council',null,14000]]){const r=await g.context({reader,agent,query:'cortex architecture detail',vaultPath:''});assert.ok(r.notes.length);assert.ok(r.notes.reduce((s,x)=>s+x.text.length+x.path.length,0)<=max,reader);}
+ const full=createGate({readPersonal:async()=>({ok:true,notes:[{path:'Memory/work/builder-2026-12-20.md',text:'cortex architecture '.repeat(150)},{path:'Memory/work/builder-2026-12-21.md',text:'cortex architecture '.repeat(100)}]}),readTechnical:async()=>({ok:true,notes})});
+ const r=await full.context({reader:'agent',agent:'Builder',query:'cortex architecture detail',vaultPath:'/x'});assert.ok(r.chars<=6000,'was '+r.chars);
+});
+test('nothing is sent to a repository that strangers can see, or when that is not known',async()=>{
+ const {hiddenFromStrangers:h}=require('../cortex/privacy'),u='https://github.com/someone/jarvis-cortex',f=status=>async()=>({status});
+ assert.equal(await h(u,f(404)),true);for(const s of [200,301,403,429,500])assert.equal(await h(u,f(s)),false,s);
+ assert.equal(await h(u,async()=>{throw Error('offline');}),false);assert.equal(await h('https://github.com/someone/jarvis-memory',f(404)),false);
+});
 test('the test of the plan: Claude leaves a message, JARVIS finds it with its author, and answers with a record of his own',async t=>{
  const vaultPath=vault(t),root=tmp(t);
  const sent=await R.write(root,{type:'handoffs',author:'claude',state:'approved',origin:'exchange test',title:'Exchange word',text:'The agreed word for the exchange test is turquoise.',ref:'v0.49.0'},{redact:redactSecrets});
