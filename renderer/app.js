@@ -91,6 +91,9 @@ settings.formalPersona = settings.formalPersona !== false;
 // gates disagree about whether vault writing is on.
 settings.writeMemory = settings.writeMemory !== false;
 settings.useVault = settings.useVault !== false;
+// The main process keeps every writer shut until it hears this.
+const tellWriting = () => void window.jarvisAPI?.memoryWriting?.(settings.writeMemory !== false);
+tellWriting();
 // Reply-language pin persists as settings.replyLanguage; normalise
 // on boot so only auto/en-GB/pt-BR can ever reach a prompt.
 settings.replyLanguage = (typeof JarvisPersonality !== 'undefined')
@@ -926,9 +929,9 @@ function mnemonicSuggest(text) {
 }
 // The one door to his memory (cortex/gate.js, in the main process). What an AI may
 // receive is chosen there by who asks; nothing here puts notes in a prompt itself.
-async function cortexNotes(reader, query, agent) {
+async function cortexNotes(reader, query, agent, mission) {
   if (settings.useVault === false || showcaseState.active) return [];
-  const r = await window.jarvisAPI?.cortex?.context({ reader, query, agent, vaultPath: settings.vaultPath || '' }).catch(() => null);
+  const r = await window.jarvisAPI?.cortex?.context({ reader, query, agent, mission, vaultPath: settings.vaultPath || '' }).catch(() => null);
   return r && r.ok && settings.useVault !== false && !showcaseState.active ? r.notes : [];
 }
 async function leaveHandoff(text, pt) {
@@ -941,6 +944,34 @@ async function leaveHandoff(text, pt) {
     contact: ['Não registrei: o texto tem um e-mail ou telefone.', 'Not recorded: the text holds an e-mail address or phone number.'],
     personal: ['Não registrei: o texto repete algo da sua Ficha ou do seu perfil, que são pessoais.', 'Not recorded: the text repeats something from your card or profile, which are personal.'] }[r.error];
   return why ? why[pt ? 0 : 1] : (pt ? 'Não consegui registrar no cofre técnico.' : 'I could not record it in the technical vault.');
+}
+// "Decisão: ...", the answer about a contradiction, and "o que eu decidi sobre X".
+// Returns the line to say, or null when it is none of these. No AI is called.
+let openDecision = null;
+const decisionCall = (action, payload) => settings.useVault === false ? Promise.resolve({ ok: false, error: 'missing' })
+  : Promise.resolve(window.jarvisAPI?.decisions?.(action, { ...payload, lang: lang2(), vaultPath: settings.vaultPath || '' })).then(r => r || { ok: false }).catch(() => ({ ok: false }));
+const askWhich = q => { openDecision = { id: q.id, against: q.against.map(a => a.id), at: Date.now() }; };
+function decisionTurn(text, voice) {
+  const W = JarvisDecisionWords, open = openDecision && Date.now() - openDecision.at < 600000 ? openDecision : null, pick = open && W.choice(text), pt = lang2() === 'pt';
+  if (pick) return async () => {
+    const r = await decisionCall('settle', { id: open.id, choice: pick, against: open.against, voice });
+    // Something else may be contradicted by now: he is asked again, with all of it.
+    if (r.error === 'conflict' && r.question) { askWhich(r.question); return JarvisDecisionsUI.said(r, pt); }
+    if (r.ok || r.error === 'settled') openDecision = null;
+    return JarvisDecisionsUI.settled(r, pt);
+  };
+  if (W.parse(text, { voice })) return async () => {
+    const r = await decisionCall('say', { text, voice });
+    if (r.question) askWhich(r.question);
+    return JarvisDecisionsUI.said(r, pt);
+  };
+  const asked = W.asked(text);
+  if (asked) return async () => {
+    const r = await decisionCall('list', { query: asked.topic });
+    if (!asked.topic && r.ok) await renderMemoryPanel(lang2());
+    return r.ok ? JarvisDecisionsUI.listed(r.rows, asked.topic, pt) : JarvisDecisionsUI.error(r, pt);
+  };
+  return null;
 }
 // What the live voice knows, read again when a conversation starts.
 let voiceNotes = [];
@@ -1389,7 +1420,17 @@ async function startRealtime(called) {
           spokenOver = ''; liveEchoes = 0;
           window.JarvisCalling?.said(client, clean);
           applyLanguageRequest(clean);
-          const spoken = readOrder(clean), turn = voiceOrders.transcript(meta.itemId, clean);
+          const turn = voiceOrders.transcript(meta.itemId, clean), decide = JarvisScenes.read(clean) ? null : decisionTurn(clean, true);
+          if (decide) {
+            addMsg('user', clean, null, showcaseState.active ? { captionText: '…' } : null); pendingRealtimeUser = null;
+            if (!showcaseState.active) remember('user', clean);
+            void decide().then(line => {
+              if (!showcaseState.active) { addMsg('assistant', line); remember('assistant', line); }
+              if (realtimeActive && realtimeClient === client) client.reportResult('App result about his decision. Tell him this in one or two sentences and add nothing: ' + line);
+            });
+            return;
+          }
+          const spoken = readOrder(clean);
           // An unsure one is left to the voice, whose order is checked against these words.
           if (JarvisScenes.read(clean)) { void JarvisScenes.command(clean, { live: true }); return; }
           if (spoken && spoken.sure !== false) {
@@ -1978,7 +2019,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
   settings.googleKey = nextGoogle;
   const gs = $('#garminStatus'); if (gs) gs.textContent = settings.garminKey ? 'Garmin key available on this Mac. Open Health to test it live.' : 'No Garmin key saved.';
   settings.vaultPath = $('#vaultPath').value.trim();
-  settings.useVault = $('#useVault').checked; settings.writeMemory = $('#writeMemory').checked; settings.speakReplies = $('#speakReplies').checked;
+  settings.useVault = $('#useVault').checked; settings.writeMemory = $('#writeMemory').checked; tellWriting(); settings.speakReplies = $('#speakReplies').checked;
   settings.formalPersona = $('#formalPersona').checked; settings.realtimeVoice = $('#realtimeVoice').checked;
   settings.interruptible = $('#interruptible').checked;
   window.JarvisCalling?.readSettings();
@@ -3309,6 +3350,11 @@ ask = async function (text, opts) {
       return;
     }
   }
+  const decide = decisionTurn(text, !!(opts && opts.voice));
+  if (decide) {
+    addMsg('user', text); remember('user', text);
+    return tell(await decide(), opts);
+  }
   if (await JarvisScenes.command(text, opts)) return;
   if (await window.JarvisVideo?.command?.(text, opts)) return;
   const wantsSentinel = JarvisSentinelView.detect(text); // answered in the language in use
@@ -4088,7 +4134,7 @@ async function renderMemoryPanel(lang) {
   await loadVault();
   if (panelStale(body) || body.dataset.gen !== gen) return;
   const connected = !!(settings.vaultPath && vaultVerified);
-  const cortexStatus = !showcaseState.active ? await window.jarvisAPI?.cortex?.status().catch(()=>null) : null;
+  const cortexStatus = !showcaseState.active ? await window.jarvisAPI?.cortex?.status(settings.vaultPath || '').catch(()=>null) : null;
   if (panelStale(body) || body.dataset.gen !== gen) return;
   JarvisDashboardUI.memory(body, {
     lang, connected, notes: connected && !showcaseState.active ? vaultNotes : [],
@@ -4104,6 +4150,8 @@ async function renderMemoryPanel(lang) {
     const hero=body.querySelector('.memoryHero');
     if(hero) hero.after(mnemonic);else body.prepend(mnemonic);
     JarvisMnemosyneUI.mount(mnemonic,{lang,call:mnemonicCall,exportMemory:()=>window.jarvisAPI?.exportMemory(lang),recoverCopy:name=>window.jarvisAPI?.recoverMemoryCopy(name,lang)});
+    const decided=hudEl('section','dashCard mnemonicCard');mnemonic.before(decided);
+    JarvisDecisionsUI.mount(decided,{lang,call:decisionCall});
   }
 }
 async function renderCalendarPanel(lang) {
@@ -4729,8 +4777,8 @@ async function launchMission(mission,card){
   working=name;renderRailAgents();
  };
  try{
-  const list=await mnemonicCall('core-list');
-  const m=await JarvisCommander.run({mission,agents:list.ok?list.agents:companyAgents,card,signal:abort.signal,
+  const list=await mnemonicCall('core-list'),decided=(await cortexNotes('mission','',null,mission.id)).map(n=>n.text).join('\n\n');
+  const m=await JarvisCommander.run({mission,agents:list.ok?list.agents:companyAgents,card,decided,signal:abort.signal,
    // The last delivery of the same agent or team, so "make it shorter" works.
    previous:list.ok?JarvisCommander.latestWork(list.missions.filter(x=>x.id!==mission.id),mission.to,Date.now()):'',
    save:async m=>{mark(m);const r=await mnemonicCall('core-mission-save',{mission:m});saved=r.ok;void refreshDock();return r;},
@@ -6145,6 +6193,10 @@ const PANEL_OPENERS = {
   home: () => { closePanel(); setCommandView('home'); }
 };
 const runVoiceTool = JarvisVoiceTools.createDispatcher({
+  recall_decisions: async ({ topic }) => {
+    const r = await decisionCall('list', { query: topic });
+    return r.ok ? { ok: true, decisions: r.rows.filter(x => ['current', 'proposed'].includes(x.state)).slice(0, 5).map(x => ({ decision: x.decision, date: x.decided || x.recorded, reason: x.reason || 'not given', holds: x.state === 'current' })) } : { ok: false, error: JarvisDecisionsUI.error(r, false) };
+  },
   show_panel: async ({ panel }) => panel === 'back' ? voiceOnce('back', 'tool', () => JarvisStage.go('back', {}, { by: 'voice' })) : JarvisStage.go(panel, {}, { by: 'voice' }),
   list_news: async ({ topic }) => {
     voiceRead = voiceRead || 'headlines';

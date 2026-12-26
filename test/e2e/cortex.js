@@ -2,7 +2,9 @@
 // The door to his memory inside the real app, with invented notes and a home folder
 // of its own. Nothing goes to the network: the technical vault has no reachable remote.
 //   electron test/e2e/cortex.js <new empty folder>
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, dialog } = require('electron');
+// This invented folder is no clone of a private repository, so the app asks once.
+dialog.showMessageBox = async () => ({ response: 0 });
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict'), { execFileSync } = require('node:child_process');
 const base = path.resolve(process.argv[process.argv.findIndex(a => a.endsWith('cortex.js')) + 1] || '');
 if (!base || fs.existsSync(base) && fs.readdirSync(base).length) { console.error('usage: cortex.js <new empty folder>'); process.exit(2); }
@@ -25,7 +27,7 @@ app.whenReady().then(async () => {
   const win = BrowserWindow.getAllWindows()[0], page = code => win.webContents.executeJavaScript(code, true);
   if (win.webContents.isLoading()) await new Promise(r => win.webContents.once('did-finish-load', r));
   await new Promise(r => setTimeout(r, 1500));
-  await page(`settings.vaultPath=${JSON.stringify(vault)};settings.useVault=true;settings.writeMemory=true;0`);
+  await page(`settings.vaultPath=${JSON.stringify(vault)};settings.useVault=true;settings.writeMemory=true;tellWriting();0`);
   const ask = (reader, query, agent) => page(`cortexNotes(${JSON.stringify(reader)},${JSON.stringify(query)},${JSON.stringify(agent)})`).then(n => n.map(x => x.text).join('\n'));
   const word = await ask('chat', 'Which word was agreed for the exchange test?');
   assert.ok(word.includes('turquoise') && word.includes('By claude') && !word.includes('LOOSEMARK') && !word.includes('HEALTHMARK')); console.log('ok: the chat finds the message Claude left, with its author');
