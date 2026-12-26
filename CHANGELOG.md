@@ -27,7 +27,9 @@ Base do app. Nenhuma tela muda e nenhuma nota ou memória é movida.
 - **Transcrição:** saíram `gpt-4o-mini-transcribe`, `gpt-4o-transcribe` e `whisper-1`, que a OpenAI desliga em 26/02/2027. Fica o
   `gpt-transcribe`, o único que ela mantém para áudio gravado.
 - **Lançador (`scripts/start.js`):** o pacote do Electron não traz mais o programa. O `npm start` baixa a versão certa, confere a
-  soma SHA-256 também no caminho reserva, e troca sozinho um motor antigo depois de um `git pull`.
+  soma SHA-256, desempacota ao lado e só então troca. Um download parado, cortado ou incompleto não apaga o motor que funciona.
+- **Primeira abertura:** a senha do chaveiro é pedida antes de a janela existir. Se a janela demora, o JARVIS avisa e oferece tentar de
+  novo; ele nunca recarrega sozinho.
 - **Teste novo:** `test/e2e/engine.js` abre o app real e confere chaves, memória, armazenamento da janela, área de transferência e
   escuta do nome. O fluxo `engine-mac.yml` roda isso num Mac Intel: grava no Electron 39, lê no 45 e volta ao 39.
 

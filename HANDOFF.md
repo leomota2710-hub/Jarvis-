@@ -21,7 +21,8 @@ ou regra de autorização muda.
 | --- | --- |
 | `package.json`, `package-lock.json` | Electron 45.8.2 |
 | `main.js` | `clipboard.readText()` com `await` |
-| `scripts/start.js` | Baixa e confere o motor; troca um motor de outra versão |
+| `scripts/start.js` | Baixa e confere o motor ao lado do atual; só troca quando está inteiro, e volta atrás se a troca falhar |
+| `slow-start.js` | Se a janela demora 20 s para abrir, avisa e oferece tentar de novo. Nunca recarrega sozinho |
 | `renderer/voice.js`, `renderer/realtime.js` | Só `gpt-transcribe` |
 | `test/e2e/engine.js`, `.github/workflows/engine-mac.yml` | Troca de motor testada no app real, num Mac Intel |
 

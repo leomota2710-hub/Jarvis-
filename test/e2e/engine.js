@@ -7,8 +7,11 @@ const { app, clipboard, Notification, BrowserWindow, ipcMain } = require('electr
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const args = process.argv.slice(process.argv.findIndex(a => a.endsWith('engine.js')) + 1);
 const [folder, phase, shot] = args;
-const data = path.resolve(String(folder || ''));
-if (!folder || !['write', 'read'].includes(phase) || data === app.getPath('userData')) { console.error('usage: engine.js <folder> write|read'); process.exit(2); }
+// The real place, links followed, so a link cannot lead to the folder of every day.
+const place = p => { const full = path.resolve(p); try { return fs.realpathSync(full); } catch { const up = path.dirname(full); return up === full ? full : path.join(place(up), path.basename(full)); } };
+const data = place(String(folder || '')), own = [app.getPath('userData'), path.join(app.getPath('appData'), 'jarvis')].map(place);
+const inside = own.some(o => data === o || data.startsWith(o + path.sep) || o.startsWith(data + path.sep));
+if (!folder || !['write', 'read'].includes(phase) || inside) { console.error('usage: engine.js <folder> write|read'); process.exit(2); }
 if (phase === 'write' && fs.existsSync(data) && fs.readdirSync(data).length) { console.error('the folder must be new'); process.exit(2); }
 fs.mkdirSync(data, { recursive: true }); app.setName('jarvis-engine-test'); app.setPath('userData', data);
 const problems = [];
