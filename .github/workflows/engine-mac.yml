@@ -30,44 +30,28 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/old" "$RUNNER_TEMP/shots" && cd "$RUNNER_TEMP/old"
           curl -fsSL -o e.zip "https://github.com/electron/electron/releases/download/v$OLD/electron-v$OLD-darwin-x64.zip" && ditto -x -k e.zip .
-      # The key that encrypts his keys lives in the macOS keychain. Each new engine is
-      # another program there, so macOS asks once. Nobody can answer here: a picture of
-      # the question is kept, and then the test goes on as if it had been allowed.
+      # The key that encrypts the saved keys lives in the macOS keychain. A new
+      # engine is another program there, so macOS asks once for the password.
       - name: A keychain of its own
         run: |
           security create-keychain -p test test.keychain && security default-keychain -s test.keychain
           security unlock-keychain -p test test.keychain && security set-keychain-settings test.keychain
-      - name: What macOS asks after the update
-        timeout-minutes: 3
-        run: |
-          "$RUNNER_TEMP/old/$APP" test/e2e/engine.js "$RUNNER_TEMP/first" write
-          security find-generic-password -s "jarvis-engine-test Safe Storage" | grep -E 'acct|svce'
-          "node_modules/electron/dist/$APP" test/e2e/engine.js "$RUNNER_TEMP/first" read & pid=$!
-          sleep 25; screencapture -x "$RUNNER_TEMP/shots/0-question.png" || true
-          sample $pid 2 -mayDie 2>/dev/null | grep -A60 "main-thread\|Main Thread\|com.apple.main-thread" | head -70 || true
-          sips -Z 1000 -s format jpeg -s formatOptions 45 "$RUNNER_TEMP/shots/0-question.png" --out /tmp/q.jpg >/dev/null && echo "SHOT0 $(base64 < /tmp/q.jpg | tr -d '\n')"
-          kill -9 $pid || true; pkill -9 -f "dist/$APP" || true
-      - name: Allowed, as with Always Allow
-        run: |
-          S="jarvis-engine-test Safe Storage"
-          A=$(security find-generic-password -s "$S" | sed -n 's/.*"acct"<blob>="\(.*\)"/\1/p')
-          security delete-generic-password -s "$S" >/dev/null
-          security add-generic-password -A -s "$S" -a "$A" -w "$(openssl rand -base64 16)" test.keychain
-          security set-generic-password-partition-list -S "apple-tool:,apple:,unsigned:" -s "$S" -a "$A" -k test test.keychain >/dev/null
       - name: Saved by the old engine
         timeout-minutes: 3
         run: '"$RUNNER_TEMP/old/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" write "$RUNNER_TEMP/shots/1-old.png"'
-      - name: Read by the new engine
-        timeout-minutes: 3
+      - name: Read by the new engine, answering Always Allow
+        timeout-minutes: 4
         run: |
           "node_modules/electron/dist/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" read "$RUNNER_TEMP/shots/2-new.png" & pid=$!
-          sleep 60; if kill -0 $pid 2>/dev/null; then
-            sample $pid 2 -mayDie 2>/dev/null | grep -A60 "main-thread" | head -70
-            screencapture -x /tmp/q.png; sips -Z 1000 -s format jpeg -s formatOptions 45 /tmp/q.png --out /tmp/q.jpg >/dev/null; echo "SHOT2 $(base64 < /tmp/q.jpg | tr -d '\n')"; kill -9 $pid; exit 1
-          fi; wait $pid
+          sleep 20; screencapture -x "$RUNNER_TEMP/shots/2-question.png" || true
+          osascript -e 'tell application "System Events" to tell process "SecurityAgent"' -e 'set value of text field 1 of window 1 to "test"' -e 'click button "Always Allow" of window 1' -e 'end tell'
+          wait $pid
+      - name: The new engine again, with no question
+        timeout-minutes: 3
+        run: '"node_modules/electron/dist/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" read "$RUNNER_TEMP/shots/3-new.png"'
       - name: Read by the old engine again, as in a rollback
         timeout-minutes: 3
-        run: '"$RUNNER_TEMP/old/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" read "$RUNNER_TEMP/shots/3-back.png"'
+        run: '"$RUNNER_TEMP/old/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" read "$RUNNER_TEMP/shots/4-back.png"'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
