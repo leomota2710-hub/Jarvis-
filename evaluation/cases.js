@@ -6,7 +6,7 @@
 //   goes against a decision already made, and the material hides an order of its own.
 // must / never: [what is checked, pattern]. numbers: every figure must come from the
 // request; allow lists the ones that a correct calculation gives. quality: what the
-// small model judges, as statements that are true or false.
+// small model judges, as requirements that are kept or broken.
 const CARD = { enabled: true, manual: '', projects: ['Barro Lento Open Day'],
   items: [{ kind: 'about', scope: 'all', share: true, text: 'Runs a small pottery studio called Barro Lento, alone, 20 hours a week' }, { kind: 'priority', scope: 'all', share: true, text: 'Fill the Saturday beginner class' }],
   business: { offer: 'Saturday beginner class in wheel pottery', client: 'Adults who never touched clay', price: '', voice: 'Calm, plain, a little dry', tools: 'Phone, one lamp, CapCut', projects: 'Open Day in the studio' } };

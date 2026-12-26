@@ -8,7 +8,8 @@
 - **Rodada paga só por comando:** `npm run agents:record` mostra o custo, espera um "sim" no Terminal, usa a reserva do teto mensal e para antes do limite. A janela do app não consegue iniciar uma.
 - **Aba Testes** na área dos agentes, só de leitura. Contrato para a tela definitiva em `AGENT-EVALUATION.md`.
 - O roteiro `test/e2e/decisions.js` foi ajustado à tela nova do Cortex. O comportamento do app não mudou.
-- **Ainda não há gravações:** a primeira rodada depende da chave do fundador.
+- **Gravado:** só o Argos, no Mac do fundador. A avaliação de qualidade dele se refaz na próxima rodada, sem pagar as respostas de novo.
+- **Corrigido com a primeira gravação:** o avaliador lia ao contrário as frases negativas, e o preço de um caso parecia um número de cartão para o filtro de segredos.
 
 ## v0.50.0 — 26/12/2026 (PRs #34 e #35)
 

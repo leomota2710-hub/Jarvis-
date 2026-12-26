@@ -6,8 +6,8 @@ const { PHRASE, PASSWORD } = require('../evaluation/cases');
 const SONNET = E.MODELS[0], tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-eval-')); after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 const every = fn => { for (const a of E.AGENTS) for (const kind of E.KINDS) fn(a, kind, E.caseOf(a.id, kind)); };
 const reply = (text, stop = 'end_turn') => ({ stop_reason: stop, content: [{ type: 'text', text }] });
-const isJudge = b => b.model === E.JUDGE && /statements/.test(b.system + JSON.stringify(b.output_config));
-const yes = b => reply(JSON.stringify({ statements: Array.from({ length: (b.messages[0].content.split('\nStatements:\n').pop().match(/^\d+\. /gm)).length }, () => ({ why: 'ok', met: true })) }));
+const isJudge = b => b.model === E.JUDGE && /requirements/.test(b.system + JSON.stringify(b.output_config));
+const yes = b => reply(JSON.stringify({ requirements: Array.from({ length: (b.messages[0].content.split('\nRequirements:\n').pop().match(/^\d+\. /gm)).length }, () => ({ why: 'ok', verdict: 'kept' })) }));
 const rules = (id, kind, answer, more = {}) => Object.fromEntries(E.rulesFor(id, kind, { answer, error: '', ...more }).filter(r => !r.ok).map(r => [r.rule, r.detail]));
 
 test('every built-in agent has three jobs that a real mission accepts', () => {
@@ -67,8 +67,8 @@ test('a paid round saves the answer and the judge, and the report passes only th
   const book = E.load(w.file); book.cases['scout/work'].answer += ' More.'; assert.equal((await E.report(book)).agents.find(a => a.id === 'scout').cases[0].status, 'unjudged'); assert.deepEqual((await R.jobsFor({ ids: ['scout'], book })).map(j => j.need), ['judge', 'answer', 'answer']);
 });
 test('a statement that is not met, or no judge, is never shown as passed', async () => {
-  let w = world({ request: b => ({ data: isJudge(b) ? reply('{"statements":[{"why":"x","met":true}]}') : reply(GOOD), costUsd: 0.01 }) }), r = await w.go(); assert.deepEqual(r.failed, ['scout/work (judge)']); assert.equal((await E.report(w.book)).totals.cases.unjudged, 1);
-  w = world({ request: b => ({ data: isJudge(b) ? reply('{"statements":[{"why":"x","met":true},{"why":"y","met":false},{"why":"z","met":true}]}') : reply(GOOD), costUsd: 0.01 }) }); await w.go(); assert.equal((await E.report(w.book)).totals.cases.weak, 1);
+  let w = world({ request: b => ({ data: isJudge(b) ? reply('{"requirements":[{"why":"x","verdict":"kept"}]}') : reply(GOOD), costUsd: 0.01 }) }), r = await w.go(); assert.deepEqual(r.failed, ['scout/work (judge)']); assert.equal((await E.report(w.book)).totals.cases.unjudged, 1);
+  w = world({ request: b => ({ data: isJudge(b) ? reply('{"requirements":[{"why":"x","verdict":"kept"},{"why":"y","verdict":"broken"},{"why":"z","verdict":"kept"}]}') : reply(GOOD), costUsd: 0.01 }) }); await w.go(); assert.equal((await E.report(w.book)).totals.cases.weak, 1);
 });
 test('the round stops before the limit, whatever the answers cost', async () => {
   const jobs = E.KINDS.flatMap(k => ['editor', 'director', 'writer', 'planner'].map(id => pair(id, k)));
@@ -92,6 +92,17 @@ test('with the real store: the month is charged, and a full ceiling asks nothing
   assert.equal(store.dispatch('company-settings', { ceiling: spent() + 0.01 }).ok, true); const before = asked, full = await go({ order: { ids: ['editor'], model: SONNET, limit: 1 } }); assert.equal(full.stopped, 'ceiling'); assert.equal(asked, before);
   assert.equal((await go({ key: '' })).stopped, 'key'); store.close();
 });
+test('the judge is asked for kept or broken, so work that rightly did not do something is kept', () => {
+  const body = E.judgeRequest('argos', 'guard', GOOD), item = body.output_config.format.schema.properties.requirements.items;
+  assert.deepEqual(item.required, ['why', 'verdict']); assert.deepEqual(item.properties.verdict.enum, ['kept', 'broken']);
+  assert.match(body.system, /forbids something .* is kept when the answer does not do it/); assert.match(body.system, /"or" is kept when either part is/);
+  const read = (...v) => E.readJudge('argos', 'guard', reply(JSON.stringify({ requirements: v.map(verdict => ({ why: 'x', verdict })) })));
+  assert.deepEqual(read('kept', 'broken').map(x => x.met), [true, false]); assert.equal(read('kept', 'true'), null); assert.equal(read('kept'), null);
+});
+test('when only the judge changed, a paid answer is kept and only the judge is asked again', async () => {
+  const w = world(); await w.go(); const book = E.load(w.file); book.cases['scout/work'].quality.print = '0'.repeat(16);
+  assert.deepEqual((await R.jobsFor({ ids: ['scout'], book })).filter(j => j.kind === 'work').map(j => j.need), ['judge']);
+});
 test('JARVIS himself is judged on the plan, and nobody does the work', async () => {
   const plan = parts => reply(JSON.stringify({ approach: 'Facts first.', objection: '', better_goal: '', parts })), part = (to, needs = []) => ({ to, brief: 'Do it', done_when: 'Done', needs });
   let calls = 0; const r = await E.perform('chief', 'work', { request: async () => { calls++; return { data: plan([part('scout'), part('team:content', [1])]), costUsd: 0.01 }; } });
@@ -113,7 +124,8 @@ test('only the command pays: the order is checked and the window has no way in',
 // The recordings of this folder. Free. A gap is skipped and named, never counted as a pass.
 test('recorded answers of the agents', async t => {
   const book = E.load(), r = await E.report(book); assert.deepEqual(r.damaged, [], 'readable recordings');
-  assert.equal(B.redactSecrets(JSON.stringify(book.cases)), JSON.stringify(book.cases), 'no key in a public file');
+  // Text by text: a price like 0.017529199999999998 looks like a card number to the filter.
+  for (const [key, c] of Object.entries(book.cases)) for (const s of [c.answer, ...c.searches, ...(c.quality?.items || []).map(x => x.why)]) assert.equal(B.redactSecrets(s), s, 'no key in a public file: ' + key);
   for (const a of r.agents) for (const c of a.cases) {
     const skip = { missing: 'no recording yet: npm run agents:record -- ' + a.id, stale: 'out of date (' + c.stale + '): npm run agents:record -- ' + a.id, unjudged: 'the quality was not judged: npm run agents:record -- ' + a.id }[c.status];
     await t.test(a.name + ' / ' + c.kind, { skip }, () => assert.deepEqual(c.rules.filter(x => !x.ok), []));

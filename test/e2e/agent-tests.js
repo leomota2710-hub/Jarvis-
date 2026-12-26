@@ -14,7 +14,7 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
 (async () => {
   // The round, before the app opens its own store.
   const store = M.createStore(path.join(base, 'data'), () => new Date(), safeStorage), say = [], text = 'RECORDEDMARK Wait 7 days. The page says so: https://example.org/drying-bowls and it is the answer you asked for.';
-  const fetchImpl = async (_u, init) => { const b = JSON.parse(init.body), judge = b.model === E.JUDGE; return { ok: true, json: async () => ({ stop_reason: 'end_turn', usage: { input_tokens: 900, output_tokens: 300 }, content: [{ type: 'text', text: judge ? JSON.stringify({ statements: E.caseOf('scout', 'work').quality.map((_, i) => ({ why: 'WHYMARK', met: i > 0 })) }) : text }] }) }; };
+  const fetchImpl = async (_u, init) => { const b = JSON.parse(init.body), judge = b.model === E.JUDGE; return { ok: true, json: async () => ({ stop_reason: 'end_turn', usage: { input_tokens: 900, output_tokens: 300 }, content: [{ type: 'text', text: judge ? JSON.stringify({ requirements: E.caseOf('scout', 'work').quality.map((_, i) => ({ why: 'WHYMARK', verdict: i > 0 ? 'kept' : 'broken' })) }) : text }] }) }; };
   const r = await A.work({ order: { ids: ['scout'], model: E.MODELS[0], limit: 1 }, key: 'invented-key', store, fetchImpl, file, signal: new AbortController().signal, say: x => say.push(x) });
   assert.equal(r.done, 3); assert.ok(r.spent > 0 && Math.abs(store.dispatch('company-get').spent - r.spent) < 1e-9); store.close(); assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /invented-key/); console.log('ok: the round records, charges the month and keeps no key');
   // The app reads the recordings of this test instead of those of the project.

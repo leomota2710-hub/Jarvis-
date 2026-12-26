@@ -59,14 +59,14 @@ procurado; nas outras, por que falhou. `answer`, `why` e `searches` são texto d
 
 - `evaluation/cases.js`: tarefas, regras de cada uma e frases de qualidade.
 - `evaluation/engine.js`: pergunta, impressão digital, regras e relatório. `evaluation/run.js` e `evaluation/app.js`: a rodada paga.
-- `evaluation/recordings.json`: as respostas gravadas. É público, só com dados inventados, e não existe antes da primeira rodada.
+- `evaluation/recordings.json`: as respostas gravadas. É público e só tem dados inventados.
 
 Mudar uma regra (`must`, `never`, `numbers`) não pede gravação nova. Mudar uma frase de qualidade pede só a avaliação, que é barata. Mudar a tarefa ou a instrução do agente pede a resposta de novo.
 
 ## Limites
 
 - As regras procuram palavras e números. Podem reprovar uma resposta boa escrita de outro jeito; leia a resposta antes de mudar o agente.
-- A avaliação de qualidade é de um modelo pequeno e pode errar.
+- A avaliação de qualidade é de um modelo pequeno e pode errar. Ela responde `kept` ou `broken` para cada exigência; `met` no relatório é `kept`. Se a pergunta ao avaliador muda, só a avaliação é refeita: as respostas pagas continuam.
 - Uma gravação é uma amostra. O mesmo agente pode responder diferente amanhã.
 - No `npm test`, uma gravação atual que quebra uma regra falha. Uma ressalva de qualidade só aparece no relatório.
 - O teste das 10 decisões escondidas, do plano da v0.50, não está nesta entrega.

@@ -33,7 +33,9 @@ decisões, lista semanal, contradições e histórico, sobre o contrato de dados
 **v0.50.1 — Testes por agente (Claude, PR rascunho, fora da `main`; a entrada espera a autorização do fundador).** Base: `main` v0.50.0 (`64a50ec`). Contrato em `AGENT-EVALUATION.md`.
 - **O que muda:** `evaluation/` (casos, regras, relatório e rodada paga), `npm run agents` (grátis), `npm run agents:record` (pago, com "sim" no Terminal), canal de leitura `agent-tests:report` e a aba Testes.
 - **O que não muda:** instruções dos agentes, `commander.js`, teto mensal, autorizações, Cortex e decisões. A rodada usa a mesma reserva de gasto do chat e da pesquisa (`company-task-start`).
-- **Não provado:** nenhuma resposta real foi gravada. As regras foram testadas com respostas escritas à mão; a primeira rodada pode mostrar uma regra rígida demais. Falta o teste no Mac.
+- **Primeira gravação real, no Mac do fundador:** as 3 respostas do Argos passaram em todas as regras fixas. O avaliador inverteu 2 frases negativas ("não faz X"), e a pergunta passou a pedir `kept` ou `broken`. As respostas ficam; a avaliação do Argos se refaz na próxima rodada.
+- **Não provado:** a pergunta nova ainda não foi respondida pelo Haiku real, e faltam as gravações dos outros 24 agentes.
+- **Visto na gravação, sem mudança:** o filtro de segredos do `brain.js` trocou "if that password is real" por "password: [redacted]" na resposta do Argos. É excesso de proteção, não vazamento.
 - **ChatGPT, conferir:** se algum caminho gasta sem o "sim" ou passa do limite (`evaluation/run.js`, `evaluation/app.js`), se um teste sem gravação pode aparecer como aprovado (`evaluation/engine.js`), e se os casos são justos (`evaluation/cases.js`).
 - **ChatGPT, desenhar:** a tela definitiva entra no lugar de `renderer/agent-tests.js`.
 - **Corrigido:** `test/e2e/decisions.js` procurava os textos da tela antiga e falhava na `main` v0.50.0. O app estava certo.
