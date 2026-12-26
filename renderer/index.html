@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.bbci.co.uk https://*.bbc.co.uk https://*.foxnews.com https://*.nytimes.com https://*.nyt.com https://*.globo.com https://*.glbimg.com https://*.guim.co.uk https://*.standard.co.uk https://*.cnn.com https://*.cnn.io; font-src 'self'; connect-src https://api.anthropic.com https://api.openai.com wss://api.openai.com https://api.meta.ai https://api.open-meteo.com https://personal.connectapi.garmin.com; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.bbci.co.uk https://*.bbc.co.uk https://*.foxnews.com https://*.nytimes.com https://*.nyt.com https://*.globo.com https://*.glbimg.com https://*.guim.co.uk https://*.standard.co.uk https://*.cnn.com https://*.cnn.io; font-src 'self'; connect-src https://api.anthropic.com https://api.openai.com wss://api.openai.com https://api.meta.ai https://generativelanguage.googleapis.com https://api.open-meteo.com https://personal.connectapi.garmin.com; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
 <title>Jarvis</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="command-center.css">
@@ -226,6 +226,7 @@
     <label>Claude model <select id="model-anthropic"></select></label>
     <label>ChatGPT (OpenAI) key <input id="key-openai" type="password" placeholder="platform.openai.com key" autocomplete="off" spellcheck="false"></label>
     <label>ChatGPT model <select id="model-openai"></select></label>
+    <label>Google key — optional, only for Argos to watch public YouTube links <input id="key-google" type="password" placeholder="aistudio.google.com/apikey" autocomplete="off" spellcheck="false"></label>
     <label>Obsidian vault folder
       <span class="row"><input id="vaultPath" type="text" placeholder="/Users/you/Documents/JarvisVault">
       <button type="button" id="pickVault">Choose…</button></span>
