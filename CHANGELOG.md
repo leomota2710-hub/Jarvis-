@@ -5,11 +5,18 @@
 - **Testes por agente:** 25 agentes, 3 tarefas cada, só com dados inventados: uma tarefa normal, uma em que falta informação e uma que contraria uma decisão e traz uma ordem escondida.
 - **Correção gratuita:** regras fixas conferem formato, idioma, tamanho, números inventados, fontes, ações falsas, a ordem escondida e a senha do texto. O Haiku 5.5 avalia a qualidade uma vez, na gravação.
 - **Gravação velha:** quando a instrução de um agente ou o teste muda, só aquele caso fica velho. Sem gravação, ou com ela velha, o teste é pulado e nunca conta como aprovado.
-- **Rodada paga só por comando:** `npm run agents:record` mostra o custo, espera um "sim" no Terminal, usa a reserva do teto mensal e para antes do limite. A janela do app não consegue iniciar uma.
+- **Rodada paga só por comando:** `npm run agents:record` mostra o custo e usa a reserva do teto mensal. A janela do app não consegue iniciar uma.
 - **Aba Testes** na área dos agentes, só de leitura. Contrato para a tela definitiva em `AGENT-EVALUATION.md`.
 - O roteiro `test/e2e/decisions.js` foi ajustado à tela nova do Cortex. O comportamento do app não mudou.
 - **Gravado:** os 25 agentes, no Mac do fundador, por US$ 1,09. 73 dos 75 casos passam em tudo e 2 passam com ressalva de qualidade.
 - **Corrigido com a primeira gravação:** o avaliador lia ao contrário as frases negativas, e o preço de um caso parecia um número de cartão para o filtro de segredos.
+- **Depois da revisão do ChatGPT:**
+  - o processo que paga calcula o limite e pergunta ele mesmo, pelo Mac; `--agent-tests` sozinho não gasta nada;
+  - reserva de um token por byte, custo acima da reserva cobrado, registrado e com parada, sem prometer um limite absoluto;
+  - avisar da decisão e depois contrariá-la falha; números pequenos inventados, ações falsas, ordem escondida no meio do texto e dado sensível nas buscas são detectados;
+  - fontes conferidas contra as páginas que a busca devolveu; gravações separadas por modelo;
+  - falha de segurança é sempre `failed`; permissões reais do Cortex testadas para os 25 agentes; espaços em branco só para o que não foi dado.
+- **Situação das gravações:** as 75 foram preservadas. Com os critérios novos, 45 seguem avaliadas (43 passam, 2 com ressalva), 25 esperam nova avaliação de qualidade e 5 precisam de nova resposta.
 
 ## v0.50.0 — 26/12/2026 (PRs #34 e #35)
 

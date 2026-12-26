@@ -3,8 +3,9 @@ const path = require('path');
 const fs = require('fs/promises');
 const { createCredentialStore } = require('./credentials');
 const { acquireSingleInstance, focusOrCreate } = require('./single-instance');
-// The paid tests of the agents, started by scripts/test-agents.js: no window, nothing else of the app.
-if (process.argv.some(a => a.startsWith('--agent-tests='))) { require('./evaluation/app').start({ app, safeStorage }); return; }
+// The paid tests of the agents, started by scripts/test-agents.js: no window, nothing
+// else of the app, and nothing is paid before he says yes to a question of the Mac.
+if (process.argv.some(a => a.startsWith('--agent-tests='))) { require('./evaluation/app').start({ app, safeStorage, dialog }); return; }
 // Quit a duplicate process before it registers IPC or touches local state.
 if (!acquireSingleInstance(app, () => focusOrCreate(() => mainWin, createWindow))) return;
 const { PROFILE_PATH, readLocalProfile, macFirstName } = require('./local-profile');

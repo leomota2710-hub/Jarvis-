@@ -1,18 +1,24 @@
 'use strict';
 // The paid round. It asks only what is missing or out of date, saves each answer as soon as
-// it is paid for, and never starts a request that could go over the limit he agreed to.
+// it is paid for, and starts no request whose reserve does not fit in the limit he agreed to.
+// The reserve is a calculation, not a guarantee: a price above it is charged in full, named
+// in the result, and ends the round.
 const Engine = require('./engine'), Commander = require('../renderer/commander'), Brain = require('../renderer/brain');
 const { keyOf } = Engine, bytes = v => Buffer.byteLength(JSON.stringify(v));
 const cost = (model, inputTokens, outputTokens) => Brain.intelligence.costFor(model, { inputTokens, outputTokens });
-// More tokens than real text uses, as in commander.js, so the real price cannot be higher.
-const most = body => cost(body.model, Math.ceil(bytes(body) / 2) + 1500, body.max_tokens);
+// A token never holds less than one byte of the text, so one token per byte is the ceiling of
+// what we send. OVERHEAD is for what the service adds around it (tools, output format).
+const OVERHEAD = 3000;
+const most = body => cost(body.model, bytes(body) + OVERHEAD, body.max_tokens);
 
 // again: also what is up to date. Each job is one case: 'answer' (and its judge) or only 'judge'.
 async function jobsFor({ ids = Engine.AGENTS.map(a => a.id), book = Engine.load(), again = false, model = Engine.MODELS[0] } = {}) {
-  const jobs = [], { agents } = await Engine.report(book);
+  const jobs = [], { agents } = await Engine.report(book, { model });
   for (const a of agents.filter(x => ids.includes(x.id))) for (const c of a.cases) {
     const need = again || ['missing', 'stale'].includes(c.status) ? 'answer' : c.quality.state !== 'judged' && c.answer ? 'judge' : '';
-    if (need) jobs.push({ id: a.id, kind: c.kind, need, size: need === 'answer' ? bytes(await Engine.firstRequest(a.id, c.kind, model)) : 0 });
+    if (!need) continue;
+    const body = need === 'answer' ? await Engine.firstRequest(a.id, c.kind, model) : Engine.judgeRequest(a.id, c.kind, c.answer);
+    jobs.push({ id: a.id, kind: c.kind, need, size: need === 'answer' ? bytes(body) : 0, top: most(body) });
   }
   return jobs;
 }
@@ -23,56 +29,76 @@ function estimate(jobs, model) {
     return n + (j.need === 'answer' ? cost(model, input * turns + (turns - 1) * 1200, out + (turns - 1) * 200) : 0) + cost(Engine.JUDGE, 2500, judge);
   }, 0);
   const low = sum(700, 2, 300), high = sum(2000, 3, 1000);
-  return { low, high, limit: Math.min(20, Math.max(0.25, Math.ceil(high * 1.3 * 100) / 100)) };
+  // Room for one whole reserve on top, or the last requests could never start.
+  const top = Math.max(0, ...jobs.map(j => j.top || 0));
+  return { low, high, limit: Math.min(20, Math.max(0.25, Math.ceil((high * 1.3 + top) * 100) / 100)) };
 }
 
 // request(body) -> {data, costUsd}. hold(usd) -> {ok, id | error} and settle(id, cost) keep the
 // monthly ceiling of the app: what is held stays charged when nobody knows the real price.
 async function round({ jobs, model = Engine.MODELS[0], limit, request, hold, settle, book, save, say = () => {}, signal, wait = ms => new Promise(r => setTimeout(r, ms)), now = () => new Date().toISOString(), parallel = 3 }) {
   if (!Engine.MODELS.includes(model) || !(limit > 0 && limit <= 20)) throw Error('invalid');
-  const stop = new AbortController(), out = { done: 0, failed: [], spent: 0, stopped: '', detail: '' }; let held = 0, broken = 0;
-  const halt = (why, detail = '') => { if (!out.stopped) { out.stopped = why; out.detail = String(detail).slice(0, 300); } stop.abort(); };
+  const stop = new AbortController(), out = { done: 0, failed: [], spent: 0, stopped: '', detail: '', overruns: [] }; let held = 0, broken = 0, waiting = [];
+  const wake = () => { const list = waiting; waiting = []; for (const go of list) go(); };
+  // A stopped round starts nothing new. What is already on its way is paid for, so it is
+  // waited for and kept; only his own Ctrl+C cuts it.
+  const halt = (why, detail = '') => { if (!out.stopped) { out.stopped = why; out.detail = String(detail).slice(0, 300); } if (why === 'cancelled') stop.abort(); wake(); };
+  const refuse = why => Object.assign(Error(why), { status: 400 });
   if (signal) { if (signal.aborted) halt('cancelled'); else signal.addEventListener('abort', () => halt('cancelled'), { once: true }); }
-  async function pay(body) {
-    const top = most(body);
+  async function reserve(top) {
+    for (;;) {
+      if (out.stopped) throw refuse('stopped');
+      let why = 'limit';
+      if (out.spent + held + top <= limit + 1e-9) { const h = hold(top); if (h?.ok) { held += top; return h.id; } why = h?.error || 'unavailable'; }
+      // Only the reserves of requests on their way are in the way: their real price frees room.
+      if (['limit', 'ceiling'].includes(why) && held > 1e-9) { await new Promise(go => waiting.push(go)); continue; }
+      halt(why); throw refuse(why);
+    }
+  }
+  async function pay(body, key) {
+    const top = most(body); if (!(top > 0)) { halt('unpriced'); throw refuse('unpriced'); }
     for (let attempt = 0; ; attempt++) {
-      if (stop.signal.aborted) throw Object.assign(Error('stopped'), { status: 400 });
-      if (out.spent + held + top > limit + 1e-9) { halt('limit'); throw Object.assign(Error('limit'), { status: 400 }); }
-      const h = hold(top);
-      if (!h?.ok) { halt(h?.error || 'unavailable'); throw Object.assign(Error('held'), { status: 400 }); }
-      held += top;
+      const id = await reserve(top);
       let r, failure = null;
       try { r = await request(body); } catch (e) { failure = e || Error('failed'); }
-      held -= top;
-      if (!failure) { const known = Number.isFinite(r?.costUsd) && r.costUsd >= 0; settle(h.id, known ? r.costUsd : null); const paid = known ? r.costUsd : top; out.spent += paid; return { data: r.data, costUsd: paid }; }
+      held = Math.max(0, held - top);
+      if (!failure) {
+        // No price, or a price of zero for a real answer, is unknown: the reserve stays charged.
+        const known = Number.isFinite(r?.costUsd) && r.costUsd > 0, paid = known ? r.costUsd : top;
+        settle(id, known ? paid : null); out.spent += paid;
+        if (!known) halt('unpriced');
+        else if (paid > top + 1e-9) { out.overruns.push({ key, reserved: top, paid }); halt('overrun'); }
+        wake(); return { data: r.data, costUsd: paid };
+      }
       // Refused before any work: nothing was billed. Anything else may have been.
       const free = failure.status > 0 && failure.status < 500;
-      settle(h.id, free ? 0 : null); if (!free) out.spent += top;
+      settle(id, free ? 0 : null); if (!free) out.spent += top;
+      wake();
       if (failure.status === 429 && attempt < 3) { await wait([5000, 15000, 30000][attempt]); continue; }
       if (free) halt(failure.status === 429 ? 'rate' : [401, 403].includes(failure.status) ? 'key' : failure.status === 402 || /credit balance/i.test(failure.detail || '') ? 'credit' : 'request', failure.detail || '');
       throw failure;
     }
   }
   async function one(j) {
-    const key = keyOf(j.id, j.kind); let paid = 0;
-    const ask = async body => { const r = await pay(body); paid += r.costUsd; return r; };
+    const key = keyOf(j.id, j.kind, model); let paid = 0;
+    const ask = async body => { const r = await pay(body, key); paid += r.costUsd; return r; };
     if (j.need === 'answer') {
-      const print = await Engine.fingerprint(j.id, j.kind), r = await Engine.perform(j.id, j.kind, { model, request: ask, signal: stop.signal });
-      if (r.failed) { if (!stop.signal.aborted) { out.failed.push(key); say({ key, failed: r.failed }); if (++broken >= 3) halt('provider', r.detail); } return; }
+      const print = await Engine.fingerprint(j.id, j.kind, model), r = await Engine.perform(j.id, j.kind, { model, request: ask, signal: stop.signal });
+      if (r.failed) { if (!out.stopped) { out.failed.push(key); say({ key, failed: r.failed }); if (++broken >= 3) halt('provider', r.detail); } return; }
       broken = 0;
-      book.cases[key] = { model, at: now(), print, error: r.error, answer: r.answer, ...(r.plan ? { plan: r.plan } : {}), searches: r.searches, cost: paid, quality: null }; save(book);
+      book.cases[key] = { model, at: now(), print, error: r.error, answer: r.answer, ...(r.plan ? { plan: r.plan } : {}), searches: r.searches, opened: r.opened, signals: r.signals, ...(r.served ? { served: r.served } : {}), cost: paid, quality: null }; save(book);
     }
     const rec = book.cases[key];
     if (rec.answer) {
       const before = paid; let items = null;
       try { items = Engine.readJudge(j.id, j.kind, (await ask(Engine.judgeRequest(j.id, j.kind, rec.answer))).data); } catch { /* the answer is kept, without a judge */ }
-      if (items) rec.quality = { model: Engine.JUDGE, at: now(), print: Engine.judgePrint(j.id, j.kind, rec.answer), items }; else if (!stop.signal.aborted) out.failed.push(key + ' (judge)');
+      if (items) rec.quality = { model: Engine.JUDGE, at: now(), print: Engine.judgePrint(j.id, j.kind, rec.answer), items }; else { if (!out.stopped) out.failed.push(key + ' (judge)'); if (paid === before) return; }
       rec.cost = (j.need === 'answer' ? 0 : rec.cost) + (j.need === 'answer' ? paid : paid - before); save(book);
     }
     out.done++; say({ key, done: out.done, of: jobs.length, spent: out.spent });
   }
   const queue = [...jobs];
-  await Promise.all(Array.from({ length: Math.min(parallel, queue.length) }, async () => { while (queue.length && !stop.signal.aborted) await one(queue.shift()); }));
+  await Promise.all(Array.from({ length: Math.min(parallel, queue.length) }, async () => { while (queue.length && !out.stopped) await one(queue.shift()); }));
   return { ...out, left: jobs.length - out.done };
 }
-module.exports = { jobsFor, estimate, most, round };
+module.exports = { OVERHEAD, jobsFor, estimate, most, round };
