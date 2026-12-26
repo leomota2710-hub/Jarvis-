@@ -44,6 +44,8 @@ jobs:
           security find-generic-password -s "jarvis-engine-test Safe Storage" | grep -E 'acct|svce'
           "node_modules/electron/dist/$APP" test/e2e/engine.js "$RUNNER_TEMP/first" read & pid=$!
           sleep 25; screencapture -x "$RUNNER_TEMP/shots/0-question.png" || true
+          sample $pid 2 -mayDie 2>/dev/null | grep -A60 "main-thread\|Main Thread\|com.apple.main-thread" | head -70 || true
+          sips -Z 1000 -s format jpeg -s formatOptions 45 "$RUNNER_TEMP/shots/0-question.png" --out /tmp/q.jpg >/dev/null && echo "SHOT0 $(base64 < /tmp/q.jpg | tr -d '\n')"
           kill -9 $pid || true; pkill -9 -f "dist/$APP" || true
       - name: Allowed, as with Always Allow
         run: |
@@ -57,7 +59,12 @@ jobs:
         run: '"$RUNNER_TEMP/old/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" write "$RUNNER_TEMP/shots/1-old.png"'
       - name: Read by the new engine
         timeout-minutes: 3
-        run: '"node_modules/electron/dist/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" read "$RUNNER_TEMP/shots/2-new.png"'
+        run: |
+          "node_modules/electron/dist/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" read "$RUNNER_TEMP/shots/2-new.png" & pid=$!
+          sleep 60; if kill -0 $pid 2>/dev/null; then
+            sample $pid 2 -mayDie 2>/dev/null | grep -A60 "main-thread" | head -70
+            screencapture -x /tmp/q.png; sips -Z 1000 -s format jpeg -s formatOptions 45 /tmp/q.png --out /tmp/q.jpg >/dev/null; echo "SHOT2 $(base64 < /tmp/q.jpg | tr -d '\n')"; kill -9 $pid; exit 1
+          fi; wait $pid
       - name: Read by the old engine again, as in a rollback
         timeout-minutes: 3
         run: '"$RUNNER_TEMP/old/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" read "$RUNNER_TEMP/shots/3-back.png"'

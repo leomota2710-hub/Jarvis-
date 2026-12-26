@@ -31,19 +31,19 @@ app.whenReady().then(async () => {
     await page(`localStorage.setItem('jarvis.engineTest', JSON.stringify({event:'invented'}))`);
   }
   const keys = vault && await page('jarvisAPI.loadCredentials()');
-  if (vault) assert.ok(keys.ok && keys.values.openai === FAKE.openai && keys.values.anthropic === FAKE.anthropic, 'keys readable: ' + JSON.stringify({ ok: keys.ok, exists: keys.exists }));
-  const kept = await page(`jarvisAPI.mnemonic('list')`);
+  console.log('step: keys'); if (vault) assert.ok(keys.ok && keys.values.openai === FAKE.openai && keys.values.anthropic === FAKE.anthropic, 'keys readable: ' + JSON.stringify({ ok: keys.ok, exists: keys.exists }));
+  console.log('step: memory'); const kept = await page(`jarvisAPI.mnemonic('list')`);
   assert.deepEqual(kept.rows.map(r => r.text), [NOTE], 'memory readable');
   assert.equal(await page(`JSON.parse(localStorage.getItem('jarvis.engineTest')||'{}').event`), 'invented', 'window storage readable');
   const backup = await page(`jarvisAPI.mnemonic('backup-status')`);
   if (vault) assert.equal(backup.failed, false, 'daily copy did not fail'); report.backup = { count: backup.count, encrypted: backup.encrypted };
-  await clipboard.writeText('texto da área'); assert.equal((await page('jarvisAPI.readClipboard()')).text, 'texto da área', 'clipboard');
+  console.log('step: clipboard'); await clipboard.writeText('texto da área'); assert.equal((await page('jarvisAPI.readClipboard()')).text, 'texto da área', 'clipboard');
   assert.deepEqual(await page('jarvisAPI.wake.start({sensitivity:"normal"})'), { ok: true }, 'wake word process'); await page('jarvisAPI.wake.stop()');
   report.webgl = await page(`!!document.createElement('canvas').getContext('webgl')`);
   report.microphoneAllowed = await page(`navigator.permissions.query({name:'microphone'}).then(p=>p.state)`);
   report.version = await page(`document.querySelector('.buildVersion').textContent`);
   const d = await page('jarvisAPI.diagnostics()'); report.secureStorage = d.secureStorage;
-  report.notification = await new Promise(done => {
+  console.log('step: notification'); report.notification = await new Promise(done => {
     if (!Notification.isSupported()) return done('unsupported');
     const n = new Notification({ title: 'JARVIS', body: 'Teste' }); n.on('show', () => done('shown by Electron')); n.on('failed', (_e, why) => done('failed: ' + why)); setTimeout(() => done('no answer in 8 s'), 8000); n.show();
   });
