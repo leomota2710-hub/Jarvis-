@@ -2,6 +2,12 @@
 
 Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
 
+## PR #24 — Cortex + Sentinel (proposta visual, 26/12/2026)
+
+Rascunho do ChatGPT, sem alteração na linha de produção e sem incremento de versão. `design/cortex-sentinel/preview.html` é uma prévia offline navegável com exemplos explicitamente fictícios; não toca renderer/app.js, main/preload, SQLite, cofres, autorizações, voz, custos ou dados reais. O contrato visual e a transferência de trabalho estão em `design/cortex-sentinel/README.md`. A fundação do Claude continua nos PRs #25 e #26; alinhar contratos e rebasear depois de merge autorizado, reconciliando este HANDOFF e CHANGELOG com os dele.
+
+Verificado: suíte v0.48.1 reconstruída 233/233, checks da lógica da prévia 4/4 com DOM simulado, revisão estática independente PASS para a prévia isolada. Navegador real e Mac Intel ainda não foram testados. Revisões focadas enviadas aos PRs #25 e #26: remover reload automático; bloquear correções conflitantes do contexto (reprodução sintética), limitar tamanho agregado e esclarecer fronteira de acesso. Rechecagem do PR #12: os nove checks antigos falham na v0.48.1; não integrar diretamente. Separar teste antigo de incidente confirmado. Nada entra na main sem o fundador.
+
 ## Onde estamos (26/12/2026): comece por aqui
 
 **`main` é a v0.48.1**, com as correções da revisão (PR #23) sobre a v0.48.0. Para desfazer só as correções, volte ao
