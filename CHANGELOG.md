@@ -14,6 +14,8 @@ Base do app. Nenhuma tela muda e nenhuma nota ou memória é movida.
   soma SHA-256, desempacota ao lado e só então troca. Um download parado, cortado ou incompleto não apaga o motor que funciona.
 - **Primeira abertura:** a senha do chaveiro é pedida antes de a janela existir. Se a janela demora, o JARVIS avisa e oferece tentar de
   novo; ele nunca recarrega sozinho.
+- **Voz do Mac nunca em silêncio:** quando o JARVIS troca a voz da OpenAI pela do Mac, ele escreve no chat o motivo e o que fazer: chaves
+  não liberadas pelo Mac, chave recusada, falta de créditos ou falha na conexão.
 - **Teste novo:** `test/e2e/engine.js` abre o app real e confere chaves, memória, armazenamento da janela, área de transferência e
   escuta do nome. O fluxo `engine-mac.yml` roda isso num Mac Intel: grava no Electron 39, lê no 45 e volta ao 39.
 

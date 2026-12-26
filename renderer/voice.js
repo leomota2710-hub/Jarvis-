@@ -111,6 +111,19 @@
   const TTS_MODELS = ['gpt-realtime-2.1-mini'];
   // Priced before it is read, so that it can count toward the monthly ceiling: OpenAI
   // audio is about 20 tokens a second at $20 a million. Rounded up; corrected afterwards.
+  // Why a reply was read by the voice of the Mac, in words he can act on.
+  function macVoiceReason(cause, detail, pt) {
+    const more = String(detail || '').replace(/(?:sk|ek)[-_][\w-]+/g, '…').slice(0, 200);
+    const [a, b] = {
+      keychain: ['não consegui ler as suas chaves, porque o Mac não liberou o acesso a elas. Feche o JARVIS com Cmd+Q, abra de novo, digite a senha do Mac e clique em "Sempre Permitir". As chaves continuam guardadas.',
+        'I could not read your keys, because the Mac did not allow it. Quit JARVIS with Cmd+Q, open it again, type the Mac password and click "Always Allow". The keys are still saved.'],
+      nokey: ['não há uma chave da OpenAI salva. Cole a chave em Settings.', 'no OpenAI key is saved. Paste it in Settings.'],
+      rejected: ['a OpenAI recusou a chave. Confira a chave em Settings.', 'OpenAI rejected the key. Check it in Settings.'],
+      credits: ['a OpenAI respondeu que faltam créditos ou que o limite foi atingido. Confira em platform.openai.com.', 'OpenAI says there are no credits left or a limit was reached. Check platform.openai.com.'],
+      failed: ['a voz da OpenAI falhou nesta resposta. Detalhe: ' + more, 'the OpenAI voice failed on this reply. Detail: ' + more]
+    }[cause] || [];
+    return a ? (pt ? 'Usei a voz do Mac: ' + a : 'I used the voice of the Mac: ' + b) : '';
+  }
   function speechCost(chars) { return 0.001 + Math.max(0, Number(chars) || 0) * 0.00005; }
   const TTS_VOICE = 'cedar'; // Sovereign voice for classic replies
   const VOICE_PROFILES = { cedar: 'masculine', ash: 'masculine', ballad: 'masculine', echo: 'masculine', verse: 'masculine', marin: 'feminine', coral: 'feminine', sage: 'feminine', shimmer: 'feminine' };
@@ -292,7 +305,7 @@
     };
   }
 
-  const api = { speechCost, transcribeCost, VOICE_PROFILES, isFeminineVoice, normalizeVoiceProfile, migrateVoiceSettings, TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, TTS_INSTRUCTIONS, TTS_FALLBACK_INSTRUCTIONS, ttsInstructions, extensionForMime, pickMimeType,
+  const api = { macVoiceReason, speechCost, transcribeCost, VOICE_PROFILES, isFeminineVoice, normalizeVoiceProfile, migrateVoiceSettings, TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, TTS_INSTRUCTIONS, TTS_FALLBACK_INSTRUCTIONS, ttsInstructions, extensionForMime, pickMimeType,
     transcribeAudio, synthesizeSpeech, synthesizeSpeechWithLocalFallback, cleanForSpeech, chunkForSpeech,
     createVoiceLoop, micDeniedMessage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
