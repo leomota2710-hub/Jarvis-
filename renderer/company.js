@@ -5,8 +5,8 @@
   'use strict';
   const TEAMS = [
     { id: 'content', pt: 'Conteúdo', en: 'Content', lead: { pt: 'Diretor de Conteúdo', en: 'Content Director' },
-      members: ['roteirista', 'writer', 'director', 'cinematographer', 'sound-designer', 'editor', 'designer', 'publisher'],
-      how: 'For a video, plan the script first (roteirista for Portuguese, writer for English), then the editor for B-roll and editing steps, then the publisher. Add the others only when the goal needs them. ' +
+      members: ['roteirista', 'writer', 'director', 'cinematographer', 'sound-designer', 'editor', 'designer', 'publisher', 'community'],
+      how: 'For a video, plan the script first (roteirista for Portuguese, writer for English), then the editor for B-roll and editing steps, then the publisher. Add the others only when the goal needs them, and community only when the goal holds figures or comments of his posts. ' +
         'Every deliverable the channel manual asks for must belong to a task. Reject a script that states an unconfirmed quotation or figure as fact, uses fear or shame as a hook, promises money or results, gives personal financial or medical advice, or ignores the manual.' },
     { id: 'research', pt: 'Pesquisa', en: 'Research', lead: { pt: 'Diretor de Pesquisa', en: 'Research Director' },
       members: ['scout', 'argos', 'analyst'],
@@ -18,7 +18,7 @@
       members: ['planner', 'inbox'],
       how: 'The team sees no calendar or mailbox, only the card and what the task quotes. Prefer few priorities with dates over long lists. Reject plans that do not fit the hours available.' },
     { id: 'business', pt: 'Negócios', en: 'Business', lead: { pt: 'Diretor de Negócios', en: 'Business Director' },
-      members: ['strategist', 'brand', 'finance'],
+      members: ['strategist', 'brand', 'finance', 'funnel'],
       how: 'Audience first, income second. Every figure is quoted, sourced or labelled as an assumption. Reject promises of income and plans that spend money without saying how much.' },
     { id: 'technology', pt: 'Tecnologia', en: 'Technology', lead: { pt: 'Diretor de Tecnologia', en: 'Technology Director' },
       members: ['builder', 'reviewer', 'security'],
@@ -115,9 +115,11 @@
     designer: { roles: [], topics: ['design', 'capas', 'thumbnails'] }, director: { roles: ['diretor de cena', 'diretor de gravacao', 'diretor de video'], topics: ['gravacao', 'filming'] },
     cinematographer: { roles: ['cinegrafista', 'diretor de fotografia'], topics: ['camera', 'luz', 'light'] }, 'sound-designer': { roles: ['sonoplasta', 'designer de som'], topics: ['som', 'musica', 'sound', 'music'] },
     publisher: { roles: ['publicador', 'social media'], topics: ['redes sociais', 'publicacao', 'publishing'] }, inbox: { roles: ['secretario', 'secretaria'], topics: ['email', 'emails', 'e-mail', 'mensagens', 'messages'] },
+    community: { roles: ['comunidade', 'analytics', 'metricas'], topics: ['comunidade', 'comentarios', 'comments', 'analytics', 'metricas'] },
     training: { roles: ['treinador'], topics: ['treino', 'treinos', 'corrida', 'musculacao', 'running'] }, recovery: { roles: ['fisiologista'], topics: ['recuperacao', 'sono', 'sleep'] },
     mountain: { roles: ['guia de montanha', 'montanhista'], topics: ['montanha', 'provas', 'mountains', 'races'] }, planner: { roles: ['planejador', 'organizador'], topics: ['agenda', 'metas', 'prazos', 'goals'] },
     brand: { roles: ['gerente de marca', 'brand manager'], topics: ['marca', 'parcerias', 'partnerships'] }, finance: { roles: ['financeiro', 'contador'], topics: ['financas', 'dinheiro', 'receita', 'custos', 'money'] },
+    funnel: { roles: ['funil', 'produto', 'product'], topics: ['funil', 'produto', 'oferta', 'vendas', 'product', 'sales'] },
     security: { roles: ['agente seguranca'], topics: ['seguranca', 'privacidade', 'privacy'] },
     chief: { roles: ['chief', 'chefe de gabinete', 'comandante', 'commander', 'empresa', 'company', 'diretoria', 'agentes', 'agents', 'todos os agentes', 'all agents', 'equipe', 'time todo', 'team'], topics: [] }
   };
@@ -163,6 +165,9 @@
     if (/^(?:(?:me )?(?:mostra|mostre|abre|abra|ver|show|open|see)(?: me)? )?(?:(?:as |os |the |my |minhas |meus )?(?:ultimas |ultimos |latest )?)(?:entregas|resultados|deliveries|results)(?: (?:dos agentes|da equipe|da empresa|of the agents|of the company))?[.!?]*$/.test(flat)) return { type: 'deliveries' };
     const reel = /^reel\s*:\s*/.exec(flat);
     if (reel) return { type: 'order', to: '', label: 'JARVIS', sure: true, goal: 'Prepare a complete Reel for my channel, ready to record and edit, from this idea: ' + raw.slice(reel[0].length).trim() };
+    // One idea, step by step, with his decision between the steps.
+    const line = /^(?:pipeline|linha de (?:producao|videos?)|production line|video line)\s*:\s*/.exec(flat);
+    if (line) return raw.length - line[0].length >= 8 ? { type: 'line', idea: raw.slice(line[0].length).trim() } : null;
     const all = names(agents), N = '(' + all.map(n => esc(n.name)).join('|') + ')';
     const forms = [
       '^(?:o |a |the )?' + N + '\\s*:\\s*', '^@' + N + '[,:]?\\s+',

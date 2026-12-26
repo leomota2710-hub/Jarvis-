@@ -1,19 +1,20 @@
 'use strict';
-const crypto=require('node:crypto'),Core=require('./renderer/agent-core'),Brain=require('./renderer/brain'),Commander=require('./renderer/commander'),Company=require('./renderer/company'),Reference=require('./renderer/reference');
+const crypto=require('node:crypto'),Core=require('./renderer/agent-core'),Brain=require('./renderer/brain'),Commander=require('./renderer/commander'),Company=require('./renderer/company'),Reference=require('./renderer/reference'),Line=require('./renderer/line'),Figures=require('./renderer/figures');
 const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const MISSION_STATES=['running','done','question','partial','failed','cancelled'];
 function createAgentCore(db,cleanText,company){
- db.exec('CREATE TABLE IF NOT EXISTS core_agents(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_jobs(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_missions(id TEXT PRIMARY KEY,data TEXT NOT NULL)');
+ db.exec('CREATE TABLE IF NOT EXISTS core_agents(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_jobs(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_missions(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_lines(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_figures(id TEXT PRIMARY KEY,data TEXT NOT NULL)');
  const read=(table)=>db.prepare('SELECT data FROM '+table+' ORDER BY rowid DESC').all().map(row=>JSON.parse(row.data));
  // His own agent wins over a built-in one with the same name.
  const agents=()=>{const own=read('core_agents'),names=new Set(own.map(a=>fold(a.name)));return [...Core.DEFAULTS.filter(a=>!names.has(fold(a.name))),...own];};
- const jobs=()=>read('core_jobs'),missions=()=>read('core_missions');
+ const jobs=()=>read('core_jobs'),missions=()=>read('core_missions'),lines=()=>read('core_lines');
  const put=(table,row)=>db.prepare('INSERT INTO '+table+' VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(row.id,JSON.stringify(row));
  function closeMission(m){
   for(const t of m.tasks)if(['queued','running'].includes(t.status)){t.status=t.result?'review':'interrupted';t.finished=now();}
   const {runToken,...rest}=m;return {...rest,status:'interrupted',step:'',error:'interrupted',finished:now()};
  }
  const inTeam=to=>to===''||(to.startsWith('team:')?!!Company.team(to.slice(5)):to!=='chief'&&agents().some(a=>a.id===to));
+ const lineOf=id=>lines().find(x=>x.steps.some(s=>s.missions.includes(id)||s.past.includes(id)));
  const fail=error=>({ok:false,error}),now=()=>new Date().toISOString();
  const money=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
  const atomic=fn=>{db.exec('BEGIN IMMEDIATE');try{const r=fn();db.exec('COMMIT');return r;}catch(e){db.exec('ROLLBACK');throw e;}};
@@ -24,7 +25,34 @@ function createAgentCore(db,cleanText,company){
  for(const m of missions())if(m.status==='running')atomic(()=>{holdMission(m);put('core_missions',closeMission(m));});
  const publicJob=j=>{const {runToken,...safe}=j;return safe;};
  function dispatch(action,p={}){
-  if(action==='core-list')return {ok:true,agents:agents(),jobs:jobs().map(publicJob),missions:missions().map(publicJob)};
+  if(action==='core-list')return {ok:true,agents:agents(),jobs:jobs().map(publicJob),missions:missions().map(publicJob),lines:lines()};
+  if(action==='core-figures'){
+   if(typeof (p?.since??'')!=='string')return fail('invalid');
+   return {ok:true,...Figures.summary([...missions().map(Figures.ofMission),...jobs().map(Figures.ofJob),...read('core_figures')],p?.since||'')};
+  }
+  if(action==='core-line-create'){
+   const idea=Line.clean(p?.idea,8,Line.LIMITS.idea),url=p?.url?Reference.split(p.url).url:'';
+   if(!idea||!['en','pt'].includes(p.lang)||!Line.SOURCES.includes(p.source)||p.url&&!url)return fail('invalid');
+   if(lines().length>=Line.LIMITS.lines)return fail('limit');
+   const line=Line.create({id:crypto.randomUUID(),idea,url,lang:p.lang,source:p.source,created:now()});
+   put('core_lines',line);return {ok:true,line};
+  }
+  if(action==='core-line-decide'){
+   const line=lines().find(x=>x.id===p?.id);if(!line)return fail('not-found');
+   const r=Line.decide(line,missions(),p,now());if(r.error)return fail(r.error);
+   return atomic(()=>{put('core_lines',line);put('core_missions',{...r.mission,verdict:r.verdict});return {ok:true,line};});
+  }
+  if(action==='core-line-remove'){
+   const line=lines().find(x=>x.id===p?.id);if(!line)return fail('not-found');
+   if(missions().some(m=>line.steps.some(s=>s.missions.includes(m.id))&&['queued','running'].includes(m.status)))return fail('referenced-or-running');
+   db.prepare('DELETE FROM core_lines WHERE id=?').run(line.id);return {ok:true};
+  }
+  // His own verdict on a delivery. In the line, the gate gives it.
+  if(action==='core-mission-verdict'){
+   const m=missions().find(m=>m.id===p?.id);
+   if(!m||!m.finished||!m.report||typeof p.accept!=='boolean'||lineOf(m.id))return fail('state');
+   put('core_missions',{...m,verdict:p.accept?'accepted':'rejected'});return {ok:true};
+  }
   if(action==='core-agent-create'){
    const rawName=typeof p?.name==='string'?p.name.trim():'',name=rawName.length>=2&&rawName.length<=60?cleanText('Agent '+rawName)?.slice(6):null,mission=cleanText(p?.mission),output=cleanText(p?.output);
    if(!name||name.length>60||!mission||!output)return fail('invalid');
@@ -47,10 +75,19 @@ function createAgentCore(db,cleanText,company){
    put('core_jobs',j);return {ok:true,job:j};
   }
   if(action==='core-mission-create'){
+   // A step of the line gets its order from the store, so nothing starts before its gate.
+   const line=p?.line?lines().find(x=>x.id===p.line):null;let step=null;
+   if(p?.line){
+    if(!line||Line.finished(line)||!Line.canStart(Line.stateOf(line,line.at,missions())))return fail('state');
+    step=Line.order(line,missions(),id=>agents().find(a=>a.id===id)?.name||id);
+    p={...p,to:step.to,goal:step.goal,lang:step.lang,reference:p.reference||step.reference,material:undefined,force:false};
+   }
    const goal=Commander.cleanGoal(p?.goal);
    if(!goal||!['en','pt'].includes(p.lang)||typeof (p.to??'')!=='string'||!inTeam(p.to||''))return fail('invalid');
    // Argos never works on a video that nobody read.
    const reference=Reference.clean(p.reference);
+   const material=p.material===undefined?null:Commander.cleanMaterial(p.material);
+   if(material==='')return fail('invalid');
    if(!reference&&Commander.needsReference(agents().find(a=>a.id===p.to)))return fail('reference');
    // Inside the monthly ceiling he set, a mission needs no separate approval.
    if(company.paused())return fail('paused');
@@ -62,8 +99,8 @@ function createAgentCore(db,cleanText,company){
    const busy=[...jobs(),...missions()].some(x=>x.status==='running');
    if(busy&&p.queue!==true)return fail('busy');
    if(missions().length>=100)return fail('limit');
-   const m={id:crypto.randomUUID(),goal,to:p.to||'',lang:p.lang,model:p.model,budget:p.budget,status:busy?'queued':'running',step:busy?'':'plan',approach:'',force:p.force===true,over,objection:'',betterGoal:'',...(reference?{reference}:{}),teams:[],tasks:[],report:'',spent:0,held:0,inFlight:0,commandCost:0,error:'',created:now(),finished:'',...(busy?{}:{runToken:crypto.randomUUID()})};
-   put('core_missions',m);return {ok:true,mission:m};
+   const m={id:crypto.randomUUID(),goal,to:p.to||'',lang:p.lang,model:p.model,budget:p.budget,status:busy?'queued':'running',step:busy?'':'plan',approach:'',force:p.force===true,over,objection:'',betterGoal:'',...(reference?{reference}:{}),...(material?{material}:{}),...(step?{line:{id:line.id,step:step.step},inputs:step.inputs,previous:step.previous}:{}),teams:[],tasks:[],report:'',spent:0,held:0,inFlight:0,commandCost:0,error:'',created:now(),started:busy?'':now(),finished:'',...(busy?{}:{runToken:crypto.randomUUID()})};
+   atomic(()=>{put('core_missions',m);if(line){line.steps[line.at].missions.push(m.id);put('core_lines',line);}});return {ok:true,mission:m};
   }
   if(action==='core-agents')return {ok:true,agents:agents()};
   // A mission that waited its turn keeps the terms it was given.
@@ -75,20 +112,24 @@ function createAgentCore(db,cleanText,company){
    if([...jobs(),...missions()].some(x=>x.status==='running'))return fail('busy');
    const over=left!==null&&m.budget>left;
    if(over&&!(p.confirmed===true&&p.over===true))return fail('ceiling');
-   Object.assign(m,{over,status:'running',step:'plan',runToken:crypto.randomUUID()});put('core_missions',m);return {ok:true,mission:m};
+   Object.assign(m,{over,status:'running',step:'plan',started:now(),runToken:crypto.randomUUID()});put('core_missions',m);return {ok:true,mission:m};
   }
   if(action==='core-mission-save'||action==='core-mission-remove'){
    const old=missions().find(m=>m.id===(p?.id||p?.mission?.id));
    if(!old)return fail('not-found');
    if(action==='core-mission-remove'){
-    if(old.status==='running')return fail('referenced-or-running');
-    db.prepare('DELETE FROM core_missions WHERE id=?').run(old.id);return {ok:true};
+    if(old.status==='running'||lineOf(old.id)&&old.status!=='queued')return fail('referenced-or-running');
+    // The text goes. Who worked, for how long and at what cost stays in the figures.
+    return atomic(()=>{
+     const line=lineOf(old.id);if(line){for(const s of line.steps)s.missions=s.missions.filter(id=>id!==old.id);put('core_lines',line);}
+     if(old.status!=='queued')put('core_figures',Figures.ofMission(old));
+     db.prepare('DELETE FROM core_missions WHERE id=?').run(old.id);return {ok:true};});
    }
    const next=p.mission;
    if(old.status!=='running'||next.runToken!==old.runToken)return fail('state');
    if(!MISSION_STATES.includes(next.status)||!Array.isArray(next.tasks)||next.tasks.length>Commander.LIMITS.tasks||JSON.stringify(next).length>400000)return fail('invalid');
    // What he authorised never changes while the mission runs.
-   const {goal,to,lang,model,budget,force,created,runToken,reference}=old,over=old.over===true,saved={...next,goal,to,lang,model,budget,force,over,created,reference};
+   const {goal,to,lang,model,budget,force,created,started,runToken,reference,material,line,inputs,previous}=old,over=old.over===true,saved={...next,goal,to,lang,model,budget,force,over,created,started,reference,material,line,inputs,previous,verdict:''};
    const before=old.inFlight??0, after=next.inFlight??0;
    if(![next.spent,next.held,after].every(money)||next.spent<old.spent||next.held<old.held||saved.status!=='running'&&after!==0)return fail('invalid');
    if(after>0&&after!==before){
@@ -141,7 +182,7 @@ function createAgentCore(db,cleanText,company){
   }
   if(action==='core-remove'){
    if(j.status==='running'||jobs().some(x=>x.parentId===j.id))return fail('referenced-or-running');
-   db.prepare('DELETE FROM core_jobs WHERE id=?').run(j.id);return {ok:true};
+   return atomic(()=>{if(j.started)put('core_figures',Figures.ofJob(j));db.prepare('DELETE FROM core_jobs WHERE id=?').run(j.id);return {ok:true};});
   }
   return fail('invalid');
  }

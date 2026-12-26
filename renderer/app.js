@@ -4408,7 +4408,9 @@ async function refreshCompanyAgents(){if(coreAllowed()){const r=await mnemonicCa
 // p: {to,goal,lang,model,budget,force,confirmed,over}.
 async function giveOrder({file,transcript,onRead,...p}){
  if(!claudeReady())return {ok:false,error:'unavailable'};
- p={...p,lang:JarvisCompany.orderLang(p.goal,p.lang)};
+ // A step of the video line has its order in the store.
+ if(!p.line)p={...p,lang:JarvisCompany.orderLang(p.goal,p.lang)};
+ if(p.to==='community'&&!p.material){const s=JarvisCommander.splitMaterial(p.goal);p={...p,goal:s.goal,...(s.material?{material:s.material}:{})};}
  if(p.to==='argos'){
   const r=await readReference(p,{file,transcript,onRead});if(!r.ok)return r;
   p={...p,goal:r.goal,reference:r.reference};
@@ -4418,6 +4420,15 @@ async function giveOrder({file,transcript,onRead,...p}){
  const made=await mnemonicCall('core-mission-create',{...p,queue:true,auto:p.confirmed!==true});
  if(made.ok&&made.mission.status==='running')launchMission(made.mission,ctx.card);
  void refreshDock();return made;
+}
+// The current step of a line. Argos needs his video read first, once.
+async function startLine({file,transcript,...p}){
+ const list=await mnemonicCall('core-list'),line=list.ok&&list.lines.find(x=>x.id===p.line);
+ if(!line||JarvisLine.finished(line))return {ok:false,error:'state'};
+ const to=JarvisLine.owner(line,line.at),last=JarvisLine.lastOf(line.steps[line.at],list.missions),pt=line.lang==='pt';
+ if(to!=='argos'||last?.reference&&!file&&!transcript)return giveOrder(p);
+ if(!line.url&&!file&&!String(transcript||'').trim())return {ok:false,error:'reference',missing:JarvisReference.missingLine(null,line.lang)};
+ return giveOrder({...p,to,lang:line.lang,goal:(pt?'Analisar a referência ':'Analyse the reference ')+(file||transcript?'':line.url),file,transcript});
 }
 // ---- Argos: the app reads the reference first, and he works only on what was read ----
 async function readReference(p,{file,transcript,onRead}){
@@ -4543,7 +4554,7 @@ async function launchMission(mission,card){
 // ---- The notice of a mission, on every screen until he opens the result ----
 const unseenMission=m=>!!m.finished&&m.status!=='cancelled'&&Date.now()-Date.parse(m.finished)<7*86400000&&!store.get('missionsSeen',[]).includes(m.id);
 function seeMission(m){if(unseenMission(m))store.set('missionsSeen',[...store.get('missionsSeen',[]),m.id].slice(-200));void refreshDock();}
-const openMission=m=>runAgents(m.lang,{quiet:true,panel:true,tab:'missions',mission:m.id});
+const openMission=m=>runAgents(m.lang,{quiet:true,panel:true,tab:m.line?'line':'missions',mission:m.line?m.line.id:m.id});
 const openDeliveries=lang=>runAgents(lang,{quiet:true,panel:true,tab:'missions'});
 const dockLater=new Set();let dockGen=0;
 async function refreshDock(){
@@ -4585,12 +4596,12 @@ function tellMission(m){
   remember('assistant',who+': '+m.objection);return;
  }
  const text=m.report||m.tasks.filter(t=>t.result).at(-1)?.result||'',short=text.length>3500?text.slice(0,3500).replace(/\s+\S*$/,'')+'…':text;
- const head='**'+who+'** · '+(m.status==='done'?(pt?'pronto':'done'):m.status==='partial'?(pt?'pronto, com ressalvas':'done, with reservations'):(pt?'não consegui concluir':'could not finish'))+' · '+cost;
+ const head='**'+who+'** · '+(m.status==='done'?(pt?'pronto':'done'):m.status==='partial'?(pt?'pronto, com ressalvas':'done, with reservations'):(pt?'não consegui concluir':'could not finish'))+' · '+cost+(m.line&&m.report?'\n\n'+(pt?'Etapa ':'Step ')+(m.line.step+1)+(pt?' de ':' of ')+JarvisLine.STEPS.length+(pt?' do vídeo. A próxima só começa com a sua aprovação.':' of the video. The next one only starts with your approval.'):'');
  const why=m.error?JarvisHQ.errorText(m.error,m.lang)+(m.errorDetail?' ('+m.errorDetail+')':''):'';
  hqView?.note(who+(m.report?(pt?': entrega pronta, no chat e em Entregas.':': delivered, in the chat and under Deliveries.'):(pt?': não consegui concluir.':': could not finish.')));
  const before=$('#messages').children.length;
  addMsg('assistant',head+(why?'\n\n'+why:'')+(short?'\n\n'+short:''));
- const go=hudEl('div','orderChoices'),full=hudEl('button','hqBtn main',m.report?(pt?'Abrir a entrega completa':'Open the full delivery'):(pt?'Ver a missão':'View the mission'));full.type='button';full.onclick=()=>void openMission(m);go.append(full);$('#messages').append(go);
+ const go=hudEl('div','orderChoices'),full=hudEl('button','hqBtn main',m.line?(pt?'Ler e decidir':'Read and decide'):m.report?(pt?'Abrir a entrega completa':'Open the full delivery'):(pt?'Ver a missão':'View the mission'));full.type='button';full.onclick=()=>void openMission(m);go.append(full);$('#messages').append(go);
  $('#messages').children[before]?.scrollIntoView({block:'start'}); // a long delivery is read from its first line
  // Health and money stay out of the chat history, which goes to whichever brain he chats with.
  const guarded=['performance','business'].some(id=>m.to==='team:'+id||m.teams.some(t=>t.id===id)||m.tasks.some(t=>JarvisCompany.teamOf(t.agent)?.id===id));
@@ -4645,11 +4656,12 @@ async function runOrder(o,lang,terms={}){
  }
  if(!claudeReady())return {ok:false,line:pt?'Os agentes precisam da chave do Claude, em Settings, e da gravação de memória ligada'+sir+'.':'The agents need the Claude key in Settings and memory writing on'+sir+'.'};
  // The link of a reference is taken out of the order before the check for keys.
- const goal=o.to==='argos'?o.goal:JarvisCommander.cleanGoal(o.goal.length<8?o.goal+' ('+(pt?'pedido curto':'short request')+')':o.goal);
- if(!goal)return {ok:false,line:pt?'Essa ordem parece conter uma senha ou chave, então não a enviei'+sir+'.':'That order seems to contain a password or key, so I did not send it'+sir+'.'};
+ const goal=o.type==='line'?JarvisLine.clean(o.idea,8,JarvisLine.LIMITS.idea):o.to==='argos'?o.goal:JarvisCommander.cleanGoal(o.goal.length<8?o.goal+' ('+(pt?'pedido curto':'short request')+')':o.goal);
+ if(!goal)return {ok:false,line:pt?(o.type==='line'?'Escreva a ideia em 8 a 1.000 letras, sem senhas ou chaves':'Essa ordem parece conter uma senha ou chave, então não a enviei')+sir+'.':(o.type==='line'?'Write the idea in 8 to 1,000 characters, without passwords or keys':'That order seems to contain a password or key, so I did not send it')+sir+'.'};
  const c=await mnemonicCall('company-get');
  if(!c.ok)return {ok:false,line:pt?'Controle de agentes indisponível.':'Agent controls unavailable.'};
  if(c.settings.paused)return {ok:false,line:pt?'Agentes pausados. Retome em Settings.':'Agents paused. Resume in Settings.'};
+ if(o.type==='line')return beginLine(o,lang,c);
  const who=typeof o.label==='string'?o.label:o.label[pt?'pt':'en'],model=terms.model||missionModel();
  if(!(c.settings.ceiling>0)){
   await runAgents(lang,{quiet:true,panel:true,order:{to:o.to,goal,force:o.force,file:terms.file}});
@@ -4667,15 +4679,28 @@ async function runOrder(o,lang,terms={}){
  return {ok:true,line:r.mission.status==='queued'?(pt?'Anotado'+sir+'. '+who+' começa assim que a missão atual terminar.':'Noted'+sir+'. '+who+' starts as soon as the current mission ends.')
   :(pt?'Ordem dada'+sir+'. '+who+' já está trabalhando, e a entrega chega aqui.':'Order given'+sir+'. '+who+' is on it, and the delivery comes here.')};
 }
+// "Pipeline: idea". With a link in it, Argos starts; without one, Scout.
+async function beginLine(o,lang,c){
+ const pt=lang==='pt',sir=settings.formalPersona!==false?(pt?', senhor':', Sir'):'',{url,rest}=JarvisReference.split(o.idea),source=url?'argos':'scout';
+ const idea=rest.length>=8?rest:(pt?'Adaptar esta referência ao meu canal':'Adapt this reference to my channel')+(rest?': '+rest:'');
+ const made=await mnemonicCall('core-line-create',{idea,url,source,lang:JarvisCompany.orderLang(idea,lang)});
+ if(!made.ok)return {ok:false,line:JarvisHQ.errorText(made.error,lang)};
+ const show=()=>runAgents(lang,{quiet:true,panel:true,tab:'line',mission:made.line.id}),model=JarvisLine.modelFor(0,missionModel()),budget=c.settings.ceiling>0&&JarvisCommander.defaultBudget(model,source,c.left);
+ if(!budget){await show();return {ok:false,waiting:true,line:pt?'O vídeo está na linha'+sir+'. Falta só autorizar o gasto na tela.':'The video is in the line'+sir+'. It only needs your approval of the cost on screen.'};}
+ const r=await startLine({line:made.line.id,model,budget});
+ if(!r.ok){await show();return {ok:false,line:r.missing||JarvisHQ.errorText(r.error,lang)};}
+ const who=JarvisCompany.label(source,companyAgents,lang);
+ return {ok:true,line:pt?'Vídeo na linha'+sir+'. '+who+' começa, e eu volto para a sua aprovação antes do roteiro.':'The video is in the line'+sir+'. '+who+' goes first, and I come back for your approval before the script.'};
+}
 function mountCompany(body,lang,opts){
  if(!coreAllowed())return null;
  const section=hudEl('section','hq');body.append(section);
  return hqView=JarvisHQ.mount(section,{
   lang:lang==='pt'?'pt':'en',order:opts&&opts.order,tab:opts&&opts.tab,mission:opts&&opts.mission,unseen:unseenMission,onOpen:seeMission,ready:claudeReady,model:missionModel,ceo:JarvisUser.name(),
-  give:giveOrder,startQueued,stop:()=>void stopAgents(),
+  give:giveOrder,startLine,editVideo:window.JarvisVideo?.open&&window.jarvisAPI?.video?text=>void JarvisVideo.open(text):null,startQueued,stop:()=>void stopAgents(),
   pickVideo,
   call:async(action,payload)=>{
-   if(!coreAllowed()||(!/^(core-list|company-get)$/.test(action)&&!coreWritable()))return {ok:false};
+   if(!coreAllowed()||(!/^(core-list|core-figures|company-get)$/.test(action)&&!coreWritable()))return {ok:false};
    const r=await mnemonicCall(action,payload);if(action.startsWith('core-agent'))void refreshCompanyAgents();if(action==='core-mission-remove')void refreshDock();return r;
   },
   providers:()=>JarvisBrain.connectedBrains(settings).map(provider=>({provider,model:settings.models[provider],label:JarvisBrain.BRAIN_NAMES[provider]})),

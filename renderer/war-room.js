@@ -17,6 +17,7 @@ const IDENTITIES={
  'sound-designer':{mark:'♪',color:'#a8c98b',pt:'Som',en:'Sound'},
  roteirista:{mark:'¶',color:'#b7b0ea',pt:'Roteiro',en:'Script'},
  publisher:{mark:'↗',color:'#7fc4c9',pt:'Publicação',en:'Publishing'},
+ community:{mark:'❝',color:'#d9b0c4',pt:'Números e comentários',en:'Figures and comments'},
  inbox:{mark:'✉',color:'#c9b48a',pt:'Mensagens',en:'Messages'},
  training:{mark:'△',color:'#8fcf9f',pt:'Treino',en:'Training'},
  recovery:{mark:'☾',color:'#a9c6e8',pt:'Recuperação',en:'Recovery'},
@@ -24,6 +25,7 @@ const IDENTITIES={
  planner:{mark:'▦',color:'#d6c39a',pt:'Agenda e metas',en:'Schedule and goals'},
  brand:{mark:'❖',color:'#e3b7a0',pt:'Marca e parcerias',en:'Brand and partnerships'},
  finance:{mark:'∑',color:'#b9d39a',pt:'Receita e custos',en:'Revenue and costs'},
+ funnel:{mark:'▽',color:'#d8c08f',pt:'Oferta e funil',en:'Offer and funnel'},
  security:{mark:'⛨',color:'#9fc0b4',pt:'Segurança',en:'Security'}
 };
 const COLORS=['#d9b783','#86c1d0','#b9a2dd','#8ec6aa','#c9a391'];
