@@ -2,15 +2,18 @@
 
 Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
 
-## Onde estamos (25/12/2026): comece por aqui
+## Onde estamos (26/12/2026): comece por aqui
 
-**`main` é a v0.43.0**, pelo PR #16, com autorização do fundador. É a única versão de produção e a
-base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.42.0, commit `fa9d02a`.
+**`main` é a v0.47.0**, pelo PR #21, com autorização do fundador. É a única versão de produção e a
+base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.43.0, commit `3a03132`.
 
 ### O que cada versão recente trouxe
 
 | Versão | Conteúdo | PR |
 | --- | --- | --- |
+| v0.47.0 | Linha de vídeos com uma aprovação só no fim, números reais, Community e Funnel | #21 (inclui #19 e #20) |
+| v0.46.0 | Contexto do negócio na Ficha, Argos e playbooks do canal | #20, dentro do #21 |
+| v0.45.0 | Editor de vídeo no Mac | #19, dentro do #21 |
 | v0.43.0 | Notícias em cena e relatório, Lock In com Spotify, modo de gravação, chamar por "Jarvis", vozes; inclui a v0.42.1 | #16 (inclui #15 e #17) |
 | v0.42.0 | Menos pedidos de autorização: dentro do teto mensal o app não pergunta, e chat, pesquisa e voz contam no teto | #13 |
 | v0.41.0 | Reúne tudo abaixo; a última entrega do agente acompanha a nova ordem | #9 (inclui #8 e #11) |
@@ -21,13 +24,17 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.42.0,
 
 ### O que foi testado
 
-- **Automático:** 167 testes, com `npm test`.
+- **Automático:** 203 testes, com `npm test`, e uma edição de vídeo inteira num Mac Intel do GitHub.
 - **Electron em Linux, com IA, voz, microfone e Garmin simulados:** telas, autorizações, pausa, teto,
   leitura de pedidos e animação.
 - **No Mac:** em 25/12/2026 o fundador relatou que tudo funciona na v0.41.0. Recebeu a v0.42.0 para
   testar e autorizou a entrada na `main` ("perfeito"), sem detalhar item por item. Na v0.43.0, disse que
   a lista de teste funcionou, inclusive Spotify e modo de gravação. A voz ao sair do Lock In foi corrigida
   depois; ele autorizou a entrada na `main` sem comentar essa correção.
+- **v0.47.0 no Mac:** o fundador rodou a primeira etapa da linha com IA real (Scout, no modelo Haiku) e
+  disse que funciona. A linha seguida até o fim, a revisão única, o Editor de vídeo com gravação do iPhone,
+  o Argos com a chave do Google, e o Community e o Funnel com IA real ainda não foram testados no Mac.
+  Ele autorizou a entrada na `main` antes desse teste.
 - **Sem confirmação específica:** interrupção com eco dos alto-falantes, leituras do dia da Garmin
   com chave real, recuperação de cópia cifrada, custo real e desempenho medido no Mac Intel.
 
@@ -35,15 +42,13 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.42.0,
 
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
-| Editor de vídeo, v0.45.0 | Claude | PR #19, em teste. Só acrescenta uma tela e um item no menu |
-| Visual do JARVIS, a partir do PR #18 (v0.44.x) | ChatGPT | Em andamento |
-| Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` v0.43.0 e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
-| Fase 1: contexto do negócio na Ficha, agente Argos, playbooks do Roteirista e do Editor (v0.46.0) | Claude | PR #20, rascunho, pronto para o teste do fundador. **Não está na `main`** |
-| Fase 2: linha de vídeos, números, Community e Funnel (v0.47.0) | Claude | PR de rascunho, sobre os PRs #20 e #19. **Não está na `main`** |
-| Revisão da v0.43.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
+| Visual do JARVIS, a partir do PR #18 (v0.44.x) | ChatGPT | Em andamento. O PR #18 parte da v0.43.0: junte a `main` v0.47.0 antes de continuar. Conflitos esperados em versão, documentos, `changelog.js`, `index.html`, `panels.js`, `understand.js` e `voice-tools.js` |
+| Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` atual e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
+| Fase 3: agente Memória, missões agendadas e avaliação por agente | Claude | Não começou; espera o teste da v0.47.0 |
+| Revisão da v0.43.0 e da v0.45.0 à v0.47.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
 
 O PR #14 (Cinematic e Lock In) foi substituído pela v0.43.0: ele só tinha o escopo, já aproveitado. Não
-continue esse PR. Outros PRs do Claude à espera do fundador: #18 (novo visual e cenas) e #19 (Editor de vídeo).
+continue esse PR. O PR #18 (novo visual e cenas) continua fora da `main`.
 
 ### Para não fazerem a mesma coisa
 
@@ -56,27 +61,35 @@ continue esse PR. Outros PRs do Claude à espera do fundador: #18 (novo visual e
 
 ### Falta revisão independente
 
-- **v0.33.1 a v0.38.1, v0.40.x, v0.42.0, v0.42.1 e v0.43.0:** feitas pelo Claude, sem revisão do ChatGPT. Cada seção
-  abaixo diz o que conferir. Comece pela v0.43.0. A v0.39.0 e a v0.41.0 estão no PR #12.
+- **v0.33.1 a v0.38.1, v0.40.x, v0.42.0, v0.42.1, v0.43.0 e v0.45.0 a v0.47.0:** feitas pelo Claude, sem revisão do ChatGPT. Cada seção
+  abaixo diz o que conferir. Comece pela v0.47.0. A v0.39.0 e a v0.41.0 estão no PR #12.
 - **v0.38.2:** feita pelo ChatGPT e revisada pelo Claude. Falta o ChatGPT conferir as correções.
 
 ## v0.47.0: linha de vídeos, números e dois agentes (Claude, 26/12/2026)
 
-**Situação:** Fase 2 de 3 pedida pelo fundador, em PR de rascunho. Parte da branch do PR #20 e junta o PR
-#19, porque precisa do Argos, do novo Roteirista e da mesa do Editor. Não inclui o PR #18. Falta o teste no
-Mac, a revisão e a autorização. Se o #19 e o #20 entrarem antes, o diff deste PR fica só com a Fase 2.
+**Situação:** na `main` desde 26/12/2026, PR #21, com autorização do fundador. Fase 2 de 3. Inclui os PRs
+#19 e #20; não inclui o #18. Falta revisão e o teste completo no Mac.
 
 | Parte | O que faz | Arquivos |
 | --- | --- | --- |
-| Linha de vídeos | Regras das etapas e dos portões | `renderer/line.js`, `agent-core-store.js` (`core-line-*`) |
+| Linha de vídeos | Regras das etapas e da revisão final | `renderer/line.js`, `agent-core-store.js` (`core-line-*`) |
 | Números | Conta o que está guardado, sem estimar | `renderer/figures.js`, `core-figures` |
 | Agentes | Community (Conteúdo) e Funnel (Negócios) | `renderer/commander.js`, `company.js`, `agent-core.js` |
 | Telas e chat | Abas Video line e Figures, "Pipeline: ideia" | `renderer/hq.js`, `renderer/app.js` (`startLine`, `beginLine`) |
 
 ### Decisões para conhecer
 
-- **O portão está no banco, não na tela.** A ordem de cada etapa é escrita pelo banco a partir do que foi
-  aprovado; `core-mission-create` recusa uma etapa sem a aprovação da anterior.
+- **Uma aprovação só, no fim.** Pedido do fundador depois do primeiro teste: "nao quero ter que ficar
+  aprovando toda hora". Substitui a aprovação em cada portão do plano original. A etapa que passa na
+  conferência do JARVIS segue sozinha (`core-line-advance`) e só conta como aceita quando ele aprova o vídeo.
+- **Quando para antes:** etapa que falhou, conferência que não aconteceu, teto sem espaço, agentes pausados
+  ou um problema real apontado na conferência (campo `problem`: citação sem autor e obra, fato ou fonte
+  inventados, entrega inútil). Ressalva pequena não para: aparece na revisão final.
+- **Etapa por etapa** é uma opção na tela, desligada (`stepwise` em `company_settings`).
+- **As regras estão no banco, não na tela.** `core-mission-create` recusa uma etapa sem a anterior pronta.
+- **Nada recomeça sozinho ao abrir o app.** Um vídeo parado no meio mostra "Continue to the end".
+- **Sem teto mensal,** o vídeo pede uma autorização só, com o custo das etapas que faltam. Ela vale até o app fechar.
+- **Correção à mão** numa etapa já feita não refaz as seguintes. Pedir mudança refaz.
 - **Cada etapa é uma missão comum:** mesmo teto, mesma pausa, mesma fila e mesma conferência do JARVIS. A
   regra de quando pedir autorização não mudou.
 - **Reabrir uma etapa** desfaz as seguintes, porque foram feitas sobre a versão devolvida. O custo delas fica.
@@ -88,28 +101,31 @@ Mac, a revisão e a autorização. Se o #19 e o #20 entrarem antes, o diff deste
 
 ### Verificado
 
-- `npm test`: 200 testes, 7 novos.
-- Electron em Linux com IA simulada: quatro etapas, mudança pedida, correção à mão, reabertura, parada no
-  meio e nova tentativa, sem teto, com teto, transcrição para o Argos, link que não abre e chat.
+- `npm test`: 203 testes, 10 novos.
+- Electron em Linux com IA simulada: linha inteira sem pergunta, mudança no roteiro com as etapas seguintes
+  refeitas, correção à mão, aprovação final, parada por citação sem obra, sem teto, teto que acaba no meio,
+  vídeo que já estava na linha, transcrição para o Argos, link que não abre e chat.
+- Corrigido depois do primeiro teste no Mac: o aviso ficava escondido na tela Video line, o vídeo pronto
+  ficava fechado, e recarregar a janela deixava uma etapa "trabalhando" para sempre (`core-recover`).
 
 ### Limites
 
-- IA real (qualidade, tempo e custo) e o Mac não foram testados.
+- Com IA real, só a primeira etapa rodou no Mac. Qualidade, tempo e custo da linha inteira não foram medidos.
+- Quem decide se há um problema real é a conferência feita por IA: ela pode deixar passar um erro.
 - O Community só vê o que é colado. Não há ligação com Instagram, TikTok ou YouTube.
 - A voz ao vivo não abre a linha de forma confiável: use o chat ou a tela.
 - O limite de 100 missões guardadas continua, e cada vídeo usa pelo menos 4.
 
 ### O que o ChatGPT precisa revisar
 
-1. `decide` e `stateOf` em `line.js`: algum caminho que passe por um portão sem aprovação.
+1. `needs`, `advance` e `decide` em `line.js`: algum caminho que siga com um problema real ou termine sem a aprovação.
 2. `summary` em `figures.js`: alguma conta que engane.
 3. Aparência das duas abas, em `renderer/hq.css`: usa só as variáveis existentes.
 
 ## v0.46.0: contexto do negócio, Argos e playbooks (Claude, 26/12/2026)
 
-**Situação:** PR #20, a partir da `main` v0.43.0. Fase 1 de 3 pedida pelo fundador. Falta o teste no Mac,
-a revisão e a autorização. Não inclui os PRs #18 e #19: quem entrar depois resolve versão, documentos,
-`changelog.js`, `index.html` e `panels.js`.
+**Situação:** na `main` desde 26/12/2026, dentro da v0.47.0 (PR #21). Fase 1 de 3. Falta revisão e o teste
+completo no Mac.
 
 | Parte | O que faz | Arquivos |
 | --- | --- | --- |
@@ -164,7 +180,7 @@ a revisão e a autorização. Não inclui os PRs #18 e #19: quem entrar depois r
 
 ## v0.45.0: Editor de vídeo (Claude, 25/12/2026)
 
-**Situação:** em teste no PR #19, a partir da `main` v0.43.0. Não está na `main` e não inclui o PR #18.
+**Situação:** na `main` desde 26/12/2026, dentro da v0.47.0 (PR #21). Não inclui o PR #18.
 
 Lógica, arquivos, licenças e medições: `video/README.md`. A tela é `renderer/video-editor.js`.
 

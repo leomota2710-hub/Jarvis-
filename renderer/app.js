@@ -4545,7 +4545,50 @@ async function nextInQueue(){
  // One that no longer fits waits for him, instead of a question out of nowhere.
  if(next&&next.budget<=c.left)await startQueued(next.id);
 }
+// ---- The video line runs by itself, step after step, until his one review ----
+const lineMoving=new Set(),lineStop={},lineOk=new Set();
+// The step passed its check: the store lets the video go on, or keeps it for him.
+async function passStep(m){
+ if(!m?.line||m.status==='cancelled')return null;
+ lineMoving.add(m.line.id);
+ const r=await mnemonicCall('core-line-advance',{id:m.line.id});
+ if(!r.ok)lineMoving.delete(m.line.id);
+ return r.ok?r.line:null;
+}
+// Inside the monthly ceiling, or on the one approval he gave for this whole video.
+async function nextStep(line,model){
+ delete lineStop[line.id];let error='internal';
+ try{
+  const c=await mnemonicCall('company-get'),to=JarvisLine.owner(line,line.at),use=JarvisLine.modelFor(line.at,model);
+  if(!c.ok)error='unavailable';
+  else if(c.settings.paused)error='paused';
+  else if(!(c.settings.ceiling>0)&&!lineOk.has(line.id))error='approval';
+  else{
+   const budget=JarvisCommander.defaultBudget(use,to,c.left);
+   if(!budget||c.left!==null&&budget>c.left)error='ceiling';
+   else{const r=await startLine({line:line.id,model:use,budget,confirmed:!(c.settings.ceiling>0)});if(r.ok)return true;error=r.error;}
+  }
+ }catch(err){console.error('The next step did not start:',err);}
+ finally{lineMoving.delete(line.id);}
+ lineStop[line.id]=JarvisHQ.errorText(error,line.lang);return false;
+}
+// What the line wants from him, in words: for the notice, the chat and the Mac.
+function lineNews(line,missions,stepwise){
+ if(!line||lineMoving.has(line.id))return null;
+ const need=JarvisLine.needs(line,missions,stepwise);if(!need)return null;
+ const pt=line.lang==='pt',m=JarvisLine.lastOf(line.steps[line.at],missions),who=JarvisCompany.label(JarvisLine.owner(line,line.at),companyAgents,line.lang),t=m?.tasks[0];
+ const why=need==='problem'?t?.problem||t?.feedback||(m.error?JarvisHQ.errorText(m.error,line.lang):pt?'O JARVIS não conseguiu conferir esta etapa.':'JARVIS could not check this step.')
+  :need==='failed'?JarvisHQ.errorText(m.error,line.lang)+(m.errorDetail?' ('+m.errorDetail+')':''):need==='stopped'?lineStop[line.id]||(pt?'Falta só continuar.':'It only needs to go on.'):'';
+ const title=need==='review'?(pt?'Seu vídeo está pronto para revisar':'Your video is ready to review'):need==='decide'?who+(pt?' terminou: falta a sua aprovação':' finished: it needs your approval'):need==='problem'?(pt?'O vídeo parou: '+who+' precisa de você':'The video stopped: '+who+' needs you'):(pt?'O vídeo parou em '+who:'The video stopped at '+who);
+ const cost=line.steps.reduce((n,s)=>n+JarvisLine.costOf(s,missions).spent,0);
+ return {id:line.id,need,title,why,idea:line.idea,cost,button:['failed','stopped'].includes(need)?(pt?'Abrir o vídeo':'Open the video'):(pt?'Ler e decidir':'Read and decide')};
+}
+async function announceStep(m){
+ const r=m.line?await mnemonicCall('core-list'):null;
+ announceMission(m,r?.ok?lineNews(r.lines.find(x=>x.id===m.line.id),r.missions,r.stepwise):null);
+}
 async function launchMission(mission,card){
+ let ended=null;
  const abort=missionAbort=new AbortController(),lang=mission.lang,key=JarvisBrain.normalizeKeys(settings.keys).keys.anthropic;
  let working='',saved=false;
  const mark=m=>{
@@ -4568,43 +4611,57 @@ async function launchMission(mission,card){
    search:async query=>{const r=await window.jarvisAPI.researchFetch({query});return r&&r.ok?r.sources.map(s=>({title:JarvisBrain.redactSecrets(s.title||''),url:JarvisBrain.redactSecrets(s.url||''),text:JarvisBrain.redactSecrets(s.text||'')})):[];}
   });
   if(!saved)await mnemonicCall('core-mission-close',{id:mission.id,runToken:mission.runToken});
-  announceMission(m);
+  ended=m;
  }catch(err){
   console.error('Mission did not finish:',err);mark({status:'failed',tasks:[]});
   const closed=await mnemonicCall('core-mission-close',{id:mission.id,runToken:mission.runToken});
-  announceMission(closed.ok?closed.mission:{...mission,status:'failed',error:'internal',report:''});
+  ended=closed.ok?closed.mission:{...mission,status:'failed',error:'internal',report:''};
  }
- finally{if(missionAbort===abort)missionAbort=null;void nextInQueue();void refreshDock();}
+ finally{if(missionAbort===abort)missionAbort=null;}
+ const line=await passStep(ended);
+ if(!line)void announceStep(ended);
+ // An order that was already waiting goes first.
+ await nextInQueue();
+ if(line){if(await nextStep(line,ended.model))seeMission(ended);else void announceStep(ended);}
+ void refreshDock();hqView?.refresh();
 }
 // ---- The notice of a mission, on every screen until he opens the result ----
 const unseenMission=m=>!!m.finished&&m.status!=='cancelled'&&Date.now()-Date.parse(m.finished)<7*86400000&&!store.get('missionsSeen',[]).includes(m.id);
 function seeMission(m){if(unseenMission(m))store.set('missionsSeen',[...store.get('missionsSeen',[]),m.id].slice(-200));void refreshDock();}
-const openMission=m=>runAgents(m.lang,{quiet:true,panel:true,tab:m.line?'line':'missions',mission:m.line?m.line.id:m.id});
+const openMission=m=>m.line&&hqView?.openLine(m.line.id)?undefined:runAgents(m.lang,{quiet:true,panel:true,tab:m.line?'line':'missions',mission:m.line?m.line.id:m.id});
 const openDeliveries=lang=>runAgents(lang,{quiet:true,panel:true,tab:'missions'});
 const dockLater=new Set();let dockGen=0;
 async function refreshDock(){
  const gen=++dockGen,r=coreAllowed()?await mnemonicCall('core-list'):{ok:false};if(gen!==dockGen)return;
  const dock=$('#missionDock');
- const list=r.ok?r.missions:[],fresh=list.filter(unseenMission),ready=fresh.find(m=>!dockLater.has(m.id)),live=list.find(m=>m.status==='running'),wait=list.filter(m=>m.status==='queued');
+ const list=r.ok?r.missions:[],fresh=list.filter(m=>unseenMission(m)&&!(m.line&&lineMoving.has(m.line.id))),ready=fresh.find(m=>!dockLater.has(m.id)),live=list.find(m=>m.status==='running'),wait=list.filter(m=>m.status==='queued');
  const nav=document.querySelector('.navItem[data-nav="deliveries"]');let badge=nav.querySelector('.navBadge');
  if(!fresh.length)badge?.remove();else{if(!badge){badge=hudEl('b','navBadge');nav.append(badge);}badge.textContent=fresh.length;badge.setAttribute('aria-label',fresh.length+(lastLang==='pt'?' resultados novos':' new results'));}
- const m=ready||live||wait.at(-1);dock.hidden=!m;dock.className=ready?'ready':'';if(!m){dock.replaceChildren();return;}
+ const m=ready||live||wait.at(-1),video=m?.line&&r.lines.find(x=>x.id===m.line.id),news=ready&&video?lineNews(video,list,r.stepwise):null;dock.hidden=!m;dock.className=ready?'ready':'';if(!m){dock.replaceChildren();return;}
  const pt=(ready||live?m.lang:lastLang)==='pt',who=orderedTo(m,pt?'pt':'en'),text=hudEl('div','dockText'),button=(label,fn,main)=>{const b=hudEl('button','hqBtn'+(main?' main':''),label);b.type='button';b.onclick=fn;return b;};
  const now=live&&live.tasks.find(t=>t.status==='running');
- const title=ready?who+': '+(m.status==='question'?(pt?'precisa da sua resposta':'needs your answer'):m.report?(pt?'resultado pronto':'result ready'):(pt?'não concluiu':'did not finish'))
-  :live?(now?now.agent.name:who)+(pt?' trabalhando':' working')+(live.tasks.length>1?' · '+live.tasks.filter(t=>t.finished).length+(pt?' de ':' of ')+live.tasks.length:''):wait.length+(pt?' na fila':' queued');
- text.append(hudEl('strong','',title),hudEl('span','',ready&&m.error&&!m.report?JarvisHQ.errorText(m.error,m.lang):m.goal));dock.replaceChildren(text);
- if(ready){dock.append(button(m.report?(pt?'Abrir resultado':'Open result'):(pt?'Ver':'View'),()=>openMission(m),true),button(pt?'Depois':'Later',()=>{dockLater.add(m.id);void refreshDock();}));}
+ const title=news?news.title:ready?who+': '+(m.status==='question'?(pt?'precisa da sua resposta':'needs your answer'):m.report?(pt?'resultado pronto':'result ready'):(pt?'não concluiu':'did not finish'))
+  :live?(now?now.agent.name:who)+(pt?' trabalhando':' working')+(video?(pt?' · etapa ':' · step ')+(live.line.step+1)+(pt?' de ':' of ')+JarvisLine.STEPS.length:'')+(live.tasks.length>1?' · '+live.tasks.filter(t=>t.finished).length+(pt?' de ':' of ')+live.tasks.length:''):wait.length+(pt?' na fila':' queued');
+ text.append(hudEl('strong','',title),hudEl('span','',news?[news.why,news.idea].filter(Boolean).join(' · '):video?video.idea:ready&&m.error&&!m.report?JarvisHQ.errorText(m.error,m.lang):m.goal));dock.replaceChildren(text);
+ if(ready){dock.append(button(news?news.button:m.report?(pt?'Abrir resultado':'Open result'):(pt?'Ver':'View'),()=>openMission(m),true),button(pt?'Depois':'Later',()=>{dockLater.add(m.id);void refreshDock();}));}
  else if(live)dock.append(button(pt?'Acompanhar':'Follow',()=>openMission(m)));
  else dock.append(button(pt?'Começar':'Start',()=>void startQueued(m.id).then(refreshDock)));
 }
-function announceMission(m){
+function announceMission(m,news){
  if(m.status==='cancelled')return;
- if(JarvisLockIn.hold('agents',orderedTo(m,m.lang)+': '+m.goal,()=>announceMission(m)))return;
- if(!document.hasFocus())window.jarvisAPI?.notify?.(orderedTo(m,m.lang)+': '+(m.report?(m.lang==='pt'?'resultado pronto.':'result ready.'):(m.lang==='pt'?'precisa de você.':'needs you.')))?.catch(()=>{});
- if(!showcaseState.active)tellMission(m);
+ if(JarvisLockIn.hold('agents',news?news.title:orderedTo(m,m.lang)+': '+m.goal,()=>announceMission(m,news)))return;
+ if(!document.hasFocus())window.jarvisAPI?.notify?.(news?news.title+'.':orderedTo(m,m.lang)+': '+(m.report?(m.lang==='pt'?'resultado pronto.':'result ready.'):(m.lang==='pt'?'precisa de você.':'needs you.')))?.catch(()=>{});
+ if(!showcaseState.active)news?tellVideo(m,news):tellMission(m);
 }
 const orderedTo=(m,lang)=>JarvisCompany.label(m.to,companyAgents,lang);
+function tellVideo(m,news){
+ const pt=m.lang==='pt',said='**'+news.title+'** · '+JarvisIntelligence.formatCost(news.cost)+'\n\n'+[news.idea,news.why,news.need==='review'?(pt?'Pesquisa, roteiro, plano de edição e pacote estão juntos em uma tela só. Nada foi publicado.':'Research, script, edit plan and package are together on one screen. Nothing was published.'):''].filter(Boolean).join('\n\n');
+ hqView?.note(news.title+'.');
+ addMsg('assistant',said);
+ const go=hudEl('div','orderChoices'),b=hudEl('button','hqBtn main',news.button);b.type='button';b.onclick=()=>void openMission(m);go.append(b);$('#messages').append(go);
+ $('#messages').scrollTop=$('#messages').scrollHeight;
+ remember('assistant',said);
+}
 // The delivery comes back to the chat, where the order was given.
 function tellMission(m){
  if(m.status==='cancelled')return;
@@ -4621,12 +4678,12 @@ function tellMission(m){
   remember('assistant',who+': '+m.objection);return;
  }
  const text=m.report||m.tasks.filter(t=>t.result).at(-1)?.result||'',short=text.length>3500?text.slice(0,3500).replace(/\s+\S*$/,'')+'…':text;
- const head='**'+who+'** · '+(m.status==='done'?(pt?'pronto':'done'):m.status==='partial'?(pt?'pronto, com ressalvas':'done, with reservations'):(pt?'não consegui concluir':'could not finish'))+' · '+cost+(m.line&&m.report?'\n\n'+(pt?'Etapa ':'Step ')+(m.line.step+1)+(pt?' de ':' of ')+JarvisLine.STEPS.length+(pt?' do vídeo. A próxima só começa com a sua aprovação.':' of the video. The next one only starts with your approval.'):'');
+ const head='**'+who+'** · '+(m.status==='done'?(pt?'pronto':'done'):m.status==='partial'?(pt?'pronto, com ressalvas':'done, with reservations'):(pt?'não consegui concluir':'could not finish'))+' · '+cost;
  const why=m.error?JarvisHQ.errorText(m.error,m.lang)+(m.errorDetail?' ('+m.errorDetail+')':''):'';
  hqView?.note(who+(m.report?(pt?': entrega pronta, no chat e em Entregas.':': delivered, in the chat and under Deliveries.'):(pt?': não consegui concluir.':': could not finish.')));
  const before=$('#messages').children.length;
  addMsg('assistant',head+(why?'\n\n'+why:'')+(short?'\n\n'+short:''));
- const go=hudEl('div','orderChoices'),full=hudEl('button','hqBtn main',m.line?(pt?'Ler e decidir':'Read and decide'):m.report?(pt?'Abrir a entrega completa':'Open the full delivery'):(pt?'Ver a missão':'View the mission'));full.type='button';full.onclick=()=>void openMission(m);go.append(full);$('#messages').append(go);
+ const go=hudEl('div','orderChoices'),full=hudEl('button','hqBtn main',m.report?(pt?'Abrir a entrega completa':'Open the full delivery'):(pt?'Ver a missão':'View the mission'));full.type='button';full.onclick=()=>void openMission(m);go.append(full);$('#messages').append(go);
  $('#messages').children[before]?.scrollIntoView({block:'start'}); // a long delivery is read from its first line
  // Health and money stay out of the chat history, which goes to whichever brain he chats with.
  const guarded=['performance','business'].some(id=>m.to==='team:'+id||m.teams.some(t=>t.id===id)||m.tasks.some(t=>JarvisCompany.teamOf(t.agent)?.id===id));
@@ -4717,14 +4774,14 @@ async function beginLine(o,lang,c){
  const r=await startLine({line:made.line.id,model,budget});
  if(!r.ok){await show();return {ok:false,line:r.missing||JarvisHQ.errorText(r.error,lang)};}
  const who=JarvisCompany.label(source,companyAgents,lang);
- return {ok:true,line:pt?'Vídeo na linha'+sir+'. '+who+' começa, e eu volto para a sua aprovação antes do roteiro.':'The video is in the line'+sir+'. '+who+' goes first, and I come back for your approval before the script.'};
+ return {ok:true,line:pt?'Vídeo na linha'+sir+'. '+who+' começa, os outros seguem sozinhos e eu volto com tudo pronto para uma revisão só.':'The video is in the line'+sir+'. '+who+' goes first, the others follow by themselves, and I come back with all of it for one review.'};
 }
 function mountCompany(body,lang,opts){
  if(!coreAllowed())return null;
  const section=hudEl('section','hq');body.append(section);
  return hqView=JarvisHQ.mount(section,{
   lang:lang==='pt'?'pt':'en',order:opts&&opts.order,tab:opts&&opts.tab,mission:opts&&opts.mission,unseen:unseenMission,onOpen:seeMission,ready:claudeReady,model:missionModel,ceo:JarvisUser.name(),
-  give:giveOrder,startLine,editVideo:window.JarvisVideo?.open&&window.jarvisAPI?.video?text=>void JarvisVideo.open(text):null,startQueued,stop:()=>void stopAgents(),
+  give:giveOrder,startLine,moving:id=>lineMoving.has(id),lineStop:id=>lineStop[id]||'',approveLine:id=>lineOk.add(id),editVideo:window.JarvisVideo?.open&&window.jarvisAPI?.video?text=>void JarvisVideo.open(text):null,startQueued,stop:()=>void stopAgents(),
   pickVideo,
   call:async(action,payload)=>{
    if(!coreAllowed()||(!/^(core-list|core-figures|company-get)$/.test(action)&&!coreWritable()))return {ok:false};
@@ -6021,7 +6078,7 @@ const runVoiceTool = JarvisVoiceTools.createDispatcher({
     return voiceOnce(intent.type, 'tool', () => runIntent(Object.assign(intent, { via: 'brain' }), { quiet: true }));
   }
 });
-void refreshDock(); // results that arrived while he was away
+void mnemonicCall('core-recover').then(refreshDock); // results that arrived while he was away
 (function railCardClicks() {
   const routes = [
     ['weatherCard', 'Open the full weather forecast', () => renderWeatherPanel()],

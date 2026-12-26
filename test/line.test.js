@@ -10,16 +10,16 @@ function open(fn) {
 const text = t => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: typeof t === 'string' ? t : JSON.stringify(t) }] });
 // Runs the current step with the real commander and a simulated Claude.
 async function work(c, line, says, extra = {}) {
-  const made = c('core-mission-create', { line, model: SONNET, budget: 0.5, auto: true, ...extra });
+  const made = c('core-mission-create', { line, model: SONNET, budget: 0.5, auto: true, ...extra, verdict: undefined });
   if (!made.ok) return made;
   const seen = [];
   const m = await C.run({ mission: made.mission, agents: Core.DEFAULTS, card: { enabled: false }, wait: async () => {}, previous: 'WORK OF ANOTHER VIDEO', search: async () => [],
-    save: async x => c('core-mission-save', { mission: JSON.parse(JSON.stringify(x)) }), request: async b => { seen.push(b); return { data: text(b.output_config.format ? { approved: true, feedback: 'Good.' } : says), costUsd: 0.01 }; } });
+    save: async x => c('core-mission-save', { mission: JSON.parse(JSON.stringify(x)) }), request: async b => { seen.push(b); return { data: text(b.output_config.format ? extra.verdict || { approved: true, feedback: 'Good.', problem: '' } : says), costUsd: 0.01 }; } });
   return { ok: true, m, prompt: seen[0].messages[0].content, review: seen[1].messages[0].content };
 }
 const get = c => c('core-list').lines[0];
 
-test('four steps, a gate after each one, and approved work goes on by itself', () => open(async c => {
+test('step by step: a gate after each one, and approved work goes on by itself', () => open(async c => {
   c('company-settings', { ceiling: 100 });
   const { line } = c('core-line-create', { idea: 'Por que a disciplina vence', source: 'scout', lang: 'pt' }), decide = (step, m, p) => c('core-line-decide', { id: line.id, step, missionId: m.id, ...p });
   let r = await work(c, line.id, 'RESEARCH'); assert.equal(r.m.tasks[0].agent.id, 'scout'); assert.match(r.m.goal, /Por que a disciplina vence/); assert.doesNotMatch(r.prompt, /ANOTHER VIDEO/);
@@ -100,4 +100,31 @@ test('figures count only what was saved, and survive a deletion without the text
 test('deleted text is gone from the figures table', () => open((c, db) => {
   c('company-settings', { ceiling: 100 }); const m = c('core-mission-create', { goal: 'Pesquise o SEGREDO', to: 'scout', lang: 'pt', model: SONNET, budget: 0.5, auto: true }).mission;
   c('core-mission-close', { id: m.id, runToken: m.runToken }); c('core-mission-remove', { id: m.id }); const out = JSON.stringify(db.exportData().tables); assert.doesNotMatch(out, /SEGREDO/); assert.match(out, /core_figures/);
+}));
+test('a reloaded window leaves no step running for ever', () => open(async c => {
+  c('company-settings', { ceiling: 100 }); const { line } = c('core-line-create', { idea: 'Uma ideia qualquer', source: 'scout', lang: 'pt' });
+  const { mission } = c('core-mission-create', { line: line.id, model: SONNET, budget: 0.5, auto: true }); c('core-mission-save', { mission: { ...mission, inFlight: 0.1 } });
+  assert.equal(c('core-recover').ok, true); const m = c('core-list').missions[0]; assert.deepEqual([m.status, m.error, m.held], ['interrupted', 'interrupted', 0.1]);
+  assert.equal(L.stateOf(get(c), 0, [m]), 'failed'); assert.equal(c('core-mission-create', { line: line.id, model: SONNET, budget: 0.5, auto: true }).mission.status, 'running');
+}));
+test('the video goes on by itself, and his one approval at the end counts for all of it', () => open(async c => {
+  c('company-settings', { ceiling: 100 }); const { line } = c('core-line-create', { idea: 'Por que a disciplina vence', source: 'scout', lang: 'pt' }), go = () => c('core-line-advance', { id: line.id }), list = () => c('core-list');
+  assert.equal(go().error, 'state', 'nothing to pass yet');
+  for (const says of ['RESEARCH', 'SCRIPT ONE', 'EDIT PLAN']) { await work(c, line.id, says); assert.equal(L.needs(get(c), list().missions, false), 'stopped'); assert.equal(go().ok, true); assert.equal(go().error, 'state'); }
+  await work(c, line.id, 'PACKAGE'); assert.equal(L.needs(get(c), list().missions, false), 'review'); assert.equal(go().error, 'state', 'the end is his');
+  assert.equal(c('core-figures', { since: '' }).accepted, 0, 'nothing is his approval before he gives it');
+  const id = n => get(c).steps[n].missions.at(-1), decide = (step, p) => c('core-line-decide', { id: line.id, step, missionId: id(step), ...p });
+  assert.equal(decide(1, { accept: true }).error, 'state'); assert.equal(decide(1, { accept: true, text: 'SCRIPT BY HAND' }).ok, true); assert.deepEqual([get(c).at, get(c).steps[1].approved.text, get(c).steps[2].approved.text], [3, 'SCRIPT BY HAND', 'EDIT PLAN']);
+  assert.equal(decide(3, { accept: true }).ok, true); assert.equal(L.finished(get(c)), true); assert.equal(c('core-figures', { since: '' }).accepted, 4); assert.ok(get(c).steps.every(s => !s.approved.auto));
+}));
+test('it stops before the end only for a real problem, or when he asks to see every step', () => open(async c => {
+  c('company-settings', { ceiling: 100 }); const { line } = c('core-line-create', { idea: 'Uma citação de Sêneca', source: 'scout', lang: 'pt' }), go = () => c('core-line-advance', { id: line.id }), need = () => { const r = c('core-list'); return L.needs(get(c), r.missions, r.stepwise); };
+  let r = await work(c, line.id, 'QUOTE', { verdict: { approved: true, feedback: 'Fine.', problem: 'The quotation has no work.' } });
+  assert.deepEqual([r.m.status, r.m.tasks[0].problem, need(), go().error], ['partial', 'The quotation has no work.', 'problem', 'state']);
+  c('core-line-decide', { id: line.id, step: 0, missionId: r.m.id, accept: false, note: 'sem citação' }); assert.equal(need(), 'stopped');
+  r = await work(c, line.id, 'NO QUOTE', { verdict: { approved: false, feedback: 'A little long.', problem: '' } }); assert.deepEqual([r.m.status, need()], ['partial', 'stopped']);
+  c('company-settings', { stepwise: true }); assert.deepEqual([need(), go().error], ['decide', 'state']); c('company-settings', { stepwise: false }); assert.equal(go().ok, true);
+  // Deliveries from before this version say nothing about a problem: he reads them.
+  assert.equal(L.needs({ at: 0, steps: L.STEPS.map(() => ({ missions: ['a'], past: [] })) }, [{ id: 'a', status: 'partial', report: 'x', error: '', tasks: [{ status: 'rejected' }] }], false), 'problem');
+  const made = c('core-mission-create', { line: line.id, model: SONNET, budget: 0.5, auto: true }).mission; c('core-mission-close', { id: made.id, runToken: made.runToken }); assert.deepEqual([need(), go().error], ['failed', 'state']);
 }));

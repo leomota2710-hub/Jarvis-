@@ -21,11 +21,14 @@ function createAgentCore(db,cleanText,company){
  const holdMission=m=>{const held=money(m.inFlight)?m.inFlight:0;company.spend(held);m.held=(m.held||0)+held;m.inFlight=0;};
  const holdJob=j=>{if(money(j.reserve)){company.spend(j.reserve);j.cost=null;j.unconfirmedCost=j.reserve;}delete j.reserve;};
  // A prior running state cannot imply a live worker after restart.
- for(const j of jobs())if(j.status==='running')atomic(()=>{holdJob(j);j.status='interrupted';j.finished=now();j.error='interrupted';delete j.runToken;put('core_jobs',j);});
- for(const m of missions())if(m.status==='running')atomic(()=>{holdMission(m);put('core_missions',closeMission(m));});
+ const recover=()=>{for(const j of jobs())if(j.status==='running')atomic(()=>{holdJob(j);j.status='interrupted';j.finished=now();j.error='interrupted';delete j.runToken;put('core_jobs',j);});
+ for(const m of missions())if(m.status==='running')atomic(()=>{holdMission(m);put('core_missions',closeMission(m));});};
+ recover();
  const publicJob=j=>{const {runToken,...safe}=j;return safe;};
  function dispatch(action,p={}){
-  if(action==='core-list')return {ok:true,agents:agents(),jobs:jobs().map(publicJob),missions:missions().map(publicJob),lines:lines()};
+  if(action==='core-list')return {ok:true,agents:agents(),jobs:jobs().map(publicJob),missions:missions().map(publicJob),lines:lines(),stepwise:company.stepwise()};
+  // The window that did the work was reloaded: nobody is left to finish it.
+  if(action==='core-recover'){recover();return {ok:true};}
   if(action==='core-figures'){
    if(typeof (p?.since??'')!=='string')return fail('invalid');
    return {ok:true,...Figures.summary([...missions().map(Figures.ofMission),...jobs().map(Figures.ofJob),...read('core_figures')],p?.since||'')};
@@ -40,14 +43,20 @@ function createAgentCore(db,cleanText,company){
   if(action==='core-line-decide'){
    const line=lines().find(x=>x.id===p?.id);if(!line)return fail('not-found');
    const r=Line.decide(line,missions(),p,now());if(r.error)return fail(r.error);
-   return atomic(()=>{put('core_lines',line);put('core_missions',{...r.mission,verdict:r.verdict});return {ok:true,line};});
+   return atomic(()=>{put('core_lines',line);for(const m of r.judged)put('core_missions',{...m,verdict:r.verdict});return {ok:true,line};});
+  }
+  // The step passed JARVIS's check, and he did not ask to see every one.
+  if(action==='core-line-advance'){
+   const line=lines().find(x=>x.id===p?.id);if(!line)return fail('not-found');
+   if(company.stepwise()||!Line.advance(line,missions(),now()))return fail('state');
+   put('core_lines',line);return {ok:true,line};
   }
   if(action==='core-line-remove'){
    const line=lines().find(x=>x.id===p?.id);if(!line)return fail('not-found');
    if(missions().some(m=>line.steps.some(s=>s.missions.includes(m.id))&&['queued','running'].includes(m.status)))return fail('referenced-or-running');
    db.prepare('DELETE FROM core_lines WHERE id=?').run(line.id);return {ok:true};
   }
-  // His own verdict on a delivery. In the line, the gate gives it.
+  // His own verdict on a delivery. In the line, his approval of the video gives it.
   if(action==='core-mission-verdict'){
    const m=missions().find(m=>m.id===p?.id);
    if(!m||!m.finished||!m.report||typeof p.accept!=='boolean'||lineOf(m.id))return fail('state');
@@ -75,7 +84,7 @@ function createAgentCore(db,cleanText,company){
    put('core_jobs',j);return {ok:true,job:j};
   }
   if(action==='core-mission-create'){
-   // A step of the line gets its order from the store, so nothing starts before its gate.
+   // A step of the line gets its order from the store, so nothing starts before the one it is built on.
    const line=p?.line?lines().find(x=>x.id===p.line):null;let step=null;
    if(p?.line){
     if(!line||Line.finished(line)||!Line.canStart(Line.stateOf(line,line.at,missions())))return fail('state');

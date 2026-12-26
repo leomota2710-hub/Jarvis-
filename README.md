@@ -3,7 +3,8 @@
 ## v0.47.0 — Video line and real figures
 
 One idea goes through reference, script, edit plan and publishing package. Each step is done by its own
-agent and waits for the owner's approval; the store enforces the gates. Figures counts missions, cost, time
+agent, by itself, inside the monthly ceiling. The owner approves once, at the end; it stops earlier only for a
+real problem. Figures counts missions, cost, time
 and verdicts from saved records only. Nothing is published, sent or sold.
 
 ## v0.46.0 — Business context and Argos

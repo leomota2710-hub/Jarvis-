@@ -2,12 +2,16 @@
 
 ## v0.47.0 — 26/12/2026
 
-Fora da `main`. Fase 2 do plano do fundador. Parte da v0.46.0 (PR #20) e inclui a v0.45.0 (PR #19).
+Na `main` desde 26/12/2026 pelo PR #21, com autorização do fundador. Fase 2 do plano dele. Inclui a
+v0.46.0 (PR #20) e a v0.45.0 (PR #19).
 
 - **Linha de vídeos:** uma ideia passa por referência (Scout ou Argos), roteiro (Roteirista), plano de
   edição (Editor) e pacote de publicação (Publisher). Cada etapa mostra dono, estado e custo.
-- **Portões:** a etapa seguinte só começa depois da aprovação do usuário. Ele pode aprovar, corrigir o texto
-  à mão, pedir mudança ou reabrir uma etapa. O texto aprovado segue sozinho. Nada é publicado.
+- **Uma aprovação só:** os agentes vão sozinhos até o fim, dentro do teto, e o usuário revisa tudo junto. Ele
+  pode aprovar, corrigir à mão ou devolver só uma parte. Nada é publicado.
+- **Para antes só por problema real:** etapa que falhou, teto sem espaço ou, por exemplo, citação sem autor e
+  obra. O vídeo diz sempre o que espera ou por que parou. Aprovar etapa por etapa é uma opção, desligada.
+- **Aviso visível** também na tela Video line, e o vídeo que precisa do usuário abre no topo.
 - **Pelo chat:** "Pipeline: a ideia". Com um link, quem começa é o Argos.
 - **Editor de vídeo:** o roteiro aprovado abre direto na mesa dele, com um botão.
 - **Números:** missões, conclusão, custo, tempo e entregas aceitas ou rejeitadas, por agente e por equipe,
@@ -18,7 +22,7 @@ Fora da `main`. Fase 2 do plano do fundador. Parte da v0.46.0 (PR #20) e inclui 
 
 ## v0.46.0 — 26/12/2026
 
-No PR #20, ainda fora da `main`. Fase 1 do plano do fundador para o contexto do negócio e o conteúdo.
+Na `main` dentro da v0.47.0 (PR #21). Fase 1 do plano do fundador para o contexto do negócio e o conteúdo.
 
 - **Seu negócio na Ficha:** oferta, cliente, preço, voz da marca, ferramentas e projetos, guardados só no
   Mac. Cada campo mostra quem o lê. O preço só vai para Negócios, em ordem direta a essa equipe.
@@ -37,7 +41,7 @@ No PR #20, ainda fora da `main`. Fase 1 do plano do fundador para o contexto do 
 
 ## v0.45.0 — 25/12/2026
 
-Em teste, PR #19, a partir da v0.43.0. Não inclui o novo visual (v0.44.x, PR #18).
+Na `main` dentro da v0.47.0 (PR #21). Não inclui o novo visual (v0.44.x, PR #18).
 
 - **Editor de vídeo:** no menu, ou por "edita meu vídeo", "Editor: edite o vídeo que gravei" e por voz.
   Recebe a gravação do celular e o roteiro pronto e entrega um vídeo vertical de 1080x1920.

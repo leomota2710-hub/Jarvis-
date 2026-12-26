@@ -5,7 +5,7 @@
 const crypto = require('node:crypto'), fs = require('node:fs');
 const Brain = require('./renderer/brain'), Company = require('./renderer/company'), I = require('./renderer/intelligence');
 const { dayKey } = require('./memory-backup');
-const START = { enabled: false, projects: true, ceiling: 0, dailyCeiling: 0, paused: false, manual: '' };
+const START = { enabled: false, projects: true, ceiling: 0, dailyCeiling: 0, paused: false, stepwise: false, manual: '' };
 function createCompany(db, cleanText, sources, now = () => new Date()) {
   db.exec('CREATE TABLE IF NOT EXISTS company_items(id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS company_settings(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL); ' +
     'CREATE TABLE IF NOT EXISTS company_spend(month TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_day_spend(day TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_imports(hash TEXT PRIMARY KEY, imported TEXT NOT NULL)');
@@ -33,6 +33,8 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     return limits.length ? Math.min(...limits) : null;
   };
   const paused = () => settings().paused === true;
+  // Off: the video line runs to the end and he approves once.
+  const stepwise = () => settings().stepwise === true;
   // His monthly ceiling is his standing approval for the AI use that fits in it:
   // agents, chat, research and voice all count toward it.
   const auto = () => settings().ceiling > 0;
@@ -118,7 +120,7 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     } catch (err) { db.exec('ROLLBACK'); throw err; }
     return { ok: true, added };
   }
-  return { importFile, spend, left, paused, auto, dispatch(action, p = {}) {
+  return { importFile, spend, left, paused, stepwise, auto, dispatch(action, p = {}) {
     if (action === 'company-get') {
       const s = settings(), usd = spent();
       return { ok: true, items: items(), settings: s, projects: sources.projects(), allowed: sources.allowed(), spent: usd, dailySpent: dailySpent(), ...Company.meter(s.ceiling, usd), left: left() };
@@ -131,7 +133,7 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     if (action === 'company-item-remove') return db.prepare('DELETE FROM company_items WHERE id=?').run(String(p?.id || '')).changes ? { ok: true } : fail('not-found');
     if (action === 'company-settings') {
       const s = settings(), next = { ...s };
-      for (const k of ['enabled', 'projects', 'paused']) if (p?.[k] !== undefined) { if (typeof p[k] !== 'boolean') return fail('invalid'); next[k] = p[k]; }
+      for (const k of ['enabled', 'projects', 'paused', 'stepwise']) if (p?.[k] !== undefined) { if (typeof p[k] !== 'boolean') return fail('invalid'); next[k] = p[k]; }
       for (const k of ['ceiling', 'dailyCeiling']) if (p?.[k] !== undefined) { if (!validCeiling(p[k])) return fail('invalid'); next[k] = p[k]; }
       if (p?.manual !== undefined) { const m = cleanManual(p.manual); if (m === null) return fail('invalid'); next.manual = m; }
       if (p?.business !== undefined) {

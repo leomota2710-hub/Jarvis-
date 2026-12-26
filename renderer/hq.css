@@ -147,6 +147,7 @@ body:not(.mini):not(.showcase) #centre:has(.hq){max-width:1240px}
 .hqLineVideo{display:grid;gap:10px;justify-items:start;width:100%}.hqLineVideo:empty{display:none}
 .v-line .hqStep{margin:18px 0}.v-line .hqStep[data-state=waiting]{opacity:.6}
 .v-line .hqStep .hqField{margin-top:10px;max-width:72ch}
+.v-line .hqWhy{color:var(--text);margin-top:4px}
 .hqPasted{white-space:pre-wrap;max-width:72ch}
 .hqPeriod{max-width:240px;margin:14px 0}
 .hqFigures{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px}
@@ -192,7 +193,7 @@ body:is([data-performance=eco],[data-effective-performance=eco]) .hq *,body:is([
 /* Notice of a mission, on every screen until he opens the result */
 #missionDock{position:relative;z-index:6;flex:none;align-self:stretch;box-sizing:border-box;display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:7px 8px 7px 16px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
 #missionDock.ready{padding:12px 12px 12px 18px;border-color:var(--accent)}
-#missionDock[hidden],body.mini #missionDock,body.showcase #missionDock,body:has(#panelView:not([hidden]) .hq) #missionDock:not(.ready),body:has(#panelView:not([hidden]) :is(.v-missions,.v-line)) #missionDock{display:none}
+#missionDock[hidden],body.mini #missionDock,body.showcase #missionDock,body:has(#panelView:not([hidden]) .hq) #missionDock:not(.ready),body:has(#panelView:not([hidden]) .v-missions) #missionDock{display:none}
 .dockText{min-width:0;flex:1;display:flex;flex-direction:column}
 .dockText strong{color:var(--accent);font-weight:600}
 #missionDock.ready .dockText strong{font-size:15px}
