@@ -1,5 +1,16 @@
 # Histórico de versões
 
+## v0.48.1 — 26/12/2026
+
+Na `main` pelo PR #23, com autorização do fundador. Só correções, da revisão do Claude sobre a v0.48.0. O visual não muda.
+
+- **Resposta invisível em cena:** com a voz desligada, a resposta escrita voltou a aparecer sobre as notícias e as
+  outras cenas. Na v0.48.0 ela só era escrita quando havia fala.
+- **Atalhos da direita:** "Agenda" e "Daily briefing" passavam da borda do cartão na janela de 1280 px.
+- **Constelação mais leve:** mesma imagem, com cerca de metade do trabalho de script por quadro. Se o Mac atrasar, ela
+  também reduz os detalhes finos, e não só a nitidez.
+- **Testes:** nomes de metas trocados por exemplos neutros.
+
 ## v0.48.0 — Neural Constellation (26/12/2026; PR #22, inclui PR #18)
 
 - Novo núcleo Neural Constellation: 28 centros, 1.568 pontos conectados e 650 partículas periféricas em perspectiva 3D, animação e pulsos reagindo ao estado existente; as formas de Terra e montanha foram preservadas. Não representa dados reais da memória. Contração orgânica de até 29% do raio pela intensidade da fala, pulso lento de 18–27% durante pensamento/trabalho e retorno ao repouso, usando o sinal disponível ou o ritmo estimado existente.

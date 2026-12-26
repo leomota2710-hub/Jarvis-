@@ -69,7 +69,7 @@
       }
       if (blend > .001) {
         neuralGraph = neuralGraph || N.createGraph();
-        N.draw(pen, neuralGraph, dust.state, { zoom, alpha: blend, share: q.share });
+        N.draw(pen, neuralGraph, dust.state, { zoom, alpha: blend, share: q.share * relief });
       }
     }
     if (figure && !showing() && figureCanvas.isConnected) { figureCanvas.remove(); document.body.classList.remove('figure'); }
@@ -83,7 +83,7 @@
     if (now - last >= 1000 / fps - 4) {
       const gap = last ? now - last : 0, dt = Math.min(.1, gap / 1000); last = now; clock += dt;
       try { paint(dt); } catch (err) { if (soft) throw err; processor(String(err && err.message || err)); }
-      // Where pictures keep coming late, fewer pixels are drawn before anything stutters.
+      // Where pictures keep coming late, fewer pixels and less fine detail are drawn before anything stutters.
       slowness = gap > 1900 / fps ? slowness + 1 : Math.max(0, slowness - .2); if (slowness > 25 && relief > .5) { relief -= .2; slowness = 0; }
     }
     frame = requestAnimationFrame(loop);

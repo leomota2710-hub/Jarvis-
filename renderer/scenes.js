@@ -23,6 +23,7 @@ window.JarvisScenes = (() => {
     openArticle: item => { void openArticle(item); },
     listen: r => { if (realtimeActive && realtimeClient) realtimeClient.sendText('Tell me about the news story on screen, from the summary and explanation you were given.'); else void speak(r.summary + ' ' + r.explanation, true); },
     interrupt: () => { if (realtimeActive && realtimeClient) realtimeClient.interrupt(); else { stopSpeaking(); setOrb('idle', 'Systems online'); } },
+    voiceless: () => !settings.speakReplies && !realtimeActive && !realtimeStarting && !voiceLoop.active && !classicStarting,
     back: () => { void (JarvisStage.canGoBack() ? go('back', {}, { by: 'scene' }) : go('news', {}, { by: 'scene' })); },
     close
   });

@@ -72,6 +72,7 @@
     let listening = null; // a scene that follows the words
     let moving = null;
     let lines = [], lineAt = 0, lineTimer = 0, spoken = '', speaking = false, whole = '';
+    let reading = false; // an answer that no voice will say: the caption paces itself
     const l = (pt, en) => lang === 'pt' ? pt : en;
     const button = (label, fn, cls) => { const b = el('button', cls || 'cinButton', label); b.type = 'button'; b.addEventListener('click', fn); return b; };
     const closeButton = () => { const b = button('✕', () => hooks.close(), 'cinClose'); b.title = l('Fechar (Esc)', 'Close (Esc)'); b.setAttribute('aria-label', b.title); return b; };
@@ -222,27 +223,30 @@
       if (scene === 'news') { const i = follow(text, items, script); if (i >= 0) setActive(i); }
     }
     function playLines(from) {
-      clearTimeout(lineTimer); lineAt = from; if (!speaking || root.hidden || !lines[lineAt]) return;
+      clearTimeout(lineTimer); lineAt = from; if (!(speaking || reading) || root.hidden || !lines[lineAt]) return;
       showLine(lines[lineAt]);
       if (lineAt + 1 < lines.length) lineTimer = setTimeout(() => playLines(lineAt + 1), Math.max(1400, lines[lineAt].length / 14.5 * 1000));
     }
-    function quiet() { clearTimeout(lineTimer); lines = []; lineAt = 0; spoken = ''; whole = ''; caption.textContent = ''; caption.classList.remove('user'); }
+    function quiet() { clearTimeout(lineTimer); reading = false; lines = []; lineAt = 0; spoken = ''; whole = ''; caption.textContent = ''; caption.classList.remove('user'); }
     function said(text) {
       if (root.hidden) return;
       caption.classList.remove('user');
       // The live voice sends its words as they grow; other voices send all at once.
       const growing = spoken && text.length > spoken.length && text.startsWith(spoken.slice(0, 40));
       spoken = text;
-      if (!speaking) { whole = text; lines = sentences(text); return; }
+      // With the voice off the caption is the only place of the scene that shows the answer.
+      reading = !speaking && !!hooks.voiceless?.();
+      if (!speaking && !reading) { whole = text; lines = sentences(text); return; }
       if (growing || text === whole) { clearTimeout(lineTimer); whole = ''; const parts = sentences(text); showLine(parts[parts.length - 1] || text); return; }
       whole = text; lines = sentences(text); playLines(0);
     }
-    function heard(text) { if (root.hidden) return; clearTimeout(lineTimer); lines = []; spoken = ''; whole = ''; caption.classList.add('user'); caption.textContent = hooks.safe(text).slice(0, 220); }
+    function heard(text) { if (root.hidden) return; clearTimeout(lineTimer); reading = false; lines = []; spoken = ''; whole = ''; caption.classList.add('user'); caption.textContent = hooks.safe(text).slice(0, 220); }
     function setState(name) {
       const was = speaking; speaking = name === 'speaking';
       root.dataset.state = name; state.textContent = ({ listening: l('Ouvindo', 'Listening'), thinking: l('Pensando', 'Thinking'), speaking: l('Falando', 'Speaking') })[name] || 'JARVIS';
       interrupt.disabled = !speaking || !hooks.interrupt;
       if (speaking && !was && lines.length) playLines(0); // start only when the voice engine enters speaking
+      if (speaking) reading = false;
       if (was && !speaking) { clearTimeout(lineTimer); lines = []; whole = ''; spoken = ''; }
     }
     setState('idle');

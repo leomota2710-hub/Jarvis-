@@ -88,3 +88,20 @@ test('scene transitions and interruption cannot leave an invisible or moving sce
   assert.equal(c.root.classList.contains('travelling'),false);
   assert.equal(c.root.hidden,false); assert.ok(stopped>0);
 });
+test('with the voice off, an answer is still written on the open scene', t => {
+  const old = {document:global.document, matchMedia:global.matchMedia, JarvisGlobe:global.JarvisGlobe};
+  t.after(() => Object.assign(global,old));
+  t.mock.timers.enable({apis:['setTimeout']});
+  global.document = {body:mockNode('body'),createElement:mockNode};
+  global.matchMedia = () => ({matches:false});
+  global.JarvisGlobe = {create:()=>({focus(){},stop(){}})};
+  let voiceless = true;
+  const c=C.create({safe:x=>x,imageAllowed:()=>false,performance:()=>'eco',close(){},voiceless:()=>voiceless});
+  c.news({items:[{title:'Japan raises interest rates this week',source:'Test'},{title:'Brazil launches a railway into the Amazon',source:'Test'}],lang:'en',age:()=>''});
+  const caption=c.root.children[3], answer='Japan raises interest rates this week. Brazil launches a railway into the Amazon.';
+  c.said(answer); assert.match(caption.textContent,/Japan/); assert.equal(c.active(),0);
+  t.mock.timers.tick(5000); assert.match(caption.textContent,/Brazil/); assert.equal(c.active(),1);
+  c.said(answer+' '); c.heard('stop'); t.mock.timers.tick(5000); assert.equal(caption.textContent,'stop','his own words end the caption');
+  voiceless = false; c.said('A late transcript.'); assert.equal(caption.textContent,'stop','with a voice, the caption waits for it');
+  assert.match(read('renderer/scenes.js'),/voiceless: \(\) => !settings\.speakReplies && !realtimeActive/);
+});

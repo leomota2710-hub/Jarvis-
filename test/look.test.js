@@ -32,9 +32,9 @@ test('goals and agents open when he asks to see them', () => {
   for (const t of ['pede pro Scout pesquisar metas', 'what are goals?', 'stop the agents', 'show me the news', 'para os agentes', 'cria uma meta nova', 'show agents of chaos trailer']) assert.equal(Life.asks(t), null, t);
 });
 test('the goal he hears named comes to the front', () => {
-  const names = ['First half marathon', 'Alpine expedition', 'First video online'];
-  assert.equal(Life.named('Your half marathon is on course.', names), 0); assert.equal(Life.named('The expedition still needs a guide', names), 1);
-  assert.equal(Life.named('Good evening, sir.', names), -1); assert.equal(Life.named('That comes first.', names), -1);
+  const names = ['Long garden wall', 'Desert expedition', 'Small wooden boat'];
+  assert.equal(Life.named('Your garden wall is on course.', names), 0); assert.equal(Life.named('The expedition still needs a guide', names), 1);
+  assert.equal(Life.named('Good evening, sir.', names), -1); assert.equal(Life.named('That comes later.', names), -1);
   assert.equal(Life.climbed({ status: 'active', milestones: [{ done: true }, { done: false }] }), .5);
   assert.equal(Life.climbed({ status: 'active', milestones: [] }), 0); assert.equal(Life.climbed({ status: 'completed', milestones: [] }), 1);
 });
