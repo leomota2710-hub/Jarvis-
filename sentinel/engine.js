@@ -5,7 +5,8 @@
 const {evaluate}=require('./rules');
 const MIN=60000,HOUR=3600000,TICK=MIN;
 // How often each outside source is asked, and for how long its last answer still counts.
-const REMOTE={google:{every:10*MIN,valid:24*HOUR},mail:{every:20*MIN,valid:2*HOUR},health:{every:3*HOUR,valid:24*HOUR},news:{every:HOUR,valid:6*HOUR}};
+const REMOTE={google:{every:10*MIN,again:MIN,valid:24*HOUR},mail:{every:20*MIN,valid:2*HOUR},health:{every:3*HOUR,valid:24*HOUR},news:{every:HOUR,valid:6*HOUR}};
+// `again`: an old calendar gives no notice, so a Mac that woke before its network asks soon.
 const REFUSED=['login','address','invalid','key']; // asking again would not help; he has to fix it
 const empty=()=>({asked:0,answer:null,error:null,off:false,pending:null});
 function createSentinel({store,local,remote,notify,busy,changed=()=>{},now=()=>Date.now(),deadlineMs=35000}){
@@ -33,7 +34,8 @@ function createSentinel({store,local,remote,notify,busy,changed=()=>{},now=()=>D
   const p=store.prefs();if(!p.enabled)return Promise.resolve();
   const due=Object.keys(REMOTE).filter(k=>{
    if(k==='news'&&!p.topics.length)return false;
-   return kept[k].pending||force||!kept[k].asked||now()-kept[k].asked>=(REFUSED.includes(kept[k].error)?12*HOUR:REMOTE[k].every);
+   const {pending,asked,error}=kept[k],{every,again=every}=REMOTE[k];
+   return pending||force||!asked||now()-asked>=(REFUSED.includes(error)?12*HOUR:['offline','timeout'].includes(error)?again:every);
   });
   if(!due.length)return Promise.resolve();
   // Each source owns its own in-flight operation and deadline. A hung Garmin

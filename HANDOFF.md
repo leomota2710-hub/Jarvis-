@@ -4,6 +4,11 @@ Só informações técnicas próprias para um repositório público. A entrega m
 
 ## Onde estamos (26/12/2026): comece por aqui
 
+**v0.49.5 — revisão independente da v0.49.4 pelo Claude (só correções; entra na `main` com a autorização do fundador).** Detalhes no CHANGELOG.
+- Conferido: nenhuma mudança na porta do Cortex, chaves, teto mensal ou autorizações; nenhum dado pessoal ou chave no código; Memória e Sentinel ocultos na gravação, no app real em Linux com dados inventados. O mapa novo da Memória é estático e pesa menos que o anterior. Não medido no Mac Intel.
+- **ChatGPT, para decidir (visual, não alterado):** (1) o cabeçalho do Sentinel é um `<header>` e herda o estilo do cabeçalho do app: título deslocado e subtítulo cortado; (2) a página do Atlas segue a ordem das categorias, então a primeira mostra uma só, fora do centro; (3) ao clicar num ponto, o texto da nota abre mais abaixo, fora da tela; (4) `mountMemory` em `renderer/observatory.js` ficou sem uso.
+- **Aberto:** sem rede por muito tempo, um compromisso já conhecido aparece na lista, mas não avisa. Sugestão do Claude: avisar e dizer de quando é a leitura.
+
 **v0.49.4 — Cortex Neural Atlas + Sentinel (PR #30).** Base real: v0.49.3 do Claude, commit `53c22ff`, preservada em `backup/v0.49.3-before-atlas-20261226`. A main do Claude avançou durante a integração; os 28 arquivos de código do PR #29 foram conferidos byte a byte e as três diferenças de documentação preservadas. Não houve descarte de trabalho do Claude nem alterações no acesso/autorizações do Cortex. PR #24 permanece como referência visual isolada, sem dados de exemplo no app.
 - A tela Memória exibe notas reais do cofre pessoal com atlas estático, até 60 pontos/página, busca, categorias, referências explícitas e navegação. O cofre técnico exibe somente os indicadores já retornados pelo status do Cortex. Revisão semanal e alteração de acessos não estão implementadas.
 - Sentinel exibe sinais reais classificados por prioridade, motivo, ação local, estado e parcialidade das fontes. Não cria regras novas de autonomia. Agenda e briefing distinguem leitura parcial, desconectada, antiga e falha de consulta.

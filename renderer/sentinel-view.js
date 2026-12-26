@@ -37,6 +37,7 @@
     const button=(text,run,cls='dashButton')=>{const b=e('button',cls,text);b.type='button';b.addEventListener('click',run);return b;};
     const date=at=>Number.isFinite(at)?new Intl.DateTimeFormat(i?'en-GB':'pt-BR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(at):'';
     const name=k=>NAMES[k]?.[i]||opts.safe(k),kind=k=>KINDS[k]?.[i]||opts.safe(k);
+    const wasOpen=body.querySelector?.('.csSentinel details')?.open; // it is painted again every minute
     body.replaceChildren();
     const root=e('section','csSentinel'),head=e('header','csSentinelHead'),title=e('div');
     title.append(e('h2','', 'Sentinel'),e('p','',l('Prioridades e sinais · regras locais','Priorities and signals · local rules')));
@@ -64,7 +65,7 @@
       }c.append(row);return c;
     };
     if(open.length)open.forEach(s=>feed.append(card(s)));else feed.append(e('p','dashEmpty',l('Nada precisa de você no que consegui ler.','Nothing needs you in what I could read.')));
-    if(gone.length){const d=e('details','dashCard dashDetails');d.append(e('summary','',l('Dispensados','Dismissed')+' · '+gone.length));gone.forEach(s=>d.append(card(s)));feed.append(d);}
+    if(gone.length){const d=e('details','dashCard dashDetails');d.open=!!wasOpen;d.append(e('summary','',l('Dispensados','Dismissed')+' · '+gone.length));gone.forEach(s=>d.append(card(s)));feed.append(d);}
     src.append(e('h3','',l('Estado das fontes','Source status')));
     for(const s of snapshot.sources){const row=e('div','csSourceRow');row.dataset.state=s.state;row.append(e('strong','',name(s.id)),e('span','',(STATES[s.state]||STATES.unknown)[i]+(s.error&&FIX[s.error]?', '+FIX[s.error][i]:'')+(s.at&&s.state!=='off'?' · '+date(s.at):'')+(s.skipped?' · '+l('leitura parcial','partial reading'):'')));
       src.append(row);}
