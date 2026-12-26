@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## Em revisão — design cinematográfico (PR #22, sobre v0.48.0)
+
+- Sistema visual em grafite, gelo e dourado discreto aplicado ao aplicativo, incluindo painéis e cenas, mantendo dados reais e identidades dos agentes.
+- Transição entre notícias e relatório corrigida; controle de interrupção chama a voz existente; legendas temporizadas param quando a fala termina.
+- Presença para de atualizar quando invisível; importação e leitura da figura usam a mesma validação, e remoção informa falhas. Imagem e mapas privados continuam fora do GitHub.
+- Rascunho empilhado sobre PR #18, sem nova versão de produção; teste visual em Electron/Mac e revisão independente pendentes.
+
 ## v0.48.0 — 26/12/2026
 
 Em pull request (PR #18), ainda fora da `main`. Junta o novo visual e as cenas (v0.44.0 a v0.44.2) com a `main`

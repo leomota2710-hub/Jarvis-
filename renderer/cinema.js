@@ -77,6 +77,16 @@
     const closeButton = () => { const b = button('✕', () => hooks.close(), 'cinClose'); b.title = l('Fechar (Esc)', 'Close (Esc)'); b.setAttribute('aria-label', b.title); return b; };
 
     const talkButton = () => button(l('Conversa', 'Conversation'), () => hooks.conversation());
+    const interrupt = button('', () => { quiet(); hooks.interrupt?.(); }, 'cinButton cinInterrupt');
+    function controls(...buttons) {
+      interrupt.textContent = l('Interromper', 'Interrupt');
+      interrupt.disabled = !speaking || !hooks.interrupt;
+      actions.replaceChildren(...buttons, interrupt, talkButton(), closeButton());
+    }
+    function resetTravel() {
+      root.classList.remove('travelling');
+      holder.classList.remove('leaving');
+    }
 
     function setGlobe(list) {
       globe?.stop(); holder.replaceChildren(); globe = null;
@@ -89,14 +99,14 @@
       return groups;
     }
     function open(name, language) {
-      gen++; ending?.(); ending = listening = moving = null; scene = name; lang = language === 'pt' ? 'pt' : 'en'; quiet();
+      gen++; ending?.(); ending = listening = moving = null; scene = name; lang = language === 'pt' ? 'pt' : 'en'; quiet(); resetTravel(); setState(root.dataset.state || 'idle');
       root.dataset.scene = name; root.setAttribute('aria-label', ({ news: l('Notícias', 'News'), story: l('Relatório', 'Report') })[name] || 'JARVIS');
       root.hidden = false; document.body.classList.add('stage-on'); root.scrollTop = 0; main.scrollTop = 0;
       return gen;
     }
     function hide() {
       if (root.hidden) return;
-      gen++; listening = moving = null; ending?.(); ending = null; quiet(); root.hidden = true; scene = ''; globe?.stop(); globe = null; holder.replaceChildren(); main.replaceChildren(); document.body.classList.remove('stage-on');
+      gen++; listening = moving = null; ending?.(); ending = null; quiet(); resetTravel(); items = []; script = []; cards = []; active = -1; root.hidden = true; scene = ''; globe?.stop(); globe = null; holder.replaceChildren(); main.replaceChildren(); document.body.classList.remove('stage-on');
     }
 
     function picture(url, source, alt, cls) {
@@ -116,7 +126,7 @@
     function news(o) {
       open('news', o.lang); items = o.items; script = o.script || []; active = -1;
       title.textContent = l('O mundo agora', 'The world right now');
-      actions.replaceChildren(button(l('Todas as notícias', 'All headlines'), hooks.allHeadlines), talkButton(), closeButton());
+      controls(button(l('Todas as notícias', 'All headlines'), hooks.allHeadlines));
       holder.className = 'cinGlobe'; setGlobe(items);
       const list = el('ol', 'cinList');
       cards = items.map((n, i) => {
@@ -148,7 +158,7 @@
       const item = o.item, place = Places.ofStory(item)[0], from = !root.hidden && scene === 'news' && globe;
       const mine = open('story', o.lang); items = [item]; script = []; cards = []; active = 0;
       title.textContent = l('Relatório', 'Report');
-      actions.replaceChildren(button(l('← Voltar ao mundo', '← Back to the world'), hooks.back), talkButton(), closeButton());
+      controls(button(l('← Voltar ao mundo', '← Back to the world'), hooks.back));
       const page = el('article', 'cinReport'), left = el('div', 'cinColumn'), side = el('aside', 'cinSide'), text = el('div', 'cinText');
       left.append(el('p', 'cinKicker', [place ? Places.label(place, lang) : '', item.source, o.age].filter(Boolean).join(' · ')), el('h1', '', item.title));
       const hero = el('div', 'cinGallery'), more = el('div', 'cinGallery'); left.append(hero, text, more); page.append(left, side);
@@ -201,7 +211,7 @@
     function show(o) {
       const mine = open(o.name, o.lang); ending = o.stop || null; listening = o.line || null; moving = o.move || null; root.setAttribute('aria-label', o.title); items = []; script = []; cards = []; active = -1;
       globe?.stop(); globe = null; holder.replaceChildren(); holder.className = 'cinGlobe gone'; root.classList.remove('travelling'); title.textContent = o.title;
-      actions.replaceChildren(...(o.buttons || []).map(([label, run]) => button(label, run)), talkButton(), closeButton()); main.replaceChildren(o.node);
+      controls(...(o.buttons || []).map(([label, run]) => button(label, run))); main.replaceChildren(o.node);
       return () => gen === mine;
     }
 
@@ -212,7 +222,7 @@
       if (scene === 'news') { const i = follow(text, items, script); if (i >= 0) setActive(i); }
     }
     function playLines(from) {
-      clearTimeout(lineTimer); lineAt = from; if (!lines[lineAt]) return;
+      clearTimeout(lineTimer); lineAt = from; if (!speaking || root.hidden || !lines[lineAt]) return;
       showLine(lines[lineAt]);
       if (lineAt + 1 < lines.length) lineTimer = setTimeout(() => playLines(lineAt + 1), Math.max(1400, lines[lineAt].length / 14.5 * 1000));
     }
@@ -224,14 +234,15 @@
       const growing = spoken && text.length > spoken.length && text.startsWith(spoken.slice(0, 40));
       spoken = text;
       if (growing || text === whole) { clearTimeout(lineTimer); whole = ''; const parts = sentences(text); showLine(parts[parts.length - 1] || text); return; }
-      whole = text; lines = sentences(text); playLines(0);
+      whole = text; lines = sentences(text); if (speaking) playLines(0);
     }
     function heard(text) { if (root.hidden) return; clearTimeout(lineTimer); lines = []; spoken = ''; whole = ''; caption.classList.add('user'); caption.textContent = hooks.safe(text).slice(0, 220); }
     function setState(name) {
       const was = speaking; speaking = name === 'speaking';
       root.dataset.state = name; state.textContent = ({ listening: l('Ouvindo', 'Listening'), thinking: l('Pensando', 'Thinking'), speaking: l('Falando', 'Speaking') })[name] || 'JARVIS';
-      if (speaking && !was && lines.length > 1) playLines(0); // the sound starts a moment after the text
-      if (was && name === 'listening') clearTimeout(lineTimer); // interrupted
+      interrupt.disabled = !speaking || !hooks.interrupt;
+      if (speaking && !was && lines.length) playLines(0); // start only when the voice engine enters speaking
+      if (was && !speaking) { clearTimeout(lineTimer); lines = []; whole = ''; spoken = ''; }
     }
     setState('idle');
     return { root, news, story, show, hide, said, heard, setState, setScript, active: () => active, items: () => items, scene: () => scene, isOpen: () => !root.hidden, globe: () => globe,

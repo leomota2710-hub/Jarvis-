@@ -17,7 +17,7 @@
   const figureCanvas = document.createElement('canvas'); figureCanvas.id = 'figure'; figureCanvas.setAttribute('aria-hidden', 'true');
   const figurePen = figureCanvas.getContext('2d');
   let spots = null, soft = false, dustSeen = 0, figureSeen = 0, figureImage = null;
-  let figure = null, wanted = false, stored = false, busyUntil = 0;
+  let figure = null, wanted = false, stored = false, busyUntil = 0, figureRequest = 0, choosing = false;
   const sound = JarvisLoudness.create({ Context: window.AudioContext, Offline: window.OfflineAudioContext, bandsFrom: D.bandsFrom });
   window.JarvisLight = sound;
 
@@ -79,8 +79,12 @@
   function sync() {
     document.body.classList.toggle('stardust', on());
     if (on() && !canvas.isConnected) art.prepend(canvas); else if (!on()) canvas.remove();
-    if (!on() && !showing()) { rest(); return; }
-    if (on() && !dust) { dust = soft ? processorDust() : D.create(chip, { land: grid ? (a, b) => grid.at(a, b) > 0 : null }); if (!dust) processor('no WebGL'); tellHow(); }
+    if (!visible()) { rest(); return; }
+    if (on() && !dust) {
+      try { dust = soft ? processorDust() : D.create(chip, { land: grid ? (a, b) => grid.at(a, b) > 0 : null }); }
+      catch { processor('WebGL initialisation failed'); }
+      if (!dust) processor('no WebGL'); tellHow();
+    }
     if (!frame && visible()) frame = requestAnimationFrame(loop);
   }
   // The graphics chip can drop its canvases at any time: the processor takes over.
@@ -97,32 +101,59 @@
   const pt = () => lastLang === 'pt', api = window.jarvisAPI?.figure;
   const load = url => new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = () => reject(new Error('unreadable')); im.src = url; });
   function known(is) { stored = is; $('#figureBtn').hidden = !is; $('#figureForget').hidden = !is; $('#figureChoose').textContent = is ? 'Choose another file' : 'Choose its file'; }
-  async function take(url) {
-    figureImage = await load(url); let next = soft ? null : JarvisFigure.create(chipFigure, figureImage);
-    if (!next && !soft) { if (!JarvisFigure.simple(figureImage)) return false; processor('no WebGL for the figure'); }
-    next = next || JarvisFigure.simple(figureImage); if (!next) return false; figureSeen = 0; figure = next; return true;
+  async function take(url, request) {
+    const image = await load(url); if (request !== figureRequest) return false;
+    let next = null;
+    try { next = soft ? null : JarvisFigure.create(chipFigure, image); } catch { /* use the processor */ }
+    if (!next) {
+      next = JarvisFigure.simple(image); if (!next) return false;
+      if (!soft) processor('no WebGL for the figure');
+    }
+    figureImage = image; figureSeen = 0; figure = next; return true;
   }
   async function showFigure(want) {
+    if (choosing) return { ok: false, error: pt() ? 'Aguarde a escolha do arquivo.' : 'Wait for the file selection.' };
+    const request = ++figureRequest;
     if (want && !figure) {
-      const r = api ? await api.read().catch(() => null) : null; if (!r?.ok) { known(false); return { ok: false }; }
-      if (!await take(r.url).catch(() => false)) return { ok: false, error: pt() ? 'Não consigo desenhar esse arquivo neste Mac.' : 'I cannot draw that file on this Mac.' };
+      const r = api ? await api.read().catch(() => null) : null;
+      if (request !== figureRequest) return { ok: false, error: 'Superseded' };
+      if (!r?.ok) { known(false); return { ok: false }; }
+      const good = await take(r.url, request).catch(() => false);
+      if (request !== figureRequest) return { ok: false, error: 'Superseded' };
+      if (!good) return { ok: false, error: pt() ? 'Não consigo desenhar esse arquivo neste Mac.' : 'I cannot draw that file on this Mac.' };
+      known(true);
     }
-    if (!want && !figure) return { ok: true };
     wanted = !!want; $('#figureBtn').setAttribute('aria-pressed', String(wanted)); $('#figureBtn').textContent = wanted ? 'Exit Humanoid' : 'Humanoid';
     if (wanted) { document.body.classList.add('figure'); if (!figureCanvas.isConnected) art.append(figureCanvas); }
     document.body.classList.toggle('figureOn', wanted); sync(); return { ok: true };
   }
   $('#figureBtn').addEventListener('click', () => { void JarvisStage.go('figure', { on: !wanted }, { by: 'click' }).then(r => { if (!r.ok) addMsg('assistant', r.error); }); });
-  $('#figureChoose').addEventListener('click', async () => {
+  function resetFigure() {
+    wanted = false; figure = null; figureImage = null;
+    figureCanvas.remove(); document.body.classList.remove('figure', 'figureOn');
+    $('#figureBtn').setAttribute('aria-pressed', 'false'); $('#figureBtn').textContent = 'Humanoid'; sync();
+  }
+  async function fileAction(action) {
+    if (choosing) return;
+    choosing = true; const request = ++figureRequest;
+    $('#figureChoose').disabled = $('#figureForget').disabled = true;
+    try { await action(request); }
+    finally { choosing = false; $('#figureChoose').disabled = $('#figureForget').disabled = false; }
+  }
+  $('#figureChoose').addEventListener('click', () => void fileAction(async request => {
     const note = $('#figureNote'), r = api ? await api.choose().catch(() => ({ ok: false, error: 'failed' })) : { ok: false, error: 'missing' };
     if (r.cancelled) return;
     if (!r.ok) { note.textContent = r.error === 'not a figure' ? 'That is not a humanoid file. It is one wide PNG with three parts side by side.' : 'That file could not be read (' + r.error + ').'; return; }
-    figureCanvas.remove(); document.body.classList.remove('figure', 'figureOn'); wanted = false; figure = null;
-    const good = await take(r.url).catch(() => false); known(good); note.textContent = good ? 'Ready. Say or type "humanoid mode", or use the Humanoid button on the home screen.' : 'That file could not be drawn.';
-    if (!good) void api.forget();
-  });
-  $('#figureForget').addEventListener('click', async () => { await showFigure(false); figureCanvas.remove(); document.body.classList.remove('figure'); figure = null; await api?.forget(); known(false); $('#figureNote').textContent = 'Removed from this Mac’s JARVIS.'; sync(); });
-  void api?.read().then(r => known(!!r?.ok)).catch(() => {});
+    resetFigure();
+    const good = await take(r.url, request).catch(() => false); known(true);
+    note.textContent = good ? 'Ready. Say or type "humanoid mode", or use the Humanoid button on the home screen.' : 'That file could not be drawn. Choose another file or remove it.';
+  }));
+  $('#figureForget').addEventListener('click', () => void fileAction(async () => {
+    const r = await api?.forget().catch(() => null);
+    if (!r?.ok) { $('#figureNote').textContent = 'Could not remove the file. Try again.'; return; }
+    resetFigure(); known(false); $('#figureNote').textContent = 'Removed from this Mac’s JARVIS.';
+  }));
+  void api?.read().then(r => { if (!figureRequest) known(!!r?.ok); }).catch(() => {});
 
   const plain = () => document.body.classList.toggle('plain', settings.smooth === false); plain();
   function fill() { $('#bodyLook').value = settings.look; $('#smoothUi').checked = settings.smooth !== false; }

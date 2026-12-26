@@ -22,6 +22,7 @@ window.JarvisScenes = (() => {
     openLink: url => { if (/^https:\/\//.test(String(url))) void api.hands?.openUrl(url); },
     openArticle: item => { void openArticle(item); },
     listen: r => { if (realtimeActive && realtimeClient) realtimeClient.sendText('Tell me about the news story on screen, from the summary and explanation you were given.'); else void speak(r.summary + ' ' + r.explanation, true); },
+    interrupt: () => { if (realtimeActive && realtimeClient) realtimeClient.interrupt(); else { stopSpeaking(); setOrb('idle', 'Systems online'); } },
     back: () => { void (JarvisStage.canGoBack() ? go('back', {}, { by: 'scene' }) : go('news', {}, { by: 'scene' })); },
     close
   });
@@ -40,7 +41,8 @@ window.JarvisScenes = (() => {
   async function openNews(args, ctx) {
     if (!wantsScene(ctx)) return newsForVoice(args.topic || '');
     const r = await newsForVoice(args.topic || '', true);
-    if (!r.ok || (ctx.latest && !ctx.latest())) { if (!r.ok) renderNewsPanel(); return r; }
+    if (ctx.latest && !ctx.latest()) return r;
+    if (!r.ok) { renderNewsPanel(); return r; }
     const all = newsItems(), news = (store.get('railCache', {}) || {}).news, items = r.stories.map(s => all[s.number - 1]);
     makeRoom();
     cinema.news({ items, numbers: r.stories.map(s => s.number), lang: lastLang, age: n => n.publishedAt ? JarvisRail.agoLabel(n.publishedAt) : '',

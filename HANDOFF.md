@@ -7,6 +7,10 @@ Só informações técnicas próprias para um repositório público. A entrega m
 **`main` é a v0.47.0**, pelo PR #21, com autorização do fundador. É a única versão de produção e a
 base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.43.0, commit `3a03132`.
 
+### Design em revisão — PR #22 (não é produção)
+
+O PR #22 (`chatgpt/cinematic-design-v048`) parte do PR #18 na v0.48.0. O ChatGPT assumiu o visual: tema unificado em `renderer/atelier.css`, cenas com transições corrigidas, interrupção de voz pelo botão, ciclo de vida da presença e validação da figura local. Escopo e análise em `CINEMATIC-DESIGN.md`. A figura aprovada é um arquivo privado escolhido localmente; nenhum material gráfico derivado vai para o repositório. Não altera autorizações, custos, memória ou execução de agentes. Ainda exige revisão independente, verificação de conflitos com a linha do Claude e teste em Mac Intel antes de integrar. Não usar como nova linha de produção.
+
 ### O que cada versão recente trouxe
 
 | Versão | Conteúdo | PR |
