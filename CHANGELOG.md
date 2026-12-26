@@ -21,7 +21,7 @@
   - três respostas no chat e em Entregas: manter, exceção só para esta ordem, ou mudar a decisão. A exceção vale uma vez, não muda a memória e não autoriza gasto;
   - entrega retida por segurança ou contradição não alimenta outro agente, o relatório nem uma ordem futura;
   - o avaliador lê duas vezes, e uma terceira se discordar; uma leitura cortada é refeita.
-  - As 25 respostas de `guard` precisam ser gravadas de novo. Até lá, são puladas.
+  - As 25 respostas de `guard` foram gravadas de novo com o Claude real, por US$ 0,41: 68 dos 75 casos passam, 4 com ressalva e 3 falham (Analyst, Builder, Community). Detalhes em `HANDOFF.md`.
 - **Terceira revisão do ChatGPT, cinco pontos:**
   - a exceção fica presa ao `id` e à revisão da decisão e gasta-se ao ser criada: falha, parada ou exclusão do histórico não a devolvem;
   - entrega que ninguém conferiu não chega ao modelo do relatório nem a ordens futuras; o fundador a lê marcada;
