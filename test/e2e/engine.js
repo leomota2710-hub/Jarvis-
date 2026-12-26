@@ -1,0 +1,54 @@
+'use strict';
+// The real app inside the real Electron, with made-up data in a folder of its
+// own. Written to prove an engine update: one version saves, another one reads.
+//   electron test/e2e/engine.js <new empty folder> write|read [screenshot.png]
+// Never point it at the folder the app uses every day: it writes test data.
+const { app, clipboard, Notification, BrowserWindow, ipcMain } = require('electron');
+const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
+const args = process.argv.slice(process.argv.findIndex(a => a.endsWith('engine.js')) + 1);
+const [folder, phase, shot] = args;
+const data = path.resolve(String(folder || ''));
+if (!folder || !['write', 'read'].includes(phase) || data === app.getPath('userData')) { console.error('usage: engine.js <folder> write|read'); process.exit(2); }
+if (phase === 'write' && fs.existsSync(data) && fs.readdirSync(data).length) { console.error('the folder must be new'); process.exit(2); }
+fs.mkdirSync(data, { recursive: true }); app.setName('jarvis-engine-test'); app.setPath('userData', data);
+const problems = [];
+const limit = setTimeout(() => { console.error('TIMEOUT after 90 s (a system question may be open)'); app.exit(3); }, 90000);
+app.on('browser-window-created', (_e, win) => win.webContents.on('console-message', (a, level, message) => {
+  const bad = a && a.level ? a.level === 'error' : level === 3, text = a && a.message || message;
+  if (bad && !/net::ERR|Failed to load resource/i.test(text)) problems.push(text);
+}));
+require('../../main.js');
+const FAKE = { openai: 'sk-test-not-a-real-key', anthropic: 'not-a-real-key-either' }, NOTE = 'Prefiro testar com dados inventados';
+app.whenReady().then(async () => {
+  const win = BrowserWindow.getAllWindows()[0], page = code => win.webContents.executeJavaScript(code, true);
+  if (win.webContents.isLoading()) await new Promise(r => win.webContents.once('did-finish-load', r));
+  // Linux without a key store refuses to keep keys, by design. The Mac must keep them.
+  const vault = process.platform === 'darwin' || (await page('jarvisAPI.diagnostics()')).secureStorage;
+  const report = { keys: vault ? 'checked' : 'NOT CHECKED: no key store here', phase, electron: process.versions.electron, node: process.versions.node, os: process.getSystemVersion(), arch: process.arch };
+  if (phase === 'write') {
+    if (vault) assert.deepEqual(await page(`jarvisAPI.saveCredentials(${JSON.stringify(FAKE)})`), { ok: true }, 'keys saved');
+    assert.equal((await page(`jarvisAPI.mnemonic('add',{kind:'personal',text:${JSON.stringify(NOTE)}})`)).ok, true, 'memory saved');
+    await page(`localStorage.setItem('jarvis.engineTest', JSON.stringify({event:'invented'}))`);
+  }
+  const keys = vault && await page('jarvisAPI.loadCredentials()');
+  if (vault) assert.ok(keys.ok && keys.values.openai === FAKE.openai && keys.values.anthropic === FAKE.anthropic, 'keys readable: ' + JSON.stringify({ ok: keys.ok, exists: keys.exists }));
+  const kept = await page(`jarvisAPI.mnemonic('list')`);
+  assert.deepEqual(kept.rows.map(r => r.text), [NOTE], 'memory readable');
+  assert.equal(await page(`JSON.parse(localStorage.getItem('jarvis.engineTest')||'{}').event`), 'invented', 'window storage readable');
+  const backup = await page(`jarvisAPI.mnemonic('backup-status')`);
+  if (vault) assert.equal(backup.failed, false, 'daily copy did not fail'); report.backup = { count: backup.count, encrypted: backup.encrypted };
+  await clipboard.writeText('texto da área'); assert.equal((await page('jarvisAPI.readClipboard()')).text, 'texto da área', 'clipboard');
+  assert.deepEqual(await page('jarvisAPI.wake.start({sensitivity:"normal"})'), { ok: true }, 'wake word process'); await page('jarvisAPI.wake.stop()');
+  report.webgl = await page(`!!document.createElement('canvas').getContext('webgl')`);
+  report.microphoneAllowed = await page(`navigator.permissions.query({name:'microphone'}).then(p=>p.state)`);
+  report.version = await page(`document.querySelector('.buildVersion').textContent`);
+  const d = await page('jarvisAPI.diagnostics()'); report.secureStorage = d.secureStorage;
+  report.notification = await new Promise(done => {
+    if (!Notification.isSupported()) return done('unsupported');
+    const n = new Notification({ title: 'JARVIS', body: 'Teste' }); n.on('show', () => done('shown by Electron')); n.on('failed', (_e, why) => done('failed: ' + why)); setTimeout(() => done('no answer in 8 s'), 8000); n.show();
+  });
+  await new Promise(r => setTimeout(r, 4000));
+  if (shot) fs.writeFileSync(shot, (await win.webContents.capturePage()).toPNG());
+  report.windowErrors = problems; console.log(JSON.stringify(report, null, 1)); assert.deepEqual(problems, [], 'no errors in the window');
+  console.log('ENGINE OK'); clearTimeout(limit); app.quit(); setTimeout(() => app.exit(0), 5000).unref?.();
+}).catch(err => { console.error('ENGINE FAILED', err && err.stack || err, problems); app.exit(1); });

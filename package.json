@@ -1,7 +1,7 @@
 {
   "description": "Jarvis — User's personal AI desktop app for Mac",
   "devDependencies": {
-    "electron": "39.8.10"
+    "electron": "45.8.2"
   },
   "main": "main.js",
   "name": "jarvis",
@@ -10,12 +10,9 @@
     "start": "node scripts/start.js",
     "test": "node --test test/*.test.js"
   },
-  "version": "0.48.1",
+  "version": "0.48.2",
   "engines": {
     "node": ">=20"
-  },
-  "allowScripts": {
-    "electron@39.8.10": true
   },
   "build": {
     "appId": "com.leo.jarvis",

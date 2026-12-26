@@ -7,10 +7,10 @@
     return typeof fetchImpl === 'function' ? fetchImpl.bind(global) : fetchImpl;
   }
 
-  // Dec 2026: whisper-1 / gpt-4o-(mini-)transcribe deprecated, shutdown
-  // 26 Feb 2027; OpenAI's replacement for recorded audio is gpt-transcribe.
-  // Cheap/current first, fall back on model-gone errors only.
-  const TRANSCRIBE_MODELS = ['gpt-transcribe', 'gpt-4o-mini-transcribe', 'whisper-1'];
+  // whisper-1 and the gpt-4o transcribers shut down on 26 Feb 2027. The only
+  // model OpenAI keeps for recorded audio is gpt-transcribe (gpt-live-transcribe
+  // is live only), so there is no second model. A later one goes after it here.
+  const TRANSCRIBE_MODELS = ['gpt-transcribe'];
 
   // MediaRecorder mime -> upload filename extension the API accepts.
   function extensionForMime(mime) {
@@ -48,9 +48,9 @@
     } finally { clearTimeout(timer); }
   }
 
-  // USD per minute, OpenAI list prices checked 2026-12-25 (the mini one is billed by
-  // token, so its figure is rounded up).
-  const TRANSCRIBE_PRICES = { 'gpt-transcribe': 0.0045, 'gpt-4o-mini-transcribe': 0.006, 'whisper-1': 0.006 };
+  // USD per minute, OpenAI list price checked 2026-12-26. An unknown model counts
+  // as 0.006, so an estimate is never too low.
+  const TRANSCRIBE_PRICES = { 'gpt-transcribe': 0.0045 };
   function transcribeCost(model, seconds) {
     const s = Number(seconds);
     return (TRANSCRIBE_PRICES[model] || 0.006) * (Number.isFinite(s) && s > 0 ? s : 60) / 60;

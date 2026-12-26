@@ -1,0 +1,44 @@
+name: Engine update on an Intel Mac
+on:
+  pull_request:
+    paths: ['package-lock.json', 'scripts/start.js', 'test/e2e/engine.js', '.github/workflows/engine-mac.yml']
+permissions:
+  contents: read
+env:
+  APP: Electron.app/Contents/MacOS/Electron
+  OLD: 39.8.10
+jobs:
+  update:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      # An older Node on purpose: the launcher must still get the engine by itself.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci --ignore-scripts
+      - name: The launcher fetches the engine and opens the app
+        run: |
+          node scripts/start.js & pid=$!
+          for i in $(seq 60); do sleep 5; pgrep -f "dist/$APP" >/dev/null && break; done
+          sleep 15; pgrep -f "dist/$APP" >/dev/null || { echo "JARVIS did not stay open"; exit 1; }
+          pkill -f "dist/$APP"; wait $pid || true
+          cat node_modules/electron/dist/version
+          codesign -dv node_modules/electron/dist/Electron.app 2>&1 | head -5 || true
+      - name: The previous engine, to save data the old way
+        run: |
+          mkdir -p "$RUNNER_TEMP/old" "$RUNNER_TEMP/shots" && cd "$RUNNER_TEMP/old"
+          curl -fsSL -o e.zip "https://github.com/electron/electron/releases/download/v$OLD/electron-v$OLD-darwin-x64.zip" && ditto -x -k e.zip .
+      - name: Saved by the old engine
+        run: '"$RUNNER_TEMP/old/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" write "$RUNNER_TEMP/shots/1-old.png"'
+      - name: Read by the new engine
+        run: '"node_modules/electron/dist/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" read "$RUNNER_TEMP/shots/2-new.png"'
+      - name: Read by the old engine again, as in a rollback
+        run: '"$RUNNER_TEMP/old/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" read "$RUNNER_TEMP/shots/3-back.png"'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: engine-shots
+          path: ${{ runner.temp }}/shots
+          retention-days: 5

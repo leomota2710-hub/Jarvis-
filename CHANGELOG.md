@@ -1,5 +1,20 @@
 # Histórico de versões
 
+## v0.48.2 — 26/12/2026 (em rascunho, fora da `main`)
+
+Base do app. Nenhuma tela muda e nenhuma nota ou memória é movida.
+
+- **Electron 39.8.10 para 45.8.2:** o 39 está sem correções de segurança desde maio de 2026; o 45 tem suporte até abril
+  de 2027. Exige macOS 13 ou mais novo.
+- **Área de transferência:** a leitura virou assíncrona no Electron 44. Sem a correção, "resume o que copiei" resumiria
+  "[object Promise]".
+- **Transcrição:** saíram `gpt-4o-mini-transcribe`, `gpt-4o-transcribe` e `whisper-1`, que a OpenAI desliga em 26/02/2027. Fica o
+  `gpt-transcribe`, o único que ela mantém para áudio gravado.
+- **Lançador (`scripts/start.js`):** o pacote do Electron não traz mais o programa. O `npm start` baixa a versão certa, confere a
+  soma SHA-256 também no caminho reserva, e troca sozinho um motor antigo depois de um `git pull`.
+- **Teste novo:** `test/e2e/engine.js` abre o app real e confere chaves, memória, armazenamento da janela, área de transferência e
+  escuta do nome. O fluxo `engine-mac.yml` roda isso num Mac Intel: grava no Electron 39, lê no 45 e volta ao 39.
+
 ## v0.48.1 — 26/12/2026
 
 Na `main` pelo PR #23, com autorização do fundador. Só correções, da revisão do Claude sobre a v0.48.0. O visual não muda.

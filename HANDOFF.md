@@ -12,6 +12,22 @@ A `main` é a única linha de produção. A v0.47.0 foi preservada antes da inte
 `backup/v0.47.0-before-neural-20261226`, commit `047d5d64fc792796d5d7ea860dc1a929f2539524`.
 A referência foi conferida e é idêntica à main anterior. Não contém memória nem configurações locais.
 
+### Em rascunho: v0.48.2, base do app (Claude)
+
+Branch `claude/project-thread-8s0d5u`, a partir da `main` v0.48.1. A v0.48.1 está guardada em `backup/v0.48.1`. Nenhuma tela, nota
+ou regra de autorização muda.
+
+| Arquivo | O que muda |
+| --- | --- |
+| `package.json`, `package-lock.json` | Electron 45.8.2 |
+| `main.js` | `clipboard.readText()` com `await` |
+| `scripts/start.js` | Baixa e confere o motor; troca um motor de outra versão |
+| `renderer/voice.js`, `renderer/realtime.js` | Só `gpt-transcribe` |
+| `test/e2e/engine.js`, `.github/workflows/engine-mac.yml` | Troca de motor testada no app real, num Mac Intel |
+
+**O que conferir na revisão:** o lançador e a lista de mudanças do Electron 40 a 45. `safeStorage` síncrono ainda funciona no 45, mas sai no 46:
+a próxima troca de versão precisa migrar `credentials.js` e `memory-sealed.js` para a forma assíncrona.
+
 ### Design integrado — PR #22 (inclui PR #18)
 
 O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado em uma única alteração da main. O ChatGPT assumiu o visual: Neural Constellation (opção C aprovada, mais volumétrica), núcleo espacial em `renderer/neural-core.js` com 1.568 pontos, 28 centros, 3.362 ligações e 650 partículas periféricas; perspectiva, rotação e contração espacial no canvas existente, com qualidade adaptativa: até 29% pelo volume suavizado da voz (ritmo estimado se áudio indisponível), pulso lento de 18–27% enquanto pensa/trabalha, retorno gradual ao repouso. Tema unificado em `renderer/atelier.css` (gelo, grafite e dourado discreto), cenas com transições corrigidas, interrupção de voz pelo botão, ciclo de vida da presença e validação/decodificação da figura local antes de substituir o arquivo de forma atômica. A revisão também verificou a remoção de arquivo inválido e impediu que legendas tardias reapareçam após interrupção. Os 231 testes automáticos passaram; a contração também passou na revisão estática independente. A constelação é visual artístico, não uma leitura do conteúdo da memória. Escopo e análise em `CINEMATIC-DESIGN.md`. A figura aprovada é um arquivo privado escolhido localmente; nenhum material gráfico derivado vai para o repositório. Não altera autorizações, custos, memória ou execução de agentes. Revisão estática independente por agente Senior Dev: PASS após correções. A linha contém a main anterior sem divergência; o fundador autorizou integrar após ser informado de que ainda falta revisão do Claude e teste em Mac Intel. Esses testes continuam pendentes. Não confundir publicação da versão com aceitação no Mac.
@@ -55,8 +71,10 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
 | Visual do JARVIS, v0.48.0 | ChatGPT | Na `main` pelo PR #22. Testado pelo fundador no Mac e revisado pelo Claude |
+| v0.48.2, base do app | Claude | Rascunho. Falta o fundador testar no Mac |
+| Protótipo visual do Cortex e do Sentinel | ChatGPT | PR #24, rascunho, isolado em `design/cortex-sentinel/` |
 | Correções da v0.48.1 | Claude | Na `main` pelo PR #23. Falta o fundador abrir no Mac e o ChatGPT conferir |
-| Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` atual e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
+| Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. O ChatGPT assumiu a atualização. Os achados 1 e 2 já estão corrigidos na `main` |
 | Fase 3: agente Memória, missões agendadas e avaliação por agente | Claude | Não começou; espera o teste da v0.47.0 |
 | Revisão da v0.43.0 e da v0.45.0 à v0.47.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
 

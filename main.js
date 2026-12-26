@@ -785,7 +785,7 @@ ipcMain.handle('eyes:openScreenSettings', async (e) => {
 // Clipboard read ONLY behind the renderer's confirm card.
 ipcMain.handle('eyes:clipboard', async (e) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
-  const text = String(clipboard.readText() || '');
+  const text = String(await clipboard.readText() || '');
   return { ok: true, text: text.slice(0, 20000), truncated: text.length > 20000,
     chars: text.length };
 });
