@@ -14,6 +14,63 @@ main{padding:32px clamp(18px,3vw,44px) 36px;max-width:1800px;width:100%;margin:a
 @media(max-width:1100px){.shell{grid-template-columns:172px minmax(0,1fr)}main{padding:24px 22px}.page-head h1{font-size:36px}.hero-split,.cortex-grid{grid-template-columns:minmax(0,1fr)}.cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:680px){header.top{padding:0 13px;height:55px;gap:10px}.brand{font-size:13px;letter-spacing:3px}.brand-mark{width:22px;height:22px}.top .status{display:none}.demo{font-size:9px;padding:4px 6px}.shell{display:flex;flex-direction:column;min-height:calc(100vh - 55px)}aside.nav{flex-direction:row;padding:8px;gap:8px;border-right:0;border-bottom:1px solid var(--line)}.nav-label,.nav footer{display:none}.nav button{width:auto;flex:1;justify-content:center;padding:8px}.nav button[aria-current=page]{box-shadow:inset 0 -2px #92cfff}main{padding:21px 13px}.page-head{align-items:flex-start;flex-direction:column;margin-bottom:16px}.page-head h1{font-size:35px}.floor,.cards{grid-template-columns:1fr}.graph{height:350px}.node{width:72px;font-size:9px}.orb-dot{width:18px;height:18px}.node.core .orb-dot{width:54px;height:54px}.signal{grid-template-columns:32px minmax(0,1fr);gap:12px}.signal-icon{width:32px;height:32px;font-size:17px}.signal .when{grid-column:2;text-align:left}.panel-head{padding:13px 15px}.agent-row{grid-template-columns:1fr;gap:5px}.agent-row.heading{display:none}.review-toolbar{align-items:flex-start;flex-direction:column}.search{flex-wrap:wrap}.head-actions button{font-size:12px}.graph-legend{gap:9px}.subnav button{padding:8px 10px;font-size:12px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+/* Neural Atlas — Cortex-only. Data nodes are actual demo records, not decoration. */
+#cortex .page-head{align-items:center;margin-bottom:20px}
+#cortex .page-head h1{font-size:clamp(38px,4.2vw,58px);letter-spacing:-2.8px;font-weight:450}
+#cortex .page-head p{font-size:13px;color:#a0aebd;max-width:470px}
+#cortex .subnav{border-bottom:1px solid #263441;gap:4px;padding-bottom:9px;margin-bottom:21px}
+#cortex .subnav button{border-radius:7px;padding:10px 15px}
+#cortex .atlas-grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(265px,1fr);gap:14px;align-items:start}
+#cortex .atlas-panel{background:#080e17;border-color:#26394b;box-shadow:0 16px 70px #0005}
+#cortex .atlas-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:17px 19px;border-bottom:1px solid #22313e}
+#cortex .atlas-head h2{margin:0;font-size:15px;letter-spacing:.1px;font-weight:610}
+#cortex .atlas-head p{margin:4px 0 0;color:#91a1b3;font-size:11px}
+#cortex .atlas-count{font:11px ui-monospace,monospace;text-align:right;color:#b9daef;white-space:nowrap}
+#cortex .atlas-filters{display:flex;gap:5px;flex-wrap:wrap;padding:11px 15px;border-bottom:1px solid #1d2b39;background:#0b131e}
+#cortex .atlas-filter{font-size:11px;display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border-radius:20px;border:1px solid #2a3948;background:#101a25;color:#a5b4c6}
+#cortex .atlas-filter[aria-pressed=true]{color:#e0f2ff;border-color:#81a9c5;background:#1a3043}
+#cortex .atlas-filter .swatch{width:7px;height:7px;border-radius:50%;background:var(--swatch);box-shadow:0 0 6px var(--swatch)}
+#cortex .graph.atlas{height:clamp(440px,51vh,580px);isolation:isolate;border:0;background:radial-gradient(ellipse at 42% 42%,#1e2d4577 0%,#101b2c88 35%,#070d16 71%,#050a11 100%)}
+#cortex .graph.atlas:before{content:none}
+#cortex .atlas-gridlines{position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(90deg,#9ebad00a 1px,transparent 1px),linear-gradient(#9ebad00a 1px,transparent 1px);background-size:45px 45px;mask-image:radial-gradient(ellipse at center,#0008,transparent 83%)}
+#cortex .graph.atlas svg{z-index:0;overflow:hidden}
+#cortex .atlas-region{position:absolute;transform:translate(-50%,-50%);z-index:1;pointer-events:none;color:var(--node);font:10px/1.3 ui-monospace,monospace;text-align:center;letter-spacing:1px;text-transform:uppercase;white-space:nowrap;opacity:.78;text-shadow:0 1px 5px #000}
+#cortex .atlas-point{position:absolute;transform:translate(-50%,-50%);width:34px;height:34px;display:grid;place-items:center;z-index:2;border:0;background:transparent;padding:0;border-radius:50%;transition:none;touch-action:manipulation}
+#cortex .atlas-point:hover,#cortex .atlas-point:focus-visible,#cortex .atlas-point[aria-pressed=true]{background:transparent;z-index:4}
+#cortex .atlas-point .nucleus{display:block;width:var(--size);height:var(--size);border-radius:100%;border:1px solid color-mix(in srgb,var(--node) 70%,#fff);background:radial-gradient(circle at 30% 23%,#f8fcff 0 10%,var(--node) 26%,color-mix(in srgb,var(--node) 25%,#0b172a) 71%,#0a1422 100%);box-shadow:0 0 11px color-mix(in srgb,var(--node) 65%,transparent),0 0 24px color-mix(in srgb,var(--node) 24%,transparent);transition:box-shadow .16s ease}
+#cortex .atlas-point:hover .nucleus,#cortex .atlas-point:focus-visible .nucleus,#cortex .atlas-point[aria-pressed=true] .nucleus{outline:1px solid #cae9ff;outline-offset:5px;box-shadow:0 0 13px #d4efff,0 0 34px var(--node)}
+#cortex .atlas-point.is-related .nucleus{box-shadow:0 0 15px var(--node),0 0 25px color-mix(in srgb,var(--node) 30%,transparent)}
+#cortex .atlas-point .point-label{display:none;position:absolute;left:50%;top:calc(100% + 2px);transform:translateX(-50%);color:#e4f2ff;font-size:10px;font-weight:600;line-height:1.2;background:#09121ef5;border:1px solid #344d64;border-radius:6px;padding:7px 8px;max-width:152px;width:max-content;text-align:center;pointer-events:none;box-shadow:0 5px 16px #0009}
+#cortex .atlas-point:hover .point-label,#cortex .atlas-point:focus-visible .point-label,#cortex .atlas-point[aria-pressed=true] .point-label{display:block}
+#cortex .atlas-point.near-bottom .point-label{top:auto;bottom:calc(100% + 2px)}
+#cortex .atlas-point.near-left .point-label{left:0;transform:none}
+#cortex .atlas-point.near-right .point-label{left:auto;right:0;transform:none}
+#cortex .atlas-footer{padding:12px 15px;border-top:1px solid #243642;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;color:#8e9ba8;font-size:10px}
+#cortex .atlas-footer .legend-group{display:flex;gap:13px;flex-wrap:wrap}
+#cortex .atlas-footer strong{color:#c6d9e8;font-weight:570}
+#cortex .atlas-inspector{background:linear-gradient(150deg,#111b28,#090f18);border:1px solid #26394b}
+#cortex .atlas-inspector .panel-head{padding:16px 18px}
+#cortex .atlas-inspector .note-detail{padding:17px 19px}
+#cortex .atlas-inspector .note-detail h3{margin:9px 0;font-size:24px;line-height:1.14;letter-spacing:-.7px}
+#cortex .atlas-inspector .note-detail p{font-size:12px;color:#b7c8d8;margin:0 0 12px}
+#cortex .detail-topic{display:flex;align-items:center;gap:7px;color:var(--topic);font-size:11px;font-weight:600}
+#cortex .detail-topic .topic-light{width:8px;height:8px;border-radius:50%;background:var(--topic);box-shadow:0 0 10px var(--topic)}
+#cortex .detail-provenance{border-top:1px solid #263441;margin:15px 0 0;padding-top:12px;color:#8fa4b8;font-size:11px}
+#cortex .detail-heading{font-size:12px;color:#c4d2df;font-weight:600;margin:0 0 8px}
+#cortex .related-list{display:flex;flex-direction:column;gap:5px;margin:12px 0}
+#cortex .related-note{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:8px;font-size:11px;padding:7px 9px;background:#0c1621;border-color:#243c50}
+#cortex .related-note span:last-child{color:#8da5b7}
+#cortex .memory-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-top:14px}
+#cortex .memory-tile{padding:15px 18px;min-height:110px;display:flex;flex-direction:column;gap:5px;background:#0b121c}
+#cortex .memory-tile h3{font-size:13px;font-weight:570;margin:0;color:#d4dfeb}
+#cortex .memory-tile .tile-metric{font-size:23px;line-height:1.25;font-weight:520;letter-spacing:-.3px}
+#cortex .memory-tile p{margin:0;color:#8c9fb3;font-size:11px}
+#cortex .memory-tile button{margin-top:5px;align-self:start;font-size:11px;padding:6px 10px;background:#132638}
+@media(min-width:1101px) and (max-width:1280px){#cortex .atlas-grid{grid-template-columns:minmax(0,1.75fr) minmax(240px,1fr)}}
+@media(max-width:1100px){#cortex .atlas-grid{grid-template-columns:minmax(0,1fr)}#cortex .graph.atlas{height:clamp(400px,54vw,550px)}}
+@media(max-width:680px){#cortex .page-head h1{font-size:42px}#cortex .atlas-head{padding:14px}#cortex .atlas-filters{padding:10px}#cortex .atlas-filter{padding:5px 7px;font-size:10px}#cortex .graph.atlas{height:390px}#cortex .atlas-point{width:28px;height:28px}#cortex .atlas-region{font-size:8px;letter-spacing:.4px}#cortex .memory-strip{grid-template-columns:minmax(0,1fr)}#cortex .atlas-footer{padding:11px}#cortex .atlas-count{font-size:10px}#cortex .atlas-point .point-label{font-size:9px;max-width:110px}#cortex .subnav button{padding:8px 10px;font-size:12px}}
+@media(prefers-reduced-motion:reduce){#cortex .atlas-point .nucleus{transition:none}}
 </style>
 </head>
 <body>
@@ -44,27 +101,30 @@ main{padding:32px clamp(18px,3vw,44px) 36px;max-width:1800px;width:100%;margin:a
 </div><p class="footnote">Exemplo de experiência visual. A priorização real será fornecida pelo motor local do Sentinel.</p>
 </section>
 <section id="cortex" aria-labelledby="cortex-title" hidden>
-<div class="page-head"><div><div class="eyebrow">Memória e conhecimento</div><h1 id="cortex-title">Cortex</h1><p>Conhecimento organizado. Contexto autorizado. Aprendizado supervisionado.</p></div><div class="head-actions"><span class="pill gray">◇ Cofres desconectados</span></div></div>
+<div class="page-head"><div><div class="eyebrow">Memória e conhecimento</div><h1 id="cortex-title">Cortex</h1><p>Explore as conexões do conhecimento, de onde ele veio e o que precisa da sua aprovação.</p></div><div class="head-actions"><span class="pill gray">◇ Cofres desconectados</span></div></div>
 <nav class="subnav" role="tablist" aria-label="Seções do Cortex">
-<button id="tab-map" role="tab" aria-selected="true" aria-controls="view-map">Mapa neural</button>
+<button id="tab-map" role="tab" aria-selected="true" aria-controls="view-map">Atlas neural</button>
 <button id="tab-knowledge" role="tab" aria-selected="false" aria-controls="view-knowledge" tabindex="-1">Conhecimento</button>
 <button id="tab-agents" role="tab" aria-selected="false" aria-controls="view-agents" tabindex="-1">Agentes</button>
 <button id="tab-review" role="tab" aria-selected="false" aria-controls="view-review" tabindex="-1">Revisão <span id="review-count"></span></button>
 </nav>
 <div id="view-map" role="tabpanel" aria-labelledby="tab-map">
-<div class="cortex-grid">
-<section class="panel"><div class="panel-head"><h2>Mapa de conexões</h2><small>Notas demonstrativas</small></div><div class="graph" id="graph" aria-label="Mapa interativo de notas fictícias"></div><div class="graph-legend"><span><span class="legend-line"></span>Referência explícita</span><span><span class="legend-line dashed"></span>Categoria compartilhada</span><span>Selecione um ponto</span></div></section>
-<section class="panel"><div class="panel-head"><h2>Registro selecionado</h2><span class="pill gray">Exemplo</span></div><div id="note-detail" class="note-detail"></div></section>
+<div class="atlas-grid">
+<section class="panel atlas-panel"><div class="atlas-head"><div><h2>Atlas de conhecimento</h2><p>Mapa navegável de registros de exemplo</p></div><div class="atlas-count" id="atlas-count" role="status" aria-live="polite"></div></div>
+<div class="atlas-filters" id="atlas-filters" role="group" aria-label="Filtrar por tema"></div>
+<div class="graph atlas" id="graph" role="group" aria-label="Constelação interativa de registros fictícios"></div>
+<div class="atlas-footer"><div class="legend-group"><span><span class="legend-line"></span>Referência</span><span><span class="legend-line dashed"></span>Mesmo tema</span></div><span><strong>Selecione um ponto</strong> para explorar a memória</span></div></section>
+<section class="panel atlas-inspector"><div class="panel-head"><h2>Registro</h2><span class="pill gray">Exemplo</span></div><div id="note-detail" class="note-detail"></div></section>
 </div>
-<div class="cards">
-<section class="panel vault-card"><div class="card-top"><h3>Memória pessoal</h3><span class="pill gray">Privado</span></div><strong class="big">—</strong><span class="mini">Sem acesso nesta prévia</span><p>O conteúdo permanece separado dos agentes técnicos.</p></section>
-<section class="panel vault-card"><div class="card-top"><h3>Conhecimento técnico</h3><span class="pill gray">Privado</span></div><strong class="big" id="fixture-count">—</strong><span class="mini">Registros fictícios no mapa</span><p>Decisões, testes, arquitetura e handoffs.</p></section>
-<section class="panel vault-card"><div class="card-top"><h3>Revisão semanal</h3><span class="pill gold">Pendente</span></div><strong class="big" id="review-total">—</strong><span class="mini">Sugestões de exemplo</span><p>Controle humano sobre o que vira aprendizado.</p><button class="doclink" id="open-review">Abrir revisão</button></section>
+<div class="memory-strip">
+<section class="panel memory-tile"><div class="card-top"><h3>Memória pessoal</h3><span class="pill gray">Privado</span></div><span class="tile-metric">—</span><p>Cofre pessoal não acessado.</p></section>
+<section class="panel memory-tile"><div class="card-top"><h3>Conhecimento técnico</h3><span class="pill gray">Privado</span></div><span class="tile-metric" id="fixture-count">—</span><p>Registros fictícios no atlas.</p></section>
+<section class="panel memory-tile"><div class="card-top"><h3>Revisão semanal</h3><span class="pill gold">Sugestões</span></div><span class="tile-metric" id="review-total">—</span><p>Decisões de exemplo pendentes.</p><button id="open-review">Abrir revisão</button></section>
 </div></div>
 <div id="view-knowledge" role="tabpanel" aria-labelledby="tab-knowledge" hidden><div class="cortex-grid"><section class="panel"><div class="panel-head"><h2>Registros de exemplo</h2><small>Pesquisa local</small></div><div class="search"><input id="query" type="search" aria-label="Pesquisar registro" placeholder="Pesquisar título ou origem"><select id="category" aria-label="Filtrar categoria"><option value="">Todas as categorias</option><option>Arquitetura</option><option>Testes</option><option>Decisões</option><option>Handoffs</option><option>Aprendizado</option></select></div><div id="notes-list" class="table-list"></div></section><section class="panel"><div class="panel-head"><h2>Detalhes e procedência</h2></div><div id="knowledge-detail" class="note-detail"></div></section></div></div>
 <div id="view-agents" role="tabpanel" aria-labelledby="tab-agents" hidden><section class="panel"><div class="panel-head"><h2>Política visual de acesso</h2><span class="pill gray">Proposta, não permissões reais</span></div><div class="agent-row heading"><span>Identidade</span><span>Leitura proposta</span><span>Escrita proposta</span></div><div class="agent-row"><strong>JARVIS</strong><span>Contexto pessoal autorizado e técnico conforme finalidade</span><span>Sugerir memória; alterações sensíveis requerem autorização</span></div><div class="agent-row"><strong>ChatGPT</strong><span>Conhecimento técnico autorizado</span><span>Handoffs técnicos e propostas</span></div><div class="agent-row"><strong>Claude</strong><span>Conhecimento técnico autorizado</span><span>Handoffs técnicos e propostas</span></div><div class="agent-row"><strong>Agentes operacionais</strong><span>Somente contexto necessário à missão</span><span>Resultados e lições propostas</span></div><div class="source-note">A interface só apresenta permissões devolvidas pela infraestrutura. Este quadro não concede acesso nem altera permissões.</div></section></div>
 <div id="view-review" role="tabpanel" aria-labelledby="tab-review" hidden><section class="panel"><div class="review-toolbar"><div><strong id="review-summary"></strong><p>Apenas as sugestões de baixo risco entram na aprovação em lote.</p></div><button class="primary" id="approve-all">Aprovar elegíveis</button></div><div id="review-list"></div><div class="source-note">Ações valem somente para esta prévia e desaparecem ao recarregar a página. Nada é salvo no Obsidian, SQLite ou GitHub.</div></section></div>
-<p class="footnote">O mapa é a visualização de referências entre notas, não uma representação do funcionamento interno das IAs.</p>
+<p class="footnote">Cada ponto selecionável representa um registro fictício. As referências são de exemplo; o brilho ambiente é apenas visual.</p>
 </section>
 </main></div>
 <div class="live-region" id="live" role="status" aria-live="polite"></div>
@@ -72,22 +132,55 @@ main{padding:32px clamp(18px,3vw,44px) 36px;max-width:1800px;width:100%;margin:a
 'use strict';
 const $=s=>document.querySelector(s);
 const el=(tag,cls,text)=>{const a=document.createElement(tag);if(cls)a.className=cls;if(text!==undefined)a.textContent=text;return a};
-const noteFixtures=[
- {id:'DEMO-01',title:'Arquitetura do Cortex',category:'Arquitetura',author:'ChatGPT (exemplo)',origin:'architecture.md (fictício)',date:'Data de exemplo',status:'Proposta',color:'#9dd9ff',x:50,y:15,text:'Uma interface de recuperação separa a seleção de contexto da visualização. As permissões reais serão verificadas pela infraestrutura.'},
- {id:'DEMO-02',title:'Política de isolamento',category:'Decisões',author:'Claude (exemplo)',origin:'decisions.md (fictício)',date:'Data de exemplo',status:'Proposta',color:'#b8a7f8',x:79,y:29,text:'A leitura de contexto deve ser limitada à finalidade da missão. Esta é uma nota de demonstração, não uma política já implementada.'},
- {id:'DEMO-03',title:'Teste de acesso',category:'Testes',author:'Senior Dev (exemplo)',origin:'tests.md (fictício)',date:'Data de exemplo',status:'Pendente',color:'#76d8ad',x:82,y:69,text:'A infraestrutura deverá rejeitar solicitações que excedam o escopo do agente. Nenhum teste real de isolamento foi executado por esta prévia.'},
- {id:'DEMO-04',title:'Passagem de trabalho',category:'Handoffs',author:'Claude (exemplo)',origin:'handoff.md (fictício)',date:'Data de exemplo',status:'Proposta',color:'#91bdf0',x:50,y:85,text:'Antes da integração do visual, revisar o contrato de dados do painel e confirmar o estado de conexão dos cofres.'},
- {id:'DEMO-05',title:'Lição de uma missão',category:'Aprendizado',author:'Agente (exemplo)',origin:'lessons.md (fictício)',date:'Data de exemplo',status:'Sugestão',color:'#dfb578',x:18,y:69,text:'Entregas devem incluir fontes e indicar limitações. Esta sugestão exemplifica como um agente poderia propor uma melhoria.'},
- {id:'DEMO-06',title:'Contrato visual',category:'Arquitetura',author:'ChatGPT (exemplo)',origin:'ui-contract.md (fictício)',date:'Data de exemplo',status:'Proposta',color:'#9dd9ff',x:21,y:29,text:'Os estados conectado, indisponível e desatualizado devem ser explícitos. A ausência de dados nunca é convertida em zero.'}
+const topics=[
+ {name:'Arquitetura',color:'#b8ddff',label:'Arquitetura',x:26,y:10},
+ {name:'Decisões',color:'#b9a7f5',label:'Decisões',x:70,y:8},
+ {name:'Testes',color:'#83d8c0',label:'Testes',x:87,y:87},
+ {name:'Handoffs',color:'#8eb7f8',label:'Handoffs',x:54,y:92},
+ {name:'Aprendizado',color:'#e4b979',label:'Aprendizado',x:19,y:91}
 ];
-const edges=[['DEMO-01','DEMO-02','explicit'],['DEMO-02','DEMO-03','explicit'],['DEMO-03','DEMO-04','explicit'],['DEMO-04','DEMO-05','explicit'],['DEMO-05','DEMO-06','explicit'],['DEMO-06','DEMO-01','category'],['DEMO-01','DEMO-03','explicit']];
+// ID, title, topic, author, source, status, spatial coordinate (x, y, depth), example text.
+const recordSpecs=[
+ [1,'Arquitetura do Cortex','Arquitetura','ChatGPT','architecture','Proposta',39,35,.95,'Uma interface de recuperação separa a seleção de contexto da visualização. As permissões reais serão verificadas pela infraestrutura.'],
+ [2,'Política de isolamento','Decisões','Claude','decisions','Proposta',61,32,.92,'A leitura de contexto deve ser limitada à finalidade da missão. Esta é uma nota de demonstração, não uma política já implementada.'],
+ [3,'Teste de acesso','Testes','Senior Dev','tests','Pendente',79,51,.93,'A infraestrutura deverá rejeitar solicitações que excedam o escopo do agente. Nenhum teste real de isolamento foi executado por esta prévia.'],
+ [4,'Passagem de trabalho','Handoffs','Claude','handoff','Proposta',51,62,.96,'Antes da integração do visual, revisar o contrato de dados do painel e confirmar o estado de conexão dos cofres.'],
+ [5,'Lição de uma missão','Aprendizado','Agente','lessons','Sugestão',26,64,.9,'Entregas devem incluir fontes e indicar limitações. Esta sugestão exemplifica como um agente poderia propor uma melhoria.'],
+ [6,'Contrato visual','Arquitetura','ChatGPT','ui-contract','Proposta',23,30,.8,'Os estados conectado, indisponível e desatualizado devem ser explícitos. A ausência de dados nunca é convertida em zero.'],
+ [7,'Componentes isolados','Arquitetura','ChatGPT','components','Proposta',15,39,.33,'Os componentes visuais não acessam diretamente a infraestrutura privilegiada.'],
+ [8,'Índice de consulta','Arquitetura','Claude','search','Proposta',31,19,.68,'Um índice derivado deve ser reconstruível; os registros originais devem permanecer preservados.'],
+ [9,'Limites do contexto','Arquitetura','Senior Dev','limits','Proposta',28,46,.48,'Definir um teto de contexto agregado, incluindo metadados.'],
+ [10,'Interface de integração','Arquitetura','Claude','api','Proposta',44,20,.36,'A interface devolve estados de erro explícitos e apenas os registros autorizados.'],
+ [11,'Permissões mínimas','Decisões','Claude','permissions','Proposta',65,15,.53,'Uma identidade nova começa sem permissão implícita de leitura.'],
+ [12,'Revisão humana','Decisões','ChatGPT','review-policy','Proposta',76,26,.76,'O aceite individual é obrigatório para sugestões que alterem permissões.'],
+ [13,'Conflito de registros','Decisões','Senior Dev','conflicts','Pendente',55,40,.44,'Uma correção ambígua deve ficar fora do contexto até resolução explícita.'],
+ [14,'Controle de custos','Decisões','Agente','costs','Proposta',72,39,.35,'A interface não inicia chamadas pagas por conta própria.'],
+ [15,'Dados indisponíveis','Testes','Senior Dev','source-test','Pendente',89,39,.32,'Verificar que ausência e zero aparecem como estados diferentes.'],
+ [16,'Recuperação local','Testes','Claude','recovery-check','Pendente',87,65,.66,'Verificar recuperação segura de uma cópia fictícia, sem alterar dados reais.'],
+ [17,'Modo de gravação','Testes','Senior Dev','recording-check','Pendente',69,69,.65,'Conferir que a gravação não expõe o texto de uma nota pessoal.'],
+ [18,'Cenários offline','Testes','Senior Dev','offline-check','Pendente',76,81,.3,'Verificar que o sistema indica indisponibilidade sem inventar resultados.'],
+ [19,'Contrato para a interface','Handoffs','ChatGPT','visual-handoff','Proposta',46,48,.67,'Descrever entradas e saídas antes de ligar a interface ao mecanismo real de recuperação.'],
+ [20,'Revisão de código','Handoffs','Senior Dev','code-review','Pendente',63,54,.43,'Separar conclusões verificadas de hipóteses pendentes.'],
+ [21,'Validação de integração','Handoffs','Claude','integration-check','Pendente',56,79,.5,'Aguardar a confirmação dos cofres de teste e da infraestrutura.'],
+ [22,'Entrega de documentação','Handoffs','ChatGPT','docs-handoff','Proposta',41,76,.32,'Registrar a decisão e sua referência ao código.'],
+ [23,'Procedência explícita','Aprendizado','Agente','provenance','Sugestão',13,56,.63,'Uma conclusão precisa indicar a origem; uma hipótese precisa ser rotulada.'],
+ [24,'Preferência revisável','Aprendizado','Agente','preference','Sugestão',20,77,.5,'Preferências propostas podem ser corrigidas ou rejeitadas na revisão.'],
+ [25,'Qualidade da entrega','Aprendizado','Agente','quality','Sugestão',32,83,.36,'Uma entrega só é considerada validada após confirmação do critério.'],
+ [26,'Registro de falha','Aprendizado','Senior Dev','incident','Sugestão',36,56,.42,'Guardar a descrição técnica do erro e o resultado confirmado de sua correção.']
+];
+const idOf=n=>'DEMO-'+String(n).padStart(2,'0');
+const noteFixtures=recordSpecs.map(([n,title,category,author,origin,status,x,y,z,text])=>({id:idOf(n),title,category,author:author+' (exemplo)',origin:origin+'.md (fictício)',date:'Data de exemplo',status,color:topics.find(t=>t.name===category).color,x,y,z,text}));
+// Only these explicit example references and same-topic associations are shown.
+const refs=[[1,2],[1,6],[1,8],[1,10],[1,19],[2,3],[2,11],[2,13],[2,12],[2,14],[3,15],[3,16],[3,17],[3,20],[4,5],[4,19],[4,20],[4,21],[4,22],[5,23],[5,24],[5,25],[5,26],[6,9],[7,10],[8,9],[9,14],[10,19],[11,13],[12,24],[13,16],[14,20],[15,18],[16,18],[17,21],[19,22],[20,25],[22,23],[23,26]];
+const sameTopic=[[6,7],[7,9],[8,10],[11,12],[12,14],[13,14],[15,17],[17,18],[19,20],[21,22],[23,24],[24,25],[25,26]];
+const edges=[...refs.map(([a,b])=>[idOf(a),idOf(b),'explicit']),...sameTopic.map(([a,b])=>[idOf(a),idOf(b),'category'])];
 const sourceFixtures=[{name:'Google Calendar',info:'Evento de exemplo',state:'Exemplo disponível',mode:'ok'},{name:'Gmail',info:'Mensagem de exemplo',state:'Exemplo disponível',mode:'ok'},{name:'Garmin',info:'Leitura antiga de exemplo',state:'Desatualizado',mode:'wait'},{name:'Cortex',info:'Cofres não conectados',state:'Indisponível',mode:'off'},{name:'Tarefas locais',info:'Tarefa de exemplo',state:'Exemplo disponível',mode:'ok'}];
 const signalFixtures=[{id:'p1',icon:'◷',cls:'gold',title:'Preparar compromisso de exemplo',summary:'Uma atividade agendada se aproxima.',source:'Google Calendar · exemplo',when:'10:30',why:'Regra demonstrativa: compromisso próximo tem prioridade sobre itens sem prazo.'},{id:'p2',icon:'✉',cls:'',title:'Revisar mensagem importante',summary:'Uma mensagem não lida foi marcada como relevante no exemplo.',source:'Gmail · exemplo',when:'HOJE',why:'Regra demonstrativa: remetente prioritário e mensagem ainda não revisada.'},{id:'p3',icon:'✓',cls:'green',title:'Revisar tarefa pendente',summary:'Uma tarefa fictícia possui prazo para hoje.',source:'Tarefas locais · exemplo',when:'HOJE',why:'Regra demonstrativa: tarefa com prazo no dia aparece depois dos compromissos.'}];
 const reviewFixtures=[{id:'r1',title:'Adicionar origem ao relatório técnico',author:'Agente · exemplo',risk:'low',change:'+ Registrar fonte e data em cada conclusão.',description:'Nova sugestão de procedimento técnico.'},{id:'r2',title:'Registrar critério de teste',author:'Claude · exemplo',risk:'low',change:'+ Marcar casos sem dados como indisponíveis.',description:'Nova sugestão de qualidade para o painel.'},{id:'r3',title:'Alteração de permissão de memória',author:'Agente · exemplo',risk:'sensitive',change:'Solicitação fictícia de alteração de escopo.',description:'Alteração sensível: precisa de avaliação individual e não entra na aprovação em lote.'}];
-let selected=noteFixtures[0].id,activeTab='map',focus=false,expanded=new Set(),dismissed=new Set(),reviews=new Map(),toast;
+let selected=noteFixtures[0].id,atlasTopic='',activeTab='map',focus=false,expanded=new Set(),dismissed=new Set(),reviews=new Map(),toast;
 function announce(text){$('#live').textContent=text;clearTimeout(toast);toast=setTimeout(()=>{$('#live').textContent=''},4000)}
 function page(name){for(const p of ['sentinel','cortex']){$('#'+p).hidden=p!==name;const b=$('#nav-'+p);if(p===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}if(name==='cortex')renderCortex()}
-function tab(name,moveFocus=false){activeTab=name;for(const t of ['map','knowledge','agents','review']){const b=$('#tab-'+t);b.setAttribute('aria-selected',String(name===t));b.tabIndex=name===t?0:-1;$('#view-'+t).hidden=name!==t}if(name==='map')renderGraph();if(name==='knowledge'){renderList();renderDetails()}if(name==='review')renderReviews();if(moveFocus)$('#tab-'+name).focus()}
+function tab(name,moveFocus=false){activeTab=name;for(const t of ['map','knowledge','agents','review']){const b=$('#tab-'+t);b.setAttribute('aria-selected',String(name===t));b.tabIndex=name===t?0:-1;$('#view-'+t).hidden=name!==t}if(name==='map'){renderGraph();renderDetails()}if(name==='knowledge'){renderList();renderDetails()}if(name==='review')renderReviews();if(moveFocus)$('#tab-'+name).focus()}
 $('#nav-sentinel').addEventListener('click',()=>page('sentinel'));$('#nav-cortex').addEventListener('click',()=>page('cortex'));
 for(const t of ['map','knowledge','agents','review'])$('#tab-'+t).addEventListener('click',()=>tab(t));
 $('.subnav').addEventListener('keydown',e=>{const tabs=['map','knowledge','agents','review'];let i=tabs.indexOf(activeTab);if(e.key==='ArrowRight')i=(i+1)%tabs.length;else if(e.key==='ArrowLeft')i=(i+tabs.length-1)%tabs.length;else if(e.key==='Home')i=0;else if(e.key==='End')i=tabs.length-1;else return;e.preventDefault();tab(tabs[i],true)});
@@ -96,16 +189,74 @@ function renderSignals(){const root=$('#signals');root.replaceChildren();let vis
 function renderSources(){const root=$('#sources');root.replaceChildren();for(const s of sourceFixtures){const line=el('div','source '+(s.mode==='wait'?'degraded':s.mode==='off'?'off':''));const detail=el('div');detail.append(el('div','source-name',s.name),el('div','source-info',s.info));line.append(el('span','dot'),detail,el('div','source-state '+s.mode,s.state));root.append(line)}}
 function renderFocus(){const b=$('#focus-switch');b.setAttribute('aria-pressed',String(focus));b.textContent='◉ Lock In: '+(focus?'ligado':'desligado');$('#quiet-banner').classList.toggle('hidden',!focus);$('#focus-state').textContent=focus?'Silenciado':'Inativo';$('#focus-state').className='pill '+(focus?'violet':'gray')}
 $('#focus-switch').addEventListener('click',()=>{focus=!focus;renderFocus();announce(focus?'Lock In simulado ativado.':'Lock In simulado desativado.')});
-$('#reset').addEventListener('click',()=>{focus=false;expanded.clear();dismissed.clear();reviews.clear();selected=noteFixtures[0].id;$('#query').value='';$('#category').value='';activeTab='map';renderSignals();renderFocus();updateReviewCounts();renderReviews();announce('Prévia reiniciada. Nenhum dado persistido.')});
+$('#reset').addEventListener('click',()=>{focus=false;expanded.clear();dismissed.clear();reviews.clear();selected=noteFixtures[0].id;atlasTopic='';$('#query').value='';$('#category').value='';activeTab='map';renderSignals();renderFocus();updateReviewCounts();renderReviews();announce('Prévia reiniciada. Nenhum dado persistido.')});
 function svgNode(tag,attrs){const n=document.createElementNS('http://www.w3.org/2000/svg',tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));return n}
-function renderGraph(){const g=$('#graph');g.replaceChildren();const svg=svgNode('svg',{viewBox:'0 0 1000 1000',preserveAspectRatio:'none','aria-hidden':'true'});for(const r of [150,245,325,415])svg.append(svgNode('ellipse',{cx:500,cy:500,rx:r,ry:r*.83,fill:'none',stroke:'#507195','stroke-opacity':'.22','stroke-width':'1.3'}));
- for(let i=0;i<140;i++){let x=(i*173+43)%1000,y=(i*307+211)%1000;svg.append(svgNode('circle',{cx:x,cy:y,r:i%7===0?2.3:1.2,fill:'#a9d8f6',opacity:i%7===0?'.35':'.14'}))}
- for(const [a,b,type] of edges){const p=noteFixtures.find(n=>n.id===a),q=noteFixtures.find(n=>n.id===b);svg.append(svgNode('line',{x1:p.x*10,y1:p.y*10,x2:q.x*10,y2:q.y*10,stroke:type==='explicit'?'#86bddd':'#657a94','stroke-width':a===selected||b===selected?2.5:1.5,'stroke-opacity':(a===selected||b===selected)?0.87:0.42,...(type==='category'?{'stroke-dasharray':'7 8'}:{})}))}
- g.append(svg);const core=el('div','node core');core.style.left='50%';core.style.top='50%';core.setAttribute('aria-hidden','true');core.append(el('span','orb-dot'),el('span','label-text','CORTEX'));g.append(core);
- for(const n of noteFixtures){const b=el('button','node');b.type='button';b.style.left=n.x+'%';b.style.top=n.y+'%';b.style.setProperty('--node',n.color);b.dataset.note=n.id;b.title=n.title;b.setAttribute('aria-label',n.title);b.setAttribute('aria-pressed',String(n.id===selected));b.append(el('span','orb-dot'),el('span','label-text',n.title));b.addEventListener('click',()=>{selected=n.id;renderGraph();renderDetails();g.querySelector('[data-note="'+n.id+'"]').focus()});g.append(b)}}
-function makeDetail(root,n){root.replaceChildren();root.append(el('span','pill gray',n.status),el('h3','',n.title),el('p','',n.text));const dl=el('dl','metadata');for(const [k,v] of [['Registro',n.id],['Categoria',n.category],['Autor',n.author],['Origem',n.origin],['Data',n.date],['Escopo','Técnico fictício'],['Aprovação','Não aplicada']]){const group=el('div');group.append(el('dt','',k),el('dd','',v));dl.append(group)}root.append(dl);const p=el('p','footnote','Nenhum registro pessoal foi consultado.');root.append(p)}
+function adjacent(id){return new Set(edges.filter(([a,b,type])=>type==='explicit'&&(a===id||b===id)).map(([a,b])=>a===id?b:a))}
+function selectRecord(id,fromGraph=false){
+ const n=noteFixtures.find(n=>n.id===id);if(!n)return;
+ selected=id;if(atlasTopic&&n.category!==atlasTopic)atlasTopic='';
+ renderDetails();
+ if(activeTab==='map'){renderGraph();if(fromGraph)$('#graph').querySelector('[data-note="'+id+'"]')?.focus()}
+}
+function renderAtlasFilters(){
+ const root=$('#atlas-filters');root.replaceChildren();
+ for(const t of [{name:'',label:'Todos',color:'#c6deef'},...topics]){
+  const b=el('button','atlas-filter');b.type='button';b.dataset.topic=t.name;b.setAttribute('aria-pressed',String(atlasTopic===t.name));
+  const swatch=el('span','swatch');swatch.style.setProperty('--swatch',t.color);swatch.setAttribute('aria-hidden','true');
+  b.append(swatch,el('span','',t.label));
+  b.addEventListener('click',()=>{atlasTopic=t.name;const current=noteFixtures.find(n=>n.id===selected);if(t.name&&current.category!==t.name)selected=noteFixtures.find(n=>n.category===t.name).id;renderGraph();renderDetails();$('#atlas-filters').querySelector('[data-topic="'+t.name+'"]')?.focus()});
+  root.append(b);
+ }
+}
+function renderGraph(){
+ const g=$('#graph');g.replaceChildren();renderAtlasFilters();
+ const visible=noteFixtures.filter(n=>!atlasTopic||n.category===atlasTopic),shown=new Set(visible.map(n=>n.id)),related=adjacent(selected);
+ const links=edges.filter(([a,b])=>shown.has(a)&&shown.has(b));
+ $('#atlas-count').textContent=visible.length+' registros · '+links.length+' conexões';
+ const projects=new Map();
+ if(atlasTopic){
+  const xs=visible.map(n=>n.x),ys=visible.map(n=>n.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  for(const n of visible)projects.set(n.id,{x:20+60*(n.x-minX)/Math.max(1,maxX-minX),y:24+52*(n.y-minY)/Math.max(1,maxY-minY)});
+ }else for(const n of visible)projects.set(n.id,{x:n.x,y:n.y});
+ const grid=el('div','atlas-gridlines');grid.setAttribute('aria-hidden','true');g.append(grid);
+ const svg=svgNode('svg',{viewBox:'0 0 1000 1000',preserveAspectRatio:'none','aria-hidden':'true'});
+ const defs=svgNode('defs',{});
+ const fog=svgNode('radialGradient',{id:'atlas-fog'});
+ fog.append(svgNode('stop',{offset:'0%','stop-color':'#8eb7ee','stop-opacity':'.11'}),svgNode('stop',{offset:'52%','stop-color':'#587ab4','stop-opacity':'.035'}),svgNode('stop',{offset:'100%','stop-color':'#314763','stop-opacity':'0'}));
+ defs.append(fog);svg.append(defs);
+ // Deliberately atmospheric only: the tiny background is not a note or an edge.
+ svg.append(svgNode('ellipse',{cx:505,cy:495,rx:485,ry:444,fill:'url(#atlas-fog)'}));
+ for(let i=0;i<115;i++){
+  const x=(i*173+43)%1000,y=(i*307+211)%1000;
+  svg.append(svgNode('circle',{cx:x,cy:y,r:i%13===0?1.7:.8,fill:'#b1c9e6',opacity:i%13===0?'.24':'.095'}));
+ }
+ // Faint organic paths with depth. Highlight only real references to the selected record.
+ for(const [a,b,type] of links){
+  const p=projects.get(a),q=projects.get(b),na=noteFixtures.find(n=>n.id===a),nb=noteFixtures.find(n=>n.id===b);
+  const x1=p.x*10,y1=p.y*10,x2=q.x*10,y2=q.y*10,dx=x2-x1,dy=y2-y1;
+  const bend=((na.z-nb.z)*.22+.055),cx=(x1+x2)/2-dy*bend,cy=(y1+y2)/2+dx*bend,path='M '+x1+' '+y1+' Q '+cx+' '+cy+' '+x2+' '+y2;
+  const highlight=(a===selected||b===selected)&&type==='explicit';
+  if(highlight)svg.append(svgNode('path',{d:path,fill:'none',stroke:'#9bd8ff','stroke-opacity':'.13','stroke-width':'9'}));
+  svg.append(svgNode('path',{d:path,fill:'none',stroke:type==='category'?'#6c819b':highlight?'#c2e8ff':na.color,'stroke-width':highlight?2.7:1.1,'stroke-opacity':highlight ? .9 : type==='category' ? .25 : .35,...(type==='category'?{'stroke-dasharray':'5 8'}:{})}));
+ }
+ g.append(svg);
+ if(!atlasTopic)for(const t of topics){const label=el('span','atlas-region',t.label);label.style.left=t.x+'%';label.style.top=t.y+'%';label.style.setProperty('--node',t.color);label.setAttribute('aria-hidden','true');g.append(label)}
+ // Keep a stable tab order independent of drawing depth; selected record is labelled.
+ for(const n of visible){
+  const p=projects.get(n.id),cls='atlas-point'+(related.has(n.id)?' is-related':'')+(p.y>66?' near-bottom':'')+(p.x<25?' near-left':'')+(p.x>75?' near-right':'');
+  const b=el('button',cls);b.type='button';b.style.left=p.x+'%';b.style.top=p.y+'%';b.style.setProperty('--node',n.color);b.style.setProperty('--size',(n.id===selected?19:8+Math.round(n.z*8))+'px');b.dataset.note=n.id;b.title=n.title;b.setAttribute('aria-label',n.title);b.setAttribute('aria-pressed',String(n.id===selected));
+  b.append(el('span','nucleus'),el('span','point-label',n.title));b.addEventListener('click',()=>selectRecord(n.id,true));g.append(b);
+ }
+}
+function makeDetail(root,n){
+ root.replaceChildren();
+ const topic=el('div','detail-topic'),light=el('span','topic-light');topic.style.setProperty('--topic',n.color);light.setAttribute('aria-hidden','true');topic.append(light,el('span','',n.category));root.append(topic,el('h3','',n.title),el('span','pill gray',n.status),el('p','',n.text));
+ const dl=el('dl','metadata');for(const [k,v] of [['Registro',n.id],['Autor',n.author],['Origem',n.origin],['Data',n.date],['Escopo','Técnico fictício'],['Aprovação','Não aplicada']]){const group=el('div');group.append(el('dt','',k),el('dd','',v));dl.append(group)}root.append(dl);
+ const connected=[...adjacent(n.id)].map(id=>noteFixtures.find(r=>r.id===id));
+ if(connected.length){const section=el('section','detail-provenance');section.append(el('h4','detail-heading','Referências diretas ('+connected.length+')'));const list=el('div','related-list');for(const r of connected){const b=el('button','related-note');b.append(el('span','',r.title),el('span','','↗'));b.addEventListener('click',()=>{selectRecord(r.id);const h=root.querySelector('h3');if(h){h.setAttribute('tabindex','-1');h.focus();}});b.dataset.related=r.id;list.append(b)}section.append(list);root.append(section)}
+}
 function renderDetails(){const n=noteFixtures.find(n=>n.id===selected)||noteFixtures[0];makeDetail($('#note-detail'),n);makeDetail($('#knowledge-detail'),n)}
-function renderList(){const q=$('#query').value.toLocaleLowerCase('pt-BR'),cat=$('#category').value;const filtered=noteFixtures.filter(n=>(!cat||cat===n.category)&&[n.title,n.author,n.origin,n.category].join(' ').toLocaleLowerCase('pt-BR').includes(q));const root=$('#notes-list');root.replaceChildren();if(!filtered.length){root.append(el('p','empty','Nenhum registro de exemplo encontrado.'));return}for(const n of filtered){const row=el('div','note-row');const col=el('div');const b=el('button','',n.title);b.addEventListener('click',()=>{selected=n.id;renderDetails()});col.append(b,el('p','',n.author+' · '+n.origin));row.append(col,el('span','pill gray',n.status));root.append(row)}}
+function renderList(){const q=$('#query').value.toLocaleLowerCase('pt-BR'),cat=$('#category').value;const filtered=noteFixtures.filter(n=>(!cat||cat===n.category)&&[n.title,n.author,n.origin,n.category].join(' ').toLocaleLowerCase('pt-BR').includes(q));const root=$('#notes-list');root.replaceChildren();if(!filtered.length){root.append(el('p','empty','Nenhum registro de exemplo encontrado.'));return}for(const n of filtered){const row=el('div','note-row');const col=el('div');const b=el('button','',n.title);b.addEventListener('click',()=>selectRecord(n.id));col.append(b,el('p','',n.author+' · '+n.origin));row.append(col,el('span','pill gray',n.status));root.append(row)}}
 $('#query').addEventListener('input',renderList);$('#category').addEventListener('change',renderList);
 function pending(){return reviewFixtures.filter(r=>!reviews.has(r.id))}
 function updateReviewCounts(){let n=pending().length;$('#review-count').textContent='('+n+')';$('#review-total').textContent=n;$('#fixture-count').textContent=noteFixtures.length;$('#review-summary').textContent=n===1?'1 sugestão pendente':n+' sugestões pendentes';$('#approve-all').disabled=!pending().some(r=>r.risk==='low')}
