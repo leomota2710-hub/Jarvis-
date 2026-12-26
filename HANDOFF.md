@@ -17,6 +17,7 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 
 | Versão | Conteúdo | PR |
 | --- | --- | --- |
+| v0.48.1 | Correções da revisão da v0.48.0, sem mudar o visual | rascunho, fora da `main` |
 | v0.48.0 | Neural Constellation, humanoide local, cenas e tema unificado | #22 (inclui #18) |
 | v0.47.0 | Linha de vídeos com uma aprovação só no fim, números reais, Community e Funnel | #21 (inclui #19 e #20) |
 | v0.46.0 | Contexto do negócio na Ficha, Argos e playbooks do canal | #20, dentro do #21 |
@@ -31,7 +32,7 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 
 ### O que foi testado
 
-- **v0.48.0:** 231 testes automáticos aprovados, revisão estática Senior Dev PASS; falta teste de voz, imagem e desempenho no Mac Intel e revisão do Claude.
+- **v0.48.0:** 231 testes automáticos aprovados, revisão estática Senior Dev PASS; o fundador testou no Mac e aprovou, sem resultado item a item. Revisão do Claude feita, com correções na v0.48.1.
 - **Anteriormente:** 203 testes, com `npm test`, e uma edição de vídeo inteira num Mac Intel do GitHub.
 - **Electron em Linux, com IA, voz, microfone e Garmin simulados:** telas, autorizações, pausa, teto,
   leitura de pedidos e animação.
@@ -50,7 +51,8 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
-| Visual do JARVIS, v0.48.0 | ChatGPT | PR #22 inclui PR #18; revisão estática aprovada, integração autorizada, aguardando validação no Mac e revisão do Claude |
+| Visual do JARVIS, v0.48.0 | ChatGPT | Na `main` pelo PR #22. Testado pelo fundador no Mac e revisado pelo Claude |
+| Correções da v0.48.1 | Claude | PR de rascunho, espera a autorização do fundador |
 | Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` atual e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
 | Fase 3: agente Memória, missões agendadas e avaliação por agente | Claude | Não começou; espera o teste da v0.47.0 |
 | Revisão da v0.43.0 e da v0.45.0 à v0.47.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
@@ -72,6 +74,53 @@ continue esse PR. O PR #18 (novo visual e cenas) foi incluído no PR #22; não i
 - **v0.33.1 a v0.38.1, v0.40.x, v0.42.0, v0.42.1, v0.43.0 e v0.45.0 a v0.47.0:** feitas pelo Claude, sem revisão do ChatGPT. Cada seção
   abaixo diz o que conferir. Comece pela v0.47.0. A v0.39.0 e a v0.41.0 estão no PR #12.
 - **v0.38.2:** feita pelo ChatGPT e revisada pelo Claude. Falta o ChatGPT conferir as correções.
+
+## Revisão da v0.48.0 pelo Claude (26/12/2026), com correções na v0.48.1
+
+Comparação da v0.47.0 (`047d5d6`) com a `main` (`93642d8`). As correções estão num PR de rascunho, fora da `main`
+até o fundador autorizar. O desenho é do ChatGPT e não foi alterado.
+
+### Resultado
+
+| Tema | Conclusão |
+| --- | --- |
+| Teto mensal, autorizações, linha de vídeos, Argos e editor | Os módulos deles não mudaram entre as duas versões. Os testes passam e as telas abrem no Electron em Linux. Nenhuma missão com IA real foi feita |
+| Funções removidas | Nenhuma encontrada. "Eclipse" virou "Full view", o visual anterior é "Mind" em Settings e o botão da guia 9:16 saiu da barra, com o comando de texto mantido; tudo já registrado |
+| Segurança | Os canais `figure:*` conferem quem chama, o tamanho e o PNG, e gravam de forma atômica. A CSP não mudou. Trajeto: só na memória, sem mapa externo |
+| Repositório público | Nenhuma chave real nem imagem do humanoide, ou dado feito dela, encontrada nas branches e nos PRs |
+| Modo de gravação | Corrida, metas e ordens abrem cobertas, e o trajeto esconde início e fim (dados simulados) |
+
+### Corrigido
+
+1. **Legenda muda (`renderer/cinema.js`).** `said()` passou a esperar o estado `speaking`. Com `speakReplies` desligado,
+   que é o padrão, esse estado nunca vem, e a resposta digitada não aparecia em cena nenhuma. O gancho `voiceless`, em
+   `scenes.js`, diz quando não haverá voz; só então a legenda anda sozinha. A proteção contra transcrição tardia continua.
+2. **Atalhos cortados (`renderer/atelier.css`).** O novo espaço interno do cartão deixou três botões mais largos que a
+   coluna. A grade agora usa `minmax(0,auto)`.
+3. **Custo da constelação (`renderer/neural-core.js`).** Saíram a ordenação por profundidade (com `lighter` a ordem não
+   altera a soma), cerca de 2.200 objetos e milhares de textos de cor por quadro. Comparação de pixels em três estados:
+   diferença zero. `presence.js` também usa `relief` para reduzir os detalhes finos.
+4. **Nomes de metas em `test/look.test.js`** eram parecidos demais com metas reais. Vieram do PR #18, do Claude.
+   Continuam no histórico do Git.
+
+### Medidas (Electron em Linux, sem placa de vídeo, janela 1280 × 833, escala 2)
+
+| Tela inicial, modo Balanced | v0.47.0 | v0.48.0 | v0.48.1 |
+| --- | --- | --- | --- |
+| Script na thread principal, em repouso | 3,0% | 8,5% | 4,3% |
+| Script na thread principal, falando | 3,4% | 12,5% | 6,1% |
+| Thread principal inteira, em repouso | 6,3% | 38,1% | 34,7% |
+
+A última linha inclui a pintura feita pelo processador, porque aqui não há placa de vídeo. Ela não prevê o Mac Intel.
+Em Eco a tela inicial fica parada em repouso (0%), e o núcleo para quando outra cena o cobre.
+
+### Para o ChatGPT conferir
+
+- A regra `voiceless` em `scenes.js` e se alguma fala sua dependia do silêncio da legenda.
+- O que resta do custo é a pintura: 10 caminhos com até 3.362 linhas e 43 gradientes por quadro. Se o Mac esquentar em
+  repouso, a saída com menor efeito visual é baixar os quadros por segundo em repouso em `quality()`, em `stardust.js`.
+  Não mudei porque altera a fluidez.
+- **Ainda sem prova:** temperatura e uso de processador no Mac Intel, voz real, arquivo real da Garmin e figura real.
 
 ## Design: passagem para o ChatGPT (25/12/2026)
 

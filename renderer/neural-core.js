@@ -9,7 +9,14 @@
     return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   }
   const dist = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2;
-  const rgb = (colour, alpha) => 'rgba(' + colour.join(',') + ',' + clamp(alpha) + ')';
+  // The screen has 256 steps of opacity, so each colour needs at most 256 texts.
+  // Writing a new one for every point of every picture was a large part of the cost.
+  const inks = new Map();
+  function rgb(colour, alpha) {
+    let row = inks.get(colour); if (!row) inks.set(colour, row = []);
+    const i = Math.round(clamp(alpha) * 255);
+    return row[i] || (row[i] = 'rgba(' + colour.join(',') + ',' + i / 255 + ')');
+  }
   const COLD = [144, 196, 246], WHITE = [236, 248, 255], GOLD = [237, 199, 144], DARK = [65, 103, 158];
 
   // Volumetric, deliberately irregular outer and inner clusters. Each point's
@@ -87,13 +94,16 @@
     const extent = Math.min(w * .345, h * .405, Math.min(w, h) * .49 * clamp((zoom || .7) / .70, .5, 1.15));
     return { w, h, t, voice, ear, think, speech, contraction, radius, extent, cy: Math.cos(yaw), sy: Math.sin(yaw), cp: Math.cos(pitch), sp: Math.sin(pitch), cr: Math.cos(roll), sr: Math.sin(roll) };
   }
-  function project(p, c) {
+  // out: a point to write into, so that a picture does not leave 2,000 objects behind.
+  function project(p, c, out = {}) {
     const breath = c.radius * (1 + .023 * Math.sin(c.t * 1.4 + p.phase) + .013 * c.speech * Math.sin(c.t * 5 + p.phase));
     const x = p.x * breath, y = p.y * breath, z = p.z * breath;
     const x1 = x * c.cy + z * c.sy, z1 = z * c.cy - x * c.sy, y1 = y * c.cp - z1 * c.sp, z2 = z1 * c.cp + y * c.sp;
     const xx = x1 * c.cr - y1 * c.sr, yy = x1 * c.sr + y1 * c.cr;
     const perspective = 3.65 / (3.65 - clamp(z2, -1.6, 1.6)), depth = smooth(-1.3, 1.3, z2);
-    return { x: c.w / 2 + xx * c.extent * perspective, y: c.h / 2 - yy * c.extent * perspective, z: z2, depth, perspective };
+    out.x = c.w / 2 + xx * c.extent * perspective; out.y = c.h / 2 - yy * c.extent * perspective;
+    out.z = z2; out.depth = depth; out.perspective = perspective;
+    return out;
   }
   // The other poses still render the original Earth and mountain. Thinking
   // remains the network, with the thinking state accelerating pulses.
@@ -108,6 +118,8 @@
     ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
 
+  const placed = new WeakMap(), grain = {}; // the points of each graph, used again in every picture
+
   // Render on the same canvas and in the caller's existing frame. At reduced
   // quality we keep hubs and their links, dropping only the fine details.
   function draw(ctx, graph, s, options = {}) {
@@ -117,7 +129,9 @@
     if (strength <= .001) return;
     const c = camera(w, h, s, options.zoom), share = clamp(options.share == null ? .75 : options.share, .3, 1);
     const fineCut = share < .55 ? .52 : share < .82 ? .78 : 1;
-    const pixel = clamp(c.extent / 205, .45, 2.3), pts = graph.nodes.map(p => project(p, c));
+    const pixel = clamp(c.extent / 205, .45, 2.3);
+    let pts = placed.get(graph); if (!pts) placed.set(graph, pts = graph.nodes.map(() => ({})));
+    for (let i = 0; i < pts.length; i++) project(graph.nodes[i], c, pts[i]);
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = strength;
     glow(ctx, w / 2, h / 2, c.extent * 1.35 * c.radius, DARK, .18 + c.voice * .08);
     // Outer and inner layers of light. No opaque ball or circular wire shell.
@@ -138,9 +152,9 @@
       for (const e of layers[i]) { const a = pts[e.a], b = pts[e.b]; ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); }
       ctx.stroke();
     }
-    // Real projected depth sets drawing order and front-to-back luminosity.
-    const order = graph.nodes.map((n, i) => i).sort((a, b) => pts[a].z - pts[b].z);
-    for (const i of order) {
+    // Real projected depth sets front-to-back luminosity. Light is added here
+    // ('lighter'), so the order of drawing changes nothing and needs no sorting.
+    for (let i = 0; i < pts.length; i++) {
       const n = graph.nodes[i], p = pts[i]; if (!n.hub && n.fine > fineCut) continue;
       const wave = .4 + .6 * Math.sin(c.t * (1.3 + c.think * 1.4) + n.phase) ** 2;
       const col = n.warm ? GOLD : n.hub ? WHITE : COLD;
@@ -153,7 +167,7 @@
     // dense solid surface. Update only a fixed-size subset.
     for (const n of graph.dust) {
       if (n.fine > fineCut) continue;
-      const p = project(n, c), a = (.13 + .39 * p.depth) * (.6 + .4 * Math.sin(c.t * 1.1 + n.phase) ** 2), size = Math.max(.35, pixel * n.size * p.perspective);
+      const p = project(n, c, grain), a = (.13 + .39 * p.depth) * (.6 + .4 * Math.sin(c.t * 1.1 + n.phase) ** 2), size = Math.max(.35, pixel * n.size * p.perspective);
       ctx.fillStyle = rgb(n.warm ? GOLD : COLD, a); ctx.fillRect(p.x - size / 2, p.y - size / 2, size, size);
     }
     // A restrained number of traveling impulses along the same 3D connections.

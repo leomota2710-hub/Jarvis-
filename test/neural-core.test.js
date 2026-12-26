@@ -108,3 +108,11 @@ test('existing presence owns the render loop, graph has no side effects or priva
   assert.match(presence,/blend >= \.999/);
   assert.doesNotMatch(core,/requestAnimationFrame|setInterval|setTimeout|fetch\(|new Image|data:image/);
 });
+test('a picture reuses its points and colours instead of making new ones', () => {
+  const c=N.camera(900,600,state,.7), out={}, p={x:.3,y:.1,z:.6,phase:0};
+  assert.equal(N.project(p,c,out),out); assert.deepEqual(out,N.project(p,c));
+  const styles=new Set(), {ctx}=mock();
+  Object.defineProperty(ctx,'fillStyle',{set(v){ if(typeof v==='string') styles.add(v); }});
+  for(let i=0;i<40;i++) N.draw(ctx,graph,{...state,time:i*.05},{share:1});
+  assert.ok(styles.size<=3*256, 'at most 256 steps for each colour: '+styles.size);
+});

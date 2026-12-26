@@ -35,7 +35,10 @@ body:not(.mini):not(.showcase):not(.stage-on,.locked-in,.eclipse) {
   & .railClickable:hover { border-color:var(--edge); }
   & .railCard h3 { font-size:12px; font-weight:660; letter-spacing:.045em; }
   & .railToday strong { font-size:clamp(38px,3.8vw,60px); color:var(--text); font-weight:340; }
-  & .statusLink { border:1px solid var(--line); border-radius:8px; }
+  /* Three shortcuts share the narrower card: they may shrink, never leave it. */
+  & .statusLinks { grid-template-columns:repeat(3,minmax(0,auto)); }
+  & .statusLink { border:1px solid var(--line); border-radius:8px; min-width:0; }
+  & .statusLink:not(.briefingLink) { justify-content:center; padding-inline:6px; }
   & .statusLink.briefingLink { border:1px solid #dec69933; background:#dec6990e; color:var(--gold); }
   & #centre { padding:26px clamp(18px,2.4vw,36px) 20px; }
   &[data-view=home]:not(.panel-open) #centre { background:#020307; }
