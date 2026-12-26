@@ -14,7 +14,7 @@ const full={now,lang:'en',formal:true,watchtower:W,
  about:{training:['strength training','running'],notes:[]},first:true,sarcasm:4,
  news:{fetchedAt:now,items:[{title:'Markets rise after central bank decision',source:'BBC Business'},{title:'Central bank decision lifts markets',source:'CNN'},{title:'New telescope finds distant planet',source:'BBC World'},{title:'Is this the end?',source:'Fox News'}]}};
 const day=B.compose(full),part=id=>day.sections.find(s=>s.id===id);
-assert.deepEqual(day.sections.map(s=>s.id),['weather','news','agenda','inbox','reminders','health','projects','agents','commitments','priority']);
+assert.deepEqual(day.sections.map(s=>s.id),['weather','news','health','agenda','inbox','reminders','projects','agents','commitments','priority']);
 assert.match(day.text,/^[^\n]*Sir[^\n]* Today is Thursday,? 24 December\.\nExample City: 8 degrees/);
 assert.deepEqual(part('agenda').lines,['09:30 · Team call','14:00 · Dentist']);
 assert.deepEqual(part('reminders').lines,['Pay rent · Was due 07:00','15:00 · Call the bank']);
@@ -26,7 +26,8 @@ assert.match(part('health').lines.join(),/Body Battery 78.*7h12.*HRV 62 ms \(23\
 assert.match(part('health').say,/Last session: a run of 8\.2 km, yesterday\. Recovery supports training today\./);
 assert.equal(part('news').stories.length,3,'one event told twice counts once');
 assert.match(part('commitments').say,/from your note of 23 December: Send invoice/);
-assert.match(day.text,/Markets rise[\s\S]*Team call[\s\S]*Pay rent/);
+assert.match(day.text,/Markets rise[\s\S]*Garmin: Body Battery 78[\s\S]*Team call[\s\S]*Pay rent/);
+assert.match(fs.readFileSync(path.join(__dirname,'../renderer/voice-tools.js'),'utf8'), /Follow this order: weather;[^\n]*Garmin health and the recorded training verdict; today’s agenda/);
 // Portuguese
 const pt=B.compose({...full,lang:'pt'});assert.match(pt.text,/^[^\n]*senhor[^\n]* Hoje é quinta-feira/);assert.match(pt.text,/chuva fraca/);assert.match(pt.text,/18,4 km de corrida e 2 treinos de musculação/);assert.doesNotMatch(pt.text,/undefined|null|NaN/);
 // Nothing connected: every part says so, nothing is invented or spoken as fact.

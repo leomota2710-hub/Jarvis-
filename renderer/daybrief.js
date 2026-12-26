@@ -306,7 +306,7 @@
       projects: () => projects(input.goals, c), agents: () => agents(input.core, c)
     };
     // On camera only what is public is shown or said.
-    const ids = input.publicOnly ? ['weather', 'news'] : ['weather', 'news', 'agenda', 'inbox', 'reminders', 'health', 'projects', 'agents'];
+    const ids = input.publicOnly ? ['weather', 'news'] : ['weather', 'news', 'health', 'agenda', 'inbox', 'reminders', 'projects', 'agents'];
     const title = id => TITLES[id][pt ? 0 : 1];
     // Vault lines always carry the date of the note they come from.
     const updated = /^\d{4}-\d{2}-\d{2}/.exec(String(note.updated || ''));
