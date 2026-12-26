@@ -1,5 +1,5 @@
 'use strict';
-const crypto=require('node:crypto'),Core=require('./renderer/agent-core'),Brain=require('./renderer/brain'),Commander=require('./renderer/commander'),Company=require('./renderer/company');
+const crypto=require('node:crypto'),Core=require('./renderer/agent-core'),Brain=require('./renderer/brain'),Commander=require('./renderer/commander'),Company=require('./renderer/company'),Reference=require('./renderer/reference');
 const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const MISSION_STATES=['running','done','question','partial','failed','cancelled'];
 function createAgentCore(db,cleanText,company){
@@ -49,6 +49,9 @@ function createAgentCore(db,cleanText,company){
   if(action==='core-mission-create'){
    const goal=Commander.cleanGoal(p?.goal);
    if(!goal||!['en','pt'].includes(p.lang)||typeof (p.to??'')!=='string'||!inTeam(p.to||''))return fail('invalid');
+   // Argos never works on a video that nobody read.
+   const reference=Reference.clean(p.reference);
+   if(!reference&&Commander.needsReference(agents().find(a=>a.id===p.to)))return fail('reference');
    // Inside the monthly ceiling he set, a mission needs no separate approval.
    if(company.paused())return fail('paused');
    const left=company.left(),allowed=p.confirmed===true||(p.auto===true&&company.auto());
@@ -59,7 +62,7 @@ function createAgentCore(db,cleanText,company){
    const busy=[...jobs(),...missions()].some(x=>x.status==='running');
    if(busy&&p.queue!==true)return fail('busy');
    if(missions().length>=100)return fail('limit');
-   const m={id:crypto.randomUUID(),goal,to:p.to||'',lang:p.lang,model:p.model,budget:p.budget,status:busy?'queued':'running',step:busy?'':'plan',approach:'',force:p.force===true,over,objection:'',betterGoal:'',teams:[],tasks:[],report:'',spent:0,held:0,inFlight:0,commandCost:0,error:'',created:now(),finished:'',...(busy?{}:{runToken:crypto.randomUUID()})};
+   const m={id:crypto.randomUUID(),goal,to:p.to||'',lang:p.lang,model:p.model,budget:p.budget,status:busy?'queued':'running',step:busy?'':'plan',approach:'',force:p.force===true,over,objection:'',betterGoal:'',...(reference?{reference}:{}),teams:[],tasks:[],report:'',spent:0,held:0,inFlight:0,commandCost:0,error:'',created:now(),finished:'',...(busy?{}:{runToken:crypto.randomUUID()})};
    put('core_missions',m);return {ok:true,mission:m};
   }
   if(action==='core-agents')return {ok:true,agents:agents()};
@@ -85,7 +88,7 @@ function createAgentCore(db,cleanText,company){
    if(old.status!=='running'||next.runToken!==old.runToken)return fail('state');
    if(!MISSION_STATES.includes(next.status)||!Array.isArray(next.tasks)||next.tasks.length>Commander.LIMITS.tasks||JSON.stringify(next).length>400000)return fail('invalid');
    // What he authorised never changes while the mission runs.
-   const {goal,to,lang,model,budget,force,created,runToken}=old,over=old.over===true,saved={...next,goal,to,lang,model,budget,force,over,created};
+   const {goal,to,lang,model,budget,force,created,runToken,reference}=old,over=old.over===true,saved={...next,goal,to,lang,model,budget,force,over,created,reference};
    const before=old.inFlight??0, after=next.inFlight??0;
    if(![next.spent,next.held,after].every(money)||next.spent<old.spent||next.held<old.held||saved.status!=='running'&&after!==0)return fail('invalid');
    if(after>0&&after!==before){

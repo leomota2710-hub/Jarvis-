@@ -1,5 +1,11 @@
 # JARVIS — personal desktop assistant
 
+## v0.46.0 — Business context and Argos
+
+The company card holds the business (offer, client, price, voice, tools, projects) in the local
+database only. `company-template.json` is an empty model of the private file that can fill it in.
+Argos analyses a reference video from a link, a file or a transcript.
+
 ## v0.43.0 — Cinematic, Lock In and natural voice
 
 Full source distribution for macOS. This release combines the Claude model

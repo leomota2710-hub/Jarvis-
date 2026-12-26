@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   openScreenSettings: () => ipcRenderer.invoke('eyes:openScreenSettings'),
   readClipboard: () => ipcRenderer.invoke('eyes:clipboard'),
   researchFetch: (payload) => ipcRenderer.invoke('research:fetch', payload),
+  readReference: (payload) => ipcRenderer.invoke('reference:read', payload),
   researchPage: (payload) => ipcRenderer.invoke('research:page', payload),
   hands: {
     systemInfo: () => ipcRenderer.invoke('hands:systemInfo'),

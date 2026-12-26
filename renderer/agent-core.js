@@ -3,6 +3,7 @@
 const DEFAULTS=[
  ['chief','Chief of Staff','Organizar tarefas e prioridades.','Plano de execução com responsáveis e próximos passos.'],
  ['scout','Scout','Estruturar pesquisas a partir das informações fornecidas.','Resumo de hipóteses, lacunas e perguntas para pesquisa.'],
+ ['argos','Argos','Vigiar vídeos de referência: separar o que mostram do que encenam, e o que serve ao usuário.','Leitura do vídeo, exageros, o que se aplica, um prompt pronto para colar e uma linha honesta sobre o valor.'],
  ['editor','Editor','Planejar edições de vídeos originais do usuário; não processar mídia nesta versão.','Plano de cortes, legendas e exportação.'],
  ['writer','Scriptwriter','Escrever roteiros originais para os vídeos do usuário.','Roteiro com gancho, desenvolvimento e fechamento.'],
  ['analyst','Analyst','Analisar os dados fornecidos sem inventar métricas.','Análise, limitações e recomendações.'],

@@ -799,6 +799,23 @@ ipcMain.handle('research:fetch', async (e, payload) => {
   }
   return { ok: true, engine, snippetOnly: false, sources };
 });
+// A reference link for Argos: the public page and, on YouTube, its captions. No
+// video is downloaded and no login is used.
+ipcMain.handle('reference:read', async (e, payload) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
+  const Reference = require('./renderer/reference'), url = intentsMain.validateUrl(payload && payload.url);
+  if (!url) return { ok: false, error: 'link' };
+  const found = { ok: true, source: 'link', url, site: Reference.siteOf(url) }, deadline = Date.now() + 25000;
+  try {
+    const page = await fetchCapped(Reference.pageOf(url), 3000000, deadline), read = Reference.fromPage(page.text, url);
+    Object.assign(found, { title: read.title, author: read.author, about: read.about, seconds: read.seconds, page: read.page });
+    if (read.captions) {
+      const speech = Reference.readCaptions((await fetchCapped(read.captions, 900000, deadline)).text);
+      if (speech) Object.assign(found, { speech, heard: 'captions' });
+    }
+  } catch { found.unreached = !found.title && !found.about; /* what was read so far is reported as it is */ }
+  return found;
+});
 ipcMain.handle('research:page', async (e, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const url = intentsMain.validateUrl(payload && payload.url);

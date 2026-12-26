@@ -4,6 +4,7 @@
 const IDENTITIES={
  chief:{mark:'✦',color:'#e4c185',pt:'Comando',en:'Command'},
  scout:{mark:'⌖',color:'#83bcd0',pt:'Reconhecimento',en:'Reconnaissance'},
+ argos:{mark:'⊙',color:'#8fb4d6',pt:'Vigia de referências',en:'Reference watch'},
  editor:{mark:'◫',color:'#c6a4e8',pt:'Produção',en:'Production'},
  writer:{mark:'✎',color:'#c7c2ef',pt:'Narrativa',en:'Narrative'},
  analyst:{mark:'⌁',color:'#80c9a7',pt:'Análise',en:'Analysis'},

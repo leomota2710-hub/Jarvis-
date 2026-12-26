@@ -10,7 +10,7 @@
     "start": "node scripts/start.js",
     "test": "node --test test/*.test.js"
   },
-  "version": "0.43.0",
+  "version": "0.46.0",
   "engines": {
     "node": ">=20"
   },

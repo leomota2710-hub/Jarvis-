@@ -22,6 +22,7 @@
     report: ['O relatório final não foi concluído. As entregas estão guardadas.', 'The final report was not completed. The deliverables are kept.'],
     truncated: ['A resposta passou do tamanho máximo.', 'The answer exceeded the maximum length.'], empty: ['O agente não entregou texto.', 'The agent delivered no text.'],
     dependency: ['A entrega anterior ainda não existe ou não foi aprovada.', 'The earlier deliverable is missing or not accepted.'], room: ['Não sobrou espaço para as tarefas desta equipe.', 'There was no room left for this team’s tasks.'],
+    reference: ['Falta o vídeo: mande o link, escolha o arquivo ou cole a transcrição.', 'The video is missing: send the link, choose the file or paste the transcript.'],
     interrupted: ['O app foi fechado durante a missão.', 'The app was closed during the mission.'], cancelled: ['Você parou a missão.', 'You stopped the mission.'],
     unavailable: ['Indisponível. Confira a chave do Claude e a gravação de memória em Settings.', 'Unavailable. Check the Claude key and memory writing in Settings.'],
     invalid: ['Confira o texto. Senhas e chaves não são aceitas.', 'Check the text. Passwords and keys are not accepted.'], duplicate: ['Já existe um igual.', 'There is already one like it.'],
@@ -58,7 +59,7 @@
 
     let data = { agents: [], jobs: [], missions: [] }, card = null, tab = o.tab || 'hq', chosen = (o.order && o.order.to) || '', poll = 0, gen = 0, busy = false, stamp = '', later = false;
     const drafts = {}, opened = new Set(), terms = { model: '', budget: 0 };
-    if (o.order) drafts['order:' + chosen] = o.order.goal;
+    if (o.order) { drafts['order:' + chosen] = o.order.goal; drafts.video = o.order.file || null; }
     let force = !!(o.order && o.order.force), reveal = o.mission || '';
     if (reveal) { tab = 'missions'; opened.add(reveal); }
 
@@ -197,7 +198,7 @@
       box.append(e('p', 'hqRole', t ? l('Planeja, distribui e confere o trabalho da equipe. Responde ao JARVIS.', 'Plans, assigns and checks the team’s work. Reports to JARVIS.')
         : a ? a.mission + ' ' + (boss ? l('Responde ao ', 'Reports to the ') + boss.lead[pt ? 'pt' : 'en'] + '.' : l('Responde ao JARVIS.', 'Reports to JARVIS.'))
         : l('Divide a sua ordem entre os diretores, confere tudo e traz um só relatório.', 'Splits your order among the directors, checks everything and brings one report.')));
-      if (a) box.append(e('p', 'hqTool', C.canSearch(a) ? l('Pesquisa na web e escreve.', 'Searches the web and writes.') : l('Escreve. Não acessa contas, arquivos nem a web.', 'Writes. No access to accounts, files or the web.')));
+      if (a) box.append(e('p', 'hqTool', C.needsReference(a) ? l('Lê a referência que você manda, pesquisa na web e escreve. O vídeo não é baixado do site.', 'Reads the reference you send, searches the web and writes. The video is not downloaded from the site.') : C.canSearch(a) ? l('Pesquisa na web e escreve.', 'Searches the web and writes.') : l('Escreve. Não acessa contas, arquivos nem a web.', 'Writes. No access to accounts, files or the web.')));
       box.append(orderForm(chosen, name));
       const call = e('p', 'hqCall'); call.append(l('No chat: ', 'In the chat: '), e('q', '', (chosen ? name : l('Empresa', 'Company')) + ': ' + l('sua ordem', 'your order'))); box.append(call);
       const done = data.missions.filter(m => m.finished && (t ? m.to === chosen || m.teams.some(x => x.id === t.id) : a ? m.tasks.some(x => x.agent.id === a.id && x.result) : m.report)).slice(0, 3);
@@ -209,7 +210,8 @@
     }
     function orderForm(to, name) {
       const form = e('form', 'hqOrder'), key = 'order:' + to, [w, goal] = field('textarea', l('Ordem para ', 'Order for ') + name, drafts[key] || '', C.LIMITS.goal);
-      goal.rows = 4; goal.required = true; goal.placeholder = l('O que você quer pronto?', 'What do you want done?');
+      const watch = C.needsReference(data.agents.find(a => a.id === to));
+      goal.rows = 4; goal.required = !watch; goal.placeholder = watch ? l('Cole o link do vídeo e diga o que quer saber.', 'Paste the link of the video and say what you want to know.') : l('O que você quer pronto?', 'What do you want done?');
       goal.oninput = () => { drafts[key] = goal.value; };
       goal.onkeydown = ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); form.requestSubmit(); } };
       const model = () => terms.model || o.model(), left = card.left, fits = () => C.budgetsFor(model()).filter(b => left === null || b <= left);
@@ -227,20 +229,30 @@
       };
       ms.onchange = () => { terms.model = ms.value; terms.budget = 0; refresh(); }; bs.onchange = () => { terms.budget = Number(bs.value); refresh(); };
       more.append(e('summary', '', l('Modelo e limite', 'Model and limit')), mw, bw);
-      form.append(w, cost, more, send); refresh();
+      form.append(w);
+      if (watch) {
+        const name = () => drafts.video ? l('Vídeo escolhido: ', 'Chosen video: ') + drafts.video.name : l('Escolher o arquivo do vídeo', 'Choose the video file');
+        const pick = button(name(), () => o.pickVideo(file => { drafts.video = file; pick.textContent = name(); }));
+        const [tw, said] = field('textarea', l('Ou cole a transcrição', 'Or paste the transcript'), drafts.transcript || '', global.JarvisReference.LIMITS.speech);
+        said.rows = 2; said.oninput = () => { drafts.transcript = said.value; };
+        form.append(pick, tw, e('p', 'hqNote', l('Do Instagram e do TikTok o link costuma mostrar só a legenda: prefira o arquivo, de até 8 minutos. Imagens paradas vão para a Anthropic e o áudio para a OpenAI.', 'On Instagram and TikTok a link usually shows only the caption: prefer the file, up to 8 minutes. Still pictures go to Anthropic and the audio to OpenAI.')));
+      }
+      form.append(cost, more, send); refresh();
       if (!o.ready()) form.append(e('p', 'hqWarn', errorText('unavailable', o.lang)));
       form.onsubmit = async ev => {
         ev.preventDefault();
-        const clean = C.cleanGoal(goal.value), est = C.estimate(model(), to), b = budget();
+        const clean = watch ? goal.value.trim() || (drafts.video || drafts.transcript ? l('Analisar a referência', 'Analyse the reference') : '') : C.cleanGoal(goal.value), est = C.estimate(model(), to), b = budget();
+        if (!clean && watch) return say(global.JarvisReference.missingLine(null, o.lang), true);
         if (!clean) return say(l('Descreva a ordem em pelo menos 8 letras, sem senhas ou chaves.', 'Describe the order in at least 8 characters, without passwords or keys.'), true);
         // Inside the monthly ceiling he set, his order is the authorisation.
         const above = over(), ask = above || !(card.settings.ceiling > 0);
         if (ask && !confirm((above ? l('ACIMA DO TETO: restam ', 'ABOVE THE CEILING: ') + usd(left) + l('.\n\n', ' left.\n\n') : '') + l('Autorizar esta missão com ', 'Authorise this mission with ') + (NAMES[model()] || model()) + '?\n\n' + l('Custo estimado: ', 'Estimated cost: ') + usd(est.low) + l(' a ', ' to ') + usd(est.high) + l('. Limite: ', '. Limit: ') + usd(b) + '.\n\n' + privacy())) return;
         send.disabled = true;
-        const r = await o.give({ to, goal: clean, model: model(), budget: b, lang: o.lang, force, confirmed: ask, over: above });
+        const r = await o.give({ to, goal: clean, model: model(), budget: b, lang: o.lang, force, confirmed: ask, over: above, ...(watch ? { file: drafts.video, transcript: drafts.transcript, onRead: () => say(l('Lendo o vídeo. Pode levar um minuto.', 'Reading the video. It may take a minute.')) } : {}) });
         if (!root.isConnected) return;
+        if (r.ok && watch) { drafts.video = null; drafts.transcript = ''; }
         if (r.ok) { drafts[key] = ''; goal.value = ''; force = false; goal.blur(); }
-        say(r.ok ? (r.mission.status === 'queued' ? card.settings.ceiling > 0 ? l('Na fila. Começa quando a missão atual terminar.', 'Queued. It starts when the current mission ends.') : l('Na fila. Autorize o início em Entregas.', 'Queued. Authorize the start under Deliveries.') : l('Ordem dada. Pode fechar esta tela: um aviso aparece quando o resultado estiver pronto.', 'Order given. You may close this screen: a notice appears when the result is ready.')) : errorText(r.error, o.lang), !r.ok);
+        say(r.ok ? (r.mission.status === 'queued' ? card.settings.ceiling > 0 ? l('Na fila. Começa quando a missão atual terminar.', 'Queued. It starts when the current mission ends.') : l('Na fila. Autorize o início em Entregas.', 'Queued. Authorize the start under Deliveries.') : l('Ordem dada. Pode fechar esta tela: um aviso aparece quando o resultado estiver pronto.', 'Order given. You may close this screen: a notice appears when the result is ready.')) : r.missing || errorText(r.error, o.lang), !r.ok);
         send.disabled = false; await load();
       };
       return form;
@@ -278,6 +290,7 @@
       s.append(e('span', 'hqBtn hqOpen')); d.append(s);
       const fill = () => {
         if (m.error && m.error !== 'cancelled') { d.append(e('p', 'hqWarn', errorText(m.error, o.lang))); if (m.errorDetail) d.append(e('p', 'hqNote', l('Resposta da Anthropic: ', 'Anthropic said: ') + m.errorDetail)); }
+        if (m.reference && m.reference.url) d.append(e('p', 'hqNote', l('Referência: ', 'Reference: ') + (m.reference.title ? m.reference.title + ' · ' : '') + m.reference.url));
         if (m.approach) d.append(e('p', 'hqApproach', m.approach));
         if (m.status === 'question') {
           d.append(markdown(m.objection + (m.betterGoal ? '\n\n**' + l('Sugestão:', 'Suggestion:') + '** ' + m.betterGoal : '')));
@@ -323,7 +336,7 @@
     function singleTasks() {
       const box = fold('single', l('Tarefas avulsas, com qualquer cérebro', 'Single tasks, with any brain') + (data.jobs.length ? ' · ' + data.jobs.length : ''));
       box.append(e('p', 'hqNote', l('Uma tarefa por vez, sem ferramentas. Dentro do teto mensal, o botão já executa; sem teto, há uma confirmação.', 'One task at a time, without tools. Inside the monthly ceiling the button runs it; without one, it asks first.')));
-      const f = e('form', 'hqGrid'), [aw, agent] = choose(l('Agente', 'Agent'), data.agents.map(a => [a.id, a.name]), drafts.jobAgent || data.agents[0].id), accepted = data.jobs.filter(j => j.status === 'accepted');
+      const f = e('form', 'hqGrid'), [aw, agent] = choose(l('Agente', 'Agent'), data.agents.filter(a => !C.needsReference(a)).map(a => [a.id, a.name]), drafts.jobAgent || data.agents[0].id), accepted = data.jobs.filter(j => j.status === 'accepted');
       const [pw, parent] = choose(l('Usar entrega aprovada', 'Use an accepted deliverable'), [['', l('Nenhuma', 'None')], ...accepted.map(j => [j.id, j.agent.name + ' · ' + j.task.slice(0, 80)])], ''), [tw, task] = field('textarea', l('Tarefa', 'Task'), drafts.job || '', 600);
       task.required = true; task.rows = 2; tw.classList.add('wide'); task.oninput = () => { drafts.job = task.value; }; agent.onchange = () => { drafts.jobAgent = agent.value; };
       const add = e('button', 'hqBtn', l('Adicionar', 'Add')); add.type = 'submit'; f.append(aw, pw, tw, add);
@@ -389,10 +402,27 @@
           main.append(row);
         }
       }
+      main.append(businessForm(s));
       const manual = e('form', 'hqManual'), [mw, area] = field('textarea', l('Manual do canal, lido pela equipe de Conteúdo e pelo JARVIS', 'Channel manual, read by the Content team and JARVIS'), drafts.manual ?? s.manual, Company.LIMITS.manual); area.rows = 10; area.oninput = () => { drafts.manual = area.value; };
       const save = e('button', 'hqBtn', l('Salvar manual', 'Save manual')); save.type = 'submit'; manual.append(mw, save);
       manual.onsubmit = async ev => { ev.preventDefault(); if (s.manual && !area.value.trim() && !confirm(l('Apagar o manual do canal?', 'Erase the channel manual?'))) return; const r = await act('company-settings', { manual: area.value }, l('Manual salvo.', 'Manual saved.')); if (r.ok) delete drafts.manual; };
       main.append(manual); view.append(main, side);
+    }
+
+    // The business, field by field, each with the only ones who read it.
+    function businessForm(s) {
+      const form = e('form', 'hqManual'), values = drafts.business ||= {}, HINT = { offer: l('O que você vende ou vai vender', 'What you sell or will sell'), client: l('Para quem é, e o problema que essa pessoa tem', 'Who it is for, and the problem they have'), price: l('Preços e condições', 'Prices and terms'),
+        voice: l('Como a marca fala, e o que nunca diz', 'How the brand speaks, and what it never says'), tools: l('Programas e serviços que você usa', 'Programs and services you use'), projects: l('O que está em andamento e o próximo passo de cada um', 'What is under way and the next step of each') };
+      const readers = f => f.direct ? l('Lê: só a equipe de ', 'Read by: only the ') + f.teams.map(id => Company.team(id)[pt ? 'pt' : 'en']).join(', ') + l(', em ordem direta a ela.', ' team, in an order given straight to it.')
+        : l('Lê: ', 'Read by: ') + [...(f.jarvis ? ['JARVIS'] : []), ...f.teams.map(id => Company.team(id)[pt ? 'pt' : 'en']), ...(f.hired ? [l('agentes que você criou', 'agents you created')] : [])].join(', ') + '.';
+      form.append(e('h4', '', l('Seu negócio', 'Your business')), e('p', 'hqNote', l('Fica só neste Mac. Com a Ficha ligada, cada campo vai para a Anthropic nas missões de quem o lê. Deixe vazio o que ainda não existe.', 'Stays on this Mac. With the card on, each field goes to Anthropic in the missions of those who read it. Leave empty what does not exist yet.')));
+      for (const f of Company.BUSINESS) {
+        const [w, i] = field('textarea', f[pt ? 'pt' : 'en'], values[f.id] ?? s.business[f.id], Company.LIMITS.field);
+        i.rows = 2; i.placeholder = HINT[f.id]; i.oninput = () => { values[f.id] = i.value; }; w.append(e('small', '', readers(f))); form.append(w);
+      }
+      const save = e('button', 'hqBtn', l('Salvar negócio', 'Save business')); save.type = 'submit'; form.append(save);
+      form.onsubmit = async ev => { ev.preventDefault(); save.focus(); const r = await act('company-settings', { business: { ...values } }, l('Negócio salvo.', 'Business saved.')); if (r.ok) delete drafts.business; };
+      return form;
     }
 
     // ---- People ----

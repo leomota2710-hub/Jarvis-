@@ -11,7 +11,10 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     'CREATE TABLE IF NOT EXISTS company_spend(month TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_day_spend(day TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_imports(hash TEXT PRIMARY KEY, imported TEXT NOT NULL)');
   const fail = error => ({ ok: false, error });
   const items = () => db.prepare('SELECT data FROM company_items ORDER BY rowid').all().map(r => JSON.parse(r.data));
-  const settings = () => { const r = db.prepare('SELECT data FROM company_settings WHERE id=1').get(); return { ...START, ...(r ? JSON.parse(r.data) : {}) }; };
+  const settings = () => {
+    const r = db.prepare('SELECT data FROM company_settings WHERE id=1').get(), saved = r ? JSON.parse(r.data) : {};
+    return { ...START, ...saved, business: { ...Company.emptyBusiness(), ...saved.business } };
+  };
   const write = data => db.prepare('INSERT INTO company_settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(JSON.stringify(data));
   const month = () => Company.monthKey(now());
   const spent = () => db.prepare('SELECT usd FROM company_spend WHERE month=?').get(month())?.usd || 0;
@@ -70,11 +73,12 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     return { ok: true, left: left() };
   }
   const validCeiling = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1000;
-  function cleanManual(value) {
+  function cleanLong(value, max) {
     if (typeof value !== 'string') return null;
     const s = value.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
-    return s.length <= Company.LIMITS.manual && Brain.redactSecrets(s) === s ? s : null;
+    return s.length <= max && Brain.redactSecrets(s) === s ? s : null;
   }
+  const cleanManual = value => cleanLong(value, Company.LIMITS.manual);
   function saveItem(p) {
     const text = cleanText(p?.text), scope = p?.scope || 'all', all = items(), old = p?.id ? all.find(i => i.id === p.id) : null;
     if (!text || text.length > Company.LIMITS.item || !Company.KINDS.includes(p?.kind) || !Object.hasOwn(Company.SCOPES, scope) || (p.id && !old)) return fail('invalid');
@@ -88,7 +92,7 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
   function context() {
     const s = settings();
     if (!s.enabled || !sources.allowed()) return { enabled: false };
-    return { enabled: true, items: items().filter(i => i.share), projects: s.projects ? sources.projects() : [], manual: s.manual };
+    return { enabled: true, items: items().filter(i => i.share), business: s.business, projects: s.projects ? sources.projects() : [], manual: s.manual };
   }
   // A private file outside the code folder can fill the card in once. It only
   // adds, and it never replaces a manual or a ceiling that he already has.
@@ -105,6 +109,7 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
       for (const i of (Array.isArray(data.items) ? data.items : []).slice(0, Company.LIMITS.items)) if (i && saveItem({ kind: i.kind, scope: i.scope, text: i.text }).ok) added++;
       const s = settings(), manual = cleanManual(Array.isArray(data.manual) ? data.manual.join('\n') : data.manual);
       if (!s.manual && manual) s.manual = manual;
+      for (const f of Company.BUSINESS) { const text = cleanLong(data.business?.[f.id], Company.LIMITS.field); if (!s.business[f.id] && text) s.business[f.id] = text; }
       if (!s.ceiling && validCeiling(data.ceiling)) s.ceiling = data.ceiling;
       if (data.enabled === true) s.enabled = true;
       write(s);
@@ -129,6 +134,15 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
       for (const k of ['enabled', 'projects', 'paused']) if (p?.[k] !== undefined) { if (typeof p[k] !== 'boolean') return fail('invalid'); next[k] = p[k]; }
       for (const k of ['ceiling', 'dailyCeiling']) if (p?.[k] !== undefined) { if (!validCeiling(p[k])) return fail('invalid'); next[k] = p[k]; }
       if (p?.manual !== undefined) { const m = cleanManual(p.manual); if (m === null) return fail('invalid'); next.manual = m; }
+      if (p?.business !== undefined) {
+        if (!p.business || typeof p.business !== 'object') return fail('invalid');
+        next.business = { ...s.business };
+        for (const [id, value] of Object.entries(p.business)) {
+          const text = Company.BUSINESS.some(f => f.id === id) ? cleanLong(value, Company.LIMITS.field) : null;
+          if (text === null) return fail('invalid');
+          next.business[id] = text;
+        }
+      }
       write(next); return { ok: true, settings: next };
     }
     return fail('invalid');

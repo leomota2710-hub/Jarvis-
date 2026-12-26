@@ -7,6 +7,7 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-26', title: 'v0.46.0 Your business on the card, field by field, each read only by the teams that need it; Argos, who studies a reference video and works only on what was really read; and a scriptwriter and an editor that follow the current standard of the channel.' },
     { date: '2026-12-25', title: 'v0.43.0 Cinematic: the news you ask for opens on a holographic Earth that follows the voice, and a story becomes a report with images, checked figures and sources; Lock In, a focus session with music on Spotify and a summary at the end; a recording mode that keeps personal data off camera; and called by name: say Jarvis, talk, change his voice, and the conversation closes by itself.' },
     { date: '2026-12-25', title: 'v0.42.1 Orders by voice: an agent starts by itself only on what you said; a different agent, task or number waits for your yes.' },
     { date: '2026-12-25', title: 'v0.42.0 Fewer questions: inside the monthly ceiling JARVIS chats, researches, talks and orders agents without asking; all of it counts toward the ceiling, and above it he asks.' },

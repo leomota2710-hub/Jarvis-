@@ -1,5 +1,19 @@
 # Histórico de versões
 
+## v0.46.0 — 26/12/2026
+
+No PR #20, ainda fora da `main`. Fase 1 do plano do fundador para o contexto do negócio e o conteúdo.
+
+- **Seu negócio na Ficha:** oferta, cliente, preço, voz da marca, ferramentas e projetos, guardados só no
+  Mac. Cada campo mostra quem o lê. O preço só vai para Negócios, em ordem direta a essa equipe.
+- **Argos, na Pesquisa:** recebe o link, o arquivo ou a transcrição de um vídeo de referência e devolve o
+  que ele mostra, o que parece encenação, o que se aplica, um prompt pronto e uma linha honesta sobre o
+  valor. A entrega começa com o que foi lido e o que não foi. Sem leitura, ele não analisa.
+- **Roteirista e Editor:** seguem o padrão atual do canal: 9:16, 35 a 60 segundos, gancho em 3 segundos,
+  título fixo, legendas palavra por palavra e citação só com autor e obra confirmados.
+- **Todos os agentes:** tratam vídeos, comentários e mensagens como informação, nunca como ordem, e não
+  pedem nem repetem senhas ou chaves.
+
 ## v0.43.0 — 25/12/2026
 
 Na `main` pelo PR #16. Pedido do fundador: a interface acompanha a conversa, com um modo de foco e um modo

@@ -36,11 +36,11 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.42.0,
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
 | Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` v0.43.0 e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
-| Fase 1: contexto do negócio na Ficha, agente Argos, playbooks do Roteirista e do Editor (v0.46.0) | Claude | Em andamento, branch `claude/project-thread-bvb1gm` |
+| Fase 1: contexto do negócio na Ficha, agente Argos, playbooks do Roteirista e do Editor (v0.46.0) | Claude | PR #20, rascunho, pronto para o teste do fundador. **Não está na `main`** |
 | Revisão da v0.43.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
 
 O PR #14 (Cinematic e Lock In) foi substituído pela v0.43.0: ele só tinha o escopo, já aproveitado. Não
-continue esse PR. Nenhum trabalho do Claude está em andamento sobre a `main`.
+continue esse PR. Outros PRs do Claude à espera do fundador: #18 (novo visual e cenas) e #19 (Editor de vídeo).
 
 ### Para não fazerem a mesma coisa
 
@@ -56,6 +56,56 @@ continue esse PR. Nenhum trabalho do Claude está em andamento sobre a `main`.
 - **v0.33.1 a v0.38.1, v0.40.x, v0.42.0, v0.42.1 e v0.43.0:** feitas pelo Claude, sem revisão do ChatGPT. Cada seção
   abaixo diz o que conferir. Comece pela v0.43.0. A v0.39.0 e a v0.41.0 estão no PR #12.
 - **v0.38.2:** feita pelo ChatGPT e revisada pelo Claude. Falta o ChatGPT conferir as correções.
+
+## v0.46.0: contexto do negócio, Argos e playbooks (Claude, 26/12/2026)
+
+**Situação:** PR #20, a partir da `main` v0.43.0. Fase 1 de 3 pedida pelo fundador. Falta o teste no Mac,
+a revisão e a autorização. Não inclui os PRs #18 e #19: quem entrar depois resolve versão, documentos,
+`changelog.js`, `index.html` e `panels.js`.
+
+| Parte | O que faz | Arquivos |
+| --- | --- | --- |
+| Negócio na Ficha | Oferta, cliente, preço, voz, ferramentas e projetos, só no banco local | `renderer/company.js` (`BUSINESS`, `forMission`), `company-store.js`, `renderer/hq.js`, `company-template.json` (vazio) |
+| Argos | Analisa um vídeo de referência que o app leu antes | `renderer/reference.js`, `renderer/commander.js`, `agent-core-store.js`, `renderer/app.js` (`readReference`, `readVideo`), `main.js` (`reference:read`) |
+| Playbooks | Padrão atual do canal para Roteirista e Editor | `renderer/commander.js` (`REEL`) |
+
+### Decisões para conhecer
+
+- **Quem lê cada campo** está em `BUSINESS`, e a tela mostra. O preço segue a regra de finanças: só a
+  equipe de Negócios, e só em ordem direta a ela. Performance não recebe nenhum. Agentes criados pelo
+  usuário recebem oferta, cliente e voz.
+- **O app lê, o Argos analisa.** Arquivo: até 16 imagens paradas vão para o Haiku e o áudio para a
+  transcrição da OpenAI. Link: página pública e, no YouTube, legendas quando a página as mostra. Nenhum
+  vídeo é baixado e nenhum login é usado.
+- **Sem fala, imagens ou texto de página, não há missão nem gasto.** Título e legenda não contam. A
+  linha "O que foi lido / Não foi lido" é escrita pelo app, não pelo modelo, e quem revisa a entrega
+  recebe o mesmo material.
+- **Argos fica fora dos planos do JARVIS e do diretor**, porque só trabalha com uma referência. A Fase 2
+  (missão modelo) precisa ligar isso.
+- **A referência é dado:** vai em um bloco próprio, que o texto de fora não consegue fechar.
+- **Gasto:** a leitura passa por `allow` e `metered`, como as outras chamadas pagas. O teto e a regra de
+  autorização não mudaram. O limite de texto da Ficha por missão passou de 6.000 para 8.400 letras.
+- **Roteiro:** usa as marcas que o leitor do PR #19 entende. Conferido com o `video/script.js` de lá.
+
+### Verificado
+
+- `npm test`: 178 testes, 11 novos.
+- Electron em Linux com IA simulada e arquivos de vídeo reais: com som, sem som e corrompido; link que
+  não abre; texto colado; pedido de encurtar a última entrega; Ficha salva; sem teto, nada é enviado.
+
+### Limites
+
+- Não testado: IA real (qualidade e custo), Mac, vídeo HEVC do iPhone e páginas reais do YouTube, Instagram
+  e TikTok, que esta rede bloqueia. O YouTube pode não mostrar as legendas, e então o app pede o arquivo.
+- O Argos vê imagens paradas, não o movimento entre elas. Arquivo de até 8 minutos e 500 MB.
+- Sem chave da OpenAI a fala não é lida, e a entrega diz isso.
+- O Editor de texto planeja; não corta o vídeo.
+
+### O que o ChatGPT precisa revisar
+
+1. `leaks` e `forMission`: algum campo do negócio que chegue a quem não devia ou a uma busca.
+2. `clean`, `forAgent` e o playbook do Argos: ordem escondida na referência que seja obedecida.
+3. `readVideo`: reserva que não seja acertada quando uma das duas leituras falha.
 
 ## v0.43.0: cenas, Lock In e modo de gravação (Claude, 25/12/2026)
 

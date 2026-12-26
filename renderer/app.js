@@ -4405,13 +4405,86 @@ async function refreshCompanyAgents(){if(coreAllowed()){const r=await mnemonicCa
 // Inside his monthly ceiling an order needs no other approval; without one, it asks.
 // The store checks both again. Above it, it asks too.
 // p: {to,goal,lang,model,budget,force,confirmed,over}.
-async function giveOrder(p){
+async function giveOrder({file,transcript,onRead,...p}){
  if(!claudeReady())return {ok:false,error:'unavailable'};
+ p={...p,lang:JarvisCompany.orderLang(p.goal,p.lang)};
+ if(p.to==='argos'){
+  const r=await readReference(p,{file,transcript,onRead});if(!r.ok)return r;
+  p={...p,goal:r.goal,reference:r.reference};
+ }
  const ctx=await mnemonicCall('company-context');
  if(!ctx.ok)return {ok:false,error:'unavailable'};
- const made=await mnemonicCall('core-mission-create',{...p,lang:JarvisCompany.orderLang(p.goal,p.lang),queue:true,auto:p.confirmed!==true});
+ const made=await mnemonicCall('core-mission-create',{...p,queue:true,auto:p.confirmed!==true});
  if(made.ok&&made.mission.status==='running')launchMission(made.mission,ctx.card);
  void refreshDock();return made;
+}
+// ---- Argos: the app reads the reference first, and he works only on what was read ----
+async function readReference(p,{file,transcript,onRead}){
+ const R=JarvisReference,pt=p.lang==='pt',none=r=>({ok:false,error:'reference',missing:R.missingLine(r,p.lang)});
+ const {url,bad,rest}=R.split(p.goal),given=String(transcript||'').trim()||(R.isGiven(rest)?rest:'');
+ // Pasted speech belongs to the reference; only a short first line of it is an instruction.
+ const first=rest.split('\n')[0].trim(),said=!R.isGiven(rest)?rest:first.length<200&&first!==rest?first:'';
+ const goal=said.length>=8?said:(pt?'Analisar a referência':'Analyse the reference')+(said?': '+said:'');
+ const [c,list]=await Promise.all([mnemonicCall('company-get'),mnemonicCall('core-list')]);
+ if(!c.ok||!list.ok)return {ok:false,error:'unavailable'};
+ // Nothing is read, and nothing paid for, when the mission could not start anyway.
+ if(c.settings.paused)return {ok:false,error:'paused'};
+ if(c.left!==null&&p.budget>c.left&&!p.over)return {ok:false,error:'ceiling'};
+ if(!JarvisCommander.cleanGoal(goal))return {ok:false,error:'invalid'};
+ let found={source:'text'};
+ if(!file&&bad&&!given)return none({why:'link'});
+ if(!file&&!url&&!given){
+  // "Make it shorter" is about the reference he read last.
+  const last=list.missions.find(m=>m.to==='argos'&&m.reference&&m.finished&&Date.now()-Date.parse(m.finished)<3*86400000);
+  if(!last||/\b(?:videos?|reels?|links?|arquivo|file|clip|clipe)\b/.test(JarvisCompany.fold(p.goal)))return none(null);
+  return {ok:true,goal,reference:last.reference};
+ }
+ if(file||url)onRead?.();
+ if(url)found=await window.jarvisAPI.readReference({url});
+ if(!found.ok&&url)found={source:'link',url,site:R.siteOf(url)};
+ if(file){
+  const seen=await R.watch(file);if(seen.why)return none(seen);
+  const read=await readVideo(seen,p.lang);if(read.why)return none(read);
+  found={...found,...read,source:url?'link':'file',seconds:seen.seconds};
+ }
+ if(given)Object.assign(found,{speech:given,heard:'given'});
+ const reference=R.clean(found);
+ return reference?{ok:true,goal,reference}:none(found);
+}
+// The pictures go to Claude's cheapest model and the speech to OpenAI, as one paid
+// request under the same ceilings and pause as the agents.
+async function readVideo(seen,lang){
+ const R=JarvisReference,pt=lang==='pt',keys=JarvisBrain.normalizeKeys(settings.keys).keys,out={frames:0,scenes:'',speech:'',heard:'',silent:!!seen.audio?.silent};
+ const talk=seen.audio&&!seen.audio.silent&&keys.openai,most=R.framesCost(seen.frames)+(talk?JarvisVoice.transcribeCost('',seen.audio.seconds):0);
+ if(!most)return out;
+ const hold=await allow({usd:most},over=>confirm((over?overLine():'')+(pt?'Ler o vídeo antes da análise? Imagens paradas vão para a Anthropic':'Read the video before the analysis? Still pictures go to Anthropic')+(talk?(pt?' e o áudio para a OpenAI':' and the audio to OpenAI'):'')+(pt?'. Custo máximo estimado: ':'. Estimated maximum cost: ')+JarvisIntelligence.formatCost(most)));
+ if(!hold)return {why:'refused'};
+ const abort=new AbortController();taskAborts.add(abort);
+ const send=ms=>(u,init)=>window.fetch(u,{...init,signal:AbortSignal.any([abort.signal,AbortSignal.timeout(ms)])});
+ try{
+  await metered(hold,async()=>{
+   let cost=0;
+   const looked=!seen.frames.length?null:JarvisBrain.claudeMessage({apiKey:keys.anthropic,body:R.framesBody(seen.frames,lang),fetchImpl:send(120000)}).then(r=>{
+    recordUsage('anthropic',R.READER,r.usage,r.costUsd);cost+=r.costUsd??NaN;
+    const said=(r.data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n').trim();
+    if(said&&r.data.stop_reason!=='refusal')Object.assign(out,{scenes:said,frames:seen.frames.length});
+   });
+   const heard=!talk?null:JarvisVoice.transcribeAudio({blob:new Blob([seen.audio.wav],{type:'audio/wav'}),apiKey:keys.openai,timeoutMs:180000,fetchImpl:send(180000)}).then(r=>{
+    const usd=JarvisVoice.transcribeCost(r.modelUsed,seen.audio.seconds);recordUsage('transcription',r.modelUsed,r.usage?JarvisIntelligence.parseUsage('openai',{usage:r.usage}):null,usd);cost+=usd;
+    Object.assign(out,{speech:r.text,heard:'transcribed'});
+   });
+   for(const r of await Promise.allSettled([looked,heard]))if(r.status==='rejected'){cost=NaN;console.warn('Reference not fully read:',JarvisBrain.redactSecrets(String(r.reason?.message)));}
+   // One that failed may have been billed: the whole estimate then stays charged.
+   return Number.isFinite(cost)?cost:null;
+  },cost=>cost);
+ }finally{taskAborts.delete(abort);}
+ return out.speech||out.scenes?out:{why:'paid'};
+}
+function pickVideo(use){const i=document.createElement('input');i.type='file';i.accept='video/*,.mov,.mp4,.m4v,.webm';i.onchange=()=>{if(i.files[0])use(i.files[0]);};i.click();}
+function offerVideo(o,lang){
+ const pt=lang==='pt',bar=hudEl('div','orderChoices'),b=hudEl('button','hqBtn main',pt?'Escolher o vídeo':'Choose the video');b.type='button';
+ b.onclick=()=>pickVideo(async file=>{bar.remove();const said=await runOrder(o,lang,{file});addMsg('assistant',said.line);remember('assistant',said.line);});
+ bar.append(b);$('#messages').append(bar);$('#messages').scrollTop=$('#messages').scrollHeight;
 }
 async function startQueued(id){
  if(!claudeReady())return {ok:false,error:'unavailable'};
@@ -4568,22 +4641,25 @@ async function runOrder(o,lang,terms={}){
    :(pt?'Ninguém trabalhando agora'+sir+'.':'Nobody is working right now'+sir+'.')+(last?(pt?' A última missão foi: ':' The last mission was: ')+last.goal.slice(0,120)+'.':''))+(wait?' '+wait+(pt?' na fila.':' queued.'):'')};
  }
  if(!claudeReady())return {ok:false,line:pt?'Os agentes precisam da chave do Claude, em Settings, e da gravação de memória ligada'+sir+'.':'The agents need the Claude key in Settings and memory writing on'+sir+'.'};
- const goal=JarvisCommander.cleanGoal(o.goal.length<8?o.goal+' ('+(pt?'pedido curto':'short request')+')':o.goal);
+ // The link of a reference is taken out of the order before the check for keys.
+ const goal=o.to==='argos'?o.goal:JarvisCommander.cleanGoal(o.goal.length<8?o.goal+' ('+(pt?'pedido curto':'short request')+')':o.goal);
  if(!goal)return {ok:false,line:pt?'Essa ordem parece conter uma senha ou chave, então não a enviei'+sir+'.':'That order seems to contain a password or key, so I did not send it'+sir+'.'};
  const c=await mnemonicCall('company-get');
  if(!c.ok)return {ok:false,line:pt?'Controle de agentes indisponível.':'Agent controls unavailable.'};
  if(c.settings.paused)return {ok:false,line:pt?'Agentes pausados. Retome em Settings.':'Agents paused. Resume in Settings.'};
  const who=typeof o.label==='string'?o.label:o.label[pt?'pt':'en'],model=terms.model||missionModel();
  if(!(c.settings.ceiling>0)){
-  await runAgents(lang,{quiet:true,panel:true,order:{to:o.to,goal,force:o.force}});
+  await runAgents(lang,{quiet:true,panel:true,order:{to:o.to,goal,force:o.force,file:terms.file}});
   return {ok:false,waiting:true,line:pt?'A ordem para '+who+' está pronta'+sir+'. Falta só autorizar o gasto na tela. Com um teto mensal na Ficha, eu começo direto.':'The order for '+who+' is ready'+sir+'. It only needs your approval of the cost on screen. With a monthly ceiling on the Card, I start at once.'};
  }
  const budget=[terms.budget,JarvisCommander.defaultBudget(model,o.to,c.left)].find(b=>b&&b<=c.left);
  if(!budget){
-  await runAgents(lang,{quiet:true,panel:true,order:{to:o.to,goal,force:o.force}});
+  await runAgents(lang,{quiet:true,panel:true,order:{to:o.to,goal,force:o.force,file:terms.file}});
   return {ok:false,waiting:true,line:JarvisHQ.errorText('ceiling',lang)+(pt?' A ordem para '+who+' está na tela'+sir+': ela só começa se você autorizar o gasto acima do teto.':' The order for '+who+' is on screen'+sir+': it only starts if you approve spending above the ceiling.')};
  }
- const r=await giveOrder({to:o.to,goal,lang,model,budget,force:o.force===true});
+ const r=await giveOrder({to:o.to,goal,lang,model,budget,force:o.force===true,file:terms.file,onRead:()=>addMsg('assistant',pt?'Vou ler o vídeo primeiro'+sir+'.':'I will read the video first'+sir+'.')});
+ // The button comes after the caller has written the line.
+ if(r.error==='reference'){setTimeout(()=>offerVideo(o,lang),0);return {ok:false,line:r.missing};}
  if(!r.ok)return {ok:false,line:JarvisHQ.errorText(r.error,lang)};
  return {ok:true,line:r.mission.status==='queued'?(pt?'Anotado'+sir+'. '+who+' começa assim que a missão atual terminar.':'Noted'+sir+'. '+who+' starts as soon as the current mission ends.')
   :(pt?'Ordem dada'+sir+'. '+who+' já está trabalhando, e a entrega chega aqui.':'Order given'+sir+'. '+who+' is on it, and the delivery comes here.')};
@@ -4594,6 +4670,7 @@ function mountCompany(body,lang,opts){
  return hqView=JarvisHQ.mount(section,{
   lang:lang==='pt'?'pt':'en',order:opts&&opts.order,tab:opts&&opts.tab,mission:opts&&opts.mission,unseen:unseenMission,onOpen:seeMission,ready:claudeReady,model:missionModel,ceo:JarvisUser.name(),
   give:giveOrder,startQueued,stop:()=>void stopAgents(),
+  pickVideo,
   call:async(action,payload)=>{
    if(!coreAllowed()||(!/^(core-list|company-get)$/.test(action)&&!coreWritable()))return {ok:false};
    const r=await mnemonicCall(action,payload);if(action.startsWith('core-agent'))void refreshCompanyAgents();if(action==='core-mission-remove')void refreshDock();return r;
