@@ -44,10 +44,15 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   appendVaultNote: (payload) => ipcRenderer.invoke('vault:appendNote', payload),
   pickVideo: () => ipcRenderer.invoke('editor:pickVideo'),
   editorProbe: () => ipcRenderer.invoke('editor:probe'),
+  video: {
+    do: (action, data) => ipcRenderer.invoke('video:do', action, data),
+    onEvent: (fn) => { ipcRenderer.on('video:event', (_e, event) => fn(event)); }
+  },
   captureScreen: () => ipcRenderer.invoke('eyes:capture'),
   openScreenSettings: () => ipcRenderer.invoke('eyes:openScreenSettings'),
   readClipboard: () => ipcRenderer.invoke('eyes:clipboard'),
   researchFetch: (payload) => ipcRenderer.invoke('research:fetch', payload),
+  readReference: (payload) => ipcRenderer.invoke('reference:read', payload),
   researchPage: (payload) => ipcRenderer.invoke('research:page', payload),
   hands: {
     systemInfo: () => ipcRenderer.invoke('hands:systemInfo'),

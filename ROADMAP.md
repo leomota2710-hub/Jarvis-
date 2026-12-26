@@ -36,5 +36,8 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
    - [ ] v0.35.0: Claude no comando dos agentes (na `main`; falta revisão e confirmar no Mac)
    - [ ] v0.38.0: empresa de agentes, com diretores, Ficha, teto e ordens pelo chat (na main desde o PR #7; o fundador testou no Mac)
    - [ ] v0.38.1: página Entregas e aviso em toda tela (na main desde o PR #7)
-   - [ ] Edição real de vídeo no Mac (próxima fase da empresa)
+   - [ ] v0.46.0, Fase 1: contexto do negócio na Ficha, Argos e playbooks do canal (na `main`, dentro da v0.47.0; falta o teste completo no Mac)
+   - [ ] v0.47.0, Fase 2: linha de vídeos com uma aprovação só no fim, números reais, Community e Funnel (na `main`; no Mac, só a primeira etapa rodou com IA real)
+   - [ ] Fase 3: agente Memória, missões agendadas dentro do teto e avaliação por agente
+   - [ ] v0.45.0: Editor de vídeo no Mac (na `main`, dentro da v0.47.0; falta testar com uma gravação real)
    - [ ] Dados reais para Performance e Operações

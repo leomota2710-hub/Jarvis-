@@ -11,7 +11,7 @@ const store = {
   // at boot (settings simply will not persist that time).
   set(k, v) { try {
     if (k === 'settings') {
-      v = { ...v }; delete v.keys; delete v.garminKey; delete v.apiKey;
+      v = { ...v }; delete v.keys; delete v.garminKey; delete v.googleKey; delete v.apiKey;
       if (!secretsMigrated) {
         const previous = JSON.parse(localStorage.getItem('jarvis.settings') || '{}');
         for (const key of ['keys','garminKey','apiKey','provider']) if (previous[key] !== undefined) v[key] = previous[key];
@@ -31,7 +31,7 @@ const savedSettings = (savedSettingsRaw && typeof savedSettingsRaw === 'object' 
 let settings = Object.assign(
   { mode: 'auto', keys: { meta: '', anthropic: '', openai: '' },
     models: { meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-5-6', openai: 'gpt-6-luna' },
-    vaultPath: '', garminKey: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto', greatMen: true, wakeMusic: { enabled: true, volume: 35 }, localVoice: { enabled: false, baseUrl: 'http://127.0.0.1:3900/v1', voice: '' }, avatar: { preset: 'arc', custom: '', migrated: true, migrated12: true, migrated13: true } },
+    vaultPath: '', garminKey: '', googleKey: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto', greatMen: true, wakeMusic: { enabled: true, volume: 35 }, localVoice: { enabled: false, baseUrl: 'http://127.0.0.1:3900/v1', voice: '' }, avatar: { preset: 'arc', custom: '', migrated: true, migrated12: true, migrated13: true } },
   savedSettings
 );
 // v0.28.4: switch existing installations to the new Sovereign voice once.
@@ -41,7 +41,7 @@ if (savedSettings.apiKey && savedSettings.provider) settings.keys[savedSettings.
 settings.keys = Object.assign({ meta: '', anthropic: '', openai: '' }, settings.keys);
 const bootNorm = (typeof JarvisBrain !== 'undefined') ? JarvisBrain.normalizeKeys(settings.keys) : { keys: settings.keys, notes: [] };
 settings.keys = bootNorm.keys;
-function credentialValues(keys, garmin) { return { ...JarvisBrain.normalizeKeys(keys).keys, garmin: garmin || '' }; }
+function credentialValues(keys, garmin, google) { return { ...JarvisBrain.normalizeKeys(keys).keys, garmin: garmin || '', google: google || '' }; }
 function credentialStatus(message) { const el = $('#credentialStatus'); if (el) el.textContent = message; }
 async function initialiseCredentials() {
   const api = window.jarvisAPI;
@@ -49,11 +49,12 @@ async function initialiseCredentials() {
   try {
     const result = await api.loadCredentials();
     if (!result?.ok) throw Error('unavailable');
-    const legacy = credentialValues(settings.keys, settings.garminKey);
+    const legacy = credentialValues(settings.keys, settings.garminKey, settings.googleKey);
     const values = result.exists ? result.values : legacy;
     if (!result.exists && !(await api.saveCredentials(values))?.ok) throw Error('unavailable');
     settings.keys = JarvisBrain.normalizeKeys(values).keys;
     settings.garminKey = values.garmin || '';
+    settings.googleKey = values.google || '';
     // A prior migration may have saved successfully but failed to scrub localStorage.
     secretsMigrated = true;
     const scrubbed = store.set('settings', settings);
@@ -65,10 +66,10 @@ async function initialiseCredentials() {
     return false;
   }
 }
-async function saveCredentials(keys, garmin) {
+async function saveCredentials(keys, garmin, google) {
   if (!(await credentialsReady)) { credentialStatus('Secure storage unavailable. No new keys were saved.'); return false; }
   try {
-    const r = await window.jarvisAPI.saveCredentials(credentialValues(keys, garmin));
+    const r = await window.jarvisAPI.saveCredentials(credentialValues(keys, garmin, google));
     if (!r?.ok) throw Error('unavailable');
     credentialStatus('Encrypted storage active on this Mac.');
     return true;
@@ -158,7 +159,7 @@ let usageTotals = store.get('usageTotals', {});
 if (!usageTotals || typeof usageTotals !== 'object' || Array.isArray(usageTotals)) usageTotals = {};
 for (const k of Object.keys(usageTotals)) {
   const t = usageTotals[k];
-  if (!['anthropic', 'openai', 'meta', 'voice', 'transcription'].includes(k) || !t ||
+  if (!['anthropic', 'openai', 'meta', 'google', 'voice', 'transcription'].includes(k) || !t ||
       typeof t !== 'object' || Array.isArray(t)) { delete usageTotals[k]; continue; }
   const num = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0) ? v : 0;
   usageTotals[k] = { replies: num(t.replies), inputTokens: num(t.inputTokens),
@@ -183,7 +184,7 @@ function recordVoiceUsage(usage, model, costUsd) {
     outputTokens: Number(usage.output_tokens) || 0 } : null, costUsd);
 }
 function refreshCostMeter(lastCostUsd) {
-  const names = { anthropic: 'Claude', openai: 'ChatGPT', meta: 'Muse', voice: 'Voice', transcription: 'Transcription' };
+  const names = { anthropic: 'Claude', openai: 'ChatGPT', meta: 'Muse', google: 'Google', voice: 'Voice', transcription: 'Transcription' };
   const parts = Object.keys(usageTotals).map(k => {
     const t = usageTotals[k];
     return names[k] + ': ' + t.replies + ' replies, ' +
@@ -203,7 +204,7 @@ function refreshCostMeter(lastCostUsd) {
     'Auto uses the cheapest brain for quick/personal messages, Claude for reasoning/writing/code.';
 }
 function costReportText(lang) {
-  const names = { anthropic: 'Claude', openai: 'ChatGPT', meta: 'Muse', voice: 'Voice', transcription: 'Transcription' };
+  const names = { anthropic: 'Claude', openai: 'ChatGPT', meta: 'Muse', google: 'Google', voice: 'Voice', transcription: 'Transcription' };
   const keys = Object.keys(usageTotals);
   if (!keys.length) return lang === 'pt'
     ? 'Ainda sem respostas pagas registadas, senhor.'
@@ -1643,6 +1644,7 @@ function fillModels() {
     $('#key-' + p).value = settings.keys[p];
   }
   const gk = $('#key-garmin'); if (gk) gk.value = settings.garminKey || '';
+  $('#key-google').value = settings.googleKey || '';
 }
 // Personality sliders (Settings): values live in settings.personality,
 // normalised by personality.js on read and on save.
@@ -1742,7 +1744,7 @@ async function refreshDiagnostics(){
  const add=(name,value)=>list.append(hudEl('dt','',name),hudEl('dd','',value));
  add('Build / hardware',d.version+' · '+d.platform+' / '+d.arch);
  add('GPU acceleration',d.gpu||'Not measured');add('GPU utilisation','Not measured');
- for(const [name,key] of [['ChatGPT','openai'],['Claude','anthropic'],['Muse','meta'],['Garmin','garmin'],['Gmail','gmail']])
+ for(const [name,key] of [['ChatGPT','openai'],['Claude','anthropic'],['Muse','meta'],['Google','google'],['Garmin','garmin'],['Gmail','gmail']])
   add(name,d.configured===null?'Unavailable':d.configured[key]?'Configured · not tested':'Not configured');
  add('Vault',settings.vaultPath?(vaultNotes.length?vaultNotes.length+' notes currently loaded':'Selected · no notes loaded'):'Not selected');
  add('Secure storage',d.secureStorage?'Available':'Unavailable');
@@ -1841,7 +1843,7 @@ $('#resetCosts')?.addEventListener('click', () => {
   const meter = $('#costMeter');
   if (meter) meter.textContent = 'Cost meter reset. Estimates from token counts and list prices; your provider balance is the truth.';
 });
-$('#clearKey').addEventListener('click', () => { for (const p of ['meta','anthropic','openai']) $('#key-' + p).value = ''; const gk = $('#key-garmin'); if (gk) gk.value = ''; if (!$('#mailDisconnect').hidden) $('#mailDisconnect').click(); });
+$('#clearKey').addEventListener('click', () => { for (const p of ['meta','anthropic','openai']) $('#key-' + p).value = ''; const gk = $('#key-garmin'); if (gk) gk.value = ''; $('#key-google').value = ''; if (!$('#mailDisconnect').hidden) $('#mailDisconnect').click(); });
 
 $('#memoryBtn')?.addEventListener('click', () => {
   if (settings.vaultPath && vaultVerified) { renderMemoryPanel(lastLang); return; }
@@ -1934,8 +1936,9 @@ $('#saveSettings').addEventListener('click', async (e) => {
   const oldVaultPath = settings.vaultPath;
   const nextKeys = Object.fromEntries(['meta','anthropic','openai'].map(p => [p, $('#key-' + p).value.trim()]));
   const nextGarmin = ($('#key-garmin')?.value || '').trim();
-  if (!(await saveCredentials(nextKeys, nextGarmin))) {
-    const unchanged = JSON.stringify(credentialValues(nextKeys, nextGarmin)) === JSON.stringify(credentialValues(settings.keys, settings.garminKey));
+  const nextGoogle = $('#key-google').value.replace(/\s+/g, '');
+  if (!(await saveCredentials(nextKeys, nextGarmin, nextGoogle))) {
+    const unchanged = JSON.stringify(credentialValues(nextKeys, nextGarmin, nextGoogle)) === JSON.stringify(credentialValues(settings.keys, settings.garminKey, settings.googleKey));
     if (!unchanged) return;
   }
   for (const p of ['meta', 'anthropic', 'openai']) {
@@ -1946,6 +1949,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
   settings.keys = norm.keys;
   for (const p of ['meta', 'anthropic', 'openai']) $('#key-' + p).value = settings.keys[p];
   settings.garminKey = nextGarmin;
+  settings.googleKey = nextGoogle;
   const gs = $('#garminStatus'); if (gs) gs.textContent = settings.garminKey ? 'Garmin key available on this Mac. Open Health to test it live.' : 'No Garmin key saved.';
   settings.vaultPath = $('#vaultPath').value.trim();
   settings.useVault = $('#useVault').checked; settings.writeMemory = $('#writeMemory').checked; settings.speakReplies = $('#speakReplies').checked;
@@ -3181,7 +3185,7 @@ async function openSection(panel, opts) {
       (w && Number.isFinite(w.tempC) ? (pt ? ' Agora: ' : ' Right now: ') + Math.round(w.tempC) + ' °C.' : ''), opts);
   }
   const open = { briefing: () => renderBriefingPanel(lang), calendar: () => renderCalendarPanel(lang), memory: () => renderMemoryPanel(lang),
-    agents: () => runAgents(lang, { quiet: true, panel: true }), projects: () => renderProjectsPanel(lang), deliveries: () => openDeliveries(lang),
+    agents: () => runAgents(lang, { quiet: true, panel: true }), projects: () => renderProjectsPanel(lang), deliveries: () => openDeliveries(lang), video: () => window.JarvisVideo.open(),
     settings: () => $('#settingsBtn').click(), home: () => { closePanel(); setCommandView('home'); } };
   await open[panel]();
   return tell(panel === 'home' ? (pt ? 'Pronto' + sirWord() + '.' : 'Done' + sirWord() + '.') : (pt ? 'Aberto' + sirWord() + '.' : 'Open' + sirWord() + '.'), opts);
@@ -3255,6 +3259,7 @@ ask = async function (text, opts) {
     }
   }
   if (await JarvisScenes.command(text, opts)) return;
+  if (await window.JarvisVideo?.command?.(text, opts)) return;
   const askedLang = applyLanguageRequest(text);
   if (askedLang) {
     const formal = settings.formalPersona !== false;
@@ -4405,13 +4410,118 @@ async function refreshCompanyAgents(){if(coreAllowed()){const r=await mnemonicCa
 // Inside his monthly ceiling an order needs no other approval; without one, it asks.
 // The store checks both again. Above it, it asks too.
 // p: {to,goal,lang,model,budget,force,confirmed,over}.
-async function giveOrder(p){
+async function giveOrder({file,transcript,onRead,...p}){
  if(!claudeReady())return {ok:false,error:'unavailable'};
+ // A step of the video line has its order in the store.
+ if(!p.line)p={...p,lang:JarvisCompany.orderLang(p.goal,p.lang)};
+ if(p.to==='community'&&!p.material){const s=JarvisCommander.splitMaterial(p.goal);p={...p,goal:s.goal,...(s.material?{material:s.material}:{})};}
+ if(p.to==='argos'){
+  const r=await readReference(p,{file,transcript,onRead});if(!r.ok)return r;
+  p={...p,goal:r.goal,reference:r.reference};
+ }
  const ctx=await mnemonicCall('company-context');
  if(!ctx.ok)return {ok:false,error:'unavailable'};
- const made=await mnemonicCall('core-mission-create',{...p,lang:JarvisCompany.orderLang(p.goal,p.lang),queue:true,auto:p.confirmed!==true});
+ const made=await mnemonicCall('core-mission-create',{...p,queue:true,auto:p.confirmed!==true});
  if(made.ok&&made.mission.status==='running')launchMission(made.mission,ctx.card);
  void refreshDock();return made;
+}
+// The current step of a line. Argos needs his video read first, once.
+async function startLine({file,transcript,...p}){
+ const list=await mnemonicCall('core-list'),line=list.ok&&list.lines.find(x=>x.id===p.line);
+ if(!line||JarvisLine.finished(line))return {ok:false,error:'state'};
+ const to=JarvisLine.owner(line,line.at),last=JarvisLine.lastOf(line.steps[line.at],list.missions),pt=line.lang==='pt';
+ if(to!=='argos'||last?.reference&&!file&&!transcript)return giveOrder(p);
+ if(!line.url&&!file&&!String(transcript||'').trim())return {ok:false,error:'reference',missing:JarvisReference.missingLine(null,line.lang)};
+ return giveOrder({...p,to,lang:line.lang,goal:(pt?'Analisar a referência ':'Analyse the reference ')+(file||transcript?'':line.url),file,transcript});
+}
+// ---- Argos: the app reads the reference first, and he works only on what was read ----
+async function readReference(p,{file,transcript,onRead}){
+ const R=JarvisReference,pt=p.lang==='pt',none=r=>({ok:false,error:'reference',missing:R.missingLine(r,p.lang)});
+ const {url,bad,rest}=R.split(p.goal),given=String(transcript||'').trim()||(R.isGiven(rest)?rest:'');
+ // Pasted speech belongs to the reference; only a short first line of it is an instruction.
+ const first=rest.split('\n')[0].trim(),said=!R.isGiven(rest)?rest:first.length<200&&first!==rest?first:'';
+ const goal=said.length>=8?said:(pt?'Analisar a referência':'Analyse the reference')+(said?': '+said:'');
+ const [c,list]=await Promise.all([mnemonicCall('company-get'),mnemonicCall('core-list')]);
+ if(!c.ok||!list.ok)return {ok:false,error:'unavailable'};
+ // Nothing is read, and nothing paid for, when the mission could not start anyway.
+ if(c.settings.paused)return {ok:false,error:'paused'};
+ if(c.left!==null&&p.budget>c.left&&!p.over)return {ok:false,error:'ceiling'};
+ if(!JarvisCommander.cleanGoal(goal))return {ok:false,error:'invalid'};
+ let found={source:'text'};
+ if(!file&&bad&&!given)return none({why:'link'});
+ if(!file&&!url&&!given){
+  // "Make it shorter" is about the reference he read last.
+  const last=list.missions.find(m=>m.to==='argos'&&m.reference&&m.finished&&Date.now()-Date.parse(m.finished)<3*86400000);
+  if(!last||/\b(?:videos?|reels?|links?|arquivo|file|clip|clipe)\b/.test(JarvisCompany.fold(p.goal)))return none(null);
+  return {ok:true,goal,reference:last.reference};
+ }
+ if(file||url)onRead?.();
+ if(url)found=await window.jarvisAPI.readReference({url});
+ if(!found.ok&&url)found={source:'link',url,site:R.siteOf(url)};
+ if(url&&!file&&!given&&found.site==='youtube'){
+  const read=await watchLink(url,found.seconds,p.lang);
+  // Captions, when YouTube did give them, still count if Google fails.
+  if(read.why&&!found.speech)return none({...found,why:read.why});
+  if(!read.why)found={...found,...read,...(read.speech||!found.speech?{}:{speech:found.speech,heard:found.heard,silent:false})};
+ }
+ if(file){
+  const seen=await R.watch(file);if(seen.why)return none(seen);
+  const read=await readVideo(seen,p.lang);if(read.why)return none(read);
+  found={...found,...read,source:url?'link':'file',seconds:seen.seconds};
+ }
+ if(given)Object.assign(found,{speech:given,heard:'given'});
+ const reference=R.clean(found);
+ return reference?{ok:true,goal,reference}:none(found);
+}
+// A public YouTube link goes to Google, which watches it. Same ceilings and pause.
+async function watchLink(url,seconds,lang){
+ const R=JarvisReference,pt=lang==='pt',apiKey=settings.googleKey;
+ if(!apiKey)return {why:'nokey'};
+ if(seconds>R.LIMITS.seconds)return {why:'long'};
+ const most=R.youtubeCost(seconds),hold=await allow({usd:most},over=>confirm((over?overLine():'')+(pt?'Ler o vídeo antes da análise? Só o link vai para o Google. Custo máximo estimado: ':'Read the video before the analysis? Only the link goes to Google. Estimated maximum cost: ')+JarvisIntelligence.formatCost(most)));
+ if(!hold)return {why:'refused'};
+ const abort=new AbortController();taskAborts.add(abort);
+ try{
+  const {usage,costUsd,...read}=await metered(hold,()=>R.watchYoutube({url,seconds,lang,apiKey,fetchImpl:(u,init)=>window.fetch(u,{...init,signal:AbortSignal.any([abort.signal,AbortSignal.timeout(180000)])})}),r=>r.costUsd);
+  recordUsage('google',R.WATCHER,usage,costUsd);
+  return read.speech||read.scenes?read:{why:'blind'};
+ }catch(err){console.warn('YouTube link not read:',JarvisBrain.redactSecrets(String(err?.message)).split(apiKey).join('[redacted key]'));return {why:err?.why||'google'};}
+ finally{taskAborts.delete(abort);}
+}
+// The pictures go to Claude's cheapest model and the speech to OpenAI, as one paid
+// request under the same ceilings and pause as the agents.
+async function readVideo(seen,lang){
+ const R=JarvisReference,pt=lang==='pt',keys=JarvisBrain.normalizeKeys(settings.keys).keys,out={frames:0,scenes:'',speech:'',heard:'',silent:!!seen.audio?.silent};
+ const talk=seen.audio&&!seen.audio.silent&&keys.openai,most=R.framesCost(seen.frames)+(talk?JarvisVoice.transcribeCost('',seen.audio.seconds):0);
+ if(!most)return out;
+ const hold=await allow({usd:most},over=>confirm((over?overLine():'')+(pt?'Ler o vídeo antes da análise? Imagens paradas vão para a Anthropic':'Read the video before the analysis? Still pictures go to Anthropic')+(talk?(pt?' e o áudio para a OpenAI':' and the audio to OpenAI'):'')+(pt?'. Custo máximo estimado: ':'. Estimated maximum cost: ')+JarvisIntelligence.formatCost(most)));
+ if(!hold)return {why:'refused'};
+ const abort=new AbortController();taskAborts.add(abort);
+ const send=ms=>(u,init)=>window.fetch(u,{...init,signal:AbortSignal.any([abort.signal,AbortSignal.timeout(ms)])});
+ try{
+  await metered(hold,async()=>{
+   let cost=0;
+   const looked=!seen.frames.length?null:JarvisBrain.claudeMessage({apiKey:keys.anthropic,body:R.framesBody(seen.frames,lang),fetchImpl:send(120000)}).then(r=>{
+    recordUsage('anthropic',R.READER,r.usage,r.costUsd);cost+=r.costUsd??NaN;
+    const said=(r.data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n').trim();
+    if(said&&r.data.stop_reason!=='refusal')Object.assign(out,{scenes:said,frames:seen.frames.length});
+   });
+   const heard=!talk?null:JarvisVoice.transcribeAudio({blob:new Blob([seen.audio.wav],{type:'audio/wav'}),apiKey:keys.openai,timeoutMs:180000,fetchImpl:send(180000)}).then(r=>{
+    const usd=JarvisVoice.transcribeCost(r.modelUsed,seen.audio.seconds);recordUsage('transcription',r.modelUsed,r.usage?JarvisIntelligence.parseUsage('openai',{usage:r.usage}):null,usd);cost+=usd;
+    Object.assign(out,{speech:r.text,heard:'transcribed'});
+   });
+   for(const r of await Promise.allSettled([looked,heard]))if(r.status==='rejected'){cost=NaN;console.warn('Reference not fully read:',JarvisBrain.redactSecrets(String(r.reason?.message)));}
+   // One that failed may have been billed: the whole estimate then stays charged.
+   return Number.isFinite(cost)?cost:null;
+  },cost=>cost);
+ }finally{taskAborts.delete(abort);}
+ return out.speech||out.scenes?out:{why:'paid'};
+}
+function pickVideo(use){const i=document.createElement('input');i.type='file';i.accept='video/*,.mov,.mp4,.m4v,.webm';i.onchange=()=>{if(i.files[0])use(i.files[0]);};i.click();}
+function offerVideo(o,lang){
+ const pt=lang==='pt',bar=hudEl('div','orderChoices'),b=hudEl('button','hqBtn main',pt?'Escolher o vídeo':'Choose the video');b.type='button';
+ b.onclick=()=>pickVideo(async file=>{bar.remove();const said=await runOrder(o,lang,{file});addMsg('assistant',said.line);remember('assistant',said.line);});
+ bar.append(b);$('#messages').append(bar);$('#messages').scrollTop=$('#messages').scrollHeight;
 }
 async function startQueued(id){
  if(!claudeReady())return {ok:false,error:'unavailable'};
@@ -4435,7 +4545,50 @@ async function nextInQueue(){
  // One that no longer fits waits for him, instead of a question out of nowhere.
  if(next&&next.budget<=c.left)await startQueued(next.id);
 }
+// ---- The video line runs by itself, step after step, until his one review ----
+const lineMoving=new Set(),lineStop={},lineOk=new Set();
+// The step passed its check: the store lets the video go on, or keeps it for him.
+async function passStep(m){
+ if(!m?.line||m.status==='cancelled')return null;
+ lineMoving.add(m.line.id);
+ const r=await mnemonicCall('core-line-advance',{id:m.line.id});
+ if(!r.ok)lineMoving.delete(m.line.id);
+ return r.ok?r.line:null;
+}
+// Inside the monthly ceiling, or on the one approval he gave for this whole video.
+async function nextStep(line,model){
+ delete lineStop[line.id];let error='internal';
+ try{
+  const c=await mnemonicCall('company-get'),to=JarvisLine.owner(line,line.at),use=JarvisLine.modelFor(line.at,model);
+  if(!c.ok)error='unavailable';
+  else if(c.settings.paused)error='paused';
+  else if(!(c.settings.ceiling>0)&&!lineOk.has(line.id))error='approval';
+  else{
+   const budget=JarvisCommander.defaultBudget(use,to,c.left);
+   if(!budget||c.left!==null&&budget>c.left)error='ceiling';
+   else{const r=await startLine({line:line.id,model:use,budget,confirmed:!(c.settings.ceiling>0)});if(r.ok)return true;error=r.error;}
+  }
+ }catch(err){console.error('The next step did not start:',err);}
+ finally{lineMoving.delete(line.id);}
+ lineStop[line.id]=JarvisHQ.errorText(error,line.lang);return false;
+}
+// What the line wants from him, in words: for the notice, the chat and the Mac.
+function lineNews(line,missions,stepwise){
+ if(!line||lineMoving.has(line.id))return null;
+ const need=JarvisLine.needs(line,missions,stepwise);if(!need)return null;
+ const pt=line.lang==='pt',m=JarvisLine.lastOf(line.steps[line.at],missions),who=JarvisCompany.label(JarvisLine.owner(line,line.at),companyAgents,line.lang),t=m?.tasks[0];
+ const why=need==='problem'?t?.problem||t?.feedback||(m.error?JarvisHQ.errorText(m.error,line.lang):pt?'O JARVIS não conseguiu conferir esta etapa.':'JARVIS could not check this step.')
+  :need==='failed'?JarvisHQ.errorText(m.error,line.lang)+(m.errorDetail?' ('+m.errorDetail+')':''):need==='stopped'?lineStop[line.id]||(pt?'Falta só continuar.':'It only needs to go on.'):'';
+ const title=need==='review'?(pt?'Seu vídeo está pronto para revisar':'Your video is ready to review'):need==='decide'?who+(pt?' terminou: falta a sua aprovação':' finished: it needs your approval'):need==='problem'?(pt?'O vídeo parou: '+who+' precisa de você':'The video stopped: '+who+' needs you'):(pt?'O vídeo parou em '+who:'The video stopped at '+who);
+ const cost=line.steps.reduce((n,s)=>n+JarvisLine.costOf(s,missions).spent,0);
+ return {id:line.id,need,title,why,idea:line.idea,cost,button:['failed','stopped'].includes(need)?(pt?'Abrir o vídeo':'Open the video'):(pt?'Ler e decidir':'Read and decide')};
+}
+async function announceStep(m){
+ const r=m.line?await mnemonicCall('core-list'):null;
+ announceMission(m,r?.ok?lineNews(r.lines.find(x=>x.id===m.line.id),r.missions,r.stepwise):null);
+}
 async function launchMission(mission,card){
+ let ended=null;
  const abort=missionAbort=new AbortController(),lang=mission.lang,key=JarvisBrain.normalizeKeys(settings.keys).keys.anthropic;
  let working='',saved=false;
  const mark=m=>{
@@ -4458,43 +4611,57 @@ async function launchMission(mission,card){
    search:async query=>{const r=await window.jarvisAPI.researchFetch({query});return r&&r.ok?r.sources.map(s=>({title:JarvisBrain.redactSecrets(s.title||''),url:JarvisBrain.redactSecrets(s.url||''),text:JarvisBrain.redactSecrets(s.text||'')})):[];}
   });
   if(!saved)await mnemonicCall('core-mission-close',{id:mission.id,runToken:mission.runToken});
-  announceMission(m);
+  ended=m;
  }catch(err){
   console.error('Mission did not finish:',err);mark({status:'failed',tasks:[]});
   const closed=await mnemonicCall('core-mission-close',{id:mission.id,runToken:mission.runToken});
-  announceMission(closed.ok?closed.mission:{...mission,status:'failed',error:'internal',report:''});
+  ended=closed.ok?closed.mission:{...mission,status:'failed',error:'internal',report:''};
  }
- finally{if(missionAbort===abort)missionAbort=null;void nextInQueue();void refreshDock();}
+ finally{if(missionAbort===abort)missionAbort=null;}
+ const line=await passStep(ended);
+ if(!line)void announceStep(ended);
+ // An order that was already waiting goes first.
+ await nextInQueue();
+ if(line){if(await nextStep(line,ended.model))seeMission(ended);else void announceStep(ended);}
+ void refreshDock();hqView?.refresh();
 }
 // ---- The notice of a mission, on every screen until he opens the result ----
 const unseenMission=m=>!!m.finished&&m.status!=='cancelled'&&Date.now()-Date.parse(m.finished)<7*86400000&&!store.get('missionsSeen',[]).includes(m.id);
 function seeMission(m){if(unseenMission(m))store.set('missionsSeen',[...store.get('missionsSeen',[]),m.id].slice(-200));void refreshDock();}
-const openMission=m=>runAgents(m.lang,{quiet:true,panel:true,tab:'missions',mission:m.id});
+const openMission=m=>m.line&&hqView?.openLine(m.line.id)?undefined:runAgents(m.lang,{quiet:true,panel:true,tab:m.line?'line':'missions',mission:m.line?m.line.id:m.id});
 const openDeliveries=lang=>runAgents(lang,{quiet:true,panel:true,tab:'missions'});
 const dockLater=new Set();let dockGen=0;
 async function refreshDock(){
  const gen=++dockGen,r=coreAllowed()?await mnemonicCall('core-list'):{ok:false};if(gen!==dockGen)return;
  const dock=$('#missionDock');
- const list=r.ok?r.missions:[],fresh=list.filter(unseenMission),ready=fresh.find(m=>!dockLater.has(m.id)),live=list.find(m=>m.status==='running'),wait=list.filter(m=>m.status==='queued');
+ const list=r.ok?r.missions:[],fresh=list.filter(m=>unseenMission(m)&&!(m.line&&lineMoving.has(m.line.id))),ready=fresh.find(m=>!dockLater.has(m.id)),live=list.find(m=>m.status==='running'),wait=list.filter(m=>m.status==='queued');
  const nav=document.querySelector('.navItem[data-nav="deliveries"]');let badge=nav.querySelector('.navBadge');
  if(!fresh.length)badge?.remove();else{if(!badge){badge=hudEl('b','navBadge');nav.append(badge);}badge.textContent=fresh.length;badge.setAttribute('aria-label',fresh.length+(lastLang==='pt'?' resultados novos':' new results'));}
- const m=ready||live||wait.at(-1);dock.hidden=!m;dock.className=ready?'ready':'';if(!m){dock.replaceChildren();return;}
+ const m=ready||live||wait.at(-1),video=m?.line&&r.lines.find(x=>x.id===m.line.id),news=ready&&video?lineNews(video,list,r.stepwise):null;dock.hidden=!m;dock.className=ready?'ready':'';if(!m){dock.replaceChildren();return;}
  const pt=(ready||live?m.lang:lastLang)==='pt',who=orderedTo(m,pt?'pt':'en'),text=hudEl('div','dockText'),button=(label,fn,main)=>{const b=hudEl('button','hqBtn'+(main?' main':''),label);b.type='button';b.onclick=fn;return b;};
  const now=live&&live.tasks.find(t=>t.status==='running');
- const title=ready?who+': '+(m.status==='question'?(pt?'precisa da sua resposta':'needs your answer'):m.report?(pt?'resultado pronto':'result ready'):(pt?'não concluiu':'did not finish'))
-  :live?(now?now.agent.name:who)+(pt?' trabalhando':' working')+(live.tasks.length>1?' · '+live.tasks.filter(t=>t.finished).length+(pt?' de ':' of ')+live.tasks.length:''):wait.length+(pt?' na fila':' queued');
- text.append(hudEl('strong','',title),hudEl('span','',ready&&m.error&&!m.report?JarvisHQ.errorText(m.error,m.lang):m.goal));dock.replaceChildren(text);
- if(ready){dock.append(button(m.report?(pt?'Abrir resultado':'Open result'):(pt?'Ver':'View'),()=>openMission(m),true),button(pt?'Depois':'Later',()=>{dockLater.add(m.id);void refreshDock();}));}
+ const title=news?news.title:ready?who+': '+(m.status==='question'?(pt?'precisa da sua resposta':'needs your answer'):m.report?(pt?'resultado pronto':'result ready'):(pt?'não concluiu':'did not finish'))
+  :live?(now?now.agent.name:who)+(pt?' trabalhando':' working')+(video?(pt?' · etapa ':' · step ')+(live.line.step+1)+(pt?' de ':' of ')+JarvisLine.STEPS.length:'')+(live.tasks.length>1?' · '+live.tasks.filter(t=>t.finished).length+(pt?' de ':' of ')+live.tasks.length:''):wait.length+(pt?' na fila':' queued');
+ text.append(hudEl('strong','',title),hudEl('span','',news?[news.why,news.idea].filter(Boolean).join(' · '):video?video.idea:ready&&m.error&&!m.report?JarvisHQ.errorText(m.error,m.lang):m.goal));dock.replaceChildren(text);
+ if(ready){dock.append(button(news?news.button:m.report?(pt?'Abrir resultado':'Open result'):(pt?'Ver':'View'),()=>openMission(m),true),button(pt?'Depois':'Later',()=>{dockLater.add(m.id);void refreshDock();}));}
  else if(live)dock.append(button(pt?'Acompanhar':'Follow',()=>openMission(m)));
  else dock.append(button(pt?'Começar':'Start',()=>void startQueued(m.id).then(refreshDock)));
 }
-function announceMission(m){
+function announceMission(m,news){
  if(m.status==='cancelled')return;
- if(JarvisLockIn.hold('agents',orderedTo(m,m.lang)+': '+m.goal,()=>announceMission(m)))return;
- if(!document.hasFocus())window.jarvisAPI?.notify?.(orderedTo(m,m.lang)+': '+(m.report?(m.lang==='pt'?'resultado pronto.':'result ready.'):(m.lang==='pt'?'precisa de você.':'needs you.')))?.catch(()=>{});
- if(!showcaseState.active)tellMission(m);
+ if(JarvisLockIn.hold('agents',news?news.title:orderedTo(m,m.lang)+': '+m.goal,()=>announceMission(m,news)))return;
+ if(!document.hasFocus())window.jarvisAPI?.notify?.(news?news.title+'.':orderedTo(m,m.lang)+': '+(m.report?(m.lang==='pt'?'resultado pronto.':'result ready.'):(m.lang==='pt'?'precisa de você.':'needs you.')))?.catch(()=>{});
+ if(!showcaseState.active)news?tellVideo(m,news):tellMission(m);
 }
 const orderedTo=(m,lang)=>JarvisCompany.label(m.to,companyAgents,lang);
+function tellVideo(m,news){
+ const pt=m.lang==='pt',said='**'+news.title+'** · '+JarvisIntelligence.formatCost(news.cost)+'\n\n'+[news.idea,news.why,news.need==='review'?(pt?'Pesquisa, roteiro, plano de edição e pacote estão juntos em uma tela só. Nada foi publicado.':'Research, script, edit plan and package are together on one screen. Nothing was published.'):''].filter(Boolean).join('\n\n');
+ hqView?.note(news.title+'.');
+ addMsg('assistant',said);
+ const go=hudEl('div','orderChoices'),b=hudEl('button','hqBtn main',news.button);b.type='button';b.onclick=()=>void openMission(m);go.append(b);$('#messages').append(go);
+ $('#messages').scrollTop=$('#messages').scrollHeight;
+ remember('assistant',said);
+}
 // The delivery comes back to the chat, where the order was given.
 function tellMission(m){
  if(m.status==='cancelled')return;
@@ -4553,12 +4720,16 @@ function readOrder(text){
  return JarvisCompany.parseOrder(text,companyAgents);
 }
 async function runOrder(o,lang,terms={}){
+ // An order is answered in its own language, from the first line to the delivery.
+ if(o.type==='order'||o.type==='line')lang=JarvisCompany.orderLang(o.goal||o.idea,lang);
  const pt=lang==='pt',sir=settings.formalPersona!==false?(pt?', senhor':', Sir'):'';
  if(o.type==='stop'){
   const r=await stopAgents();
   return {ok:r.ok,line:r.ok?(pt?'Agentes pausados'+sir+'. Entregas e fila preservadas; retome em Settings. Consultas enviadas podem ser cobradas.':'Agents paused'+sir+'. Deliveries and queue preserved; resume in Settings. Sent requests may be billed.'):(pt?'Não consegui persistir a pausa. Feche o aplicativo.':'Could not persist the pause. Quit the app.')};
  }
  if(o.type==='deliveries'){void openDeliveries(lang);return {ok:true,line:pt?'Aqui estão as entregas'+sir+'.':'Here are the deliveries'+sir+'.'};}
+ // Cutting a video is work for the Editor's own desk, not for a paid mission.
+ if(o.type==='order'&&o.to==='editor'&&window.JarvisVideo?.open&&JarvisVideo.detect(o.goal)){await JarvisVideo.open();return {ok:true,line:JarvisVideo.line(false)};}
  if(o.type==='answer'){void answerQuestion(o.better);return {ok:true,line:''};}
  if(o.type==='status'){
   const r=await mnemonicCall('core-list');if(!r.ok)return {ok:false,line:pt?'A memória local não abriu.':'Local memory did not open.'};
@@ -4568,34 +4739,52 @@ async function runOrder(o,lang,terms={}){
    :(pt?'Ninguém trabalhando agora'+sir+'.':'Nobody is working right now'+sir+'.')+(last?(pt?' A última missão foi: ':' The last mission was: ')+last.goal.slice(0,120)+'.':''))+(wait?' '+wait+(pt?' na fila.':' queued.'):'')};
  }
  if(!claudeReady())return {ok:false,line:pt?'Os agentes precisam da chave do Claude, em Settings, e da gravação de memória ligada'+sir+'.':'The agents need the Claude key in Settings and memory writing on'+sir+'.'};
- const goal=JarvisCommander.cleanGoal(o.goal.length<8?o.goal+' ('+(pt?'pedido curto':'short request')+')':o.goal);
- if(!goal)return {ok:false,line:pt?'Essa ordem parece conter uma senha ou chave, então não a enviei'+sir+'.':'That order seems to contain a password or key, so I did not send it'+sir+'.'};
+ // The link of a reference is taken out of the order before the check for keys.
+ const goal=o.type==='line'?JarvisLine.clean(o.idea,8,JarvisLine.LIMITS.idea):o.to==='argos'?o.goal:JarvisCommander.cleanGoal(o.goal.length<8?o.goal+' ('+(pt?'pedido curto':'short request')+')':o.goal);
+ if(!goal)return {ok:false,line:pt?(o.type==='line'?'Escreva a ideia em 8 a 1.000 letras, sem senhas ou chaves':'Essa ordem parece conter uma senha ou chave, então não a enviei')+sir+'.':(o.type==='line'?'Write the idea in 8 to 1,000 characters, without passwords or keys':'That order seems to contain a password or key, so I did not send it')+sir+'.'};
  const c=await mnemonicCall('company-get');
  if(!c.ok)return {ok:false,line:pt?'Controle de agentes indisponível.':'Agent controls unavailable.'};
  if(c.settings.paused)return {ok:false,line:pt?'Agentes pausados. Retome em Settings.':'Agents paused. Resume in Settings.'};
+ if(o.type==='line')return beginLine(o,lang,c);
  const who=typeof o.label==='string'?o.label:o.label[pt?'pt':'en'],model=terms.model||missionModel();
  if(!(c.settings.ceiling>0)){
-  await runAgents(lang,{quiet:true,panel:true,order:{to:o.to,goal,force:o.force}});
+  await runAgents(lang,{quiet:true,panel:true,order:{to:o.to,goal,force:o.force,file:terms.file}});
   return {ok:false,waiting:true,line:pt?'A ordem para '+who+' está pronta'+sir+'. Falta só autorizar o gasto na tela. Com um teto mensal na Ficha, eu começo direto.':'The order for '+who+' is ready'+sir+'. It only needs your approval of the cost on screen. With a monthly ceiling on the Card, I start at once.'};
  }
  const budget=[terms.budget,JarvisCommander.defaultBudget(model,o.to,c.left)].find(b=>b&&b<=c.left);
  if(!budget){
-  await runAgents(lang,{quiet:true,panel:true,order:{to:o.to,goal,force:o.force}});
+  await runAgents(lang,{quiet:true,panel:true,order:{to:o.to,goal,force:o.force,file:terms.file}});
   return {ok:false,waiting:true,line:JarvisHQ.errorText('ceiling',lang)+(pt?' A ordem para '+who+' está na tela'+sir+': ela só começa se você autorizar o gasto acima do teto.':' The order for '+who+' is on screen'+sir+': it only starts if you approve spending above the ceiling.')};
  }
- const r=await giveOrder({to:o.to,goal,lang,model,budget,force:o.force===true});
+ const r=await giveOrder({to:o.to,goal,lang,model,budget,force:o.force===true,file:terms.file,onRead:()=>addMsg('assistant',pt?'Vou ler o vídeo primeiro'+sir+'.':'I will read the video first'+sir+'.')});
+ // The button comes after the caller has written the line.
+ if(r.error==='reference'){setTimeout(()=>offerVideo(o,lang),0);return {ok:false,line:r.missing};}
  if(!r.ok)return {ok:false,line:JarvisHQ.errorText(r.error,lang)};
  return {ok:true,line:r.mission.status==='queued'?(pt?'Anotado'+sir+'. '+who+' começa assim que a missão atual terminar.':'Noted'+sir+'. '+who+' starts as soon as the current mission ends.')
   :(pt?'Ordem dada'+sir+'. '+who+' já está trabalhando, e a entrega chega aqui.':'Order given'+sir+'. '+who+' is on it, and the delivery comes here.')};
+}
+// "Pipeline: idea". With a link in it, Argos starts; without one, Scout.
+async function beginLine(o,lang,c){
+ const pt=lang==='pt',sir=settings.formalPersona!==false?(pt?', senhor':', Sir'):'',{url,rest}=JarvisReference.split(o.idea),source=url?'argos':'scout';
+ const idea=rest.length>=8?rest:(pt?'Adaptar esta referência ao meu canal':'Adapt this reference to my channel')+(rest?': '+rest:'');
+ const made=await mnemonicCall('core-line-create',{idea,url,source,lang:JarvisCompany.orderLang(idea,lang)});
+ if(!made.ok)return {ok:false,line:JarvisHQ.errorText(made.error,lang)};
+ const show=()=>runAgents(lang,{quiet:true,panel:true,tab:'line',mission:made.line.id}),model=JarvisLine.modelFor(0,missionModel()),budget=c.settings.ceiling>0&&JarvisCommander.defaultBudget(model,source,c.left);
+ if(!budget){await show();return {ok:false,waiting:true,line:pt?'O vídeo está na linha'+sir+'. Falta só autorizar o gasto na tela.':'The video is in the line'+sir+'. It only needs your approval of the cost on screen.'};}
+ const r=await startLine({line:made.line.id,model,budget});
+ if(!r.ok){await show();return {ok:false,line:r.missing||JarvisHQ.errorText(r.error,lang)};}
+ const who=JarvisCompany.label(source,companyAgents,lang);
+ return {ok:true,line:pt?'Vídeo na linha'+sir+'. '+who+' começa, os outros seguem sozinhos e eu volto com tudo pronto para uma revisão só.':'The video is in the line'+sir+'. '+who+' goes first, the others follow by themselves, and I come back with all of it for one review.'};
 }
 function mountCompany(body,lang,opts){
  if(!coreAllowed())return null;
  const section=hudEl('section','hq');body.append(section);
  return hqView=JarvisHQ.mount(section,{
   lang:lang==='pt'?'pt':'en',order:opts&&opts.order,tab:opts&&opts.tab,mission:opts&&opts.mission,unseen:unseenMission,onOpen:seeMission,ready:claudeReady,model:missionModel,ceo:JarvisUser.name(),
-  give:giveOrder,startQueued,stop:()=>void stopAgents(),
+  give:giveOrder,startLine,moving:id=>lineMoving.has(id),lineStop:id=>lineStop[id]||'',approveLine:id=>lineOk.add(id),editVideo:window.JarvisVideo?.open&&window.jarvisAPI?.video?text=>void JarvisVideo.open(text):null,startQueued,stop:()=>void stopAgents(),
+  pickVideo,
   call:async(action,payload)=>{
-   if(!coreAllowed()||(!/^(core-list|company-get)$/.test(action)&&!coreWritable()))return {ok:false};
+   if(!coreAllowed()||(!/^(core-list|core-figures|company-get)$/.test(action)&&!coreWritable()))return {ok:false};
    const r=await mnemonicCall(action,payload);if(action.startsWith('core-agent'))void refreshCompanyAgents();if(action==='core-mission-remove')void refreshDock();return r;
   },
   providers:()=>JarvisBrain.connectedBrains(settings).map(provider=>({provider,model:settings.models[provider],label:JarvisBrain.BRAIN_NAMES[provider]})),
@@ -5889,7 +6078,7 @@ const runVoiceTool = JarvisVoiceTools.createDispatcher({
     return voiceOnce(intent.type, 'tool', () => runIntent(Object.assign(intent, { via: 'brain' }), { quiet: true }));
   }
 });
-void refreshDock(); // results that arrived while he was away
+void mnemonicCall('core-recover').then(refreshDock); // results that arrived while he was away
 (function railCardClicks() {
   const routes = [
     ['weatherCard', 'Open the full weather forecast', () => renderWeatherPanel()],

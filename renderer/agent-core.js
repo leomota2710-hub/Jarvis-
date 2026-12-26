@@ -3,6 +3,7 @@
 const DEFAULTS=[
  ['chief','Chief of Staff','Organizar tarefas e prioridades.','Plano de execução com responsáveis e próximos passos.'],
  ['scout','Scout','Estruturar pesquisas a partir das informações fornecidas.','Resumo de hipóteses, lacunas e perguntas para pesquisa.'],
+ ['argos','Argos','Vigiar vídeos de referência: separar o que mostram do que encenam, e o que serve ao usuário.','Leitura do vídeo, exageros, o que se aplica, um prompt pronto para colar e uma linha honesta sobre o valor.'],
  ['editor','Editor','Planejar edições de vídeos originais do usuário; não processar mídia nesta versão.','Plano de cortes, legendas e exportação.'],
  ['writer','Scriptwriter','Escrever roteiros originais para os vídeos do usuário.','Roteiro com gancho, desenvolvimento e fechamento.'],
  ['analyst','Analyst','Analisar os dados fornecidos sem inventar métricas.','Análise, limitações e recomendações.'],
@@ -15,6 +16,7 @@ const DEFAULTS=[
  ['sound-designer','Sound Designer','Planejar voz, música e efeitos.','Plano de som por momento, com níveis.'],
  ['roteirista','Roteirista','Escrever roteiros em português brasileiro.','Roteiro com gancho, desenvolvimento, fechamento e legenda.'],
  ['publisher','Publisher','Preparar publicações para aprovação; nunca publicar.','Rascunho de título, legenda e lista de verificação.'],
+ ['community','Community','Ler os números e comentários que o usuário colar; nunca responder nem publicar.','O que repetir, o que cortar, rascunhos de resposta e o próximo teste.'],
  ['inbox','Inbox','Organizar mensagens fornecidas na tarefa; não acessa o e-mail.','Prioridades e rascunhos de resposta.'],
  ['training','Training','Analisar dados de treino e recuperação fornecidos; o treinador decide.','Nota de treino com sugestão e dados que faltam.'],
  ['recovery','Recovery','Avaliar sono, descanso e carga a partir dos dados fornecidos; nunca diagnosticar.','Leitura da recuperação, com ajuste cauteloso e dados que faltam.'],
@@ -22,6 +24,7 @@ const DEFAULTS=[
  ['planner','Planner','Organizar metas, prazos e agenda fornecidos na tarefa.','Semana ou plano com prioridades, prazos e o que cortar.'],
  ['brand','Brand','Definir posicionamento, produtos e parcerias da marca pessoal.','Proposta de marca ou parceria pronta para revisão.'],
  ['finance','Finance','Planejar receita, preços e custos a partir de números fornecidos.','Conta clara com premissas, cenários e riscos.'],
+ ['funnel','Funnel','Rascunhar oferta, página, lista de espera e respostas de palavra-chave; nunca enviar nem vender.','Rascunho pronto para aprovação, com as decisões que são do usuário.'],
  ['security','Security','Avaliar riscos de segurança e privacidade do material fornecido.','Riscos por gravidade, com correção e forma de conferir.']
 ].map(([id,name,mission,output])=>({id,name,mission,output,builtin:true}));
 const PROVIDERS=['openai','anthropic','meta'];

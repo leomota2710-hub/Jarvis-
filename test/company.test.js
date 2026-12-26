@@ -25,8 +25,11 @@ test('orders in his own words, and ordinary chat left alone', () => {
     assert.equal(to(chat), null, chat);
 });
 test('the work comes in the language of the order', () => {
-  for (const g of ['escreva um gancho sobre disciplina', 'três ideias de vídeo', 'criar uma capa para o canal', 'versão mais curta']) assert.equal(P.orderLang(g, 'en'), 'pt', g);
-  for (const g of ['find who talks about philosophy', 'write a hook about the mountain', 'do a plan as a table']) assert.equal(P.orderLang(g, 'en'), 'en', g);
+  for (const g of ['escreva um gancho sobre disciplina', 'três ideias de vídeo', 'criar uma capa para o canal', 'versão mais curta', 'analisa esse vídeo', 'analisa https://youtu.be/x', 'analize esse video https://www.youtube.com/shorts/x']) assert.equal(P.orderLang(g, 'en'), 'pt', g);
+  for (const g of ['find who talks about philosophy', 'write a hook about the mountain', 'do a plan as a table', 'watch https://www.youtube.com/a and https://www.youtube.com/o']) assert.equal(P.orderLang(g, 'en'), 'en', g);
+  const linked = P.parseOrder('argos analize esse video https://www.youtube.com/shorts/dQw4w9WgXcQ', Core.DEFAULTS);
+  assert.deepEqual([linked.to, linked.sure, linked.goal], ['argos', true, 'analize esse video https://www.youtube.com/shorts/dQw4w9WgXcQ']);
+  assert.equal(P.parseOrder('argos não analisa https://youtu.be/dQw4w9WgXcQ', Core.DEFAULTS), null); assert.equal(P.parseOrder('argos was a dog', Core.DEFAULTS), null);
   assert.equal(P.orderLang('anything', 'pt'), 'pt');
 });
 test('card text, leaks and ceiling', () => {
@@ -69,4 +72,28 @@ test('a mission whose worker broke is closed, so the queue goes on', () => {
     assert.deepEqual([closed.status, closed.error, closed.runToken], ['failed', 'internal', undefined]); assert.ok(closed.finished);
     assert.equal(c('core-mission-start', { id: next.id, confirmed:true }).ok, true);
   } finally { db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+const BUSINESS = { offer: 'OFFER text', client: 'Builders in Springfield', price: 'PRICE 297,00', voice: 'VOICE text', tools: 'TOOLS text', projects: 'PROJECTS text' };
+test('each business field reaches only its teams, and the price only a direct order', () => {
+  const card = { enabled: true, items: [], business: BUSINESS }, reads = (who, audience = '') => Object.keys(BUSINESS).filter(id => P.cardText(P.forMission(card, audience), who).includes(BUSINESS[id])).join(' ');
+  assert.equal(reads('jarvis'), 'offer client voice tools projects'); assert.equal(reads('content'), 'offer client voice tools projects'); assert.equal(reads('research'), 'offer client projects');
+  assert.equal(reads('performance'), ''); assert.equal(reads('performance', 'performance'), ''); assert.equal(reads('operations'), 'tools projects'); assert.equal(reads('technology'), 'tools projects'); assert.equal(reads(''), 'offer client voice');
+  assert.equal(reads('business'), 'offer client voice tools projects'); assert.equal(reads('business', 'business'), 'offer client price voice tools projects'); assert.equal(reads('jarvis', 'business'), 'offer client voice tools projects');
+  assert.equal(P.cardText({ ...card, enabled: false }, 'business'), '');
+  assert.equal(P.leaks('what builders in springfield want', card, 'x'), true); assert.equal(P.leaks('is 297,00 expensive', card, 'x'), true); assert.equal(P.leaks('video editing tools', card, 'x'), false);
+});
+test('business fields: local, one at a time, no keys, filled once from the private file', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'company-test-')), file = path.join(dir, 'company.json'), db = M.createStore(dir), c = (...a) => db.dispatch(...a);
+  try {
+    assert.deepEqual(c('company-get').settings.business, P.emptyBusiness());
+    assert.equal(c('company-settings', { business: { offer: 'Mine\nin two lines' } }).ok, true); assert.equal(c('company-settings', { business: { voice: 'Calm' } }).settings.business.offer, 'Mine\nin two lines');
+    for (const business of [{ other: 'x' }, { price: 5 }, { tools: 'key sk-ant-abcdefgh12345678' }, { offer: 'x'.repeat(P.LIMITS.field + 1) }, 'x', null]) assert.equal(c('company-settings', { business }).error, 'invalid');
+    fs.writeFileSync(file, JSON.stringify({ enabled: true, business: BUSINESS })); assert.equal(db.company.importFile(file).ok, true);
+    assert.deepEqual(c('company-context').card.business, { ...BUSINESS, offer: 'Mine\nin two lines', voice: 'Calm' });
+    assert.equal(c('company-settings', { business: { offer: '' } }).settings.business.offer, '');
+  } finally { db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+test('the public template of the card is empty', () => {
+  const t = require('../company-template.json');
+  assert.deepEqual(t.business, P.emptyBusiness()); assert.deepEqual([t.enabled, t.ceiling, t.items, t.manual], [false, 0, [], '']);
 });

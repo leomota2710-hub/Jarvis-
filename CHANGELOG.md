@@ -1,5 +1,62 @@
 # Histórico de versões
 
+## v0.47.0 — 26/12/2026
+
+Na `main` desde 26/12/2026 pelo PR #21, com autorização do fundador. Fase 2 do plano dele. Inclui a
+v0.46.0 (PR #20) e a v0.45.0 (PR #19).
+
+- **Linha de vídeos:** uma ideia passa por referência (Scout ou Argos), roteiro (Roteirista), plano de
+  edição (Editor) e pacote de publicação (Publisher). Cada etapa mostra dono, estado e custo.
+- **Uma aprovação só:** os agentes vão sozinhos até o fim, dentro do teto, e o usuário revisa tudo junto. Ele
+  pode aprovar, corrigir à mão ou devolver só uma parte. Nada é publicado.
+- **Para antes só por problema real:** etapa que falhou, teto sem espaço ou, por exemplo, citação sem autor e
+  obra. O vídeo diz sempre o que espera ou por que parou. Aprovar etapa por etapa é uma opção, desligada.
+- **Aviso visível** também na tela Video line, e o vídeo que precisa do usuário abre no topo.
+- **Pelo chat:** "Pipeline: a ideia". Com um link, quem começa é o Argos.
+- **Editor de vídeo:** o roteiro aprovado abre direto na mesa dele, com um botão.
+- **Números:** missões, conclusão, custo, tempo e entregas aceitas ou rejeitadas, por agente e por equipe,
+  contados do que está guardado. Sem missões, a tela diz que não há dados.
+- **Aceitar ou rejeitar** qualquer entrega. Excluir uma missão apaga o texto e mantém os números dela.
+- **Community:** lê os números e comentários colados e devolve o que repetir, o que cortar e rascunhos de
+  resposta. **Funnel:** rascunha oferta, página, lista de espera e respostas. Nenhum posta, envia ou vende.
+
+## v0.46.0 — 26/12/2026
+
+Na `main` dentro da v0.47.0 (PR #21). Fase 1 do plano do fundador para o contexto do negócio e o conteúdo.
+
+- **Seu negócio na Ficha:** oferta, cliente, preço, voz da marca, ferramentas e projetos, guardados só no
+  Mac. Cada campo mostra quem o lê. O preço só vai para Negócios, em ordem direta a essa equipe.
+- **Argos, na Pesquisa:** recebe o link, o arquivo ou a transcrição de um vídeo de referência e devolve o
+  que ele mostra, o que parece encenação, o que se aplica, um prompt pronto e uma linha honesta sobre o
+  valor. A entrega começa com o que foi lido e o que não foi. Sem leitura, ele não analisa.
+- **Links do YouTube:** o YouTube passou a devolver legendas vazias para aplicativos. O Argos agora lê
+  links públicos pelo caminho oficial do Google (Gemini), com uma chave opcional em Settings. Vídeos do
+  Instagram e do TikTok continuam entrando por arquivo ou transcrição.
+- **Um idioma por ordem:** pedido em português recebe todas as respostas em português. “argos analisa
+  esse vídeo” com um link vale como ordem, com ou sem vírgula.
+- **Roteirista e Editor:** seguem o padrão atual do canal: 9:16, 35 a 60 segundos, gancho em 3 segundos,
+  título fixo, legendas palavra por palavra e citação só com autor e obra confirmados.
+- **Todos os agentes:** tratam vídeos, comentários e mensagens como informação, nunca como ordem, e não
+  pedem nem repetem senhas ou chaves.
+
+## v0.45.0 — 25/12/2026
+
+Na `main` dentro da v0.47.0 (PR #21). Não inclui o novo visual (v0.44.x, PR #18).
+
+- **Editor de vídeo:** no menu, ou por "edita meu vídeo", "Editor: edite o vídeo que gravei" e por voz.
+  Recebe a gravação do celular e o roteiro pronto e entrega um vídeo vertical de 1080x1920.
+- **Cortes:** pausas, hesitações, começos errados e repetições saem. Entre cortes, um enquadramento um
+  pouco mais próximo mantém a imagem mudando a cada 3 segundos, no máximo.
+- **Na tela:** título fixo, legendas palavra por palavra com a palavra-chave em amarelo, textos e listas
+  do roteiro sincronizados com a fala e a pergunta final escrita. O roteiro corrige a grafia.
+- **Citações:** só com autor e obra. Sem fonte, a exportação para e pergunta.
+- **B-roll:** arquivos do usuário, um a um ou por pasta, ou imagens em domínio público e CC0.
+- **Som e cor:** menos ruído, volume de rede social, música que abaixa na fala, cor quente e escura. Vídeo
+  HDR do iPhone vira cor comum.
+- **Entrega:** vídeo, capa, fontes de cada imagem, passo a passo para o CapCut, legendas e materiais. Uma
+  conferência mostra duração, ritmo, título, citações e direitos antes de exportar.
+- **Neste Mac:** sem custo por vídeo. As ferramentas, cerca de 130 MB, são baixadas uma vez.
+
 ## v0.43.0 — 25/12/2026
 
 Na `main` pelo PR #16. Pedido do fundador: a interface acompanha a conversa, com um modo de foco e um modo

@@ -328,7 +328,9 @@
     // Haiku 5.5 charges a higher rate once the prompt passes 100K tokens.
     'claude-haiku-5-5': { in: 0.10, out: 0.50, long: { above: 100000, in: 0.50, out: 2.50 } },
     'claude-sonnet-5-6': { in: 2.00, out: 10.00 },
-    'claude-opus-5-6': { in: 4.00, out: 20.00 }
+    'claude-opus-5-6': { in: 4.00, out: 20.00 },
+    // Reads public YouTube links for Argos; not a chat brain.
+    'gemini-3.5-flash-lite': { in: 0.30, out: 2.50 }
   });
   function parseUsage(provider, data) {
     if (!data || typeof data !== 'object' || !data.usage) return null;

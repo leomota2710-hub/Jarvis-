@@ -733,7 +733,7 @@
   }
 
   const api = {
-    parseDuckResults, parseBingRss, extractPage, extractImages,
+    parseDuckResults, parseBingRss, extractPage, extractImages, decodeEntities,
     researchPrompt, ensureCitations, cleanResearchAnswer, sanitizeFileQuery,
     shapeFileResults, taskEntry, validMediaAction, mediaScript,
     lockScript, visionPrompt, summarisePrompt

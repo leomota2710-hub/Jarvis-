@@ -9,6 +9,6 @@ function summarizeMetrics(metrics){
 }
 function services(values){
  const v=values||{};
- return {openai:!!v.openai,anthropic:!!v.anthropic,meta:!!v.meta,garmin:!!v.garmin,gmail:!!(v.mailUser&&v.mailPassword)};
+ return {openai:!!v.openai,anthropic:!!v.anthropic,meta:!!v.meta,google:!!v.google,garmin:!!v.garmin,gmail:!!(v.mailUser&&v.mailPassword)};
 }
 module.exports={summarizeMetrics,services};

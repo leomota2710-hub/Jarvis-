@@ -20,10 +20,11 @@ ficam no Mac do fundador e em um repositório privado separado.
 | Interface | `renderer/app.js`, `renderer/index.html` | Chat, painéis e orquestração |
 | Aparência | `renderer/styles.css` (cores em variáveis), `renderer/command-center.css`, `renderer/space.js`, `renderer/awaken.js`, `renderer/horizon.js`, `renderer/neural-void.js` | Paleta, tela inicial, abertura do dia e núcleo do JARVIS. Dourado (`--gold`) só para o JARVIS |
 | Health e Legacy | `renderer/garmin.js`, `renderer/healthcharts.js`, `renderer/health-ui.js`, `renderer/strategy-ui.js` | Leituras da Garmin, gráficos e metas |
+| Editor de vídeo | `video/` (ver o `README.md` de lá), `renderer/video-editor.js` | Da gravação e do roteiro ao Reel pronto, tudo neste Mac |
 | Provedores de IA | `renderer/brain.js`, `renderer/intelligence.js` | Modelos, roteamento, contexto e custos |
 | Personalidade | `renderer/personality.js`, `renderer/username.js` | Tom, idioma e nome do usuário |
 | Entender pedidos | `renderer/intents.js`, `renderer/understand.js`, `renderer/intentbrain.js` | Comandos fixos, leitura local e leitura pelo sentido, com ações validadas |
-| Agentes | `renderer/company.js`, `renderer/commander.js`, `renderer/agent-core.js`, `renderer/hq.js`, `company-store.js` | Empresa de agentes, missões, ordens pelo chat, Ficha e teto mensal |
+| Agentes | `renderer/company.js`, `renderer/commander.js`, `renderer/agent-core.js`, `renderer/hq.js`, `company-store.js`, `renderer/reference.js` | Empresa de agentes, missões, ordens pelo chat, Ficha com o contexto do negócio, teto mensal e leitura de vídeos de referência |
 | Briefing e lembretes | `renderer/daybrief.js`, `renderer/reminders.js`, `reminder-store.js`, `reminder-scheduler.js`, `mac-notify.js` | Relatório do dia, pedidos com horário e avisos no Mac |
 | Voz | `renderer/realtime.js`, `renderer/voice.js`, `renderer/readaloud.js`, `renderer/bargein.js` | Conversa ao vivo, transcrição, leitura de respostas e interrupção |
 | Memória local | `mnemonic-store.js`, `memory-backup.js`, `memory-sealed.js`, `strategy-store.js`, `agent-core-store.js` | SQLite: memórias aprovadas, objetivos, reflexões, tarefas e lembretes |

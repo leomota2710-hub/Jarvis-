@@ -1,0 +1,27 @@
+name: Video editor on an Intel Mac
+on:
+  pull_request:
+    paths: ['video/**', 'test/e2e/video-mac.js', 'package-lock.json', '.github/workflows/video-mac.yml']
+permissions:
+  contents: read
+jobs:
+  edit:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts && node node_modules/electron/install.js
+      # The same Electron that runs JARVIS, so its Node loads the speech module.
+      - run: ./node_modules/electron/dist/Electron.app/Contents/MacOS/Electron test/e2e/video-mac.js
+        env:
+          ELECTRON_RUN_AS_NODE: 1
+          VIDEO_KEEP: ${{ runner.temp }}/reel
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reel
+          path: ${{ runner.temp }}/reel
+          retention-days: 5
