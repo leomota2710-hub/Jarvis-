@@ -75,8 +75,14 @@ a revisão e a autorização. Não inclui os PRs #18 e #19: quem entrar depois r
   equipe de Negócios, e só em ordem direta a ela. Performance não recebe nenhum. Agentes criados pelo
   usuário recebem oferta, cliente e voz.
 - **O app lê, o Argos analisa.** Arquivo: até 16 imagens paradas vão para o Haiku e o áudio para a
-  transcrição da OpenAI. Link: página pública e, no YouTube, legendas quando a página as mostra. Nenhum
-  vídeo é baixado e nenhum login é usado.
+  transcrição da OpenAI. Outras páginas: só o texto público. Nenhum vídeo é baixado e nenhum login é usado.
+- **Link do YouTube pelo Google (Gemini API).** No teste do fundador, a página abriu, mas a legenda veio
+  vazia (HTTP 200, 0 bytes): o YouTube exige um comprovante de navegador oficial. Não contornamos isso.
+  A API do Gemini aceita links públicos oficialmente (recurso em prévia). `watchYoutube` usa
+  `gemini-3.5-flash-lite`, a chave fica no armazenamento cifrado e vai só no cabeçalho. Se a cobrança
+  não registra vídeo, a resposta é descartada, porque o modelo pode ter inventado. O Google diz que o
+  recurso está sem custo; o teto conta pelo preço de tabela.
+- **Instagram e TikTok:** não há caminho oficial para vídeo de terceiros. Só arquivo ou transcrição.
 - **Sem fala, imagens ou texto de página, não há missão nem gasto.** Título e legenda não contam. A
   linha "O que foi lido / Não foi lido" é escrita pelo app, não pelo modelo, e quem revisa a entrega
   recebe o mesmo material.
@@ -89,14 +95,15 @@ a revisão e a autorização. Não inclui os PRs #18 e #19: quem entrar depois r
 
 ### Verificado
 
-- `npm test`: 178 testes, 11 novos.
+- `npm test`: 179 testes, 12 novos.
+- Link do YouTube com resposta simulada do Google: sem chave, com chave, chave recusada e resposta sem vídeo.
 - Electron em Linux com IA simulada e arquivos de vídeo reais: com som, sem som e corrompido; link que
   não abre; texto colado; pedido de encurtar a última entrega; Ficha salva; sem teto, nada é enviado.
 
 ### Limites
 
-- Não testado: IA real (qualidade e custo), Mac, vídeo HEVC do iPhone e páginas reais do YouTube, Instagram
-  e TikTok, que esta rede bloqueia. O YouTube pode não mostrar as legendas, e então o app pede o arquivo.
+- Não testado: IA real (qualidade e custo), Mac, vídeo HEVC do iPhone e a leitura real de um link pelo
+  Google, que precisa da chave do fundador.
 - O Argos vê imagens paradas, não o movimento entre elas. Arquivo de até 8 minutos e 500 MB.
 - Sem chave da OpenAI a fala não é lida, e a entrega diz isso.
 - O Editor de texto planeja; não corta o vídeo.

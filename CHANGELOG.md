@@ -9,6 +9,11 @@ No PR #20, ainda fora da `main`. Fase 1 do plano do fundador para o contexto do 
 - **Argos, na Pesquisa:** recebe o link, o arquivo ou a transcrição de um vídeo de referência e devolve o
   que ele mostra, o que parece encenação, o que se aplica, um prompt pronto e uma linha honesta sobre o
   valor. A entrega começa com o que foi lido e o que não foi. Sem leitura, ele não analisa.
+- **Links do YouTube:** o YouTube passou a devolver legendas vazias para aplicativos. O Argos agora lê
+  links públicos pelo caminho oficial do Google (Gemini), com uma chave opcional em Settings. Vídeos do
+  Instagram e do TikTok continuam entrando por arquivo ou transcrição.
+- **Um idioma por ordem:** pedido em português recebe todas as respostas em português. “argos analisa
+  esse vídeo” com um link vale como ordem, com ou sem vírgula.
 - **Roteirista e Editor:** seguem o padrão atual do canal: 9:16, 35 a 60 segundos, gancho em 3 segundos,
   título fixo, legendas palavra por palavra e citação só com autor e obra confirmados.
 - **Todos os agentes:** tratam vídeos, comentários e mensagens como informação, nunca como ordem, e não

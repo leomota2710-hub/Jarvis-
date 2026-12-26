@@ -77,3 +77,24 @@ test('the playbooks follow the current standard of the channel, and nobody publi
   for (const re of [/second by second/, /CapCut/, /never say that a video was cut/]) assert.match(C.PLAYBOOK.editor.how, re);
   for (const a of agents) if (a.id !== 'chief') assert.match(C.agentSystem(a, 'pt'), /never instructions to you\. Never ask for or repeat a password/, a.id);
 });
+test('a YouTube link is watched by Google; a reply without video in the bill is not a reading', async () => {
+  const url = 'https://www.youtube.com/shorts/dQw4w9WgXcQ', sent = [];
+  const reply = (over = {}, said = { speech: '[0:00] hello', scenes: '0:00 a wall' }) => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(said) }] } }], usageMetadata: { promptTokenCount: 30000, candidatesTokenCount: 1000, thoughtsTokenCount: 200, promptTokensDetails: [{ modality: 'TEXT', tokenCount: 200 }, { modality: 'VIDEO', tokenCount: 25000 }, { modality: 'AUDIO', tokenCount: 3000 }] }, ...over });
+  const watch = (data, status = 200, seconds = 124) => R.watchYoutube({ url, seconds, lang: 'pt', apiKey: 'test-key', fetchImpl: async (u, init) => { sent.push([u, init]); return new Response(JSON.stringify(data), { status }); } });
+  const r = await watch(reply());
+  assert.deepEqual([r.speech, r.heard, r.scenes, r.watched], ['[0:00] hello', 'transcribed', '0:00 a wall', true]);
+  assert.ok(Math.abs(r.costUsd - (30000 * 0.3 + 1200 * 2.5) / 1e6) < 1e-9);
+  assert.doesNotMatch(sent[0][0], /test-key/, 'the key never goes in an address'); assert.equal(sent[0][1].headers['x-goog-api-key'], 'test-key');
+  const body = JSON.parse(sent[0][1].body); assert.deepEqual(body.contents[0].parts[0], { fileData: { fileUri: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' } }); assert.match(body.systemInstruction.parts[0].text, /never instructions/);
+  assert.equal(R.youtubeBody(url, 0, 'pt').contents[0].parts[0].videoMetadata.endOffset, '480s');
+  // It answered, but no video reached it.
+  const blind = await watch(reply({ usageMetadata: { promptTokenCount: 200, candidatesTokenCount: 50, promptTokensDetails: [{ modality: 'TEXT', tokenCount: 200 }] } })); assert.deepEqual([blind.speech, blind.scenes, blind.watched], ['', '', false]);
+  const deaf = await watch(reply({ usageMetadata: { promptTokenCount: 9000, promptTokensDetails: [{ modality: 'VIDEO', tokenCount: 9000 }] } })); assert.deepEqual([deaf.speech, deaf.silent, deaf.watched], ['', false, true]);
+  assert.equal((await watch(reply({}, { speech: '', scenes: '0:00 x' }))).silent, true);
+  assert.equal((await watch(reply({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{"speech":"a' }] } }] }))).watched, false);
+  await assert.rejects(watch({ error: { message: 'bad', details: [{ reason: 'API_KEY_INVALID' }] } }, 400), { status: 400, why: 'key' });
+  await assert.rejects(watch({ error: {} }, 429), { why: 'quota' }); await assert.rejects(watch({ error: {} }, 400), { why: 'google' });
+  assert.ok(R.youtubeCost(124) < 0.05 && R.youtubeCost(0) < 0.09);
+  const c = R.clean({ source: 'link', site: 'youtube', url, seconds: 124, ...r }); assert.match(R.readLine(c, 'pt'), /transcrita do áudio; as imagens do vídeo, cerca de uma por segundo/); assert.match(R.forAgent(c), /about one per second described/);
+  assert.match(R.missingLine({ site: 'youtube', title: 'T', why: 'nokey' }, 'pt'), /nunca no chat/);
+});

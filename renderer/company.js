@@ -146,10 +146,11 @@
   }
   // JARVIS speaks English unless asked, but an order written in Portuguese gets its work in Portuguese.
   const PT = /\b(?:um|uma|uns|umas|o|os|da|dos|das|na|nos|nas|de|para|pra|sobre|com|que|meu|minha|meus|minhas|como|quem|qual|fazer|escreva|escreve|crie|faca|quero|ideias?|ess[ea]|isso|isto)\b/g;
-  const orderLang = (goal, lang) => lang === 'pt' || /[ãõç]/i.test(String(goal)) || /^(?:analis[ae]|veja|olh[ae]|assist[ae])\b/.test(fold(goal)) || (fold(goal).match(PT) || []).length >= 2 ? 'pt' : 'en';
+  // A link says nothing about the language, and "youtube.com" would count as a Portuguese word.
+  const orderLang = (said, lang) => { const goal = String(said || '').replace(/https?:\/\/\S+/gi, ' ').trim(); return lang === 'pt' || /[ãõç]/i.test(String(goal)) || /^(?:anali[sz][ae]|veja|olh[ae]|assist[ae])\b/.test(fold(goal)) || (fold(goal).match(PT) || []).length >= 2 ? 'pt' : 'en'; };
   // The first word of a piece of work: "pesquisar", "escreva", "find". Anything else
   // after an agent's name ("fique mais bonito", "que eu to doente") may be a remark.
-  const WORK = /^(?:(?:please|por favor|me|nos|to)\s+)*(?:pesquis|investig|analis|analys|escrev|reescrev|cri(?:a|e|ar|em)\b|fa(?:z|ca|cam|zer)\b|prepar|mont|edit|revis|rev(?:er|eja|ê)\b|corrij|corrig|compar|list|resum|busc|procur|ach(?:a|e|ar)\b|encontr|levant|sug(?:ir|er)|planej|planei|organiz|calcul|estud|explic|melhor(?:a|e|ar)\b|desenh|verific|traduz|trag|traz|mostr|dar?\b|mand(?:a|e|ar)\b|defin|avali|otimiz|gera|gere|write|rewrite|make|creat|research|design|plan|draft|check|review|build|find|look|give|cut|explain|study|suggest|improve|summar|translat|get|bring|show|turn|develop|outline|estimate|optimi)/;
+  const WORK = /^(?:(?:please|por favor|me|nos|to)\s+)*(?:pesquis|investig|anali[sz]|analys|escrev|reescrev|cri(?:a|e|ar|em)\b|fa(?:z|ca|cam|zer)\b|prepar|mont|edit|revis|rev(?:er|eja|ê)\b|corrij|corrig|compar|list|resum|busc|procur|ach(?:a|e|ar)\b|encontr|levant|sug(?:ir|er)|planej|planei|organiz|calcul|estud|explic|melhor(?:a|e|ar)\b|desenh|verific|traduz|trag|traz|mostr|dar?\b|mand(?:a|e|ar)\b|defin|avali|otimiz|gera|gere|write|rewrite|make|creat|research|design|plan|draft|check|review|build|find|look|give|cut|explain|study|suggest|improve|summar|translat|get|bring|show|turn|develop|outline|estimate|optimi)/;
   // Returns {type:'order', to, label, goal, sure}, {type:'stop'}, {type:'status'} or null.
   // sure false: he named an agent, but maybe without asking for paid work.
   function parseOrder(text, agents) {
@@ -168,7 +169,9 @@
       '^(?:o |a |the )?' + N + '\\s*:\\s*', '^@' + N + '[,:]?\\s+',
       '^' + VERB + '\\s+' + LEAD + N + LINK, '^' + VERB + '\\s+' + LEAD + N + '\\s+(?=[a-z]{2,}(?:ar|er|ir|or)\\b)',
       '^(?:eu )?(?:quero|preciso|gostaria) que (?:o |a |os |as )?' + N + '\\s+', "^i(?: want|\\s+need|'d like) (?:the )?" + N + '\\s+to\\s+',
-      '^(?:o |a |the )?' + N + '\\s*,\\s*(?=' + DOES + '\\b)'
+      '^(?:o |a |the )?' + N + '\\s*,\\s*(?=' + DOES + '\\b)',
+      // "argos analisa esse video https://…": a link after the name is work, comma or not.
+      '^(?:o |a |the )?' + N + '\\s*,?\\s+(?=.*https?://)'
     ];
     for (const [i, form] of forms.entries()) {
       const m = new RegExp(form).exec(flat);

@@ -25,8 +25,11 @@ test('orders in his own words, and ordinary chat left alone', () => {
     assert.equal(to(chat), null, chat);
 });
 test('the work comes in the language of the order', () => {
-  for (const g of ['escreva um gancho sobre disciplina', 'três ideias de vídeo', 'criar uma capa para o canal', 'versão mais curta', 'analisa esse vídeo', 'analisa https://youtu.be/x']) assert.equal(P.orderLang(g, 'en'), 'pt', g);
-  for (const g of ['find who talks about philosophy', 'write a hook about the mountain', 'do a plan as a table']) assert.equal(P.orderLang(g, 'en'), 'en', g);
+  for (const g of ['escreva um gancho sobre disciplina', 'três ideias de vídeo', 'criar uma capa para o canal', 'versão mais curta', 'analisa esse vídeo', 'analisa https://youtu.be/x', 'analize esse video https://www.youtube.com/shorts/x']) assert.equal(P.orderLang(g, 'en'), 'pt', g);
+  for (const g of ['find who talks about philosophy', 'write a hook about the mountain', 'do a plan as a table', 'watch https://www.youtube.com/a and https://www.youtube.com/o']) assert.equal(P.orderLang(g, 'en'), 'en', g);
+  const linked = P.parseOrder('argos analize esse video https://www.youtube.com/shorts/dQw4w9WgXcQ', Core.DEFAULTS);
+  assert.deepEqual([linked.to, linked.sure, linked.goal], ['argos', true, 'analize esse video https://www.youtube.com/shorts/dQw4w9WgXcQ']);
+  assert.equal(P.parseOrder('argos não analisa https://youtu.be/dQw4w9WgXcQ', Core.DEFAULTS), null); assert.equal(P.parseOrder('argos was a dog', Core.DEFAULTS), null);
   assert.equal(P.orderLang('anything', 'pt'), 'pt');
 });
 test('card text, leaks and ceiling', () => {

@@ -11,7 +11,7 @@ const store = {
   // at boot (settings simply will not persist that time).
   set(k, v) { try {
     if (k === 'settings') {
-      v = { ...v }; delete v.keys; delete v.garminKey; delete v.apiKey;
+      v = { ...v }; delete v.keys; delete v.garminKey; delete v.googleKey; delete v.apiKey;
       if (!secretsMigrated) {
         const previous = JSON.parse(localStorage.getItem('jarvis.settings') || '{}');
         for (const key of ['keys','garminKey','apiKey','provider']) if (previous[key] !== undefined) v[key] = previous[key];
@@ -31,7 +31,7 @@ const savedSettings = (savedSettingsRaw && typeof savedSettingsRaw === 'object' 
 let settings = Object.assign(
   { mode: 'auto', keys: { meta: '', anthropic: '', openai: '' },
     models: { meta: 'muse-spark-1.3', anthropic: 'claude-sonnet-5-6', openai: 'gpt-6-luna' },
-    vaultPath: '', garminKey: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto', greatMen: true, wakeMusic: { enabled: true, volume: 35 }, localVoice: { enabled: false, baseUrl: 'http://127.0.0.1:3900/v1', voice: '' }, avatar: { preset: 'arc', custom: '', migrated: true, migrated12: true, migrated13: true } },
+    vaultPath: '', garminKey: '', googleKey: '', useVault: true, writeMemory: true, speakReplies: false, formalPersona: true, realtimeVoice: true, replyLanguage: 'auto', greatMen: true, wakeMusic: { enabled: true, volume: 35 }, localVoice: { enabled: false, baseUrl: 'http://127.0.0.1:3900/v1', voice: '' }, avatar: { preset: 'arc', custom: '', migrated: true, migrated12: true, migrated13: true } },
   savedSettings
 );
 // v0.28.4: switch existing installations to the new Sovereign voice once.
@@ -41,7 +41,7 @@ if (savedSettings.apiKey && savedSettings.provider) settings.keys[savedSettings.
 settings.keys = Object.assign({ meta: '', anthropic: '', openai: '' }, settings.keys);
 const bootNorm = (typeof JarvisBrain !== 'undefined') ? JarvisBrain.normalizeKeys(settings.keys) : { keys: settings.keys, notes: [] };
 settings.keys = bootNorm.keys;
-function credentialValues(keys, garmin) { return { ...JarvisBrain.normalizeKeys(keys).keys, garmin: garmin || '' }; }
+function credentialValues(keys, garmin, google) { return { ...JarvisBrain.normalizeKeys(keys).keys, garmin: garmin || '', google: google || '' }; }
 function credentialStatus(message) { const el = $('#credentialStatus'); if (el) el.textContent = message; }
 async function initialiseCredentials() {
   const api = window.jarvisAPI;
@@ -49,11 +49,12 @@ async function initialiseCredentials() {
   try {
     const result = await api.loadCredentials();
     if (!result?.ok) throw Error('unavailable');
-    const legacy = credentialValues(settings.keys, settings.garminKey);
+    const legacy = credentialValues(settings.keys, settings.garminKey, settings.googleKey);
     const values = result.exists ? result.values : legacy;
     if (!result.exists && !(await api.saveCredentials(values))?.ok) throw Error('unavailable');
     settings.keys = JarvisBrain.normalizeKeys(values).keys;
     settings.garminKey = values.garmin || '';
+    settings.googleKey = values.google || '';
     // A prior migration may have saved successfully but failed to scrub localStorage.
     secretsMigrated = true;
     const scrubbed = store.set('settings', settings);
@@ -65,10 +66,10 @@ async function initialiseCredentials() {
     return false;
   }
 }
-async function saveCredentials(keys, garmin) {
+async function saveCredentials(keys, garmin, google) {
   if (!(await credentialsReady)) { credentialStatus('Secure storage unavailable. No new keys were saved.'); return false; }
   try {
-    const r = await window.jarvisAPI.saveCredentials(credentialValues(keys, garmin));
+    const r = await window.jarvisAPI.saveCredentials(credentialValues(keys, garmin, google));
     if (!r?.ok) throw Error('unavailable');
     credentialStatus('Encrypted storage active on this Mac.');
     return true;
@@ -158,7 +159,7 @@ let usageTotals = store.get('usageTotals', {});
 if (!usageTotals || typeof usageTotals !== 'object' || Array.isArray(usageTotals)) usageTotals = {};
 for (const k of Object.keys(usageTotals)) {
   const t = usageTotals[k];
-  if (!['anthropic', 'openai', 'meta', 'voice', 'transcription'].includes(k) || !t ||
+  if (!['anthropic', 'openai', 'meta', 'google', 'voice', 'transcription'].includes(k) || !t ||
       typeof t !== 'object' || Array.isArray(t)) { delete usageTotals[k]; continue; }
   const num = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0) ? v : 0;
   usageTotals[k] = { replies: num(t.replies), inputTokens: num(t.inputTokens),
@@ -183,7 +184,7 @@ function recordVoiceUsage(usage, model, costUsd) {
     outputTokens: Number(usage.output_tokens) || 0 } : null, costUsd);
 }
 function refreshCostMeter(lastCostUsd) {
-  const names = { anthropic: 'Claude', openai: 'ChatGPT', meta: 'Muse', voice: 'Voice', transcription: 'Transcription' };
+  const names = { anthropic: 'Claude', openai: 'ChatGPT', meta: 'Muse', google: 'Google', voice: 'Voice', transcription: 'Transcription' };
   const parts = Object.keys(usageTotals).map(k => {
     const t = usageTotals[k];
     return names[k] + ': ' + t.replies + ' replies, ' +
@@ -203,7 +204,7 @@ function refreshCostMeter(lastCostUsd) {
     'Auto uses the cheapest brain for quick/personal messages, Claude for reasoning/writing/code.';
 }
 function costReportText(lang) {
-  const names = { anthropic: 'Claude', openai: 'ChatGPT', meta: 'Muse', voice: 'Voice', transcription: 'Transcription' };
+  const names = { anthropic: 'Claude', openai: 'ChatGPT', meta: 'Muse', google: 'Google', voice: 'Voice', transcription: 'Transcription' };
   const keys = Object.keys(usageTotals);
   if (!keys.length) return lang === 'pt'
     ? 'Ainda sem respostas pagas registadas, senhor.'
@@ -1643,6 +1644,7 @@ function fillModels() {
     $('#key-' + p).value = settings.keys[p];
   }
   const gk = $('#key-garmin'); if (gk) gk.value = settings.garminKey || '';
+  $('#key-google').value = settings.googleKey || '';
 }
 // Personality sliders (Settings): values live in settings.personality,
 // normalised by personality.js on read and on save.
@@ -1742,7 +1744,7 @@ async function refreshDiagnostics(){
  const add=(name,value)=>list.append(hudEl('dt','',name),hudEl('dd','',value));
  add('Build / hardware',d.version+' · '+d.platform+' / '+d.arch);
  add('GPU acceleration',d.gpu||'Not measured');add('GPU utilisation','Not measured');
- for(const [name,key] of [['ChatGPT','openai'],['Claude','anthropic'],['Muse','meta'],['Garmin','garmin'],['Gmail','gmail']])
+ for(const [name,key] of [['ChatGPT','openai'],['Claude','anthropic'],['Muse','meta'],['Google','google'],['Garmin','garmin'],['Gmail','gmail']])
   add(name,d.configured===null?'Unavailable':d.configured[key]?'Configured · not tested':'Not configured');
  add('Vault',settings.vaultPath?(vaultNotes.length?vaultNotes.length+' notes currently loaded':'Selected · no notes loaded'):'Not selected');
  add('Secure storage',d.secureStorage?'Available':'Unavailable');
@@ -1841,7 +1843,7 @@ $('#resetCosts')?.addEventListener('click', () => {
   const meter = $('#costMeter');
   if (meter) meter.textContent = 'Cost meter reset. Estimates from token counts and list prices; your provider balance is the truth.';
 });
-$('#clearKey').addEventListener('click', () => { for (const p of ['meta','anthropic','openai']) $('#key-' + p).value = ''; const gk = $('#key-garmin'); if (gk) gk.value = ''; if (!$('#mailDisconnect').hidden) $('#mailDisconnect').click(); });
+$('#clearKey').addEventListener('click', () => { for (const p of ['meta','anthropic','openai']) $('#key-' + p).value = ''; const gk = $('#key-garmin'); if (gk) gk.value = ''; $('#key-google').value = ''; if (!$('#mailDisconnect').hidden) $('#mailDisconnect').click(); });
 
 $('#memoryBtn')?.addEventListener('click', () => {
   if (settings.vaultPath && vaultVerified) { renderMemoryPanel(lastLang); return; }
@@ -1934,8 +1936,9 @@ $('#saveSettings').addEventListener('click', async (e) => {
   const oldVaultPath = settings.vaultPath;
   const nextKeys = Object.fromEntries(['meta','anthropic','openai'].map(p => [p, $('#key-' + p).value.trim()]));
   const nextGarmin = ($('#key-garmin')?.value || '').trim();
-  if (!(await saveCredentials(nextKeys, nextGarmin))) {
-    const unchanged = JSON.stringify(credentialValues(nextKeys, nextGarmin)) === JSON.stringify(credentialValues(settings.keys, settings.garminKey));
+  const nextGoogle = $('#key-google').value.replace(/\s+/g, '');
+  if (!(await saveCredentials(nextKeys, nextGarmin, nextGoogle))) {
+    const unchanged = JSON.stringify(credentialValues(nextKeys, nextGarmin, nextGoogle)) === JSON.stringify(credentialValues(settings.keys, settings.garminKey, settings.googleKey));
     if (!unchanged) return;
   }
   for (const p of ['meta', 'anthropic', 'openai']) {
@@ -1946,6 +1949,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
   settings.keys = norm.keys;
   for (const p of ['meta', 'anthropic', 'openai']) $('#key-' + p).value = settings.keys[p];
   settings.garminKey = nextGarmin;
+  settings.googleKey = nextGoogle;
   const gs = $('#garminStatus'); if (gs) gs.textContent = settings.garminKey ? 'Garmin key available on this Mac. Open Health to test it live.' : 'No Garmin key saved.';
   settings.vaultPath = $('#vaultPath').value.trim();
   settings.useVault = $('#useVault').checked; settings.writeMemory = $('#writeMemory').checked; settings.speakReplies = $('#speakReplies').checked;
@@ -4442,6 +4446,12 @@ async function readReference(p,{file,transcript,onRead}){
  if(file||url)onRead?.();
  if(url)found=await window.jarvisAPI.readReference({url});
  if(!found.ok&&url)found={source:'link',url,site:R.siteOf(url)};
+ if(url&&!file&&!given&&found.site==='youtube'){
+  const read=await watchLink(url,found.seconds,p.lang);
+  // Captions, when YouTube did give them, still count if Google fails.
+  if(read.why&&!found.speech)return none({...found,why:read.why});
+  if(!read.why)found={...found,...read,...(read.speech||!found.speech?{}:{speech:found.speech,heard:found.heard,silent:false})};
+ }
  if(file){
   const seen=await R.watch(file);if(seen.why)return none(seen);
   const read=await readVideo(seen,p.lang);if(read.why)return none(read);
@@ -4450,6 +4460,21 @@ async function readReference(p,{file,transcript,onRead}){
  if(given)Object.assign(found,{speech:given,heard:'given'});
  const reference=R.clean(found);
  return reference?{ok:true,goal,reference}:none(found);
+}
+// A public YouTube link goes to Google, which watches it. Same ceilings and pause.
+async function watchLink(url,seconds,lang){
+ const R=JarvisReference,pt=lang==='pt',apiKey=settings.googleKey;
+ if(!apiKey)return {why:'nokey'};
+ if(seconds>R.LIMITS.seconds)return {why:'long'};
+ const most=R.youtubeCost(seconds),hold=await allow({usd:most},over=>confirm((over?overLine():'')+(pt?'Ler o vídeo antes da análise? Só o link vai para o Google. Custo máximo estimado: ':'Read the video before the analysis? Only the link goes to Google. Estimated maximum cost: ')+JarvisIntelligence.formatCost(most)));
+ if(!hold)return {why:'refused'};
+ const abort=new AbortController();taskAborts.add(abort);
+ try{
+  const {usage,costUsd,...read}=await metered(hold,()=>R.watchYoutube({url,seconds,lang,apiKey,fetchImpl:(u,init)=>window.fetch(u,{...init,signal:AbortSignal.any([abort.signal,AbortSignal.timeout(180000)])})}),r=>r.costUsd);
+  recordUsage('google',R.WATCHER,usage,costUsd);
+  return read.speech||read.scenes?read:{why:'blind'};
+ }catch(err){console.warn('YouTube link not read:',JarvisBrain.redactSecrets(String(err?.message)).split(apiKey).join('[redacted key]'));return {why:err?.why||'google'};}
+ finally{taskAborts.delete(abort);}
 }
 // The pictures go to Claude's cheapest model and the speech to OpenAI, as one paid
 // request under the same ceilings and pause as the agents.
@@ -4626,6 +4651,8 @@ function readOrder(text){
  return JarvisCompany.parseOrder(text,companyAgents);
 }
 async function runOrder(o,lang,terms={}){
+ // An order is answered in its own language, from the first line to the delivery.
+ if(o.type==='order')lang=JarvisCompany.orderLang(o.goal,lang);
  const pt=lang==='pt',sir=settings.formalPersona!==false?(pt?', senhor':', Sir'):'';
  if(o.type==='stop'){
   const r=await stopAgents();
