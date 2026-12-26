@@ -13,7 +13,7 @@ async function connect({profilePath=PROFILE_PATH,home=os.homedir(),hidden=hidden
  // The same address as the personal vault, so the same access to GitHub is used.
  const remote=profile.memoryRemote.replace(/jarvis-memory/i,'jarvis-cortex'),folder=path.join(home,'jarvis-cortex');
  if(!await hidden(remote))fail('Não consegui confirmar que o jarvis-cortex está privado. Confira a internet e o repositório. Nada foi mudado.');
- if(!fs.existsSync(folder)&&!run(['clone',remote,folder]))fail('O git não conseguiu baixar o jarvis-cortex. O perfil não foi mudado.');
+ if(!fs.existsSync(folder)&&!run(['clone','-b','main',remote,folder]))fail('O git não conseguiu baixar o jarvis-cortex. O perfil não foi mudado.');
  const seen=await inspect(folder,undefined,remote,'jarvis-cortex');
  if(!seen.verifiedRemote)fail('A pasta '+folder+' não é o repositório jarvis-cortex autorizado. O perfil não foi mudado.');
  if(profile.cortexRemote===remote&&profile.cortexPath===folder)return {folder,changed:false};
