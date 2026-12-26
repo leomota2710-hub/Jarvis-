@@ -4,6 +4,10 @@ Assistente pessoal de inteligência artificial para Mac. Este repositório é p�
 contém só código e documentação técnica. Memória, credenciais e dados pessoais
 ficam no Mac do fundador e em um repositório privado separado.
 
+## Objetivo: Executive Intelligence
+
+A medida de sucesso do JARVIS é o resultado que ele gera para o fundador. O sistema usa decisões aprovadas para priorizar, planeja ações, avalia entregas, identifica o que pode melhorar e propõe aprendizado sob supervisão. Testes automatizados são necessários, mas não medem sozinhos inteligência ou utilidade. O plano estratégico aprovado está em [EXECUTIVE-INTELLIGENCE.md](EXECUTIVE-INTELLIGENCE.md).
+
 ## Princípios
 
 1. Implementado não é o mesmo que comprovado. Só o teste no Mac real confirma
@@ -11,6 +15,7 @@ ficam no Mac do fundador e em um repositório privado separado.
 2. Nenhuma atualização apaga, substitui ou reinicia a memória.
 3. O teto mensal da Ficha é a aprovação do fundador para o gasto com IA que cabe nele. Gasto acima do teto, envio para fora e ações irreversíveis exigem aprovação explícita.
 4. O MacBook Pro Intel atual é a referência de desempenho.
+5. Medir a utilidade real antes de aumentar o número de agentes ou a autonomia; manter resultados com evidência, distinção entre dado ausente e zero, e aprovação humana para mudanças de decisões e permissões.
 
 ## Arquitetura
 

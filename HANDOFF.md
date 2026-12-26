@@ -2,10 +2,14 @@
 
 Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
 
+## Direção aprovada: Executive Intelligence (26/12/2026)
+
+O objetivo passa a ser resultados reais, não expansão de funcionalidades: Cortex → planejamento → agentes → avaliação → aprendizado supervisionado. Priorizar a qualidade e confiabilidade, identificar gargalos e prioridades e, só depois de proteger dados pessoais, liberar autonomia supervisionada. Leia `EXECUTIVE-INTELLIGENCE.md` para o plano operacional; o registro aprovado está no cofre técnico, em `decisions/20261226-chatgpt-8e4d72a1.md`. A v0.50.1 continua sendo a prioridade imediata. Não autoriza integração na main, ações externas novas, gastos adicionais nem alteração automática de decisões.
+
 ## Para onde vamos: v0.50, Cortex completo
 
 O fundador quer uma fonte única da verdade: Claude, ChatGPT, agentes e JARVIS consultam as decisões que ele já tomou e recomendam a
-partir delas. **Estado: v0.50.0 construída, em PR rascunho. As outras entregas esperam a autorização do fundador, uma a uma.**
+partir delas. **Estado: v0.50.0 na main, PRs #34 e #35 integrados; o fundador confirmou o teste no Mac. As demais entregas seguem o fluxo de aprovação individual.**
 
 | Entrega | O que traz |
 | --- | --- |
@@ -30,13 +34,13 @@ decisões, lista semanal, contradições e histórico, sobre o contrato de dados
 
 ## Onde estamos (26/12/2026): comece por aqui
 
-**v0.50.0 — Registro de decisões (Claude, PR rascunho, fora da `main`; a entrada espera a autorização do fundador).** Base: `main` v0.49.6 (`acb7623`). Contrato em `DECISIONS.md`.
+**v0.50.0 — Cortex (Claude + ChatGPT, na `main` pelo PR #34, com o PR #35 integrado).** Commit de integração `64a50ec`. O fundador aprovou o teste no Mac. Testes automatizados: 333/333 no snapshot revisado. Contrato em `DECISIONS.md`. A próxima entrega é Agent Evaluation (v0.50.1).
 - **O que muda:** `Decisão: ...` no chat e na voz; busca por relevância; histórico de substituições; pergunta quando pode haver contradição; importação local de um arquivo, sempre como proposta; identidade, pasta do cofre e presença conferidas no processo principal.
 - **O que não muda:** teto mensal, lógica de autorizações, briefing, Sentinel, vozes e notas existentes. Nenhuma chamada de IA nova.
 - **Revisão independente do ChatGPT (26/12):** sete pontos, todos corrigidos com testes de regressão. (1) saúde e dinheiro achados em qualquer campo, sem que a área os esconda; (2) sensíveis fora do lote; (3) confirmação do Mac ligada ao texto exato (`cortex/confirm.js`), e um toque vale uma mudança; (4) contradições conferidas de novo ao aprovar; (5) fim do `personalRoot`: caminho real por operação; (6) `settles` no histórico; (7) `writeMemory` conferido no processo principal em toda escrita.
-- **ChatGPT, conferir de novo:** `cortex/decisions.js`, `cortex/confirm.js`, `cortex/identity.js`, `cortex/gate.js` e o bloco `decisions:do` em `main.js`. Procure uma forma de uma decisão valer sem o fundador, ou de uma área privada chegar a um agente.
-- **ChatGPT, desenhar:** o contrato está estável. A tela definitiva entra no lugar de `renderer/decisions-ui.js`: decisões, revisão, contradições e histórico.
-- **Testes:** `npm test` e quatro roteiros no app real em Linux (`decisions`, `cortex`, `voice`, `sentinel`), só com dados inventados. `test/e2e/cortex.js` passou a responder à pergunta única sobre a pasta. O fundador testou a primeira versão no Mac e aprovou o funcionamento. **Não provado:** estas correções no Mac e a voz ao vivo real.
+- **Pontos de revisão já conferidos pelo ChatGPT:** `cortex/decisions.js`, `cortex/confirm.js`, `cortex/identity.js`, `cortex/gate.js` e o bloco `decisions:do` em `main.js`. Procure uma forma de uma decisão valer sem o fundador, ou de uma área privada chegar a um agente.
+- **ChatGPT, interface entregue (PR #35):** decisões, revisão, contradições e histórico em `renderer/decisions-ui.js`. Duas regressões adicionais corrigidas: preservar sensibilidade de propostas editadas e incluir os dois lados no histórico.
+- **Testes:** `npm test` e quatro roteiros no app real em Linux (`decisions`, `cortex`, `voice`, `sentinel`), só com dados inventados. `test/e2e/cortex.js` passou a responder à pergunta única sobre a pasta. O fundador confirmou que a v0.50.0 final foi testada e aprovada no Mac. Não relatou resultados detalhados para cada caminho de voz ao vivo.
 
 **v0.49.6 — Briefing conciso (PR #31; integração autorizada pelo fundador).** Reconciliado sobre v0.49.5 (`28a2a1c`), preservando as correções do Claude e o plano da v0.50 acima. Backup do código v0.49.5: `backup/v0.49.5-before-briefing-20261226` (`2e00d074`). A voz local e em tempo real recebem o mesmo texto selecionado: até três manchetes consequentes, Garmin, compromissos futuros, lembretes/e-mails importantes e exceções de projetos/agentes. Reflexão e detalhes ficam no painel. Nenhuma nova chamada, permissão ou migração de dados. Filtro local conservador pode omitir manchetes relevantes atípicas. Validação combinada 304/304 testes no snapshot reconstruído (Node 24.24.0). Aceitação no Mac com voz/dados reais pendente. Próximo marco: v0.50 Cortex, de acordo com o plano acima.
 

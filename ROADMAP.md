@@ -2,6 +2,11 @@
 
 Prioridades definidas pelo fundador. Um item só é concluído depois do teste no Mac real.
 
+## Objetivo estratégico aprovado: Executive Intelligence (26/12/2026)
+
+O JARVIS existe para produzir resultados concretos, e não para acumular funcionalidades. O ciclo é: Cortex → planejamento → execução dos agentes → avaliação do resultado → aprendizado supervisionado. A prioridade é medir utilidade, qualidade, respeito às decisões, privacidade e eficiência antes de ampliar a autonomia. O plano operacional e critérios de aceitação estão em [EXECUTIVE-INTELLIGENCE.md](EXECUTIVE-INTELLIGENCE.md). A direção foi aprovada; os detalhes de implementação e os limiares de métricas continuam sujeitos a validação.
+
+
 ## Fase 1: estabilidade (atual)
 
 - [ ] v0.38.2 (na `main`, dentro da v0.41.0; o fundador relatou que tudo funciona no Mac, sem detalhar cada item): autorizações, pausa, tetos de agentes, backups cifrados e diagnóstico local.
@@ -26,13 +31,14 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 ## Direção: um registro das decisões do fundador (v0.50)
 
 O JARVIS, os agentes, o Claude e o ChatGPT consultam as mesmas decisões, cada um só no que pode ver. Regras e divisão do trabalho no topo do
-`HANDOFF.md`. Espera a autorização do fundador para começar.
+`HANDOFF.md`. A v0.50.0 já está na `main`; as entregas seguintes continuam em PRs rascunho, com aprovação individual.
 
-- [ ] v0.50.0: registro de decisões (construída, em PR rascunho; contrato em `DECISIONS.md`)
-- [ ] v0.50.1: testes por agente
-- [ ] v0.50.2: agente Memória, lista semanal, histórico de versões e lixeira
-- [ ] v0.50.3: notas inteiras fora da janela do app
-- [ ] v0.51: missões agendadas e autonomia dentro do teto, só depois da v0.50
+- [x] v0.50.0: registro de decisões e interface Cortex (PRs #34/#35, 333 testes aprovados, fundador confirmou teste no Mac; contrato em `DECISIONS.md`)
+- [ ] v0.50.1: Agent Evaluation — qualidade, respeito às decisões, permissões, regressões, custo e resultados; gravações gratuitas e rodadas pagas sob aprovação
+- [ ] v0.50.2: agente Memória, lista semanal, histórico de versões e lixeira; aprendizado por propostas, sem alterar decisões ou instruções automaticamente
+- [ ] v0.50.3: notas inteiras fora da janela do app e fronteira de segurança verificada
+- [ ] v0.51: Executive Intelligence em modo de recomendação, priorização e missões agendadas supervisionadas; liberar ações autônomas apenas após segurança e avaliação comprovadas
+- [ ] Fase posterior: Business Intelligence, experimentos e resultados verificáveis, com autorização para ações externas; expandir apenas se houver valor demonstrado
 
 ## Próximas fases
 
