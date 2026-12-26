@@ -22,6 +22,7 @@
     report: ['O relatório final não foi concluído. As entregas estão guardadas.', 'The final report was not completed. The deliverables are kept.'],
     truncated: ['A resposta passou do tamanho máximo.', 'The answer exceeded the maximum length.'], empty: ['O agente não entregou texto.', 'The agent delivered no text.'],
     dependency: ['A entrega anterior ainda não existe ou não foi aprovada.', 'The earlier deliverable is missing or not accepted.'], room: ['Não sobrou espaço para as tarefas desta equipe.', 'There was no room left for this team’s tasks.'],
+    reference: ['Falta o vídeo: mande o link, escolha o arquivo ou cole a transcrição.', 'The video is missing: send the link, choose the file or paste the transcript.'],
     interrupted: ['O app foi fechado durante a missão.', 'The app was closed during the mission.'], cancelled: ['Você parou a missão.', 'You stopped the mission.'],
     unavailable: ['Indisponível. Confira a chave do Claude e a gravação de memória em Settings.', 'Unavailable. Check the Claude key and memory writing in Settings.'],
     invalid: ['Confira o texto. Senhas e chaves não são aceitas.', 'Check the text. Passwords and keys are not accepted.'], duplicate: ['Já existe um igual.', 'There is already one like it.'],
@@ -44,7 +45,7 @@
 
   // o: {lang, tab, mission: id to open, unseen(id), onOpen(id), order:{to,goal,force}, ready(), model(), ceo, give(p), startQueued(id), stop(), call(action,p), providers(), run(id,choice,onStart)}
   function mount(root, o) {
-    const C = global.JarvisCommander, Core = global.JarvisAgentCore, W = global.JarvisWarRoom, pt = o.lang === 'pt', l = (a, b) => (pt ? a : b);
+    const C = global.JarvisCommander, Core = global.JarvisAgentCore, W = global.JarvisWarRoom, Line = global.JarvisLine, pt = o.lang === 'pt', l = (a, b) => (pt ? a : b);
     const e = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
     const button = (text, fn, cls) => { const b = e('button', 'hqBtn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; b.onclick = fn; return b; };
     const field = (tag, label, value, max) => { const w = e('label', 'hqField'), i = e(tag, 'hqInput'); if (max) i.maxLength = max; if (value != null) i.value = value; w.append(e('span', '', label), i); return [w, i]; };
@@ -56,17 +57,17 @@
     const STATUS = { queued: l('Na fila', 'Queued'), running: l('Em andamento', 'Under way'), done: l('Concluída', 'Complete'), partial: l('Com ressalvas', 'With reservations'), question: l('Precisa de você', 'Needs you'),
       failed: l('Falhou', 'Failed'), cancelled: l('Parada', 'Stopped'), interrupted: l('Interrompida', 'Interrupted') };
 
-    let data = { agents: [], jobs: [], missions: [] }, card = null, tab = o.tab || 'hq', chosen = (o.order && o.order.to) || '', poll = 0, gen = 0, busy = false, stamp = '', later = false;
-    const drafts = {}, opened = new Set(), terms = { model: '', budget: 0 };
-    if (o.order) drafts['order:' + chosen] = o.order.goal;
+    let data = { agents: [], jobs: [], missions: [], lines: [], stepwise: false }, card = null, tab = o.tab || 'hq', chosen = (o.order && o.order.to) || '', poll = 0, gen = 0, busy = false, stamp = '', later = false;
+    const drafts = {}, opened = new Set(), offered = new Set(), terms = { model: '', budget: 0 };
+    if (o.order) { drafts['order:' + chosen] = o.order.goal; drafts.video = o.order.file || null; }
     let force = !!(o.order && o.order.force), reveal = o.mission || '';
-    if (reveal) { tab = 'missions'; opened.add(reveal); }
+    if (reveal) { if (tab !== 'line') tab = 'missions'; opened.add(tab === 'line' ? 'line:' + reveal : reveal); }
 
     const top = e('div', 'hqTop'), count = e('p', 'hqCount'), tabs = e('div', 'hqTabs'), band = e('div', 'hqBand'), status = e('p', 'hqStatus'), view = e('div', 'hqView');
     top.append(count, tabs);
     status.setAttribute('role', 'status'); tabs.setAttribute('role', 'tablist'); band.hidden = true;
     root.append(top, band, status, view);
-    const TABS = [['hq', l('Sede', 'Headquarters')], ['missions', l('Entregas', 'Deliveries')], ['card', l('Ficha', 'Company card')], ['people', l('Equipe', 'People')]];
+    const TABS = [['hq', l('Sede', 'Headquarters')], ['missions', l('Entregas', 'Deliveries')], ['line', l('Linha de vídeos', 'Video line')], ['figures', l('Números', 'Figures')], ['card', l('Ficha', 'Company card')], ['people', l('Equipe', 'People')]];
     const tabButtons = TABS.map(([id, text]) => { const b = button(text, () => go(id), 'tab'); b.setAttribute('role', 'tab'); tabs.append(b); return [id, b]; });
     function go(id) { tab = id; say(''); paint(); }
 
@@ -75,9 +76,14 @@
       const n = ++gen, [r, c] = await Promise.all([o.call('core-list'), o.call('company-get')]);
       if (!root.isConnected || n !== gen) return;
       if (!r.ok || !c.ok) { view.replaceChildren(e('p', 'hqEmpty', l('A memória local não abriu.', 'Local memory did not open.')), button(l('Tentar de novo', 'Try again'), load)); return; }
+      // A video that needs him opens by itself, once: closed by him, it stays closed.
+      for (const x of r.lines) {
+        const need = o.moving && o.moving(x.id) ? '' : Line.needs(x, r.missions, r.stepwise), key = need && [x.id, need, x.at, x.steps[x.at].missions.at(-1)].join();
+        if (need && !offered.has(key)) { offered.add(key); opened.add('line:' + x.id); if (need === 'review') opened.add('step:' + x.id + ':1'); }
+      }
       data = r; card = c;
-      const next = JSON.stringify([r.agents.map(a => [a.id, a.name]), r.jobs.map(j => [j.id, j.status, j.cost]), r.missions.map(m => [m.id, m.status, m.step, m.lead, m.spent, m.tasks.map(t => t.status)]), c.items, c.settings, c.spent, c.dailySpent]);
-      if (next !== stamp) { stamp = next; paint(true); }
+      const next = JSON.stringify([r.agents.map(a => [a.id, a.name]), r.jobs.map(j => [j.id, j.status, j.cost]), r.missions.map(m => [m.id, m.status, m.step, m.lead, m.spent, m.tasks.map(t => t.status)]), c.items, c.settings, c.spent, c.dailySpent, r.lines, r.stepwise, r.missions.map(m => m.verdict)]);
+      if (next !== stamp) { stamp = next; paint(true); } else for (const n of view.querySelectorAll('[data-since]')) n.textContent = since(n.dataset.since);
       if ([...r.jobs, ...r.missions].some(x => x.status === 'running')) poll = setTimeout(tick, 1500);
     }
     function tick() {
@@ -98,18 +104,18 @@
     // New data never repaints a field he is writing in; it waits for the blur.
     view.addEventListener('focusout', () => setTimeout(() => { if (later && !typing() && root.isConnected) { later = false; paint(); } }, 150));
     function paint(fromPoll) {
-      const now = live(data.missions), specialists = data.agents.filter(a => a.id !== 'chief').length;
-      count.textContent = specialists + l(' especialistas, ', ' specialists, ') + Company.TEAMS.length + l(' diretores. ', ' directors. ') + (now.mission ? l('Missão em andamento.', 'Mission under way.') : l('Todos à espera de uma ordem.', 'Everyone is waiting for an order.'));
+      const now = live(data.missions), calling = data.lines.filter(needOf).length, specialists = data.agents.filter(a => a.id !== 'chief').length;
+      count.textContent = specialists + l(' especialistas, ', ' specialists, ') + Company.TEAMS.length + l(' diretores. ', ' directors. ') + (now.mission ? l('Missão em andamento.', 'Mission under way.') : calling ? calling + (calling > 1 ? l(' vídeos esperam você.', ' videos are waiting for you.') : l(' vídeo espera você.', ' video is waiting for you.')) : l('Todos à espera de uma ordem.', 'Everyone is waiting for an order.'));
       for (const [id, b] of tabButtons) { b.classList.toggle('on', id === tab); b.setAttribute('aria-selected', String(id === tab)); }
       countNew();
       paintBand(now);
       if (fromPoll && typing()) { later = true; if (tab === 'hq') light(now); return; }
       const keep = view.scrollTop;
       view.replaceChildren(); view.className = 'hqView v-' + tab; view.dataset.lang = pt ? 'pt' : 'en';
-      ({ hq: paintHQ, missions: paintMissions, card: paintCard, people: paintPeople })[tab](now);
+      ({ hq: paintHQ, missions: paintMissions, line: paintLine, figures: paintFigures, card: paintCard, people: paintPeople })[tab](now);
       view.scrollTop = keep;
-      const target = reveal && tab === 'missions' && view.querySelector('[data-mission="' + reveal + '"]');
-      if (target) { reveal = ''; target.scrollIntoView({ block: 'start' }); target.querySelector('summary').focus({ preventScroll: true }); }
+      const target = reveal && ['missions', 'line'].includes(tab) && view.querySelector('[data-mission="' + reveal + '"]');
+      if (target) { reveal = ''; ((target.dataset.need !== 'review' && target.querySelector('[data-state=gate]')) || target).scrollIntoView({ block: 'start' }); target.querySelector('summary').focus({ preventScroll: true }); }
     }
 
     // ---- The mission under way, visible from every tab ----
@@ -197,7 +203,7 @@
       box.append(e('p', 'hqRole', t ? l('Planeja, distribui e confere o trabalho da equipe. Responde ao JARVIS.', 'Plans, assigns and checks the team’s work. Reports to JARVIS.')
         : a ? a.mission + ' ' + (boss ? l('Responde ao ', 'Reports to the ') + boss.lead[pt ? 'pt' : 'en'] + '.' : l('Responde ao JARVIS.', 'Reports to JARVIS.'))
         : l('Divide a sua ordem entre os diretores, confere tudo e traz um só relatório.', 'Splits your order among the directors, checks everything and brings one report.')));
-      if (a) box.append(e('p', 'hqTool', C.canSearch(a) ? l('Pesquisa na web e escreve.', 'Searches the web and writes.') : l('Escreve. Não acessa contas, arquivos nem a web.', 'Writes. No access to accounts, files or the web.')));
+      if (a) box.append(e('p', 'hqTool', C.needsReference(a) ? l('Lê a referência que você manda, pesquisa na web e escreve. O vídeo não é baixado do site.', 'Reads the reference you send, searches the web and writes. The video is not downloaded from the site.') : C.canSearch(a) ? l('Pesquisa na web e escreve.', 'Searches the web and writes.') : l('Escreve. Não acessa contas, arquivos nem a web.', 'Writes. No access to accounts, files or the web.')));
       box.append(orderForm(chosen, name));
       const call = e('p', 'hqCall'); call.append(l('No chat: ', 'In the chat: '), e('q', '', (chosen ? name : l('Empresa', 'Company')) + ': ' + l('sua ordem', 'your order'))); box.append(call);
       const done = data.missions.filter(m => m.finished && (t ? m.to === chosen || m.teams.some(x => x.id === t.id) : a ? m.tasks.some(x => x.agent.id === a.id && x.result) : m.report)).slice(0, 3);
@@ -209,7 +215,8 @@
     }
     function orderForm(to, name) {
       const form = e('form', 'hqOrder'), key = 'order:' + to, [w, goal] = field('textarea', l('Ordem para ', 'Order for ') + name, drafts[key] || '', C.LIMITS.goal);
-      goal.rows = 4; goal.required = true; goal.placeholder = l('O que você quer pronto?', 'What do you want done?');
+      const watch = C.needsReference(data.agents.find(a => a.id === to));
+      goal.rows = 4; goal.required = !watch; goal.placeholder = watch ? l('Cole o link do vídeo e diga o que quer saber.', 'Paste the link of the video and say what you want to know.') : l('O que você quer pronto?', 'What do you want done?');
       goal.oninput = () => { drafts[key] = goal.value; };
       goal.onkeydown = ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); form.requestSubmit(); } };
       const model = () => terms.model || o.model(), left = card.left, fits = () => C.budgetsFor(model()).filter(b => left === null || b <= left);
@@ -227,24 +234,42 @@
       };
       ms.onchange = () => { terms.model = ms.value; terms.budget = 0; refresh(); }; bs.onchange = () => { terms.budget = Number(bs.value); refresh(); };
       more.append(e('summary', '', l('Modelo e limite', 'Model and limit')), mw, bw);
-      form.append(w, cost, more, send); refresh();
+      form.append(w);
+      if (watch) {
+        const name = () => drafts.video ? l('Vídeo escolhido: ', 'Chosen video: ') + drafts.video.name : l('Escolher o arquivo do vídeo', 'Choose the video file');
+        const pick = button(name(), () => o.pickVideo(file => { drafts.video = file; pick.textContent = name(); }));
+        const [tw, said] = field('textarea', l('Ou cole a transcrição', 'Or paste the transcript'), drafts.transcript || '', global.JarvisReference.LIMITS.speech);
+        said.rows = 2; said.oninput = () => { drafts.transcript = said.value; };
+        form.append(pick, tw, e('p', 'hqNote', l('Do Instagram e do TikTok o link costuma mostrar só a legenda: prefira o arquivo, de até 8 minutos. Imagens paradas vão para a Anthropic e o áudio para a OpenAI.', 'On Instagram and TikTok a link usually shows only the caption: prefer the file, up to 8 minutes. Still pictures go to Anthropic and the audio to OpenAI.')));
+      }
+      const reads = C.takesMaterial(data.agents.find(a => a.id === to));
+      if (reads) {
+        const [tw, pasted] = field('textarea', l('Números e comentários dos seus posts', 'Figures and comments of your posts'), drafts.material || '', C.LIMITS.material);
+        pasted.rows = 5; pasted.placeholder = l('Cole aqui, por exemplo: visualizações, tempo médio, salvos, e os comentários um por linha.', 'Paste here, for example: views, average watch time, saves, and the comments one per line.'); pasted.oninput = () => { drafts.material = pasted.value; };
+        form.append(tw, e('p', 'hqNote', l('O texto vai para a Anthropic. Tire telefones e e-mails de outras pessoas.', 'The text goes to Anthropic. Take out other people’s phone numbers and email addresses.')));
+      }
+      form.append(cost, more, send); refresh();
       if (!o.ready()) form.append(e('p', 'hqWarn', errorText('unavailable', o.lang)));
       form.onsubmit = async ev => {
         ev.preventDefault();
-        const clean = C.cleanGoal(goal.value), est = C.estimate(model(), to), b = budget();
+        const clean = watch ? goal.value.trim() || (drafts.video || drafts.transcript ? l('Analisar a referência', 'Analyse the reference') : '') : C.cleanGoal(goal.value), est = C.estimate(model(), to), b = budget();
+        if (!clean && watch) return say(global.JarvisReference.missingLine(null, o.lang), true);
         if (!clean) return say(l('Descreva a ordem em pelo menos 8 letras, sem senhas ou chaves.', 'Describe the order in at least 8 characters, without passwords or keys.'), true);
         // Inside the monthly ceiling he set, his order is the authorisation.
         const above = over(), ask = above || !(card.settings.ceiling > 0);
-        if (ask && !confirm((above ? l('ACIMA DO TETO: restam ', 'ABOVE THE CEILING: ') + usd(left) + l('.\n\n', ' left.\n\n') : '') + l('Autorizar esta missão com ', 'Authorise this mission with ') + (NAMES[model()] || model()) + '?\n\n' + l('Custo estimado: ', 'Estimated cost: ') + usd(est.low) + l(' a ', ' to ') + usd(est.high) + l('. Limite: ', '. Limit: ') + usd(b) + '.\n\n' + privacy())) return;
+        if (ask && !confirmSpend(model(), est, b, above)) return;
         send.disabled = true;
-        const r = await o.give({ to, goal: clean, model: model(), budget: b, lang: o.lang, force, confirmed: ask, over: above });
+        const r = await o.give({ to, goal: clean, model: model(), budget: b, lang: o.lang, force, confirmed: ask, over: above, ...(reads && drafts.material ? { material: drafts.material } : {}), ...(watch ? { file: drafts.video, transcript: drafts.transcript, onRead: () => say(l('Lendo o vídeo. Pode levar um minuto.', 'Reading the video. It may take a minute.')) } : {}) });
         if (!root.isConnected) return;
+        if (r.ok && reads) drafts.material = '';
+        if (r.ok && watch) { drafts.video = null; drafts.transcript = ''; }
         if (r.ok) { drafts[key] = ''; goal.value = ''; force = false; goal.blur(); }
-        say(r.ok ? (r.mission.status === 'queued' ? card.settings.ceiling > 0 ? l('Na fila. Começa quando a missão atual terminar.', 'Queued. It starts when the current mission ends.') : l('Na fila. Autorize o início em Entregas.', 'Queued. Authorize the start under Deliveries.') : l('Ordem dada. Pode fechar esta tela: um aviso aparece quando o resultado estiver pronto.', 'Order given. You may close this screen: a notice appears when the result is ready.')) : errorText(r.error, o.lang), !r.ok);
+        say(r.ok ? (r.mission.status === 'queued' ? card.settings.ceiling > 0 ? l('Na fila. Começa quando a missão atual terminar.', 'Queued. It starts when the current mission ends.') : l('Na fila. Autorize o início em Entregas.', 'Queued. Authorize the start under Deliveries.') : l('Ordem dada. Pode fechar esta tela: um aviso aparece quando o resultado estiver pronto.', 'Order given. You may close this screen: a notice appears when the result is ready.')) : r.missing || errorText(r.error, o.lang), !r.ok);
         send.disabled = false; await load();
       };
       return form;
     }
+    const confirmSpend = (model, est, b, above) => confirm((above ? l('ACIMA DO TETO: restam ', 'ABOVE THE CEILING: ') + usd(card.left) + l('.\n\n', ' left.\n\n') : '') + l('Autorizar esta missão com ', 'Authorise this mission with ') + (NAMES[model] || model) + '?\n\n' + l('Custo estimado: ', 'Estimated cost: ') + usd(est.low) + l(' a ', ' to ') + usd(est.high) + l('. Limite: ', '. Limit: ') + usd(b) + '.\n\n' + privacy());
     const privacy = () => l('São consultas pagas à Anthropic com a sua ordem e as entregas dos agentes', 'These are paid requests to Anthropic with your order and the agents’ deliverables') +
       (card.settings.enabled ? l(', mais a Ficha da empresa e o manual do canal', ', plus the company card and the channel manual') : '') +
       (card.settings.enabled && card.settings.projects ? l(', com seus projetos e treinos', ', with your projects and training') : '') + l('. As buscas passam por um filtro de dados pessoais e vão para DuckDuckGo ou Bing. Nada é publicado, enviado ou comprado.', '. Searches pass a personal data filter and go to DuckDuckGo or Bing. Nothing is published, sent or bought.');
@@ -264,7 +289,7 @@
       view.append(singleTasks());
     }
     const plain = t => t.replace(/[#*_`>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
-    function countNew() { const n = data.missions.filter(isNew).length; tabButtons[1][1].textContent = TABS[1][1] + (n ? ' (' + n + ')' : ''); }
+    function countNew() { const n = data.missions.filter(m => isNew(m) && !m.line).length; tabButtons[1][1].textContent = TABS[1][1] + (n ? ' (' + n + ')' : ''); const g = data.lines.filter(needOf).length; tabButtons[2][1].textContent = TABS[2][1] + (g ? ' (' + g + ')' : ''); }
     const isNew = m => !!(o.unseen && o.unseen(m));
     const seen = (m, d) => { if (!isNew(m)) return; o.onOpen(m); d.querySelector('.hqNew')?.remove(); countNew(); };
     function missionCard(m) {
@@ -278,6 +303,8 @@
       s.append(e('span', 'hqBtn hqOpen')); d.append(s);
       const fill = () => {
         if (m.error && m.error !== 'cancelled') { d.append(e('p', 'hqWarn', errorText(m.error, o.lang))); if (m.errorDetail) d.append(e('p', 'hqNote', l('Resposta da Anthropic: ', 'Anthropic said: ') + m.errorDetail)); }
+        if (m.reference && m.reference.url) d.append(e('p', 'hqNote', l('Referência: ', 'Reference: ') + (m.reference.title ? m.reference.title + ' · ' : '') + m.reference.url));
+        if (m.material) { const f = fold('material:' + m.id, l('O que você colou', 'What you pasted')); f.append(e('p', 'hqPasted', m.material)); d.append(f); }
         if (m.approach) d.append(e('p', 'hqApproach', m.approach));
         if (m.status === 'question') {
           d.append(markdown(m.objection + (m.betterGoal ? '\n\n**' + l('Sugestão:', 'Suggestion:') + '** ' + m.betterGoal : '')));
@@ -293,15 +320,19 @@
           for (const t of m.tasks) steps.append(step(t, m.id)); d.append(steps);
         }
         if (m.status === 'running') return;
-        const bar = e('div', 'hqBar');
+        const bar = e('div', 'hqBar'), inLine = lineOf(m);
+        if (inLine) bar.append(button(l('Abrir a linha', 'Open the line'), () => showLine(inLine.id), 'main'));
         if (m.report) {
           bar.append(button(l('Copiar', 'Copy'), async () => { try { await navigator.clipboard.writeText(m.report); say(l('Copiado.', 'Copied.')); } catch { say(l('Não foi possível copiar.', 'Could not copy.'), true); } }));
+          if (!inLine) {
+            bar.append(button(l('Aceitar', 'Accept'), () => act('core-mission-verdict', { id: m.id, accept: true }, l('Aceita. Conta em Números.', 'Accepted. It counts in Figures.')), m.verdict === 'accepted' ? 'main' : ''), button(l('Rejeitar', 'Reject'), () => act('core-mission-verdict', { id: m.id, accept: false }, l('Rejeitada. Conta em Números.', 'Rejected. It counts in Figures.')), m.verdict === 'rejected' ? 'main' : ''));
+          }
           const f = e('form', 'hqLesson'), key = 'lesson:' + m.id, [w, i] = field('input', l('O que você mudaria? A equipe lembra na próxima.', 'What would you change? The team remembers it next time.'), drafts[key] || '', Company.LIMITS.item);
           i.oninput = () => { drafts[key] = i.value; }; i.required = true; const ok = e('button', 'hqBtn', l('Ensinar', 'Teach')); ok.type = 'submit';
           f.onsubmit = async ev => { ev.preventDefault(); const r = await act('company-item-save', { kind: 'rule', scope: 'all', text: i.value }, card.settings.enabled ? l('Guardado na Ficha. Vale a partir da próxima missão.', 'Saved to the card. It applies from the next mission.') : l('Guardado, mas a Ficha está desligada: ligue-a para a equipe ler.', 'Saved, but the card is off: turn it on so the team reads it.')); if (r.ok) drafts[key] = ''; };
           f.append(w, ok); d.append(f);
         }
-        bar.append(button(l('Excluir missão', 'Delete mission'), () => { if (confirm(l('Excluir esta missão e as entregas dela?', 'Delete this mission and its deliverables?'))) void act('core-mission-remove', { id: m.id }); }, 'quiet')); d.append(bar);
+        if (!inLine) bar.append(button(l('Excluir missão', 'Delete mission'), () => { if (confirm(l('Excluir esta missão e as entregas dela? O texto some; agente, tempo e custo continuam em Números.', 'Delete this mission and its deliverables? The text goes; agent, time and cost stay in Figures.'))) void act('core-mission-remove', { id: m.id }); }, 'quiet')); d.append(bar);
       };
       if (d.open) fill();
       return d;
@@ -319,11 +350,216 @@
       return box;
     }
 
+
+    // ---- The video line: four agents by themselves, and his one review at the end ----
+    const needOf = x => (o.moving && o.moving(x.id) ? '' : Line.needs(x, data.missions, data.stepwise));
+    const lineOf = m => data.lines.find(x => x.steps.some(s => s.missions.includes(m.id) || s.past.includes(m.id)));
+    const showLine = id => { opened.add('line:' + id); reveal = id; go('line'); };
+    const nameOf = id => (data.agents.find(a => a.id === id) || { name: id }).name;
+    const small = n => (n > 0 && n < 0.01 ? '< ' + usd(0.01) : usd(n));
+    const costText = c => small(c.spent) + (c.held ? l(' + até ', ' + up to ') + small(c.held) + l(' sem confirmação', ' unconfirmed') : '');
+    const mainModel = () => terms.model || o.model();
+    // The same approval as any order: none inside the monthly ceiling.
+    function authorise(model, to) {
+      const fit = C.budgetsFor(model).filter(b => card.left === null || b <= card.left), over = !fit.length, budget = C.defaultBudget(model, to, over ? null : card.left), ask = over || !(card.settings.ceiling > 0);
+      return ask && !confirmSpend(model, C.estimate(model, to), budget, over) ? null : { model, budget, confirmed: ask, over };
+    }
+    // Without a ceiling he is asked once, for every step that is left. Above it, step by step.
+    function authoriseLine(line) {
+      const at = i => ({ model: Line.modelFor(i, mainModel()), to: Line.owner(line, i) }), first = at(line.at);
+      if (card.settings.ceiling > 0 || card.left !== null || data.stepwise) return authorise(first.model, first.to);
+      const left = Line.STEPS.map((s, i) => i).slice(line.at).map(at), est = left.map(x => C.estimate(x.model, x.to)), sum = f => est.reduce((n, x) => n + x[f], 0), most = left.reduce((n, x) => n + C.defaultBudget(x.model, x.to, null), 0);
+      if (!confirm(l('Autorizar este vídeo até o fim, com ', 'Authorise this video to the end, with ') + (NAMES[mainModel()] || mainModel()) + '?\n\n' + l('Etapas que faltam: ', 'Steps left: ') + left.length + l('. Custo estimado: ', '. Estimated cost: ') + usd(sum('low')) + l(' a ', ' to ') + usd(sum('high')) + l('. Limite: ', '. Limit: ') + usd(most) + '.\n\n' + privacy())) return null;
+      o.approveLine(line.id);
+      return { model: first.model, budget: C.defaultBudget(first.model, first.to, null), confirmed: true, over: false };
+    }
+    const since = at => { const n = Math.max(0, Math.round((Date.now() - Date.parse(at)) / 1000)); return n < 60 ? n + ' s' : Math.floor(n / 60) + ' min ' + n % 60 + ' s'; };
+    const why = drafts.why = {};
+    // What would stop this step now, in words, or ''.
+    function blocker(line, model) {
+      if (!o.ready()) return errorText('unavailable', o.lang);
+      if (card.settings.paused) return errorText('paused', o.lang);
+      if (card.left !== null && !C.budgetsFor(model).some(b => b <= card.left)) return errorText('ceiling', o.lang) + l(' Só começa com a sua autorização.', ' It only starts with your approval.');
+      return card.settings.ceiling > 0 ? '' : l('Sem teto mensal, o vídeo pede a sua autorização antes de gastar.', 'Without a monthly ceiling, the video asks for your approval before it spends.');
+    }
+    // One line on every card: what it is waiting for, or why it stopped.
+    function waiting(line, state, m) {
+      const box = e('p', 'hqWhy'), who = nameOf(Line.owner(line, line.at)), run = data.missions.find(x => x.status === 'running') || data.jobs.find(x => x.status === 'running');
+      if (state === 'running') { const n = e('span', '', m.started ? since(m.started) : ''); if (m.started) n.dataset.since = m.started; box.append(m.step === 'review' ? l('O JARVIS está conferindo a entrega de ', 'JARVIS is checking the delivery from ') + who + '. ' : who + l(' está trabalhando. ', ' is working. '), l('Tempo até agora: ', 'Time so far: '), n, l('. Uma pesquisa pode levar alguns minutos.', '. Research can take a few minutes.')); }
+      else if (state === 'gate') {
+        const need = needOf(line), t = m.tasks[0] || {};
+        box.append(need === 'review' ? l('Está tudo pronto. Leia o roteiro e o pacote e aprove uma vez só. Para mudar uma parte, peça na etapa dela.', 'Everything is ready. Read the script and the package, then approve once. To change one part, ask for it in its step.')
+          : need === 'decide' ? l('A entrega chegou. Leia e decida.', 'The delivery is here. Read it and decide.')
+            : need === 'problem' ? l('Parou aqui: ', 'It stopped here: ') + (t.problem || t.feedback || (m.error ? errorText(m.error, o.lang) : l('o JARVIS não conseguiu conferir esta etapa.', 'JARVIS could not check this step.')))
+              : l('Esta etapa está pronta e o vídeo pode seguir sozinho até o fim.', 'This step is done and the video can go on by itself to the end.'));
+      }
+      else if (state === 'queued') box.append(run ? l('Espera terminar: ', 'Waiting for this to finish: ') + (run.goal || run.task) : blocker(line, m.model) || l('Está na fila e ainda não começou.', 'It is queued and has not started.'));
+      else box.append([why[line.id] || (o.lineStop && o.lineStop(line.id)) || '', line.source === 'argos' && !line.at && !line.url && !(m && m.reference) && state === 'ready' ? global.JarvisReference.missingLine(null, o.lang) : '', why[line.id] ? '' : blocker(line, Line.modelFor(line.at, mainModel()))].filter(Boolean).join(' ') || l('Ainda não começou.', 'It has not started yet.'));
+      return box;
+    }
+    async function startStep(line) {
+      const stop = text => { why[line.id] = text; say(text, true); stamp = ''; return load().then(() => say(text, true)); };
+      delete why[line.id];
+      try { await tryStep(line, stop); } catch (err) { console.error('The step did not start:', err); await stop(errorText('internal', o.lang)); }
+    }
+    async function tryStep(line, stop) {
+      const to = Line.owner(line, line.at), video = drafts['video:' + line.id], ok = authoriseLine(line);
+      if (!ok) return stop(l('Não começou: você não autorizou o gasto.', 'It did not start: you did not approve the cost.'));
+      say(to === 'argos' && video ? l('Lendo o vídeo. Pode levar um minuto.', 'Reading the video. It may take a minute.') : l('Dando a ordem…', 'Giving the order…'));
+      const r = await o.startLine({ line: line.id, ...ok, ...(to === 'argos' ? { file: video && video.file, transcript: video && video.text } : {}) });
+      if (r.ok) delete drafts['video:' + line.id];
+      if (!root.isConnected) return;
+      if (!r.ok) return stop(r.missing || errorText(r.error, o.lang));
+      stamp = ''; await load();
+      say(nameOf(to) + (r.mission.status === 'queued' ? l(' está na fila.', ' is queued.') : l(' está trabalhando. Um aviso aparece quando o vídeo estiver pronto.', ' is working. A notice appears when the video is ready.')));
+    }
+    // What Argos needs: a link is in the line; a file or a transcript is kept until the reading.
+    function videoFields(key) {
+      const v = drafts[key] ||= { file: null, text: '' }, name = () => (v.file ? l('Vídeo escolhido: ', 'Chosen video: ') + v.file.name : l('Escolher o arquivo do vídeo', 'Choose the video file'));
+      const pick = button(name(), () => o.pickVideo(file => { v.file = file; pick.textContent = name(); })), [tw, said] = field('textarea', l('Ou cole a transcrição', 'Or paste the transcript'), v.text, global.JarvisReference.LIMITS.speech);
+      said.rows = 2; said.oninput = () => { v.text = said.value; };
+      return [pick, tw];
+    }
+    function paintLine() {
+      const f = e('form', 'hqLineForm'), d = drafts.line ||= { idea: '', source: 'scout' };
+      const [iw, idea] = field('textarea', l('Ideia do vídeo', 'Idea for the video'), d.idea, Line.LIMITS.idea), [sw, source] = choose(l('De onde parte', 'Where it starts'), [['scout', l('Scout pesquisa a ideia', 'Scout researches the idea')], ['argos', l('Argos estuda um vídeo de referência', 'Argos studies a reference video')]], d.source);
+      idea.rows = 3; idea.oninput = () => { d.idea = idea.value; };
+      const watch = e('div', 'hqLineVideo'), send = e('button', 'hqBtn main', l('Começar', 'Start')); send.type = 'submit'; send.disabled = !o.ready();
+      const show = () => { const on = source.value === 'argos'; watch.replaceChildren(...(on ? videoFields('newVideo') : [])); idea.placeholder = on ? l('Cole o link do vídeo e diga o que quer aproveitar. O arquivo é mais seguro que o link.', 'Paste the link of the video and say what you want from it. The file is safer than the link.') : l('Ex.: por que a disciplina vence a motivação', 'E.g. why discipline beats motivation'); };
+      source.onchange = () => { d.source = source.value; show(); }; show();
+      const all = Line.STEPS.map((s, i) => C.estimate(Line.modelFor(i, mainModel()), s.agent || 'scout'));
+      f.append(e('p', 'hqNote', l('Referência, roteiro, plano de edição e pacote de publicação. Os agentes vão sozinhos até o fim, e você aprova uma vez só. Nada é publicado.', 'Reference, script, edit plan and publishing package. The agents go to the end by themselves, and you approve once. Nothing is published.')), iw, sw, watch,
+        e('p', 'hqCost', l('Estimativa do vídeo inteiro: ', 'Estimate for the whole video: ') + usd(all.reduce((n, x) => n + x.low, 0)) + l(' a ', ' to ') + usd(all.reduce((n, x) => n + x.high, 0)) + l(' com ', ' with ') + (NAMES[mainModel()] || mainModel()) + l('. Uma mudança refaz a etapa e as seguintes.', '. A change repeats that step and the later ones.')), send);
+      const each = e('label', 'hqToggle'), box = e('input'), words = e('span'); box.type = 'checkbox'; box.checked = data.stepwise;
+      box.onchange = () => { const on = box.checked; box.blur(); void act('company-settings', { stepwise: on }); };
+      words.append(e('strong', '', l('Parar em cada etapa para eu aprovar', 'Stop after each step for my approval')), e('small', '', l('Desligado, só para antes do fim se houver um problema.', 'When off, it only stops before the end if there is a problem.'))); each.append(box, words); f.append(each);
+      if (!o.ready()) f.append(e('p', 'hqWarn', errorText('unavailable', o.lang)));
+      f.onsubmit = async ev => {
+        ev.preventDefault(); if (busy) return;
+        const v = drafts.newVideo || {}, on = source.value === 'argos', part = on ? global.JarvisReference.split(d.idea) : { url: '', rest: d.idea };
+        if (on && !part.url && !v.file && !String(v.text || '').trim()) return say(global.JarvisReference.missingLine(null, o.lang), true);
+        const text = part.rest.trim().length >= 8 ? part.rest : on ? l('Adaptar esta referência ao meu canal', 'Adapt this reference to my channel') + (part.rest.trim() ? ': ' + part.rest.trim() : '') : part.rest;
+        send.disabled = true; idea.blur();
+        const r = await act('core-line-create', { idea: text, url: part.url, source: source.value, lang: Company.orderLang(text, o.lang) });
+        if (!r.ok) { send.disabled = false; return; }
+        if (on) drafts['video:' + r.line.id] = v;
+        delete drafts.newVideo; d.idea = ''; opened.add('line:' + r.line.id); await startStep(r.line);
+      };
+      // What needs him comes before the form, so he sees it without scrolling.
+      const calling = data.lines.filter(needOf);
+      for (const line of calling) view.append(lineCard(line));
+      view.append(f);
+      if (!data.lines.length) view.append(e('p', 'hqEmpty', l('Nenhum vídeo na linha. No chat, também funciona: “Pipeline: a sua ideia”.', 'No video in the line yet. In the chat this works too: “Pipeline: your idea”.')));
+      for (const line of data.lines) if (!calling.includes(line)) view.append(lineCard(line));
+    }
+    const NEED = { review: l('Pronto para revisar', 'Ready to review'), decide: l('Falta a sua aprovação', 'Needs your approval'), problem: l('Precisa de você', 'Needs you'), stopped: l('Parado no meio', 'Stopped halfway') };
+    const LINE = { waiting: l('Espera', 'Waiting'), ready: l('Pronta para começar', 'Ready to start'), queued: l('Na fila', 'Queued'), running: l('Trabalhando', 'Working'), gate: l('Falta a sua aprovação', 'Needs your approval'), changes: l('Você pediu mudança', 'You asked for a change'), failed: l('Falhou', 'Failed'), approved: l('Aprovada por você', 'Approved by you') };
+    const stateText = (line, i, state) => (state === 'gate' ? NEED[needOf(line)] || LINE.approved : state === 'approved' && line.steps[i].approved.auto ? l('Feita', 'Done') : state === 'failed' && Line.lastOf(line.steps[i], data.missions).error === 'cancelled' ? STATUS.cancelled : LINE[state]);
+    const LOOK = { gate: 'review', approved: 'accepted', changes: 'queued', ready: 'queued', waiting: 'queued' };
+    function lineCard(line) {
+      const key = 'line:' + line.id, over = Line.finished(line), state = over ? '' : Line.stateOf(line, line.at, data.missions), d = e('details', 'hqMission ' + (over ? 'done' : state === 'gate' ? 'question' : state)); d.dataset.mission = line.id; d.dataset.need = over ? '' : needOf(line); d.open = opened.has(key);
+      const total = line.steps.map(s => Line.costOf(s, data.missions)).reduce((a, b) => ({ spent: a.spent + b.spent, held: a.held + b.held })), s = e('summary'), text = e('span', 'hqGoal');
+      text.append(e('strong', '', line.idea), e('small', '', (over ? '' : l('Etapa ', 'Step ') + (line.at + 1) + l(' de ', ' of ') + Line.STEPS.length + ': ' + Line.STEPS[line.at][pt ? 'pt' : 'en'] + ' · ' + nameOf(Line.owner(line, line.at)) + ' · ') + costText(total)));
+      s.append(text, e('span', 'hqState', over ? l('Pronto para você publicar', 'Ready for you to publish') : stateText(line, line.at, state)), e('span', 'hqBtn hqOpen' + (d.dataset.need && !d.open ? ' main' : ''))); d.append(s);
+      const fill = () => {
+        for (let i = 0; i < Line.STEPS.length; i++) d.append(lineStep(line, i));
+        const bar = e('div', 'hqBar');
+        if (over) {
+          d.append(e('p', 'hqApproach', l('Tudo aprovado. O JARVIS não publicou nada: a postagem é sua.', 'Everything is approved. JARVIS has published nothing: posting is yours.')));
+          bar.append(copy(line.steps.at(-1).approved.text, l('Copiar o pacote', 'Copy the package'), 'main'), button(l('Depois de postar, analisar os números', 'After posting, analyse the figures'), () => { chosen = 'community'; drafts['order:community'] = l('Analise o resultado deste vídeo: ', 'Analyse the result of this video: ') + line.idea; go('hq'); view.querySelector('.hqOrder')?.scrollIntoView({ block: 'center' }); }));
+        }
+        bar.append(button(l('Tirar da linha', 'Remove from the line'), () => { if (confirm(l('Tirar este vídeo da linha? As entregas continuam em Entregas.', 'Remove this video from the line? The deliveries stay under Deliveries.'))) void act('core-line-remove', { id: line.id }); }, 'quiet')); d.append(bar);
+      };
+      s.addEventListener('click', () => { if (!d.open) lineSeen(line); });
+      d.ontoggle = () => { d.open ? opened.add(key) : opened.delete(key); s.lastChild.classList.toggle('main', !d.open && !!d.dataset.need); if (d.open && d.children.length === 1) fill(); };
+      if (d.open) fill();
+      return d;
+    }
+    // A card that is merely open on screen has not been read: only his click counts.
+    const lineSeen = line => { if (o.onOpen) for (const m of data.missions) if (isNew(m) && line.steps.some(x => x.missions.includes(m.id))) o.onOpen(m); };
+    const copy = (text, label, cls) => button(label, async () => { try { await navigator.clipboard.writeText(text); say(l('Copiado.', 'Copied.')); } catch { say(l('Não foi possível copiar.', 'Could not copy.'), true); } }, cls);
+    function lineStep(line, i) {
+      const S = Line.STEPS[i], step = line.steps[i], state = Line.stateOf(line, i, data.missions), m = Line.lastOf(step, data.missions), cost = Line.costOf(step, data.missions), tries = step.past.length + step.missions.length;
+      const box = e('div', 'hqStep ' + (LOOK[state] || state)), h = e('div'), bar = e('div', 'hqBar'); box.dataset.state = state;
+      h.append(e('strong', '', (i + 1) + '. ' + S[pt ? 'pt' : 'en'] + ' · ' + nameOf(Line.owner(line, i))), e('span', 'hqState', stateText(line, i, state))); box.append(h);
+      if (tries) box.append(e('p', 'hqNote', costText(cost) + (tries > 1 ? ' · ' + tries + l(' versões', ' versions') : '') + (m && m.model ? ' · ' + (NAMES[m.model] || m.model) : '')));
+      if (step.note) box.append(e('p', 'hqNote', l('Mudança pedida: ', 'Change requested: ') + step.note));
+      if (state === 'failed') box.append(e('p', 'hqWarn', errorText(m.error, o.lang) + (m.errorDetail ? ' ' + l('Resposta da Anthropic: ', 'Anthropic said: ') + m.errorDetail : '')));
+      if (i === line.at) box.append(waiting(line, state, m));
+      if (state === 'queued' && !data.missions.some(x => x.status === 'running')) { const go = button(l('Começar agora', 'Start now'), async () => { const r = await o.startQueued(m.id); if (r.ok) { delete why[line.id]; stamp = ''; await load(); } else say(errorText(r.error, o.lang), true); }, 'main'); bar.append(go); box.append(bar); }
+      const change = text => {
+        const f = e('form', 'hqLesson'), key = 'note:' + m.id, [w, note] = field('input', text, drafts[key] || '', Line.LIMITS.note), send = e('button', 'hqBtn', l('Pedir mudança', 'Ask for the change')); send.type = 'submit'; note.required = true; note.oninput = () => { drafts[key] = note.value; };
+        f.onsubmit = async ev => {
+          ev.preventDefault(); note.blur();
+          const r = await act('core-line-decide', { id: line.id, step: i, missionId: m.id, accept: false, note: note.value });
+          if (r.ok) { delete drafts[key]; lineSeen(line); await startStep(r.line); }
+        };
+        f.append(w, send); return f;
+      };
+      if (state === 'gate') {
+        const edited = 'edit:' + m.id;
+        if (m.status !== 'done' && needOf(line) !== 'problem') box.append(e('p', 'hqWarn', l('O JARVIS conferiu e deixou ressalvas. Leia antes de aprovar.', 'JARVIS checked it and has reservations. Read it before you approve.') + (m.tasks[0] && m.tasks[0].feedback ? ' ' + m.tasks[0].feedback : '')));
+        if (drafts[edited] === undefined) box.append(markdown(m.report)); else { const [w, area] = field('textarea', l('Corrija à mão. É este texto que segue para a próxima etapa.', 'Correct it by hand. This is the text that goes to the next step.'), drafts[edited], Line.LIMITS.text); area.rows = 18; area.oninput = () => { drafts[edited] = area.value; }; box.append(w); }
+        const next = Line.STEPS[i + 1], need = needOf(line);
+        bar.append(button(!next ? l('Aprovar o vídeo', 'Approve the video') : need === 'stopped' ? l('Continuar até o fim', 'Continue to the end') : need === 'problem' ? l('Seguir mesmo assim', 'Go on anyway') : l('Aprovar e passar para ', 'Approve and pass to ') + nameOf(next.agent), async () => {
+          if (need === 'stopped' && drafts[edited] === undefined) { const r = await act('core-line-advance', { id: line.id }); if (r.ok) { lineSeen(line); await startStep(r.line); } return; }
+          const r = await act('core-line-decide', { id: line.id, step: i, missionId: m.id, accept: true, ...(drafts[edited] !== undefined ? { text: drafts[edited] } : {}) }, next ? '' : l('Vídeo aprovado. Nada foi publicado.', 'Video approved. Nothing was published.'));
+          if (r.ok) { delete drafts[edited]; lineSeen(line); if (next) await startStep(r.line); }
+        }, 'main'), button(drafts[edited] === undefined ? l('Corrigir à mão', 'Edit by hand') : l('Descartar a correção', 'Discard my edit'), () => { if (drafts[edited] === undefined) drafts[edited] = m.report.slice(0, Line.LIMITS.text); else delete drafts[edited]; paint(); }));
+        box.append(bar, change(l('O que ', 'What should ') + nameOf(Line.owner(line, i)) + l(' deve mudar?', ' change?')));
+      } else if (Line.canStart(state)) {
+        if (Line.owner(line, i) === 'argos' && !(m && m.reference)) box.append(...videoFields('video:' + line.id));
+        const go = button(state === 'ready' ? l('Começar esta etapa', 'Start this step') : l('Tentar de novo', 'Try again'), () => startStep(line), 'main'); go.disabled = !o.ready(); bar.append(go); box.append(bar);
+      } else if (state === 'approved') {
+        const key = 'fix:' + line.id + ':' + i, idle = !data.missions.some(x => ['queued', 'running'].includes(x.status) && line.steps.some(y => y.missions.includes(x.id)));
+        if (step.approved.auto && m && m.status !== 'done') box.append(e('p', 'hqWarn', l('Ressalva do JARVIS: ', 'JARVIS’s reservation: ') + (m.tasks[0] && m.tasks[0].feedback || '')));
+        const f = fold('step:' + line.id + ':' + i, l('Ler o texto', 'Read the text') + (step.approved.edited ? l(', com a sua correção', ', with your edit') : ''));
+        if (drafts[key] === undefined || !idle) f.append(markdown(step.approved.text)); else { const [w, area] = field('textarea', l('Corrija à mão. As etapas seguintes ficam como estão.', 'Correct it by hand. The later steps stay as they are.'), drafts[key], Line.LIMITS.text); area.rows = 18; area.oninput = () => { drafts[key] = area.value; }; f.append(w); }
+        box.append(f);
+        if (idle && m) {
+          if (drafts[key] !== undefined) bar.append(button(l('Salvar a correção', 'Save my edit'), async () => { const r = await act('core-line-decide', { id: line.id, step: i, missionId: m.id, accept: true, text: drafts[key] }, l('Correção salva.', 'Edit saved.')); if (r.ok) { delete drafts[key]; paint(); } }, 'main'));
+          bar.append(button(drafts[key] === undefined ? l('Corrigir à mão', 'Edit by hand') : l('Descartar a correção', 'Discard my edit'), () => { if (drafts[key] === undefined) { drafts[key] = step.approved.text; opened.add('step:' + line.id + ':' + i); } else delete drafts[key]; paint(); }));
+        }
+        bar.append(copy(step.approved.text, l('Copiar', 'Copy')));
+        if (S.id === 'script' && o.editVideo) bar.append(button(l('Editar minha gravação com este roteiro', 'Edit my recording with this script'), () => o.editVideo(step.approved.text)));
+        const again = fold('again:' + line.id + ':' + i, l('Pedir mudança nesta parte', 'Ask for a change in this part')), later = line.steps.slice(i + 1).some(x => x.missions.length);
+        again.append(change(l('O que deve mudar?', 'What should change?'))); if (later) again.append(e('p', 'hqNote', l('As etapas seguintes são refeitas sobre a nova versão, com novo custo.', 'The later steps are done again on the new version, at a new cost.')));
+        box.append(bar, ...(idle && m ? [again] : []));
+      }
+      return box;
+    }
+
+    // ---- The figures: counted from what is saved, never estimated ----
+    let period = 'month', figuresGen = 0;
+    const lasted = n => (n === null ? l('sem dados', 'no data') : n < 1 ? Math.round(n * 60) + ' s' : Math.floor(n) + ' min' + (Math.round(n % 1 * 60) % 60 ? ' ' + Math.round(n % 1 * 60) + ' s' : ''));
+    function paintFigures() {
+      const now = new Date(), box = e('div'), [w, pick] = choose(l('Período', 'Period'), [['month', l('Este mês', 'This month')], ['all', l('Tudo o que está guardado', 'Everything saved')]], period), n = ++figuresGen;
+      w.classList.add('hqPeriod'); pick.onchange = () => { period = pick.value; pick.blur(); paint(); }; view.append(w, box);
+      void o.call('core-figures', { since: period === 'month' ? new Date(now.getFullYear(), now.getMonth(), 1).toISOString() : '' }).then(r => {
+        if (!box.isConnected || n !== figuresGen) return;
+        if (!r.ok) return box.append(e('p', 'hqWarn', l('Os números não abriram.', 'The figures did not open.')));
+        if (!r.missions) return box.append(e('p', 'hqEmpty', l('Nenhuma missão neste período, então não há números. Eles aparecem aqui depois da primeira ordem.', 'No missions in this period, so there are no figures. They appear here after the first order.')));
+        const tile = (title, value, note) => { const t = e('div'); t.append(e('span', '', title), e('strong', '', value), e('small', '', note)); return t; }, share = (a, b) => (b ? Math.round(a / b * 100) + '%' : l('sem dados', 'no data'));
+        const grid = e('div', 'hqFigures'), judged = r.accepted + r.rejected;
+        grid.append(tile(l('Missões', 'Missions'), String(r.missions), r.ended + l(' terminadas, ', ' ended, ') + r.open + l(' em aberto', ' open')), tile(l('Conclusão', 'Completion'), share(r.delivered, r.ended), r.delivered + l(' de ', ' of ') + r.ended + l(' entregaram', ' delivered')),
+          tile(l('Custo', 'Cost'), small(r.spent), (r.average === null ? l('sem média', 'no average') : small(r.average) + l(' por missão', ' per mission')) + (r.held ? l('; até ', '; up to ') + small(r.held) + l(' sem confirmação', ' unconfirmed') : '')), tile(l('Tempo médio', 'Average time'), lasted(r.minutes), l('do início à entrega', 'from start to delivery')),
+          tile(l('Aceitas por você', 'Accepted by you'), judged ? share(r.accepted, judged) : l('sem dados', 'no data'), r.accepted + l(' aceitas, ', ' accepted, ') + r.rejected + l(' rejeitadas, ', ' rejected, ') + r.unjudged + l(' sem resposta', ' not judged')));
+        const table = (title, first, rows) => {
+          const t = e('table', 'hqTable'), head = e('tr'); for (const x of [first, l('Tarefas', 'Tasks'), l('Conclusão', 'Completion'), l('Custo', 'Cost'), l('Tempo médio', 'Average time'), l('Aceitas', 'Accepted'), l('Rejeitadas', 'Rejected')]) { const th = e('th', '', x); th.scope = 'col'; head.append(th); }
+          const body = e('tbody'); for (const [name, x] of rows) { const tr = e('tr'), th = e('th', '', name); th.scope = 'row'; tr.append(th, ...[x.tasks, share(x.delivered, x.ended), small(x.cost), lasted(x.minutes), x.accepted, x.rejected].map(v => e('td', '', String(v)))); body.append(tr); }
+          const top = e('thead'); top.append(head); t.append(top, body); const scroll = e('div', 'hqScroll'); scroll.append(t); return [e('h4', '', title), scroll];
+        };
+        box.append(grid);
+        if (r.agents.length) box.append(...table(l('Por equipe', 'By team'), l('Equipe', 'Team'), r.teams.map(t => [t.id === 'custom' ? l('Seus agentes', 'Your agents') : Company.team(t.id)[pt ? 'pt' : 'en'], t])), ...table(l('Por agente', 'By agent'), l('Agente', 'Agent'), r.agents.map(a => [a.name, a])));
+        box.append(e('p', 'hqNote', (r.command ? l('Mais ', 'Plus ') + small(r.command) + l(' do JARVIS e dos diretores, para planejar, conferir e escrever relatórios. ', ' for JARVIS and the directors, to plan, check and write reports. ') : '') + l('Contado só a partir das missões e tarefas dos agentes guardadas neste Mac. Chat, pesquisa e voz não entram: o total do mês está na Ficha. O custo vem dos tokens que cada resposta informou, pelo preço de tabela. Aceitas e rejeitadas são as suas respostas, em Entregas e na Linha de vídeos; por agente, só quando a entrega foi dele sozinho.', 'Counted only from the agents’ missions and tasks saved on this Mac. Chat, research and voice are not in it: the month’s total is on the Company card. The cost comes from the tokens each answer reported, at list price. Accepted and rejected are your own answers, under Deliveries and in the Video line; by agent, only when the delivery was theirs alone.')));
+      });
+    }
+
     // ---- Single tasks: one agent, any connected brain, each run approved by hand ----
     function singleTasks() {
       const box = fold('single', l('Tarefas avulsas, com qualquer cérebro', 'Single tasks, with any brain') + (data.jobs.length ? ' · ' + data.jobs.length : ''));
       box.append(e('p', 'hqNote', l('Uma tarefa por vez, sem ferramentas. Dentro do teto mensal, o botão já executa; sem teto, há uma confirmação.', 'One task at a time, without tools. Inside the monthly ceiling the button runs it; without one, it asks first.')));
-      const f = e('form', 'hqGrid'), [aw, agent] = choose(l('Agente', 'Agent'), data.agents.map(a => [a.id, a.name]), drafts.jobAgent || data.agents[0].id), accepted = data.jobs.filter(j => j.status === 'accepted');
+      const f = e('form', 'hqGrid'), [aw, agent] = choose(l('Agente', 'Agent'), data.agents.filter(a => !C.needsReference(a)).map(a => [a.id, a.name]), drafts.jobAgent || data.agents[0].id), accepted = data.jobs.filter(j => j.status === 'accepted');
       const [pw, parent] = choose(l('Usar entrega aprovada', 'Use an accepted deliverable'), [['', l('Nenhuma', 'None')], ...accepted.map(j => [j.id, j.agent.name + ' · ' + j.task.slice(0, 80)])], ''), [tw, task] = field('textarea', l('Tarefa', 'Task'), drafts.job || '', 600);
       task.required = true; task.rows = 2; tw.classList.add('wide'); task.oninput = () => { drafts.job = task.value; }; agent.onchange = () => { drafts.jobAgent = agent.value; };
       const add = e('button', 'hqBtn', l('Adicionar', 'Add')); add.type = 'submit'; f.append(aw, pw, tw, add);
@@ -389,10 +625,27 @@
           main.append(row);
         }
       }
+      main.append(businessForm(s));
       const manual = e('form', 'hqManual'), [mw, area] = field('textarea', l('Manual do canal, lido pela equipe de Conteúdo e pelo JARVIS', 'Channel manual, read by the Content team and JARVIS'), drafts.manual ?? s.manual, Company.LIMITS.manual); area.rows = 10; area.oninput = () => { drafts.manual = area.value; };
       const save = e('button', 'hqBtn', l('Salvar manual', 'Save manual')); save.type = 'submit'; manual.append(mw, save);
       manual.onsubmit = async ev => { ev.preventDefault(); if (s.manual && !area.value.trim() && !confirm(l('Apagar o manual do canal?', 'Erase the channel manual?'))) return; const r = await act('company-settings', { manual: area.value }, l('Manual salvo.', 'Manual saved.')); if (r.ok) delete drafts.manual; };
       main.append(manual); view.append(main, side);
+    }
+
+    // The business, field by field, each with the only ones who read it.
+    function businessForm(s) {
+      const form = e('form', 'hqManual'), values = drafts.business ||= {}, HINT = { offer: l('O que você vende ou vai vender', 'What you sell or will sell'), client: l('Para quem é, e o problema que essa pessoa tem', 'Who it is for, and the problem they have'), price: l('Preços e condições', 'Prices and terms'),
+        voice: l('Como a marca fala, e o que nunca diz', 'How the brand speaks, and what it never says'), tools: l('Programas e serviços que você usa', 'Programs and services you use'), projects: l('O que está em andamento e o próximo passo de cada um', 'What is under way and the next step of each') };
+      const readers = f => f.direct ? l('Lê: só a equipe de ', 'Read by: only the ') + f.teams.map(id => Company.team(id)[pt ? 'pt' : 'en']).join(', ') + l(', em ordem direta a ela.', ' team, in an order given straight to it.')
+        : l('Lê: ', 'Read by: ') + [...(f.jarvis ? ['JARVIS'] : []), ...f.teams.map(id => Company.team(id)[pt ? 'pt' : 'en']), ...(f.hired ? [l('agentes que você criou', 'agents you created')] : [])].join(', ') + '.';
+      form.append(e('h4', '', l('Seu negócio', 'Your business')), e('p', 'hqNote', l('Fica só neste Mac. Com a Ficha ligada, cada campo vai para a Anthropic nas missões de quem o lê. Deixe vazio o que ainda não existe.', 'Stays on this Mac. With the card on, each field goes to Anthropic in the missions of those who read it. Leave empty what does not exist yet.')));
+      for (const f of Company.BUSINESS) {
+        const [w, i] = field('textarea', f[pt ? 'pt' : 'en'], values[f.id] ?? s.business[f.id], Company.LIMITS.field);
+        i.rows = 2; i.placeholder = HINT[f.id]; i.oninput = () => { values[f.id] = i.value; }; w.append(e('small', '', readers(f))); form.append(w);
+      }
+      const save = e('button', 'hqBtn', l('Salvar negócio', 'Save business')); save.type = 'submit'; form.append(save);
+      form.onsubmit = async ev => { ev.preventDefault(); save.focus(); const r = await act('company-settings', { business: { ...values } }, l('Negócio salvo.', 'Business saved.')); if (r.ok) delete drafts.business; };
+      return form;
     }
 
     // ---- People ----
@@ -410,7 +663,7 @@
       view.append(list, e('p', 'hqNote', l('Também funciona: “peça ao Scout para…”, “@Scout …”, “quero que o Scout…”. Para acompanhar, “status da missão”. Para parar, “pare a missão”.', 'These work too: “ask Scout to…”, “@Scout …”, “I want Scout to…”. To follow up, “mission status”. To stop, “stop the mission”.')));
     }
     void load();
-    return { note: text => { if (!root.isConnected) return false; say(text); stamp = ''; void load(); return true; } };
+    return { refresh: () => { if (root.isConnected) void load(); }, openLine: id => { if (!root.isConnected) return false; const x = data.lines.find(y => y.id === id); if (x) lineSeen(x); stamp = ''; void load().then(() => showLine(id)); return true; }, note: text => { if (!root.isConnected) return false; say(text); stamp = ''; void load(); return true; } };
   }
   const api = { mount, errorText, live };
   if (node) module.exports = api;

@@ -2,15 +2,18 @@
 
 Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
 
-## Onde estamos (25/12/2026): comece por aqui
+## Onde estamos (26/12/2026): comece por aqui
 
-**`main` é a v0.43.0**, pelo PR #16, com autorização do fundador. É a única versão de produção e a
-base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.42.0, commit `fa9d02a`.
+**`main` é a v0.47.0**, pelo PR #21, com autorização do fundador. É a única versão de produção e a
+base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.43.0, commit `3a03132`.
 
 ### O que cada versão recente trouxe
 
 | Versão | Conteúdo | PR |
 | --- | --- | --- |
+| v0.47.0 | Linha de vídeos com uma aprovação só no fim, números reais, Community e Funnel | #21 (inclui #19 e #20) |
+| v0.46.0 | Contexto do negócio na Ficha, Argos e playbooks do canal | #20, dentro do #21 |
+| v0.45.0 | Editor de vídeo no Mac | #19, dentro do #21 |
 | v0.43.0 | Notícias em cena e relatório, Lock In com Spotify, modo de gravação, chamar por "Jarvis", vozes; inclui a v0.42.1 | #16 (inclui #15 e #17) |
 | v0.42.0 | Menos pedidos de autorização: dentro do teto mensal o app não pergunta, e chat, pesquisa e voz contam no teto | #13 |
 | v0.41.0 | Reúne tudo abaixo; a última entrega do agente acompanha a nova ordem | #9 (inclui #8 e #11) |
@@ -21,13 +24,17 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.42.0,
 
 ### O que foi testado
 
-- **Automático:** 167 testes, com `npm test`.
+- **Automático:** 203 testes, com `npm test`, e uma edição de vídeo inteira num Mac Intel do GitHub.
 - **Electron em Linux, com IA, voz, microfone e Garmin simulados:** telas, autorizações, pausa, teto,
   leitura de pedidos e animação.
 - **No Mac:** em 25/12/2026 o fundador relatou que tudo funciona na v0.41.0. Recebeu a v0.42.0 para
   testar e autorizou a entrada na `main` ("perfeito"), sem detalhar item por item. Na v0.43.0, disse que
   a lista de teste funcionou, inclusive Spotify e modo de gravação. A voz ao sair do Lock In foi corrigida
   depois; ele autorizou a entrada na `main` sem comentar essa correção.
+- **v0.47.0 no Mac:** o fundador rodou a primeira etapa da linha com IA real (Scout, no modelo Haiku) e
+  disse que funciona. A linha seguida até o fim, a revisão única, o Editor de vídeo com gravação do iPhone,
+  o Argos com a chave do Google, e o Community e o Funnel com IA real ainda não foram testados no Mac.
+  Ele autorizou a entrada na `main` antes desse teste.
 - **Sem confirmação específica:** interrupção com eco dos alto-falantes, leituras do dia da Garmin
   com chave real, recuperação de cópia cifrada, custo real e desempenho medido no Mac Intel.
 
@@ -35,13 +42,13 @@ base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.42.0,
 
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
-| Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` v0.43.0 e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
-| Revisão da v0.43.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
-| Design visual do JARVIS, inclusive o modo humanoide | ChatGPT | Passado pelo fundador em 25/12/2026. Comece por "Design: passagem para o ChatGPT", abaixo |
-| v0.44.x: base técnica do visual, cenas de corrida, metas e agentes | Claude | PR #18, aberto, branch `claude/project-thread-up7l03`. O Claude parou o trabalho de design |
+| Visual do JARVIS, a partir do PR #18 (v0.44.x) | ChatGPT | Passado pelo fundador em 25/12/2026. O PR #18 já inclui a `main` v0.47.0 e agora é a v0.48.0. Comece por "Design: passagem para o ChatGPT", abaixo |
+| Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` atual e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
+| Fase 3: agente Memória, missões agendadas e avaliação por agente | Claude | Não começou; espera o teste da v0.47.0 |
+| Revisão da v0.43.0 e da v0.45.0 à v0.47.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
 
 O PR #14 (Cinematic e Lock In) foi substituído pela v0.43.0: ele só tinha o escopo, já aproveitado. Não
-continue esse PR. O trabalho mais recente do Claude é a v0.44.2, no PR #18.
+continue esse PR. O PR #18 (novo visual e cenas) continua fora da `main`.
 
 ### Para não fazerem a mesma coisa
 
@@ -54,14 +61,14 @@ continue esse PR. O trabalho mais recente do Claude é a v0.44.2, no PR #18.
 
 ### Falta revisão independente
 
-- **v0.33.1 a v0.38.1, v0.40.x, v0.42.0, v0.42.1 e v0.43.0:** feitas pelo Claude, sem revisão do ChatGPT. Cada seção
-  abaixo diz o que conferir. Comece pela v0.43.0. A v0.39.0 e a v0.41.0 estão no PR #12.
+- **v0.33.1 a v0.38.1, v0.40.x, v0.42.0, v0.42.1, v0.43.0 e v0.45.0 a v0.47.0:** feitas pelo Claude, sem revisão do ChatGPT. Cada seção
+  abaixo diz o que conferir. Comece pela v0.47.0. A v0.39.0 e a v0.41.0 estão no PR #12.
 - **v0.38.2:** feita pelo ChatGPT e revisada pelo Claude. Falta o ChatGPT conferir as correções.
 
 ## Design: passagem para o ChatGPT (25/12/2026)
 
 O fundador passou o design ao ChatGPT depois de recusar a última amostra do humanoide. O Claude entende que
-isso vale para todo o visual do JARVIS. O código da v0.44.x não está na `main`: crie a sua branch a partir de
+isso vale para todo o visual do JARVIS. O código está no PR #18 (v0.44.x, agora v0.48.0, já com a `main` v0.47.0) e não na `main`: crie a sua branch a partir de
 `claude/project-thread-up7l03` e abra um PR próprio. Não envie commits para a branch do Claude.
 
 ### O que o fundador já disse
@@ -139,7 +146,7 @@ cor escrita com opacidade zero. Por isso, em qualquer desenho novo:
 
 ## v0.44.0: novo visual e novas cenas (Claude, 25/12/2026)
 
-**Situação:** em pull request. Não entra na `main` sem autorização do fundador.
+**Situação:** em pull request (PR #18), agora numerado v0.48.0, com a `main` v0.47.0 dentro. Não entra na `main` sem autorização do fundador.
 
 | Parte | O que faz | Arquivos |
 | --- | --- | --- |
@@ -166,6 +173,147 @@ uma esfera 3D, a pedido do fundador. Ele ainda não comentou a esfera.
 
 **O que conferir:** perda do contexto WebGL, `figure:choose` com arquivos estranhos, `JarvisFit` com arquivos
 FIT truncados e se algum dado pessoal aparece nas cenas durante a gravação.
+
+## v0.47.0: linha de vídeos, números e dois agentes (Claude, 26/12/2026)
+
+**Situação:** na `main` desde 26/12/2026, PR #21, com autorização do fundador. Fase 2 de 3. Inclui os PRs
+#19 e #20; não inclui o #18. Falta revisão e o teste completo no Mac.
+
+| Parte | O que faz | Arquivos |
+| --- | --- | --- |
+| Linha de vídeos | Regras das etapas e da revisão final | `renderer/line.js`, `agent-core-store.js` (`core-line-*`) |
+| Números | Conta o que está guardado, sem estimar | `renderer/figures.js`, `core-figures` |
+| Agentes | Community (Conteúdo) e Funnel (Negócios) | `renderer/commander.js`, `company.js`, `agent-core.js` |
+| Telas e chat | Abas Video line e Figures, "Pipeline: ideia" | `renderer/hq.js`, `renderer/app.js` (`startLine`, `beginLine`) |
+
+### Decisões para conhecer
+
+- **Uma aprovação só, no fim.** Pedido do fundador depois do primeiro teste: "nao quero ter que ficar
+  aprovando toda hora". Substitui a aprovação em cada portão do plano original. A etapa que passa na
+  conferência do JARVIS segue sozinha (`core-line-advance`) e só conta como aceita quando ele aprova o vídeo.
+- **Quando para antes:** etapa que falhou, conferência que não aconteceu, teto sem espaço, agentes pausados
+  ou um problema real apontado na conferência (campo `problem`: citação sem autor e obra, fato ou fonte
+  inventados, entrega inútil). Ressalva pequena não para: aparece na revisão final.
+- **Etapa por etapa** é uma opção na tela, desligada (`stepwise` em `company_settings`).
+- **As regras estão no banco, não na tela.** `core-mission-create` recusa uma etapa sem a anterior pronta.
+- **Nada recomeça sozinho ao abrir o app.** Um vídeo parado no meio mostra "Continue to the end".
+- **Sem teto mensal,** o vídeo pede uma autorização só, com o custo das etapas que faltam. Ela vale até o app fechar.
+- **Correção à mão** numa etapa já feita não refaz as seguintes. Pedir mudança refaz.
+- **Cada etapa é uma missão comum:** mesmo teto, mesma pausa, mesma fila e mesma conferência do JARVIS. A
+  regra de quando pedir autorização não mudou.
+- **Reabrir uma etapa** desfaz as seguintes, porque foram feitas sobre a versão devolvida. O custo delas fica.
+- **Publisher usa o Haiku na linha**, por ser arrumação de texto pronto. As outras etapas usam o modelo do usuário.
+- **O texto colado para o Community e o texto aprovado** vão em blocos que o conteúdo não consegue fechar.
+- **Números:** aceita ou rejeitada é só resposta do usuário; a conferência do JARVIS não conta como aceite.
+  Excluir uma missão guarda agente, tempo e custo em `core_figures`, sem nenhum texto.
+- **Preço da Ficha** chega ao Funnel só em ordem direta à equipe de Negócios, como antes.
+
+### Verificado
+
+- `npm test`: 203 testes, 10 novos.
+- Electron em Linux com IA simulada: linha inteira sem pergunta, mudança no roteiro com as etapas seguintes
+  refeitas, correção à mão, aprovação final, parada por citação sem obra, sem teto, teto que acaba no meio,
+  vídeo que já estava na linha, transcrição para o Argos, link que não abre e chat.
+- Corrigido depois do primeiro teste no Mac: o aviso ficava escondido na tela Video line, o vídeo pronto
+  ficava fechado, e recarregar a janela deixava uma etapa "trabalhando" para sempre (`core-recover`).
+
+### Limites
+
+- Com IA real, só a primeira etapa rodou no Mac. Qualidade, tempo e custo da linha inteira não foram medidos.
+- Quem decide se há um problema real é a conferência feita por IA: ela pode deixar passar um erro.
+- O Community só vê o que é colado. Não há ligação com Instagram, TikTok ou YouTube.
+- A voz ao vivo não abre a linha de forma confiável: use o chat ou a tela.
+- O limite de 100 missões guardadas continua, e cada vídeo usa pelo menos 4.
+
+### O que o ChatGPT precisa revisar
+
+1. `needs`, `advance` e `decide` em `line.js`: algum caminho que siga com um problema real ou termine sem a aprovação.
+2. `summary` em `figures.js`: alguma conta que engane.
+3. Aparência das duas abas, em `renderer/hq.css`: usa só as variáveis existentes.
+
+## v0.46.0: contexto do negócio, Argos e playbooks (Claude, 26/12/2026)
+
+**Situação:** na `main` desde 26/12/2026, dentro da v0.47.0 (PR #21). Fase 1 de 3. Falta revisão e o teste
+completo no Mac.
+
+| Parte | O que faz | Arquivos |
+| --- | --- | --- |
+| Negócio na Ficha | Oferta, cliente, preço, voz, ferramentas e projetos, só no banco local | `renderer/company.js` (`BUSINESS`, `forMission`), `company-store.js`, `renderer/hq.js`, `company-template.json` (vazio) |
+| Argos | Analisa um vídeo de referência que o app leu antes | `renderer/reference.js`, `renderer/commander.js`, `agent-core-store.js`, `renderer/app.js` (`readReference`, `readVideo`), `main.js` (`reference:read`) |
+| Playbooks | Padrão atual do canal para Roteirista e Editor | `renderer/commander.js` (`REEL`) |
+
+### Decisões para conhecer
+
+- **Quem lê cada campo** está em `BUSINESS`, e a tela mostra. O preço segue a regra de finanças: só a
+  equipe de Negócios, e só em ordem direta a ela. Performance não recebe nenhum. Agentes criados pelo
+  usuário recebem oferta, cliente e voz.
+- **O app lê, o Argos analisa.** Arquivo: até 16 imagens paradas vão para o Haiku e o áudio para a
+  transcrição da OpenAI. Outras páginas: só o texto público. Nenhum vídeo é baixado e nenhum login é usado.
+- **Link do YouTube pelo Google (Gemini API).** No teste do fundador, a página abriu, mas a legenda veio
+  vazia (HTTP 200, 0 bytes): o YouTube exige um comprovante de navegador oficial. Não contornamos isso.
+  A API do Gemini aceita links públicos oficialmente (recurso em prévia). `watchYoutube` usa
+  `gemini-3.5-flash-lite`, a chave fica no armazenamento cifrado e vai só no cabeçalho. Se a cobrança
+  não registra vídeo, a resposta é descartada, porque o modelo pode ter inventado. O Google diz que o
+  recurso está sem custo; o teto conta pelo preço de tabela.
+- **Instagram e TikTok:** não há caminho oficial para vídeo de terceiros. Só arquivo ou transcrição.
+- **Sem fala, imagens ou texto de página, não há missão nem gasto.** Título e legenda não contam. A
+  linha "O que foi lido / Não foi lido" é escrita pelo app, não pelo modelo, e quem revisa a entrega
+  recebe o mesmo material.
+- **Argos fica fora dos planos do JARVIS e do diretor**, porque só trabalha com uma referência. A Fase 2
+  (missão modelo) precisa ligar isso.
+- **A referência é dado:** vai em um bloco próprio, que o texto de fora não consegue fechar.
+- **Gasto:** a leitura passa por `allow` e `metered`, como as outras chamadas pagas. O teto e a regra de
+  autorização não mudaram. O limite de texto da Ficha por missão passou de 6.000 para 8.400 letras.
+- **Roteiro:** usa as marcas que o leitor do PR #19 entende. Conferido com o `video/script.js` de lá.
+
+### Verificado
+
+- `npm test`: 179 testes, 12 novos.
+- Link do YouTube com resposta simulada do Google: sem chave, com chave, chave recusada e resposta sem vídeo.
+- Electron em Linux com IA simulada e arquivos de vídeo reais: com som, sem som e corrompido; link que
+  não abre; texto colado; pedido de encurtar a última entrega; Ficha salva; sem teto, nada é enviado.
+
+### Limites
+
+- Não testado: IA real (qualidade e custo), Mac, vídeo HEVC do iPhone e a leitura real de um link pelo
+  Google, que precisa da chave do fundador.
+- O Argos vê imagens paradas, não o movimento entre elas. Arquivo de até 8 minutos e 500 MB.
+- Sem chave da OpenAI a fala não é lida, e a entrega diz isso.
+- O Editor de texto planeja; não corta o vídeo.
+
+### O que o ChatGPT precisa revisar
+
+1. `leaks` e `forMission`: algum campo do negócio que chegue a quem não devia ou a uma busca.
+2. `clean`, `forAgent` e o playbook do Argos: ordem escondida na referência que seja obedecida.
+3. `readVideo`: reserva que não seja acertada quando uma das duas leituras falha.
+
+## v0.45.0: Editor de vídeo (Claude, 25/12/2026)
+
+**Situação:** na `main` desde 26/12/2026, dentro da v0.47.0 (PR #21). Não inclui o PR #18.
+
+Lógica, arquivos, licenças e medições: `video/README.md`. A tela é `renderer/video-editor.js`.
+
+### Decisões para conhecer
+
+- **A janela nunca envia caminhos de arquivo.** Todo arquivo vem de um diálogo aberto por `main.js`.
+- **O pedido de editar um vídeo não vira missão paga:** `JarvisVideo.detect` abre a tela do Editor. Planos
+  de edição continuam com o agente.
+- **Fala reconhecida no Mac**, por um modelo só de português. O roteiro corrige a grafia.
+- **Falta de fonte em citação** é a única conferência que impede a exportação. As outras avisam.
+- **Direitos:** a busca só oferece domínio público e CC0. Arquivos do usuário são responsabilidade dele, e o
+  arquivo de fontes diz isso.
+
+### Limites
+
+- Vídeo real de iPhone, voz do usuário e o Mac dele ainda não foram testados.
+- O programa não vê rostos: a posição das legendas é fixa, com três alturas e um quadro para conferir.
+- Não avalia se o gancho é bom; só confere se a fala começa logo.
+
+### O que o ChatGPT precisa revisar
+
+1. `dropFillers`, `dropStutters` e `dropTakes` em `plan.js`: alguma palavra real que seja cortada.
+2. `parseScript` em `script.js`: formatos de roteiro que ele leia errado.
+3. Aparência da tela, em `renderer/video-editor.css`: usa só as variáveis existentes.
 
 ## v0.43.0: cenas, Lock In e modo de gravação (Claude, 25/12/2026)
 

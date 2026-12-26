@@ -1,6 +1,23 @@
 # JARVIS — personal desktop assistant
 
-## v0.44.0 — Stardust, humanoid mode and living scenes
+## v0.48.0 — Stardust, humanoid mode and living scenes
+
+JARVIS is a body of light points that follows the conversation. Runs, goals and agents have scenes of their own.
+
+## v0.47.0 — Video line and real figures
+
+One idea goes through reference, script, edit plan and publishing package. Each step is done by its own
+agent, by itself, inside the monthly ceiling. The owner approves once, at the end; it stops earlier only for a
+real problem. Figures counts missions, cost, time
+and verdicts from saved records only. Nothing is published, sent or sold.
+
+## v0.46.0 — Business context and Argos
+
+The company card holds the business (offer, client, price, voice, tools, projects) in the local
+database only. `company-template.json` is an empty model of the private file that can fill it in.
+Argos analyses a reference video from a link, a file or a transcript.
+
+## v0.43.0 — Cinematic, Lock In and natural voice
 
 Full source distribution for macOS. This release combines the Claude model
 migration, encrypted credential storage, Agent Core, Observatory, the company of agents and a new visual identity.

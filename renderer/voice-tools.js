@@ -4,7 +4,7 @@
 (function (global) {
   'use strict';
 
-  const PANELS = ['news', 'briefing', 'calendar', 'health', 'memory', 'agents', 'goals', 'projects', 'weather', 'deliveries', 'settings', 'home', 'back'];
+  const PANELS = ['news', 'briefing', 'calendar', 'health', 'memory', 'agents', 'goals', 'projects', 'weather', 'deliveries', 'video', 'settings', 'home', 'back'];
   const VOICES = ['cedar', 'ash', 'ballad', 'echo', 'verse', 'marin', 'coral', 'sage', 'shimmer'];
   const tool = (name, description, properties, required) => ({
     type: 'function', name, description,
@@ -14,7 +14,7 @@
     description: 'Number of the story in the latest list_news result.' };
 
   const DEFINITIONS = [
-    tool('show_panel', 'Open one of the app\'s panels on screen. For news use list_news instead, which also opens the panel. "back" returns to what was on screen before. "goals" shows his goals as mountains, "agents" his company of agents and who is working now.',
+    tool('show_panel', 'Open one of the app\'s panels on screen. For news use list_news instead, which also opens the panel. "video" is the video editor, where he edits a video he filmed: cuts, captions, B-roll and export, by hand on screen. "goals" shows his goals as mountains, "agents" his company of agents and who is working now. "back" returns to what was on screen before.',
       { panel: { type: 'string', enum: PANELS } }, ['panel']),
     tool('list_news', 'Open the news panel and get the current real headlines with their sources and ages. Use it whenever User asks for the news, headlines or what is happening. Free.',
       { topic: { type: 'string', description: 'Optional word to filter by, in English.' } }),

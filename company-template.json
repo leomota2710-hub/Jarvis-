@@ -1,0 +1,14 @@
+{
+  "enabled": false,
+  "ceiling": 0,
+  "items": [],
+  "manual": "",
+  "business": {
+    "offer": "",
+    "client": "",
+    "price": "",
+    "voice": "",
+    "tools": "",
+    "projects": ""
+  }
+}

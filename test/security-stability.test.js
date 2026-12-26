@@ -105,7 +105,7 @@ test('unavailable key storage never falls back to plaintext and old copies remai
 test('diagnostics only reports aggregate numbers and credential presence',()=>{
  assert.deepEqual(D.summarizeMetrics([{cpu:{percentCPUUsage:12.3},memory:{workingSetSize:1024}},{cpu:{percentCPUUsage:3.1},memory:{workingSetSize:2048}}]),{processCount:2,cpuPercent:15.4,ramMiB:3});
  assert.deepEqual(D.summarizeMetrics([]),{processCount:0,cpuPercent:null,ramMiB:null});
- assert.deepEqual(D.services({openai:'test-secret',mailUser:'not-an-account',mailPassword:'test-secret'}),{openai:true,anthropic:false,meta:false,garmin:false,gmail:true});
+ assert.deepEqual(D.services({openai:'test-secret',mailUser:'not-an-account',mailPassword:'test-secret'}),{openai:true,anthropic:false,meta:false,google:false,garmin:false,gmail:true});
 });
 test('pause during mission preflight releases the known-unsent reservation',async()=>{
  const signal=new AbortController(),m={...order,id:'example',status:'running',teams:[],tasks:[],report:'',spent:0,held:0,commandCost:0};

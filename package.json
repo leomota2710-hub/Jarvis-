@@ -10,7 +10,7 @@
     "start": "node scripts/start.js",
     "test": "node --test test/*.test.js"
   },
-  "version": "0.44.2",
+  "version": "0.48.0",
   "engines": {
     "node": ">=20"
   },
@@ -30,5 +30,8 @@
         "NSAppleEventsUsageDescription": "Jarvis controls Spotify when you ask for music or Lock In."
       }
     }
+  },
+  "dependencies": {
+    "sherpa-onnx-node": "2.0.4"
   }
 }

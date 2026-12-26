@@ -5,11 +5,11 @@
   'use strict';
   const TEAMS = [
     { id: 'content', pt: 'Conteúdo', en: 'Content', lead: { pt: 'Diretor de Conteúdo', en: 'Content Director' },
-      members: ['roteirista', 'writer', 'director', 'cinematographer', 'sound-designer', 'editor', 'designer', 'publisher'],
-      how: 'For a video, plan the script first (roteirista for Portuguese, writer for English), then the editor for B-roll and editing steps, then the publisher. Add the others only when the goal needs them. ' +
+      members: ['roteirista', 'writer', 'director', 'cinematographer', 'sound-designer', 'editor', 'designer', 'publisher', 'community'],
+      how: 'For a video, plan the script first (roteirista for Portuguese, writer for English), then the editor for B-roll and editing steps, then the publisher. Add the others only when the goal needs them, and community only when the goal holds figures or comments of his posts. ' +
         'Every deliverable the channel manual asks for must belong to a task. Reject a script that states an unconfirmed quotation or figure as fact, uses fear or shame as a hook, promises money or results, gives personal financial or medical advice, or ignores the manual.' },
     { id: 'research', pt: 'Pesquisa', en: 'Research', lead: { pt: 'Diretor de Pesquisa', en: 'Research Director' },
-      members: ['scout', 'analyst'],
+      members: ['scout', 'argos', 'analyst'],
       how: 'Split the question so that no two tasks search the same thing. Use the analyst only when there are figures to work on. Reject claims without an opened page behind them, and accept an honest "not confirmed".' },
     { id: 'performance', pt: 'Performance', en: 'Performance', lead: { pt: 'Diretor de Performance', en: 'Performance Director' },
       members: ['training', 'recovery', 'mountain'],
@@ -18,7 +18,7 @@
       members: ['planner', 'inbox'],
       how: 'The team sees no calendar or mailbox, only the card and what the task quotes. Prefer few priorities with dates over long lists. Reject plans that do not fit the hours available.' },
     { id: 'business', pt: 'Negócios', en: 'Business', lead: { pt: 'Diretor de Negócios', en: 'Business Director' },
-      members: ['strategist', 'brand', 'finance'],
+      members: ['strategist', 'brand', 'finance', 'funnel'],
       how: 'Audience first, income second. Every figure is quoted, sourced or labelled as an assumption. Reject promises of income and plans that spend money without saying how much.' },
     { id: 'technology', pt: 'Tecnologia', en: 'Technology', lead: { pt: 'Diretor de Tecnologia', en: 'Technology Director' },
       members: ['builder', 'reviewer', 'security'],
@@ -30,14 +30,35 @@
   const KINDS = ['about', 'priority', 'decision', 'rule'];
   // Health and finance items reach one team each. JARVIS does not get them.
   const SCOPES = { all: null, health: 'performance', finance: 'business' };
-  const LIMITS = { item: 300, items: 60, manual: 12000, card: 6000 };
+  const LIMITS = { item: 300, items: 60, manual: 12000, card: 8400, field: 600 };
+  // The business, one text per field. teams: the only ones that receive it.
+  // jarvis: he divides the work with it. hired: agents the owner created get it too.
+  // direct: only in an order given straight to that team, like health and finance.
+  const BUSINESS = [
+    { id: 'offer', pt: 'Oferta', en: 'Offer', teams: ['content', 'research', 'business'], jarvis: true, hired: true },
+    { id: 'client', pt: 'Cliente', en: 'Client', teams: ['content', 'research', 'business'], jarvis: true, hired: true },
+    { id: 'price', pt: 'Preço', en: 'Price', teams: ['business'], direct: true },
+    { id: 'voice', pt: 'Voz da marca', en: 'Brand voice', teams: ['content', 'business'], jarvis: true, hired: true },
+    { id: 'tools', pt: 'Ferramentas', en: 'Tools', teams: ['content', 'operations', 'business', 'technology'], jarvis: true },
+    { id: 'projects', pt: 'Projetos do negócio', en: 'Business projects', teams: ['content', 'research', 'operations', 'business', 'technology'], jarvis: true }
+  ];
+  const emptyBusiness = () => Object.fromEntries(BUSINESS.map(f => [f.id, '']));
+  // who: a team id, 'jarvis', or '' for an agent he created.
+  const readsField = (f, who) => (who === 'jarvis' ? !!f.jarvis : who ? f.teams.includes(who) : !!f.hired);
+  // What one mission may use. audience: the team the order was given straight to, or ''.
+  function forMission(card, audience) {
+    if (!card || !card.enabled) return card;
+    return { ...card, items: (card.items || []).filter(i => !SCOPES[i.scope] || SCOPES[i.scope] === audience),
+      business: Object.fromEntries(BUSINESS.filter(f => !f.direct || f.teams.includes(audience)).map(f => [f.id, (card.business || {})[f.id] || ''])) };
+  }
 
-  // card: {enabled, items, projects:[text], manual}. who: a team id, or '' for JARVIS.
+  // card: {enabled, items, business, projects:[text], manual}. who: as in readsField.
   function cardText(card, who) {
     if (!card || !card.enabled) return '';
     const items = (card.items || []).filter(i => i.share !== false && (!SCOPES[i.scope] || SCOPES[i.scope] === who));
     const of = kind => items.filter(i => i.kind === kind).map(i => '- ' + (kind === 'decision' && i.date ? i.date + ': ' : '') + i.text);
-    const parts = [['Rules he set', of('rule')], ['Who he is', of('about')], ['Priorities', of('priority')], ['Decisions already made', of('decision')], ['Projects and training', (card.projects || []).map(p => '- ' + p)]]
+    const business = BUSINESS.filter(f => readsField(f, who) && (card.business || {})[f.id]).map(f => '- ' + f.en + ': ' + card.business[f.id]);
+    const parts = [['Rules he set', of('rule')], ['Who he is', of('about')], ['The business', business], ['Priorities', of('priority')], ['Decisions already made', of('decision')], ['Projects and training', (card.projects || []).map(p => '- ' + p)]]
       .filter(([, lines]) => lines.length).map(([title, lines]) => title + ':\n' + lines.join('\n'));
     if (!parts.length) return '';
     let text = parts.join('\n');
@@ -56,7 +77,7 @@
   function leaks(query, card, goal) {
     if (!card || !card.enabled) return false;
     const q = words(query), said = new Set(words(goal)), run = ' ' + q.join(' ') + ' ';
-    const source = [...(card.items || []).map(i => i.text), ...(card.projects || []), ...String(card.manual || '').split('\n')];
+    const source = [...(card.items || []).map(i => i.text), ...(card.projects || []), ...Object.values(card.business || {}), ...String(card.manual || '').split('\n')];
     for (const text of source) {
       const w = words(text);
       for (let i = 0; i + 4 <= w.length; i++) {
@@ -65,7 +86,8 @@
       }
     }
     const asked = new Set(q);
-    for (const item of card.items || []) {
+    const personal = ['client', 'price'].map(id => ({ kind: 'about', text: (card.business || {})[id] || '' }));
+    for (const item of [...(card.items || []), ...personal]) {
       if (item.kind !== 'about' && item.scope === 'all') continue;
       const names = item.text.match(/\p{Lu}[\p{L}\d]{2,}|\d[\d.,]{3,}/gu) || [];
       // The first word is capitalised by grammar, not because it is a name.
@@ -86,16 +108,18 @@
   // roles: words that name only this agent. topics: common words, valid only
   // after "agente de" or "agent for", so ordinary chat stays chat.
   const CALLED = {
-    scout: { roles: ['pesquisador', 'researcher'], topics: ['pesquisa'] }, analyst: { roles: ['analista'], topics: ['dados', 'numeros', 'data'] },
+    scout: { roles: ['pesquisador', 'researcher'], topics: ['pesquisa'] }, argos: { roles: ['argus', 'vigia'], topics: ['referencia', 'referencias', 'reference'] }, analyst: { roles: ['analista'], topics: ['dados', 'numeros', 'data'] },
     strategist: { roles: ['estrategista'], topics: ['estrategia', 'strategy'] }, builder: { roles: ['construtor', 'programador', 'developer'], topics: ['codigo', 'code'] },
     reviewer: { roles: ['revisor', 'reviewer', 'dev senior'], topics: ['revisao', 'review'] }, writer: { roles: ['redator', 'script writer', 'writer'], topics: [] },
     roteirista: { roles: ['guionista'], topics: ['roteiro', 'roteiros'] }, editor: { roles: ['editor de video', 'video editor', 'montador'], topics: ['edicao', 'video', 'editing'] },
     designer: { roles: [], topics: ['design', 'capas', 'thumbnails'] }, director: { roles: ['diretor de cena', 'diretor de gravacao', 'diretor de video'], topics: ['gravacao', 'filming'] },
     cinematographer: { roles: ['cinegrafista', 'diretor de fotografia'], topics: ['camera', 'luz', 'light'] }, 'sound-designer': { roles: ['sonoplasta', 'designer de som'], topics: ['som', 'musica', 'sound', 'music'] },
     publisher: { roles: ['publicador', 'social media'], topics: ['redes sociais', 'publicacao', 'publishing'] }, inbox: { roles: ['secretario', 'secretaria'], topics: ['email', 'emails', 'e-mail', 'mensagens', 'messages'] },
+    community: { roles: ['comunidade', 'analytics', 'metricas'], topics: ['comunidade', 'comentarios', 'comments', 'analytics', 'metricas'] },
     training: { roles: ['treinador'], topics: ['treino', 'treinos', 'corrida', 'musculacao', 'running'] }, recovery: { roles: ['fisiologista'], topics: ['recuperacao', 'sono', 'sleep'] },
     mountain: { roles: ['guia de montanha', 'montanhista'], topics: ['montanha', 'provas', 'mountains', 'races'] }, planner: { roles: ['planejador', 'organizador'], topics: ['agenda', 'metas', 'prazos', 'goals'] },
     brand: { roles: ['gerente de marca', 'brand manager'], topics: ['marca', 'parcerias', 'partnerships'] }, finance: { roles: ['financeiro', 'contador'], topics: ['financas', 'dinheiro', 'receita', 'custos', 'money'] },
+    funnel: { roles: ['funil', 'produto', 'product'], topics: ['funil', 'produto', 'oferta', 'vendas', 'product', 'sales'] },
     security: { roles: ['agente seguranca'], topics: ['seguranca', 'privacidade', 'privacy'] },
     chief: { roles: ['chief', 'chefe de gabinete', 'comandante', 'commander', 'empresa', 'company', 'diretoria', 'agentes', 'agents', 'todos os agentes', 'all agents', 'equipe', 'time todo', 'team'], topics: [] }
   };
@@ -123,11 +147,12 @@
     return t ? t.lead[lang === 'pt' ? 'pt' : 'en'] : (agents.find(a => a.id === to) || { name: lang === 'pt' ? 'Agente removido' : 'Removed agent' }).name;
   }
   // JARVIS speaks English unless asked, but an order written in Portuguese gets its work in Portuguese.
-  const PT = /\b(?:um|uma|uns|umas|o|os|da|dos|das|na|nos|nas|de|para|pra|sobre|com|que|meu|minha|meus|minhas|como|quem|qual|fazer|escreva|escreve|crie|faca|quero|ideias?)\b/g;
-  const orderLang = (goal, lang) => lang === 'pt' || /[ãõç]/i.test(String(goal)) || (fold(goal).match(PT) || []).length >= 2 ? 'pt' : 'en';
+  const PT = /\b(?:um|uma|uns|umas|o|os|da|dos|das|na|nos|nas|de|para|pra|sobre|com|que|meu|minha|meus|minhas|como|quem|qual|fazer|escreva|escreve|crie|faca|quero|ideias?|ess[ea]|isso|isto)\b/g;
+  // A link says nothing about the language, and "youtube.com" would count as a Portuguese word.
+  const orderLang = (said, lang) => { const goal = String(said || '').replace(/https?:\/\/\S+/gi, ' ').trim(); return lang === 'pt' || /[ãõç]/i.test(String(goal)) || /^(?:anali[sz][ae]|veja|olh[ae]|assist[ae])\b/.test(fold(goal)) || (fold(goal).match(PT) || []).length >= 2 ? 'pt' : 'en'; };
   // The first word of a piece of work: "pesquisar", "escreva", "find". Anything else
   // after an agent's name ("fique mais bonito", "que eu to doente") may be a remark.
-  const WORK = /^(?:(?:please|por favor|me|nos|to)\s+)*(?:pesquis|investig|analis|analys|escrev|reescrev|cri(?:a|e|ar|em)\b|fa(?:z|ca|cam|zer)\b|prepar|mont|edit|revis|rev(?:er|eja|ê)\b|corrij|corrig|compar|list|resum|busc|procur|ach(?:a|e|ar)\b|encontr|levant|sug(?:ir|er)|planej|planei|organiz|calcul|estud|explic|melhor(?:a|e|ar)\b|desenh|verific|traduz|trag|traz|mostr|dar?\b|mand(?:a|e|ar)\b|defin|avali|otimiz|gera|gere|write|rewrite|make|creat|research|design|plan|draft|check|review|build|find|look|give|cut|explain|study|suggest|improve|summar|translat|get|bring|show|turn|develop|outline|estimate|optimi)/;
+  const WORK = /^(?:(?:please|por favor|me|nos|to)\s+)*(?:pesquis|investig|anali[sz]|analys|escrev|reescrev|cri(?:a|e|ar|em)\b|fa(?:z|ca|cam|zer)\b|prepar|mont|edit|revis|rev(?:er|eja|ê)\b|corrij|corrig|compar|list|resum|busc|procur|ach(?:a|e|ar)\b|encontr|levant|sug(?:ir|er)|planej|planei|organiz|calcul|estud|explic|melhor(?:a|e|ar)\b|desenh|verific|traduz|trag|traz|mostr|dar?\b|mand(?:a|e|ar)\b|defin|avali|otimiz|gera|gere|write|rewrite|make|creat|research|design|plan|draft|check|review|build|find|look|give|cut|explain|study|suggest|improve|summar|translat|get|bring|show|turn|develop|outline|estimate|optimi)/;
   // Returns {type:'order', to, label, goal, sure}, {type:'stop'}, {type:'status'} or null.
   // sure false: he named an agent, but maybe without asking for paid work.
   function parseOrder(text, agents) {
@@ -141,12 +166,17 @@
     if (/^(?:(?:me )?(?:mostra|mostre|abre|abra|ver|show|open|see)(?: me)? )?(?:(?:as |os |the |my |minhas |meus )?(?:ultimas |ultimos |latest )?)(?:entregas|resultados|deliveries|results)(?: (?:dos agentes|da equipe|da empresa|of the agents|of the company))?[.!?]*$/.test(flat)) return { type: 'deliveries' };
     const reel = /^reel\s*:\s*/.exec(flat);
     if (reel) return { type: 'order', to: '', label: 'JARVIS', sure: true, goal: 'Prepare a complete Reel for my channel, ready to record and edit, from this idea: ' + raw.slice(reel[0].length).trim() };
+    // One idea, step by step, with his decision between the steps.
+    const line = /^(?:pipeline|linha de (?:producao|videos?)|production line|video line)\s*:\s*/.exec(flat);
+    if (line) return raw.length - line[0].length >= 8 ? { type: 'line', idea: raw.slice(line[0].length).trim() } : null;
     const all = names(agents), N = '(' + all.map(n => esc(n.name)).join('|') + ')';
     const forms = [
       '^(?:o |a |the )?' + N + '\\s*:\\s*', '^@' + N + '[,:]?\\s+',
       '^' + VERB + '\\s+' + LEAD + N + LINK, '^' + VERB + '\\s+' + LEAD + N + '\\s+(?=[a-z]{2,}(?:ar|er|ir|or)\\b)',
       '^(?:eu )?(?:quero|preciso|gostaria) que (?:o |a |os |as )?' + N + '\\s+', "^i(?: want|\\s+need|'d like) (?:the )?" + N + '\\s+to\\s+',
-      '^(?:o |a |the )?' + N + '\\s*,\\s*(?=' + DOES + '\\b)'
+      '^(?:o |a |the )?' + N + '\\s*,\\s*(?=' + DOES + '\\b)',
+      // "argos analisa esse video https://…": a link after the name is work, comma or not.
+      '^(?:o |a |the )?' + N + '\\s*,?\\s+(?=.*https?://)'
     ];
     for (const [i, form] of forms.entries()) {
       const m = new RegExp(form).exec(flat);
@@ -154,7 +184,7 @@
       const hit = all.find(n => n.name === m[1]), goal = raw.slice(m[0].length).trim();
       if (hit && goal.length >= 3) {
         if (/^(?:nao|not|never|don't|do not|dont|no (?:more|need|longer)|sem|without|avoid|evite|stop|pare|deixe|wait|espere)\b/i.test(fold(goal))) return null;
-        return { type: 'order', to: hit.to, label: hit.label, goal, sure: i < 2 || WORK.test(flatten(goal)) };
+        return { type: 'order', to: hit.to, label: hit.label, goal, sure: i < 2 || WORK.test(flatten(goal)) || (hit.to === 'argos' && /https?:\/\//i.test(goal)) };
       }
     }
     return null;
@@ -189,7 +219,7 @@
     return work.length > 0 && work.filter(w => spoken.some(s => alike(s, w))).length / work.length >= 0.6;
   }
 
-  const api = { heard, named, TEAMS, KINDS, SCOPES, LIMITS, team, teamOf, cardText, manualText, leaks, monthKey, meter, fold, parseOrder, orderLang, label, roster };
+  const api = { heard, named, TEAMS, KINDS, SCOPES, LIMITS, BUSINESS, emptyBusiness, forMission, team, teamOf, cardText, manualText, leaks, monthKey, meter, fold, parseOrder, orderLang, label, roster };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisCompany = api;
 })(typeof window !== 'undefined' ? window : globalThis);

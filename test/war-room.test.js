@@ -10,7 +10,7 @@ const jobs=[
  {id:'d',agent:agent('writer'),status:'review',created:'2026-12-21',cost:.003},
  {id:'e',agent:agent('scout'),status:'failed',created:'2026-12-23',started:'2026-12-23',cost:null}
 ];
-const m=W.model({agents,jobs});assert.equal(m.roster.length,23);assert.equal(m.counts.running,1);assert.equal(m.counts.queued,1);assert.equal(m.counts.review,1);assert.equal(m.unknown,2);assert.equal(m.cost,.007);
+const m=W.model({agents,jobs});assert.equal(m.roster.length,26);assert.equal(m.counts.running,1);assert.equal(m.counts.queued,1);assert.equal(m.counts.review,1);assert.equal(m.unknown,2);assert.equal(m.cost,.007);
 assert.equal(m.roster.find(a=>a.agent.id==='writer').state,'running');assert.equal(m.roster.find(a=>a.agent.id==='chief').state,'idle');
 assert.deepEqual(m.edges.map(x=>[x.from,x.to]),[['custom-1','writer'],['custom-1','editor']]);
 assert.equal(W.identity(custom).mark,'CS');assert.equal(W.identity(agent('chief')).mark,'✦');assert.equal(W.identity(agent('reviewer')).badge,'dev');assert.equal(W.identity(agent('reviewer')).mark,'{ }');assert.notEqual(W.identity(agent('editor')).mark,W.identity(agent('writer')).mark);
