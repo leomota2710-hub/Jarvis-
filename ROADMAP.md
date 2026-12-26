@@ -23,6 +23,17 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
 - [ ] v0.42.1: ordem por voz igual ao que o usuário disse (achado do PR #12; na `main`, dentro da v0.43.0)
 - [ ] Revisão independente das versões da `main` listadas em `HANDOFF.md` (ChatGPT; v0.39.0 e v0.41.0 no PR #12)
 
+## Direção: um registro das decisões do fundador (v0.50)
+
+O JARVIS, os agentes, o Claude e o ChatGPT consultam as mesmas decisões, cada um só no que pode ver. Regras e divisão do trabalho no topo do
+`HANDOFF.md`. Espera a autorização do fundador para começar.
+
+- [ ] v0.50.0: registro de decisões
+- [ ] v0.50.1: testes por agente
+- [ ] v0.50.2: agente Memória, lista semanal, histórico de versões e lixeira
+- [ ] v0.50.3: notas inteiras fora da janela do app
+- [ ] v0.51: missões agendadas e autonomia dentro do teto, só depois da v0.50
+
 ## Próximas fases
 
 2. **Experiência cinematográfica:** demonstração de 60 segundos com notícias por voz.
@@ -42,6 +53,6 @@ Prioridades definidas pelo fundador. Um item só é concluído depois do teste n
    - [ ] v0.38.1: página Entregas e aviso em toda tela (na main desde o PR #7)
    - [ ] v0.46.0, Fase 1: contexto do negócio na Ficha, Argos e playbooks do canal (na `main`, dentro da v0.47.0; falta o teste completo no Mac)
    - [ ] v0.47.0, Fase 2: linha de vídeos com uma aprovação só no fim, números reais, Community e Funnel (na `main`; no Mac, só a primeira etapa rodou com IA real)
-   - [ ] Fase 3: agente Memória, missões agendadas dentro do teto e avaliação por agente
+   - [ ] Fase 3: agente Memória e avaliação por agente (v0.50), missões agendadas dentro do teto (v0.51)
    - [ ] v0.45.0: Editor de vídeo no Mac (na `main`, dentro da v0.47.0; falta testar com uma gravação real)
    - [ ] Dados reais para Performance e Operações

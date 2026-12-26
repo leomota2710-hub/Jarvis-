@@ -5,7 +5,9 @@
 const HOST='calendar.google.com',MAX_BYTES=8e6,TIMEOUT=20000,DAY=86400000;
 // The parser runs in the main process. A small malicious/old recurring series
 // must not block Electron indefinitely, and no truncated result may look complete.
-const MAX_EVENTS=5000,MAX_ROWS=1000,MAX_RECURRENCE_STEPS=15000;
+// The days walked are cheap and the clock times are not, so each has its own limit; both
+// are far above a real calendar, because what is cut here is an appointment he loses.
+const MAX_EVENTS=50000,MAX_ROWS=1000,MAX_DAYS=400000,MAX_TIMES=20000;
 const DAYS=['SU','MO','TU','WE','TH','FR','SA'];
 function checkAddress(value){
  let u;try{u=new URL(String(value||'').trim());}catch{return null;}
@@ -76,11 +78,12 @@ function falls(r,day,start){
  if(r.freq==='MONTHLY')return ((d.getUTCFullYear()-s.getUTCFullYear())*12+month-s.getUTCMonth())%r.every===0&&(!!free||dom===s.getUTCDate());
  return (d.getUTCFullYear()-s.getUTCFullYear())%r.every===0&&(r.months.length>0||month===s.getUTCMonth())&&(!!free||dom===s.getUTCDate());
 }
-// Returns the events between two moments. `skipped` counts what could not be read.
-function parse(source,{from,to,self=''}){
+// Returns the events between two moments. `skipped` counts what could not be read and
+// may belong between them: an unreadable event of years ago is not a partial reading.
+function parse(source,{from,to,self='',near=Date.now()}){
  const lines=String(source).replace(/\r?\n[ \t]/g,'').split(/\r?\n/);
  if(!/^BEGIN:VCALENDAR/i.test(lines[0]||''))throw Object.assign(Error('format'),{code:'format'});
- const events=[];let e=null,depth=0,skipped=0,steps=0;
+ const events=[];let e=null,depth=0,skipped=0,days=0,times=0;
  for(const line of lines){
   if(/^BEGIN:VEVENT$/i.test(line)){if(events.length>=MAX_EVENTS){skipped++;continue;}e={ex:[],guests:[]};depth=0;continue;}
   if(!e)continue;
@@ -91,7 +94,7 @@ function parse(source,{from,to,self=''}){
   const p=property(line);if(!p)continue;
   if(p.name==='EXDATE')for(const value of p.value.split(','))e.ex.push(when({...p,value}));
   else if(p.name==='ATTENDEE')e.guests.push(p);
-  else if(p.name==='RDATE'||p.name==='EXRULE'||p.name==='RRULE'&&e.RRULE)e.unknown=true;
+  else if(p.name==='RDATE'||p.name==='EXRULE'||p.name==='RRULE'&&e.RRULE){e.unknown=true;if(p.name!=='EXRULE')e.RDATE=true;}
   else e[p.name]=p;
  }
  const moved=new Map();
@@ -100,17 +103,25 @@ function parse(source,{from,to,self=''}){
  const gone=x=>x.STATUS?.value==='CANCELLED'||!!self&&x.guests.some(g=>g.params.PARTSTAT==='DECLINED'&&g.value.toLowerCase()==='mailto:'+self);
  const put=(x,at,end,allDay,ownId)=>{
   if(gone(x)||at>=to||Math.max(end,at+1)<=from)return;
-  if(rows.length>=MAX_ROWS){skipped++;return;}
   rows.push({id:(x.UID?.value||'')+'|'+ownId,title:text(x.SUMMARY?.value||'')||'…',start:at,end,allDay,busy:x.TRANSP?.value!=='TRANSPARENT'});
  };
+ const day8=s=>{const m=/^(\d{4})(\d\d)(\d\d)/.exec(s||'');return m?Date.UTC(+m[1],+m[2]-1,+m[3]):NaN;};
+ // Certainly over before the window, whatever its zone or rule. In doubt, false.
+ const over=x=>{
+  if(x.RDATE)return false;
+  const until=x.RRULE?day8(/UNTIL=(\d{8})/i.exec(x.RRULE.value)?.[1]):day8(x.DTSTART?.value);
+  const length=x.DTEND?day8(x.DTEND.value)-day8(x.DTSTART?.value):x.DURATION?duration(x.DURATION.value):0;
+  return until+Math.max(0,length)+2*DAY<from;
+ };
  for(const x of events){
+  if(over(x))continue;
   const start=x.DTSTART&&when(x.DTSTART);if(!start){skipped++;continue;}
   const end=x.DTEND&&when(x.DTEND),recurrence=x['RECURRENCE-ID']&&when(x['RECURRENCE-ID']);
-  if((x.DTEND&&!end)||(x['RECURRENCE-ID']&&!recurrence)||x.ex.includes(null)||x.unknown){skipped++;continue;}
+  if((x.DTEND&&!end)||(x['RECURRENCE-ID']&&!recurrence)||x.ex.includes(null)){skipped++;continue;}
   const length=Math.max(0,end?(start.allDay?end.wall-start.wall:end.at-start.at):x.DURATION?duration(x.DURATION.value):start.allDay?DAY:0);
   // All-day dates are local calendar dates, not fixed 24-hour durations (DST).
   const endOf=(at,wall)=>start.allDay?instant(wall+length,''):at+length;
-  if(recurrence||!x.RRULE){put(x,start.at,endOf(start.at,start.wall),start.allDay,(recurrence||start).at);continue;}
+  if(recurrence||!x.RRULE){put(x,start.at,endOf(start.at,start.wall),start.allDay,(recurrence||start).at);if(x.unknown)skipped++;continue;}
   const r=rule(x.RRULE.value);if(!r||x.unknown){skipped++;continue;}
   const first=Math.floor(start.wall/DAY),clock=start.wall-first*DAY,until=r.until?when({value:r.until,params:x.DTSTART.params}):null;
   if(r.until&&!until){skipped++;continue;}
@@ -120,13 +131,19 @@ function parse(source,{from,to,self=''}){
   // and count skipped occurrences arithmetically, rather than revisiting decades.
   if(r.freq==='DAILY'&&!r.days.length&&!r.monthDays.length&&!r.months.length){n=Math.ceil((earliest-first)/r.every);begin=first+n*r.every;step=r.every;}
   for(let day=begin;day<=lastDay;day+=step){
-   if(++steps>MAX_RECURRENCE_STEPS){skipped++;break;}
+   if(++days>MAX_DAYS||times>=MAX_TIMES){skipped++;break;}
    if(day!==first&&!falls(r,day,first))continue;
    if(r.count&&++n>r.count)break;
+   times++;
    const wall=day*DAY+clock,at=instant(wall,start.allDay?'':start.zone);
    if(at>last)break;
    if(!out.has(at)&&!moved.has(x.UID?.value+'|'+at))put(x,at,endOf(at,wall),start.allDay,at);
   }
+ }
+ // Past the limit, what stays is what is closest to now.
+ if(rows.length>MAX_ROWS){
+  const far=e=>e.end<=near?1e15+near-e.end:Math.max(0,e.start-near);
+  skipped+=rows.length-MAX_ROWS;rows.sort((a,b)=>far(a)-far(b)).length=MAX_ROWS;
  }
  return {events:rows.sort((a,b)=>a.start-b.start),skipped};
 }

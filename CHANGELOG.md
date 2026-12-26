@@ -1,9 +1,19 @@
 # Histórico de versões
 
-## Em revisão — PR #31 (sem versão publicada)
+## v0.49.6 — 26/12/2026 (PR #31)
 
-- Briefing falado conciso: notícias por relevância, até três manchetes, sem extratos RSS; informações de agenda, Garmin, lembretes e e-mails relevantes preservadas.
-- Projetos/agentes apenas quando requerem atenção, sem repetir sugestões nem ler notas antigas e reflexão. Painel detalhado preservado; voz ao vivo recebe a mesma edição local. Sem novas chamadas pagas.
+- Briefing spoken relevance-first: até três manchetes relevantes sem extratos RSS, Garmin e agenda futura; e-mails e lembretes importantes.
+- Projetos/agentes apenas quando requerem atenção. Sem repetir metas, ler notas antigas ou acrescentar a reflexão à fala. Painel completo preservado; voz ao vivo recebe a mesma edição local.
+- Mantidas as correções de calendário/Sentinel da v0.49.5, as autorizações e o orçamento de API. 304/304 testes automatizados; aceitação no Mac pendente.
+
+## v0.49.5 — 26/12/2026 (revisão do Claude sobre a v0.49.4)
+
+- **Google Calendar:** os limites da v0.49.4 cortavam compromissos em calendários comuns. Com 150 aniversários anuais ou três séries longas antes
+  no arquivo, os treinos semanais sumiam em parte; com 5.000 eventos antigos, o compromisso de hoje podia sumir. Agora há um limite para os dias
+  percorridos e outro para os horários calculados, e, passado o limite de linhas, fica o que está mais perto de agora.
+- Um evento ilegível que já acabou não marca mais a leitura como parcial. A primeira data de um evento com datas extras volta a aparecer.
+- Uma leitura do Google que falhou por falta de rede é repetida em um minuto, e não em dez: leitura antiga não gera aviso.
+- O grupo "Dispensados" continua aberto quando a tela do Sentinel se atualiza. O teste do Sentinel no app real voltou a passar.
 
 ## v0.49.4 — 26/12/2026 (PR #30)
 
