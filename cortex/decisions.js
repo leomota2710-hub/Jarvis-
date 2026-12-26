@@ -92,12 +92,20 @@ function createDecisions({technical,redact,terms=()=>[],known=()=>[],sent=async(
  function views(cur,space){
   const live=new Set(cur.rows.map(r=>r.id)),held=new Set(cur.held),next=new Map(),answers=new Map(),add=(m,k,v)=>m.set(k,[...(m.get(k)||[]),v]);
   for(const r of cur.all)if(r.state!=='proposed'){if(r.replaces)add(next,r.replaces,r.id);for(const s of r.settles)add(answers,s,r.id);}
-  return cur.all.filter(r=>r.type==='decisions').map(r=>{
+  const rows=cur.all.filter(r=>r.type==='decisions').map(r=>{
    const f=read(r.text);
    const state=r.state==='proposed'?cur.settled.has(r.id)?'settled':'proposed':r.state==='withdrawn'?'withdrawn':held.has(r.id)?'conflict':live.has(r.id)?'current':'replaced';
    const row={id:r.id,space,area:r.area||(space==='technical'?'projects':areaOf(f.decision,r.title)),title:r.title,...f,recorded:r.date,author:r.author,origin:r.origin,ref:r.ref,state,replaces:r.replaces,replacedBy:next.get(r.id)||[],settles:r.settles,settledBy:answers.get(r.id)||[],against:r.against,confirm:r.confirm};
    row.private=privacyOf(row);row.sensitive=row.private.length>0;return row;
   });
+  // An approved edit inherits the sensitivity of the immutable proposal, even when
+  // the sensitive words and category no longer appear in the new text.
+  const byId=new Map(rows.map(r=>[r.id,r]));
+  for(const row of rows){const seen=new Set(),pending=[...row.settles],areas=new Set(row.private);
+   while(pending.length){const id=pending.pop();if(seen.has(id))continue;seen.add(id);const p=byId.get(id);if(p){p.private.forEach(a=>areas.add(a));pending.push(...p.settles);}}
+   row.private=SENSITIVE.filter(a=>areas.has(a));row.sensitive=row.private.length>0;
+  }
+  return rows;
  }
  // Every write waits for the one before it, its question included, so two answers never
  // settle one matter and every check below sees what the last one left.
@@ -183,7 +191,7 @@ function createDecisions({technical,redact,terms=()=>[],known=()=>[],sent=async(
    if(live.some(r=>r.state==='conflict'))return fail('held',{question:{id:p.id,space,decision:d.decision,against:live}});
    if(bulk){if(!plain(p,rows))return fail('alone');}
    else{const no=await agreed(space,vault,rows,{lang,kind:'approve',space,items:[d],replaces:choice==='new'?live:[],keeps:choice==='both'?live:[],always:p.confirm||live.some(r=>r.sensitive)});if(no)return no;}
-   const done=await put(space,vault,d,{...extra,...(choice==='new'&&live[0]?{replaces:live[0].id}:{})});
+   const done=await put(space,vault,d,{...extra,against:live.map(r=>r.id).slice(0,8),...(choice==='new'&&live[0]?{replaces:live[0].id}:{})});
    if(!done.ok)return done;
    if(choice==='new')for(const more of live.slice(1)){const r=await put(space,vault,more,{origin:'replaced by '+done.id,state:'withdrawn',replaces:more.id});if(!r.ok)return fail('partial',{id:done.id});}
    return finish(space,{...done,space,choice});
@@ -234,7 +242,7 @@ function createDecisions({technical,redact,terms=()=>[],known=()=>[],sent=async(
   for(const space of ['personal','technical']){
    const rows=await load(space,vault);if(!one(rows,id))continue;
    const seen=new Set(),todo=[id];
-   while(todo.length){const r=one(rows,todo.pop());if(!r||seen.has(r.id))continue;seen.add(r.id);todo.push(...(r.replaces?[r.replaces]:[]),...r.replacedBy,...r.settles,...r.settledBy);}
+   while(todo.length){const r=one(rows,todo.pop());if(!r||seen.has(r.id))continue;seen.add(r.id);todo.push(...(r.replaces?[r.replaces]:[]),...r.replacedBy,...r.settles,...r.settledBy,...r.against);}
    const chain=rows.filter(r=>seen.has(r.id)),depth=new Map();
    const deep=(r,open=new Set())=>{if(depth.has(r.id))return depth.get(r.id);if(open.has(r.id))return 0;open.add(r.id);const n=Math.max(0,...[r.replaces,...r.settles,...r.against].map(x=>one(chain,x)).filter(Boolean).map(x=>deep(x,open)+1));open.delete(r.id);depth.set(r.id,n);return n;};
    chain.forEach(r=>deep(r));
