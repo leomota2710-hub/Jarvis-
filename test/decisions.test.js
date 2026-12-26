@@ -216,3 +216,17 @@ test('the question of the Mac shows the words, what stops counting, and cancels 
  assert.deepEqual([o.defaultId,o.cancelId,o.buttons],[0,0,['Cancelar','Aprovar']]);assert.match(o.detail,/Guardar moedas[\s\S]*não informado[\s\S]*dinheiro[\s\S]*Deixa de valer: “Gastar moedas”/);
  assert.match(describe({kind:'record',space:'technical',items:[{decision:'x',private:[]}]},false).detail,/Claude and ChatGPT read/);assert.equal(describe({kind:'nope',items:[{}]},true),null);
 });
+
+test('a neutral edit inherits privacy even when the original area was training',async t=>{
+ const {d,personal}=make(t),R=require('../cortex/records');
+ fs.mkdirSync(path.join(personal,'Memory'));
+ const p=await R.write(path.join(personal,'Memory'),{type:'decisions',author:'jarvis',state:'proposed',origin:'old import',title:'Treino',text:'Decisão: correr por causa do sono\nMotivo: não informado',area:'training'},{redact:redactSecrets,space:'personal'});
+ const s=await d.settle({id:p.id,choice:'both',against:[],text:'Correr na trilha de papel'});assert.ok(s.ok);
+ const r=(await d.list({state:'current'})).rows.find(r=>r.id===s.id);assert.equal(r.sensitive,true);assert.deepEqual(r.private,['health']);
+ assert.deepEqual(await d.relevant({query:'trilha de papel',areas:['training']}),[]);
+});
+test('history includes both sides of a conflict when both continue to hold',async t=>{
+ const {d}=make(t),a=await d.say('Decisão: pintar portão grande amarelo'),b=await d.say('Decisão: nunca pintar portão grande amarelo');
+ const c=await d.settle({id:b.id,choice:'both',against:[a.id]});assert.ok(c.ok);
+ const h=await d.history(c.id);assert.deepEqual(new Set(h.rows.map(r=>r.id)),new Set([a.id,b.id,c.id]));
+});
