@@ -4,12 +4,31 @@ Só informações técnicas próprias para um repositório público. A entrega m
 
 ## Onde estamos (26/12/2026): comece por aqui
 
+**v0.49.3 — Sentinel (PR #29), na `main` com a autorização do fundador.** Para voltar, `backup/v0.49.2` (`241db5f`).
+
 **v0.49.2 — Briefing diário personalizado (PR #27), integração autorizada pelo fundador.** Base v0.49.1 (`6318be5`), preservada em `backup/v0.49.1-before-briefing-20261226`. Mantém a fundação do Cortex (v0.49.0, PR #26), a correção de voz (v0.49.1, PR #28) e o Electron 45 (PR #25). Para voltar à v0.48.1, a branch `backup/v0.48.1` (`6574154`) permanece disponível. O próximo release do Sentinel deve partir desta main e usar o próximo número livre.
 
 **v0.48.0 — Neural Constellation**, integração autorizada pelo fundador no PR #22, que inclui o PR #18.
 A `main` é a única linha de produção. A v0.47.0 foi preservada antes da integração na branch
 `backup/v0.47.0-before-neural-20261226`, commit `047d5d64fc792796d5d7ea860dc1a929f2539524`.
 A referência foi conferida e é idêntica à main anterior. Não contém memória nem configurações locais.
+
+### v0.49.3, Sentinel (Claude, na `main` pelo PR #29)
+
+Branch `claude/project-thread-8s0d5u`, a partir da `main` v0.49.2 (`241db5f`). Contrato e limites em `SENTINEL.md`.
+
+| Arquivo | O que faz |
+| --- | --- |
+| `sentinel/ical.js` | Lê o endereço secreto do Google Calendar: fusos, repetições, exceções |
+| `sentinel/rules.js` | Regras fixas que geram e ordenam os sinais |
+| `sentinel/engine.js`, `sentinel/store.js`, `sentinel/sources.js` | Leitura das fontes, avisos, respostas (só impressões digitais, 30 dias) |
+| `reminder-scheduler.js` | Aceita outros trabalhos no mesmo relógio |
+| `renderer/sentinel-view.js` | Lista provisória com estilos existentes. **ChatGPT: a tela definitiva substitui este arquivo** |
+| `renderer/app.js`, `renderer/dashboard-ui.js`, `renderer/index.html` | Settings, comando "o que precisa de mim" e eventos do Google no Calendário |
+
+O briefing não mudou de texto nem de ordem; a agenda dele passa a receber também os eventos do Google. O teto mensal e as autorizações não mudaram.
+Testes: 290 de 290, e `test/e2e/sentinel.js` no app real em Linux, com calendário, rede, chaveiro e avisos inventados. No Mac, o fundador
+confirmou, sem detalhes, que o compromisso do Google apareceu e que o aviso chegou. Os outros sinais não foram confirmados um a um. A v0.49.2 está em `backup/v0.49.2`. Pontos a revisar: repetições em `ical.js`, limites em `speak` (`engine.js`) e a ordem em `rules.js`.
 
 ### v0.49.2, briefing diário personalizado (ChatGPT, PR #27)
 
@@ -114,6 +133,7 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 | Visual do JARVIS, v0.48.0 | ChatGPT | Na `main` pelo PR #22. Testado pelo fundador no Mac e revisado pelo Claude |
 | v0.49.0, fundação do Cortex | Claude | Na `main` pelo PR #26. No Mac, o recado chegou ao repositório privado. Primeira revisão do ChatGPT atendida; falta ele conferir as correções |
 | v0.48.2, base do app | Claude | Na `main` pelo PR #25. O fundador testou no Mac: "agora sim está funcionando", sem detalhar item a item. Revisão do ChatGPT atendida |
+| Sentinel v0.49.3 | Claude | Na `main` pelo PR #29. No Mac do fundador, o compromisso do Google apareceu e o aviso chegou. Falta a revisão do ChatGPT e a tela definitiva |
 | Briefing diário v0.49.2 | ChatGPT | PR #27 autorizado; teste do Mac pendente |
 | Protótipo visual do Cortex e do Sentinel | ChatGPT | PR #24, rascunho, isolado em `design/cortex-sentinel/` |
 | Correções da v0.48.1 | Claude | Na `main` pelo PR #23. Falta o fundador abrir no Mac e o ChatGPT conferir |
