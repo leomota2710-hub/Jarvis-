@@ -66,7 +66,7 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 
 | Versão | Conteúdo | PR |
 | --- | --- | --- |
-| v0.49.1 | Voz da OpenAI quando a voz local não responde, dentro do teto | #PRNUM |
+| v0.49.1 | Voz da OpenAI quando a voz local não responde, dentro do teto | #28 |
 | v0.49.0 | Fundação do Cortex: porta única da memória, cofre técnico; voz que tenta de novo e diz o motivo | #26 |
 | v0.48.2 | Electron 45, transcrição, lançador que nunca perde o motor bom, motivo da voz do Mac no chat | #25 |
 | v0.48.1 | Correções da revisão da v0.48.0, sem mudar o visual | #23 |
