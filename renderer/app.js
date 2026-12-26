@@ -812,9 +812,10 @@ async function speak(text, force, turnOpts) {
       paidOff=!confirm('Use paid voice to read this text? Mini listed audio output: $'+p.audioOut+' per million audio tokens, plus text input. Actual total varies.'+(hearsOver()?' If you speak over it, that clip is transcribed by OpenAI; unit price not verified.':'')+' Cancel uses the Mac system voice.');
       if(paidOff)noteMacVoice('declined');
     }
-    // The local voice is free, so it does not ask. If it fails outside an approved
-    // session, the Mac system voice takes over instead of the paid one.
-    const key=paidOff||(freeVoice&&!inVoiceSession)?'':cloudKey;
+    // The local voice is free and goes first. If it does not answer, his usual voice
+    // reads inside the monthly ceiling or an approved session; with neither, the Mac
+    // voice takes over instead of a question.
+    const key=paidOff||(freeVoice&&!inVoiceSession&&room!=='ok')?'':cloudKey;
     let localVoice=localVoiceSettings();
     turn.paid=!!key;
     if(!cloudKey&&!freeVoice)noteMacVoice(await credentialsReady?'nokey':'keychain');
@@ -834,7 +835,7 @@ async function speak(text, force, turnOpts) {
       turn.now = (turn.now + ' ' + chunk).slice(-2000); turn.left--;
       const hold = key ? await allow({ use: true, usd: JarvisVoice.speechCost(chunk.length) }, over => !over || overApproved()) : null;
       if (hold && !await stillMine(turn)) { await settle(hold, 0); return; }
-      if (key && !hold) noteCeilingVoice();
+      if (key && !hold && !localVoice.enabled) noteCeilingVoice();
       if (hold || localVoice.enabled) {
         try {
           // Local voice first when enabled; OpenAI fallback carries
@@ -861,6 +862,7 @@ async function speak(text, force, turnOpts) {
             r = await read(second);
           }
           if (r.provider === 'openai') macVoiceOver();
+          if (r.provider === 'openai' && r.fallbackNote) noteLocalVoiceOff();
           if (r.provider === 'openai')
             recordVoiceUsage(r.usage, r.modelUsed, JarvisRealtime.costForUsage(r.modelUsed, r.usage));
           if (!await stillMine(turn)) return; // newer speak owns the voice now
@@ -2203,6 +2205,14 @@ function noteMacVoice(cause, detail) {
   macVoiceNoted.add(cause);
   const why = JarvisVoice.macVoiceReason(cause, detail, lastLang === 'pt');
   if (why) addMsg('assistant', why);
+}
+// Said once each time the app opens: the paid voice is reading in place of the free one.
+let localOffNoted = false;
+function noteLocalVoiceOff() {
+  if (localOffNoted || showcaseState.active) return;
+  localOffNoted = true;
+  addMsg('assistant', lastLang === 'pt' ? 'A voz local está ligada em Settings, mas o programa dela não respondeu. Uso a voz da OpenAI, que conta no seu teto mensal. Se não usa a voz local, desligue essa opção.'
+    : 'The local voice is switched on in Settings, but its program did not answer. I am using the OpenAI voice, which counts toward your monthly ceiling. If you do not use the local voice, switch that option off.');
 }
 function noteCeilingVoice() {
   voiceLog('ceiling');

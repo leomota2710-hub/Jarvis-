@@ -275,7 +275,7 @@
         fallbackNote = 'Local voice failed (' + String((err && err.message) || err) + '), so I used ' +
           (o.apiKey ? 'the OpenAI voice instead.' : 'the system voice instead.');
         if (!o.apiKey) {
-          const e = new Error(fallbackNote + ' No ChatGPT (OpenAI) key is saved for voice replies.');
+          const e = new Error(fallbackNote);
           e.code = 'local-voice-fallback'; e.fallbackNote = fallbackNote; throw e;
         }
       }
