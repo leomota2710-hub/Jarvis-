@@ -1,7 +1,8 @@
 # Histórico de versões
 
-## v0.48.2 — 26/12/2026 (em rascunho, fora da `main`)
+## v0.48.2 — 26/12/2026
 
+Na `main` pelo PR #25, com autorização do fundador, que testou no Mac.
 Base do app. Nenhuma tela muda e nenhuma nota ou memória é movida.
 
 - **Electron 39.8.10 para 45.8.2:** o 39 está sem correções de segurança desde maio de 2026; o 45 tem suporte até abril
