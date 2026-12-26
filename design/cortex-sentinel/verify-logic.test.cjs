@@ -16,11 +16,11 @@ function mock(){
    addEventListener(k,f){this.events[k]=f}
    click(){if(!this.disabled)this.events.click?.()}
    focus(){selection=this}
-   querySelector(sel){const m=/^\[data-(id|note)="([^"]+)"\]$/.exec(sel);return m?this.all().find(n=>n.dataset[m[1]]===m[2]):null}
+   querySelector(sel){const m=/^\[data-(id|note|topic|related)="([^"]*)"\]$/.exec(sel);return m?this.all().find(n=>n.dataset[m[1]]===m[2]):null}
    all(){return [this,...this.children.flatMap(n=>n.all?.()||[])]}
    get classList(){return{toggle:(k,on)=>{let a=this.className.split(/\s+/).filter(Boolean).filter(x=>x!==k);if(on)a.push(k);this.className=a.join(' ')}}}
  }
- for(const m of html.matchAll(/\bid="([^"]+)"/g))nodes.set('#'+m[1],new Node());
+ for(const m of html.matchAll(/\bid="([^"]*)"/g))nodes.set('#'+m[1],new Node());
  nodes.set('.subnav',new Node('nav'));
  const document={querySelector:s=>nodes.get(s)||null,createElement:t=>new Node(t),createElementNS:(_,t)=>new Node(t)};
  const ctx=vm.createContext({document,confirm:()=>confirmation,setTimeout:()=>0,clearTimeout(){},console});
@@ -53,14 +53,37 @@ test('Cortex graph, search and keyboard tabs select the exact record',()=>{
  point.click();
  assert.ok(d.node('#note-detail').all().some(n=>n.textContent==='Teste de acesso'));
  d.click('#tab-knowledge');
- d.node('#query').value='teste';d.node('#query').events.input();
+ d.node('#query').value='Teste de acesso';d.node('#query').events.input();
  assert.equal(d.node('#notes-list').children.length,1);
  d.node('#query').value='';d.node('#category').value='Arquitetura';d.node('#category').events.change();
- assert.equal(d.node('#notes-list').children.length,2);
+ assert.equal(d.node('#notes-list').children.length,6);
  d.node('.subnav').events.keydown({key:'ArrowRight',preventDefault(){}});
  assert.equal(d.node('#view-agents').hidden,false);
  d.node('.subnav').events.keydown({key:'ArrowRight',preventDefault(){}});
  assert.equal(d.node('#view-review').hidden,false);
+});
+test('Atlas has one point per example record, valid links, and filter/neighbor navigation',()=>{
+ const d=mock();d.click('#nav-cortex');
+ const points=()=>d.node('#graph').all().filter(n=>n.dataset.note);
+ assert.equal(points().length,26);
+ assert.equal(new Set(points().map(n=>n.dataset.note)).size,26);
+ assert.equal(d.node('#atlas-count').textContent,'26 registros · 52 conexões');
+ // The graph uses only exact note IDs with real example relation types.
+ assert.equal(vm.runInContext('edges.every(([a,b,t])=>a!==b&&noteFixtures.some(n=>n.id===a)&&noteFixtures.some(n=>n.id===b)&&(["explicit","category"].includes(t))&&(t!=="category"||noteFixtures.find(n=>n.id===a).category===noteFixtures.find(n=>n.id===b).category))',d.ctx),true);
+ assert.equal(vm.runInContext('new Set(edges.map(([a,b,t])=>[a,b].sort().join("|")+"|"+t)).size===edges.length',d.ctx),true);
+ d.node('#atlas-filters').all().find(n=>n.dataset.topic==='Testes').click();
+ assert.equal(points().length,5);
+ assert.ok(d.node('#note-detail').all().some(n=>n.textContent==='Teste de acesso'));
+ assert.ok(d.node('#atlas-count').textContent.startsWith('5 registros'));
+ // A cross-topic reference opens the exact record and restores the complete map.
+ const b=d.node('#note-detail').all().find(n=>n.dataset.related==='DEMO-02');assert.ok(b);b.click();
+ assert.ok(d.node('#note-detail').all().some(n=>n.textContent==='Política de isolamento'));
+ assert.equal(points().length,26);
+ d.node('#atlas-filters').all().find(n=>n.dataset.topic==='Aprendizado').click();
+ assert.equal(points().length,5);
+ d.click('#nav-sentinel');d.click('#reset');d.click('#nav-cortex');
+ assert.equal(points().length,26);
+ assert.ok(d.node('#note-detail').all().some(n=>n.textContent==='Arquitetura do Cortex'));
 });
 test('bulk approval leaves sensitive proposal pending, cancel preserves it, reset clears decisions',()=>{
  const d=mock();d.click('#nav-cortex');d.click('#tab-review');
