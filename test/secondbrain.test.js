@@ -377,7 +377,7 @@ assert.ok(/no third-party code, skills or template text is\s+installed or copied
 assert.ok(/previous local v0\.32 installation/.test(readme),
   'rollback must name the previous local v0.32 installation');
 const changelog = require('../renderer/changelog.js').CHANGELOG;
-assert.ok(/v0\.48\.1/.test(changelog[0].title));
+assert.ok(/v0\.48\.2/.test(changelog[0].title));
 assert.ok(/v0\.48\.0/.test(changelog[1].title));
 assert.ok(/v0\.47\.0/.test(changelog[2].title));
 assert.ok(/v0\.46\.0/.test(changelog[3].title));
