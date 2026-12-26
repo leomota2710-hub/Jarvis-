@@ -88,9 +88,7 @@ function createWindow() {
   mainWin = win;
   win.loadFile(path.join(__dirname, 'renderer', 'index.html')); miniMode = false; fullBounds = null;
   fullWasMaximized = false; fullWasFullScreen = false;
-  // A first load that never ends is tried once more, so no window stays blank.
-  const late = setTimeout(() => { if (!win.isDestroyed()) win.webContents.reload(); }, 20000);
-  win.webContents.once('did-finish-load', () => clearTimeout(late)); win.once('closed', () => clearTimeout(late));
+  require('./slow-start').watch(win, options => dialog.showMessageBox(options));
   win.webContents.on('did-start-loading', endQuiet);
   win.on('closed', () => { endQuiet(); systemVoice.stop(); wakeHost.stop(); if (mainWin === win) mainWin = null; });
 }
