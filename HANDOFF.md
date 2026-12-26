@@ -11,7 +11,7 @@ A `main` é a única linha de produção. A v0.47.0 foi preservada antes da inte
 `backup/v0.47.0-before-neural-20261226`, commit `047d5d64fc792796d5d7ea860dc1a929f2539524`.
 A referência foi conferida e é idêntica à main anterior. Não contém memória nem configurações locais.
 
-### v0.49.3, Sentinel (Claude, rascunho; não está na `main`)
+### v0.49.3, Sentinel (Claude, PR #29, rascunho; não está na `main`)
 
 Branch `claude/project-thread-8s0d5u`, a partir da `main` v0.49.2 (`241db5f`). Contrato e limites em `SENTINEL.md`.
 
@@ -131,7 +131,7 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 | Visual do JARVIS, v0.48.0 | ChatGPT | Na `main` pelo PR #22. Testado pelo fundador no Mac e revisado pelo Claude |
 | v0.49.0, fundação do Cortex | Claude | Na `main` pelo PR #26. No Mac, o recado chegou ao repositório privado. Primeira revisão do ChatGPT atendida; falta ele conferir as correções |
 | v0.48.2, base do app | Claude | Na `main` pelo PR #25. O fundador testou no Mac: "agora sim está funcionando", sem detalhar item a item. Revisão do ChatGPT atendida |
-| Sentinel v0.49.3 | Claude | Rascunho; falta o teste no Mac, a revisão do ChatGPT e a autorização do fundador |
+| Sentinel v0.49.3 | Claude | PR #29, rascunho; falta o teste no Mac, a revisão do ChatGPT e a autorização do fundador |
 | Briefing diário v0.49.2 | ChatGPT | PR #27 autorizado; teste do Mac pendente |
 | Protótipo visual do Cortex e do Sentinel | ChatGPT | PR #24, rascunho, isolado em `design/cortex-sentinel/` |
 | Correções da v0.48.1 | Claude | Na `main` pelo PR #23. Falta o fundador abrir no Mac e o ChatGPT conferir |
