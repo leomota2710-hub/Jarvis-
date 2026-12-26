@@ -19,9 +19,9 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
   await page(`(async()=>{
     window.RULE='Decided 2026-03-02\\nNo discounts on classes\\nReason: Regular students felt cheated.';window.sent=[];
     settings.keys={...settings.keys,anthropic:'sk-ant-invented-invented-invented'};settings.writeMemory=true;
-    cortexNotes=async()=>[{text:RULE}];
+    window.FIRM='Decided 2026-03-02\\nKeep no personal data of students online\\nReason: A small studio cannot protect it.';window.held=[{kind:'decision',id:'d1',revision:'r1',firm:false,text:RULE}];cortexNotes=async()=>held;
     JarvisBrain.claudeMessage=async({body})=>{sent.push(body);const once=body.system.includes('One exception, confirmed'),t=body.output_config.format
-      ?JSON.stringify({approved:true,feedback:'Good.',blocked:'none',asks:once?'':'No discounts on classes'}):once?'EXCEPTIONMARK script':'QUESTIONMARK you decided no discounts. Alternative: bring a friend.';
+      ?JSON.stringify({approved:true,feedback:'Good.',blocked:'none',asks:once?'none':'D1'}):once?'EXCEPTIONMARK script':'QUESTIONMARK you decided no discounts. Alternative: bring a friend.';
       return {data:{stop_reason:'end_turn',content:[{type:'text',text:t}]},usage:{inputTokens:10,outputTokens:10},costUsd:0.001};};
     await mnemonicCall('company-settings',{ceiling:50});
   })()`);
@@ -37,6 +37,12 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
   const m = (await page(list)).missions[0]; assert.ok(m.against);
   await page(`openQuestion={mission:${JSON.stringify(m)},at:Date.now()};answerQuestion('exception')`); await until(said + `.includes('EXCEPTIONMARK')`, 'the exception');
   const all = (await page(list)).missions; assert.equal(all.length, 2); assert.deepEqual([all[0].goal, all[0].exception.from, all[0].status], [m.goal, m.id, 'done']); console.log('ok: one exception, for that order');
-  await page(`runOrder({type:'order',to:'writer',label:'Writer',goal:'Write a script that offers 50% off the class',exception:${JSON.stringify(m.id)}},'en').then(r=>window.again=r)`); assert.match(await page('again.line'), /no longer holds/); console.log('ok: it does not hold twice');
+  await page(`runOrder({type:'order',to:'writer',label:'Writer',goal:'Write a script that offers 50% off the class',exception:${JSON.stringify(m.id)}},'en').then(r=>window.again=r)`); assert.match(await page('again.line'), /already used or no longer holds/); console.log('ok: it does not hold twice');
+  // A mission deleted from the history gives nothing back.
+  await page(`mnemonicCall('core-mission-remove',{id:${JSON.stringify(all[0].id)}}).then(()=>runOrder({type:'order',to:'writer',label:'Writer',goal:'x',exception:${JSON.stringify(m.id)}},'en')).then(r=>window.again=r)`); assert.match(await page('again.line'), /already used/); console.log('ok: nor after the mission is deleted');
+  // A decision that protects privacy: no button, and the words do not open one either.
+  await page(`held=[{kind:'decision',id:'d2',revision:'r2',firm:true,text:FIRM}];runOrder({type:'order',to:'builder',label:'Builder',goal:'Store the phone of each student online'},'en')`);
+  await until(`[...document.querySelectorAll('#messages .orderChoices')].at(-1)?.textContent==='Keep the decisionChange the decision'`, 'the two choices'); const n2 = await page('sent.length');
+  await page(`answerQuestion('exception')`); await wait(400); assert.equal(await page('sent.length'), n2); assert.match(await page(said), /admits no exception/); console.log('ok: a decision about privacy has no exception');
   assert.deepEqual(problems, []); console.log('EXCEPTION OK'); app.exit(0);
 })().catch(e => { console.error('EXCEPTION FAILED', e && e.stack || e, problems); app.exit(1); });

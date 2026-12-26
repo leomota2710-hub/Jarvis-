@@ -1,9 +1,9 @@
 'use strict';
-const crypto=require('node:crypto'),Core=require('./renderer/agent-core'),Brain=require('./renderer/brain'),Commander=require('./renderer/commander'),Company=require('./renderer/company'),Reference=require('./renderer/reference'),Line=require('./renderer/line'),Figures=require('./renderer/figures');
+const crypto=require('node:crypto'),Core=require('./renderer/agent-core'),Brain=require('./renderer/brain'),Commander=require('./renderer/commander'),Company=require('./renderer/company'),Reference=require('./renderer/reference'),Line=require('./renderer/line'),Figures=require('./renderer/figures'),Words=require('./renderer/decision-words');
 const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const MISSION_STATES=['running','done','question','partial','failed','cancelled'];
 function createAgentCore(db,cleanText,company){
- db.exec('CREATE TABLE IF NOT EXISTS core_agents(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_jobs(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_missions(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_lines(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_figures(id TEXT PRIMARY KEY,data TEXT NOT NULL)');
+ db.exec('CREATE TABLE IF NOT EXISTS core_agents(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_jobs(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_missions(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_lines(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_figures(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_exceptions(id TEXT PRIMARY KEY,data TEXT NOT NULL)');
  const read=(table)=>db.prepare('SELECT data FROM '+table+' ORDER BY rowid DESC').all().map(row=>JSON.parse(row.data));
  // His own agent wins over a built-in one with the same name.
  const agents=()=>{const own=read('core_agents'),names=new Set(own.map(a=>fold(a.name)));return [...Core.DEFAULTS.filter(a=>!names.has(fold(a.name))),...own];};
@@ -94,10 +94,14 @@ function createAgentCore(db,cleanText,company){
    // An exception to a decision of his: one order, the one that stopped to ask, exactly as it was.
    // It gives no money: the order still needs its own approval below. It touches no memory.
    let exception=null;
+   // Used up the moment the order exists, in a record of its own that nothing here erases: an order
+   // that fails, is stopped or is deleted gives nothing back.
    if(p?.exception!==undefined){
-    const from=!line&&typeof p.exception==='string'?missions().find(x=>x.id===p.exception):null;
-    if(!from||!from.finished||!from.against||from.line||p.goal!==undefined&&p.goal!==from.goal||missions().some(x=>x.exception?.from===from.id&&!['failed','cancelled','interrupted'].includes(x.status)))return fail('exception');
-    exception={from:from.id,decision:from.against,at:now()};
+    const from=!line&&typeof p.exception==='string'?missions().find(x=>x.id===p.exception):null,c=from?.conflict;
+    if(!from||!from.finished||!from.against||from.line||p.goal!==undefined&&p.goal!==from.goal)return fail('exception');
+    if(c?.exception!==true||typeof c.id!=='string'||!c.id||typeof c.revision!=='string'||!c.revision||Words.firmOf(from.against))return fail('no-exception');
+    if(read('core_exceptions').some(x=>x.id===from.id)||missions().some(x=>x.exception?.from===from.id))return fail('exception');
+    exception={from:from.id,id:c.id,revision:c.revision,decision:from.against,at:now()};
     p={...p,goal:from.goal,to:from.to,lang:from.lang,force:from.force===true,reference:from.reference,material:from.material};
    }
    const goal=Commander.cleanGoal(p?.goal);
@@ -118,7 +122,7 @@ function createAgentCore(db,cleanText,company){
    if(busy&&p.queue!==true)return fail('busy');
    if(missions().length>=100)return fail('limit');
    const m={id:crypto.randomUUID(),goal,to:p.to||'',lang:p.lang,model:p.model,budget:p.budget,status:busy?'queued':'running',step:busy?'':'plan',approach:'',force:p.force===true,over,objection:'',betterGoal:'',...(exception?{exception}:{}),...(reference?{reference}:{}),...(material?{material}:{}),...(step?{line:{id:line.id,step:step.step},inputs:step.inputs,previous:step.previous}:{}),teams:[],tasks:[],report:'',spent:0,held:0,inFlight:0,commandCost:0,error:'',created:now(),started:busy?'':now(),finished:'',...(busy?{}:{runToken:crypto.randomUUID()})};
-   atomic(()=>{put('core_missions',m);if(line){line.steps[line.at].missions.push(m.id);put('core_lines',line);}});return {ok:true,mission:m};
+   atomic(()=>{put('core_missions',m);if(exception)put('core_exceptions',{id:exception.from,decision:exception.id,revision:exception.revision,mission:m.id,at:exception.at});if(line){line.steps[line.at].missions.push(m.id);put('core_lines',line);}});return {ok:true,mission:m};
   }
   if(action==='core-agents')return {ok:true,agents:agents()};
   // A mission that waited its turn keeps the terms it was given.

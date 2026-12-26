@@ -22,7 +22,8 @@
     report: ['O relatório final não foi concluído. As entregas estão guardadas.', 'The final report was not completed. The deliverables are kept.'],
     truncated: ['A resposta passou do tamanho máximo.', 'The answer exceeded the maximum length.'], empty: ['O agente não entregou texto.', 'The agent delivered no text.'],
     blocked: ['A entrega foi retida: a conferência disse que não era segura de usar.', 'The deliverable was held back: the check said it was not safe to use.'], decision: ['Contraria uma decisão sua e espera a sua resposta.', 'It goes against a decision of yours and waits for your answer.'],
-    exception: ['Esta exceção não vale mais. Dê a ordem de novo.', 'This exception no longer holds. Give the order again.'],
+    exception: ['Esta exceção já foi usada ou não vale mais. Dê a ordem de novo.', 'This exception was already used or no longer holds. Give the order again.'],
+    'no-exception': ['Esta decisão não admite exceção. Mantenha ou mude a decisão.', 'This decision admits no exception. Keep it or change it.'],
     dependency: ['A entrega anterior ainda não existe ou não foi aprovada.', 'The earlier deliverable is missing or not accepted.'], room: ['Não sobrou espaço para as tarefas desta equipe.', 'There was no room left for this team’s tasks.'],
     reference: ['Falta o vídeo: mande o link, escolha o arquivo ou cole a transcrição.', 'The video is missing: send the link, choose the file or paste the transcript.'],
     interrupted: ['O app foi fechado durante a missão.', 'The app was closed during the mission.'], cancelled: ['Você parou a missão.', 'You stopped the mission.'],
@@ -32,6 +33,13 @@
     'active-jobs': ['Este agente ainda tem tarefas abertas.', 'This agent still has open tasks.'], 'referenced-or-running': ['Em andamento, ou usada por outra tarefa.', 'Running, or used by another task.']
   };
   const errorText = (code, lang) => (ERRORS[code] || ['Não foi possível concluir.', 'It could not be completed.'])[lang === 'pt' ? 0 : 1];
+
+  // Why the exception is not offered, in his words.
+  const noException = (m, lang) => {
+    const pt = lang === 'pt', why = m.conflict && m.conflict.why;
+    return why === 'firm' ? (pt ? 'Esta decisão protege a segurança, a privacidade ou a verdade e não admite exceção. Mantenha a decisão ou mude a decisão.' : 'This decision protects safety, privacy or the truth and admits no exception. Keep it or change it.')
+      : why === 'unclear' ? (pt ? 'Não sei ao certo qual decisão está em jogo, então não abro exceção. Dê a ordem de novo e diga qual é.' : 'I cannot tell for certain which decision is at stake, so I allow no exception. Give the order again and say which one.') : errorText('exception', lang);
+  };
 
   // Who is working right now, read from the saved mission.
   function live(missions) {
@@ -125,7 +133,7 @@
     function paintBand(now) {
       const m = now.mission; band.hidden = !m; if (!m) return;
       const who = now.person ? Company.label(now.person, data.agents, o.lang) : 'JARVIS';
-      const doing = { plan: l(' está dividindo o trabalho', ' is dividing the work'), team: l(' está planejando com a equipe', ' is planning with the team'), agent: l(' está trabalhando', ' is working'), review: l(' está conferindo a entrega', ' is checking the deliverable'), report: l(' está escrevendo o relatório', ' is writing the report') }[m.step] || '';
+      const doing = { plan: l(' está dividindo o trabalho', ' is dividing the work'), team: l(' está planejando com a equipe', ' is planning with the team'), agent: l(' está trabalhando', ' is working'), review: l(' está conferindo a entrega', ' is checking the deliverable'), report: l(' está escrevendo o relatório', ' is writing the report'), check: l(' está conferindo o relatório', ' is checking the report') }[m.step] || '';
       const text = e('div', 'hqBandText'); text.append(e('strong', '', who + doing), e('p', '', m.goal));
       const steps = e('div', 'hqDots'); steps.setAttribute('aria-label', m.tasks.filter(t => t.finished).length + '/' + m.tasks.length);
       for (const t of m.tasks) { const d = e('i', t.status); d.title = t.agent.name; steps.append(d); }
@@ -318,7 +326,7 @@
           if (!m.against) bar.append(button(l('Fazer do meu jeito', 'Do it my way'), () => use(m.goal)));
           else {
             d.append(e('p', 'hqWarn', l('Espera por você: o pedido contraria uma decisão sua. Sem a sua resposta, nada contrário é preparado.', 'It waits for you: the order goes against a decision of yours. Without your answer, nothing contrary is prepared.')));
-            bar.append(button(l('Exceção só para esta ordem', 'Exception for this order only'), () => use(m.goal, true)));
+            if (m.conflict && m.conflict.exception) bar.append(button(l('Exceção só para esta ordem', 'Exception for this order only'), () => use(m.goal, true))); else d.append(e('p', 'hqNote', noException(m, o.lang)));
             if (o.replaceDecision) bar.append(button(l('Mudar a decisão', 'Change the decision'), () => o.replaceDecision(m)));
           }
           d.append(bar);
@@ -676,7 +684,7 @@
     void load();
     return { refresh: () => { if (root.isConnected) void load(); }, openLine: id => { if (!root.isConnected) return false; const x = data.lines.find(y => y.id === id); if (x) lineSeen(x); stamp = ''; void load().then(() => showLine(id)); return true; }, note: text => { if (!root.isConnected) return false; say(text); stamp = ''; void load(); return true; } };
   }
-  const api = { mount, errorText, live };
+  const api = { mount, errorText, noException, live };
   if (node) module.exports = api;
   global.JarvisHQ = api;
 })(typeof window !== 'undefined' ? window : globalThis);

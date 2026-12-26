@@ -4778,7 +4778,7 @@ async function launchMission(mission,card){
   working=name;renderRailAgents();
  };
  try{
-  const list=await mnemonicCall('core-list'),decided=(await cortexNotes('mission','',null,mission.id)).map(n=>n.text).join('\n\n');
+  const list=await mnemonicCall('core-list'),decided=await cortexNotes('mission','',null,mission.id);
   const m=await JarvisCommander.run({mission,agents:list.ok?list.agents:companyAgents,card,decided,signal:abort.signal,
    // The last delivery of the same agent or team, so "make it shorter" works.
    previous:list.ok?JarvisCommander.latestWork(list.missions.filter(x=>x.id!==mission.id),mission.to,Date.now()):'',
@@ -4849,7 +4849,7 @@ function askChoice(m){
  if(!m.against)add(pt?'Fazer do meu jeito':'Do it my way','mine');
  else{
   add(pt?'Manter a decisão':'Keep the decision','keep',!m.betterGoal);
-  add(pt?'Exceção só para esta ordem':'Exception for this order only','exception');
+  if(m.conflict?.exception)add(pt?'Exceção só para esta ordem':'Exception for this order only','exception');
   add(pt?'Mudar a decisão':'Change the decision','replace');
  }
  $('#messages').append(bar);
@@ -4865,7 +4865,7 @@ function tellMission(m){
   askChoice(m);$('#messages').scrollTop=$('#messages').scrollHeight;
   remember('assistant',who+': '+m.objection);return;
  }
- const text=m.report||m.tasks.filter(t=>t.result&&!t.blocked).at(-1)?.result||'',short=text.length>3500?text.slice(0,3500).replace(/\s+\S*$/,'')+'…':text;
+ const last=m.report?null:m.tasks.filter(t=>t.result&&!t.blocked).at(-1),text=m.report||(last?JarvisCommander.unchecked(m).includes(last)?JarvisCommander.uncheckedText(last,m.lang):last.result:''),short=text.length>3500?text.slice(0,3500).replace(/\s+\S*$/,'')+'…':text;
  const head='**'+who+'** · '+(m.status==='done'?(pt?'pronto':'done'):m.status==='partial'?(pt?'pronto, com ressalvas':'done, with reservations'):(pt?'não consegui concluir':'could not finish'))+' · '+cost;
  const why=m.error?JarvisHQ.errorText(m.error,m.lang)+(m.errorDetail?' ('+m.errorDetail+')':''):'';
  hqView?.note(who+(m.report?(pt?': entrega pronta, no chat e em Entregas.':': delivered, in the chat and under Deliveries.'):(pt?': não consegui concluir.':': could not finish.')));
@@ -4875,8 +4875,10 @@ function tellMission(m){
  if(m.against&&!m.line)askChoice(m);
  $('#messages').children[before]?.scrollIntoView({block:'start'}); // a long delivery is read from its first line
  // Health and money stay out of the chat history, which goes to whichever brain he chats with.
+ // Nor does work that nobody could check: he reads it on the screen, and no model does.
+ const loose=JarvisCommander.unchecked(m).length>0,safe=loose?(JarvisCommander.checkedReport(m).slice(0,3500)+'\n\n'+(pt?'(há uma entrega não conferida, mostrada só na tela)':'(one deliverable was not checked and is shown on screen only)')).trim():short;
  const guarded=['performance','business'].some(id=>m.to==='team:'+id||m.teams.some(t=>t.id===id)||m.tasks.some(t=>JarvisCompany.teamOf(t.agent)?.id===id));
- remember('assistant',who+(pt?' entregou: ':' delivered: ')+(guarded?(pt?'(entrega guardada na área dos agentes)':'(deliverable kept in the agents area)'):short||why));
+ remember('assistant',who+(pt?' entregou: ':' delivered: ')+(guarded?(pt?'(entrega guardada na área dos agentes)':'(deliverable kept in the agents area)'):safe||why));
 }
 function remember(role,content){history.push({role,content:JarvisBrain.redactSecrets(content)});history=history.slice(-60);store.set('history',history);}
 // The permanent change goes through the record of decisions, with his own words and its own confirmation.
@@ -4889,7 +4891,9 @@ async function answerQuestion(answer){
  const m=q.mission,order={type:'order',to:m.to,label:orderedTo(m,m.lang),goal:answer==='better'&&m.betterGoal?m.betterGoal:m.goal,force:true,...(answer==='exception'?{exception:m.id}:{})};
  const say=line=>{addMsg('assistant',line);remember('assistant',line);},pt=m.lang==='pt';
  // A decision is only gone against after he says so in words, or on the button that says it.
- if(m.against&&answer==='unclear'){openQuestion=q;return say(pt?'Isso contraria uma decisão sua, então preciso ouvir com todas as letras: "manter a decisão", "abrir uma exceção" ou "mudar a decisão"?':'That goes against a decision of yours, so I need it in plain words: "keep the decision", "allow an exception" or "change the decision"?');}
+ const open=m.conflict?.exception===true;
+ if(m.against&&answer==='exception'&&!open){openQuestion=q;return say(JarvisHQ.noException(m,m.lang));}
+ if(m.against&&answer==='unclear'){openQuestion=q;return say(pt?'Isso contraria uma decisão sua, então preciso ouvir com todas as letras: "manter a decisão"'+(open?', "abrir uma exceção"':'')+' ou "mudar a decisão"?':'That goes against a decision of yours, so I need it in plain words: "keep the decision"'+(open?', "allow an exception"':'')+' or "change the decision"?');}
  if(answer==='keep')return say(pt?'Decisão mantida. Nada contrário a ela foi preparado.':'Decision kept. Nothing contrary to it was prepared.');
  if(answer==='replace')return replaceDecision(m);
  const said=await runOrder(order,m.lang,{model:m.model,budget:m.budget});

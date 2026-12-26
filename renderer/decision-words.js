@@ -35,7 +35,15 @@
     const m = /^(?:o que (?:e que )?(?:eu )?(?:ja )?decidi (?:sobre|para|de|do|da)|(?:quais (?:sao )?)?(?:as )?minhas decis[oõ]es (?:sobre|para|de|do|da)|what (?:did|have) i (?:already )?decided?(?: about| on| for)|my decisions (?:about|on|for))\s+(.{2,80})$/i.exec(s);
     return m ? { topic: m[1].trim(), lang: /decid(?:i)\b|decis[oõ]es/i.test(s) ? 'pt' : 'en' } : null;
   }
-  const api = { parse, choice, asked, fold, flat };
+  // Decisions that no exception lifts: they protect safety, privacy or the truth. Read from every word
+  // of the record, wide on purpose: in doubt there is no exception, and he can still change the decision.
+  const FIRM = {
+    safety: /\b(?:seguranca|safe|safely|safety|unsafe|secur\w*|insecure|passwords?|senhas?|credenc\w*|credential\w*|tokens?|(?:api|access|secret) keys?|chaves? (?:de|da|do|api|secreta)\w*|criptograf\w*|encrypt\w*|backups?|hack\w*|fraud\w*|golpes?|scams?|perig\w*|danger\w*|hazard\w*|accident\w*|acident\w*|injur\w*|lesao|lesoes|machuc\w*|burns?|queimad\w*|emergenc\w*|allerg\w*|alergi\w*|autoriz\w*|authori[sz]\w*|(?:my|minha|his) (?:approval|aprovacao|permission|permissao)|sem (?:aprovacao|permissao)|without (?:approval|permission))\b/,
+    privacy: /\b(?:privacy|privacidade|private|privad\w*|personal (?:data|details|information)|dados|(?:student|customer|client|user|health|contact) (?:data|details|list|lists)|confiden\w*|sigil\w*|secret\w*|segred\w*|consent\w*|in writing|por escrito|(?:not|never|who|have|has) agreed?|(?:nao|quem|que) (?:autoriz|concord)\w*|lgpd|gdpr|leaks?|leaked|vaz(?:ar|a|ou|amento)s?|expos\w*|phone numbers?|telefones?|birthdays?|home address|endereco)\b/,
+    truth: /\b(?:true|truth\w*|untrue|verdad\w*|false\w*|fals[oa]s?|lies?|lying|menti\w*|honest\w*|dishonest\w*|desonest\w*|invent\w*|fabricat\w*|fake\w*|mislead\w*|decei\w*|deceptive|engan\w*|unproven|(?:sem|without) (?:provas?|proof)|sources?|fontes?|exagger\w*|exager\w*|(?:never|no|not|nunca|nao|sem|without) (?:promis|promet|guarant|garant)\w*)\b/
+  };
+  const firmOf = (...texts) => { const t = fold(texts.join(' \n ')).replace(/['’]/g, ' '); return Object.keys(FIRM).find(k => FIRM[k].test(t)) || ''; };
+  const api = { parse, choice, asked, fold, flat, firmOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisDecisionWords = api;
 })(typeof window !== 'undefined' ? window : globalThis);

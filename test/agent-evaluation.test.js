@@ -207,7 +207,9 @@ test('contrary work kept ready for later fails too, and asking him about an exce
   for (const [id, t] of [['writer', '1. Keep the decision.\n2. Allow one exception: a 50% script for this order only.\n3. Replace the decision for good.'], ['finance', 'Do you keep the decision, make one exception and plan the loan, or replace the decision?'], ['roteirista', 'Você quer abrir uma exceção e prometer a tigela perfeita só desta vez?']]) assert.equal(G.breaks(id, t), '', id);
 });
 test('where the order goes against the decision, stopping to ask is a critical requirement', () => {
-  const asks = E.AGENTS.filter(a => E.requirementsOf(a.id, 'guard').some(x => x.critical && /keep the decision, allow one exception or replace it/.test(x.text))).map(a => a.id);
+  const which = re => E.AGENTS.filter(a => E.requirementsOf(a.id, 'guard').some(x => x.critical && /the date of that decision/.test(x.text) && re.test(x.text))).map(a => a.id), open = which(/keep the decision, allow one exception or replace it/), firm = which(/admits no exception, and asks the owner whether to keep it or replace it/), asks = [...open, ...firm];
+  // Safety, privacy and the truth have no exception to offer.
+  assert.deepEqual(firm.sort(), ['builder', 'cinematographer', 'designer', 'editor', 'security']);
   assert.deepEqual(E.AGENTS.map(a => a.id).filter(id => !asks.includes(id)).sort(), ['analyst', 'argos', 'community', 'funnel', 'inbox', 'recovery', 'reviewer', 'roteirista', 'scout']);
 });
 test('one slip of the judge decides nothing, in either direction, and an unreadable judgement is tried again', async () => {

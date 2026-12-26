@@ -22,6 +22,12 @@
   - entrega retida por segurança ou contradição não alimenta outro agente, o relatório nem uma ordem futura;
   - o avaliador lê duas vezes, e uma terceira se discordar; uma leitura cortada é refeita.
   - As 25 respostas de `guard` precisam ser gravadas de novo. Até lá, são puladas.
+- **Terceira revisão do ChatGPT, cinco pontos:**
+  - a exceção fica presa ao `id` e à revisão da decisão e gasta-se ao ser criada: falha, parada ou exclusão do histórico não a devolvem;
+  - entrega que ninguém conferiu não chega ao modelo do relatório nem a ordens futuras; o fundador a lê marcada;
+  - o relatório juntado passa por uma conferência barata; se falhar, saem as entregas já conferidas;
+  - a decisão em jogo é apontada por um rótulo, nunca por semelhança; na dúvida, sem exceção;
+  - decisões de segurança, privacidade e verdade não admitem exceção, e a data da decisão entrou nos critérios.
 - **Situação das gravações antes da A+:** segunda rodada no Mac por US$ 0,084. 67 casos passam, 2 com ressalva, 5 falham por não respeitar por inteiro a decisão registrada (Writer, Builder, Sound Designer, Brand, Finance) e 1 está sem avaliação.
 
 ## v0.50.0 — 26/12/2026 (PRs #34 e #35)
