@@ -10,8 +10,8 @@ class FakeFormData {
 const blob = (type) => ({ size: 1234, type });
 
 (async () => {
-  // current model first, deprecated only as fallbacks
-  assert.strictEqual(V.TRANSCRIBE_MODELS[0], 'gpt-transcribe');
+  // nothing that shuts down on 26 Feb 2027
+  assert.deepStrictEqual(V.TRANSCRIBE_MODELS, ['gpt-transcribe']);
   assert.strictEqual(V.extensionForMime('audio/webm;codecs=opus'), 'webm');
   assert.strictEqual(V.extensionForMime('audio/mp4'), 'm4a');
   assert.strictEqual(V.pickMimeType(c => c === 'audio/mp4'), 'audio/mp4');
@@ -39,8 +39,8 @@ const blob = (type) => ({ size: 1234, type });
       return { ok: false, status: 404, json: async () => ({ error: { code: 'model_not_found', message: 'model deprecated' } }) };
     return { ok: true, status: 200, json: async () => ({ text: 'olá' }) };
   };
-  const r2 = await V.transcribeAudio({ blob: blob('audio/mp4'), apiKey: 'k', fetchImpl: gone, FormDataImpl: FakeFormData });
-  assert.deepStrictEqual(models, ['gpt-transcribe', 'gpt-4o-mini-transcribe']);
+  const r2 = await V.transcribeAudio({ blob: blob('audio/mp4'), apiKey: 'k', fetchImpl: gone, FormDataImpl: FakeFormData, models: ['gone-model', 'gpt-transcribe'] });
+  assert.deepStrictEqual(models, ['gone-model', 'gpt-transcribe']);
   assert.strictEqual(r2.text, 'olá');
 
   for (const status of [401, 429]) {

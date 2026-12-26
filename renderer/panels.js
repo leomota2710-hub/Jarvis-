@@ -7,7 +7,7 @@
       detail: 'Brains (Muse, Claude, ChatGPT), voice, shared memory bridge, agent roster — shipped through v0.16.' },
     { id: 'clean-front-end', status: 'current',
       title: 'Personal briefing',
-      detail: 'v0.48.1: JARVIS as a constellation, a humanoid mode, and scenes for runs, goals and agents, joined with the video line of v0.47.0. Verify it on the Mac.' },
+      detail: 'v0.48.2: a new engine under the same JARVIS, so it keeps getting security fixes, and a transcriber that does not shut down in February. Verify it on the Mac.' },
     { id: 'packaged-app', status: 'next',
       title: 'Packaged app + auto-open',
       detail: 'A proper Mac app that opens itself when the Mac starts — no Terminal, keys stored safely.' },
@@ -25,7 +25,7 @@
       detail: 'Cinematic mode polished for recording Jarvis for the channel.' }
   ];
   const JARVIS_NEXT_STEPS = [
-    { who: 'Owner', text: 'Test v0.48.1 on the MacBook: watch JARVIS while you talk; ask for your last run, your goals and your agents; choose the humanoid file in Settings and say humanoid mode.' },
+    { who: 'Owner', text: 'Test v0.48.2 on the MacBook: allow the keychain and the microphone if macOS asks again; check your memories and keys; talk, call Jarvis by name, play Spotify and set a reminder for one minute from now.' },
     { who: 'Owner', text: 'Test v0.47.0 on the MacBook: let one video run to the end, review it once, then open Figures.' },
     { who: 'Owner', text: 'Approve the GitHub push when the test looks right.' },
     { who: 'Muse', text: 'Keep the vault briefing (Memory/briefing.md) fresh daily so panels show real data.' },

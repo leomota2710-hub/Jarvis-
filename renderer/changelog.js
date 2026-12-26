@@ -7,6 +7,7 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-26', title: 'v0.48.2 Base: Electron 45, supported until April 2027, in place of one without security updates; the voice transcriber no longer falls back on models that shut down in February; the engine is checked before it opens.' },
     { date: '2026-12-26', title: 'v0.48.1 Fixes from the review of the new look: answers show on a scene again when the voice is off, the shortcuts on the right stay inside their card, and the constellation costs the processor less with the same picture.' },
     { date: '2026-12-26', title: 'v0.48.0 Neural Constellation: a 3D body of light that contracts with speech and thinking, a unified visual theme, a humanoid mode from a picture you choose, runs drawn in 3D from the watch, goals as mountains and agents as a constellation.' },
     { date: '2026-12-26', title: 'v0.47.0 The video line: reference, script, edit plan and publishing package, each by its own agent, with one review by you at the end; the real figures of the agents, counted from what is saved; Community, who reads the figures and comments you paste, and Funnel, who drafts offers and pages. Nobody posts, sends or sells.' },

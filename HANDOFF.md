@@ -4,13 +4,38 @@ Só informações técnicas próprias para um repositório público. A entrega m
 
 ## Onde estamos (26/12/2026): comece por aqui
 
-**`main` é a v0.48.1**, com as correções da revisão (PR #23) sobre a v0.48.0. Para desfazer só as correções, volte ao
-commit `93642d8`.
+**`main` é a v0.48.2**, a base do app com o Electron 45 (PR #25). Para voltar à v0.48.1, use a branch `backup/v0.48.1`
+(commit `6574154`).
 
 **v0.48.0 — Neural Constellation**, integração autorizada pelo fundador no PR #22, que inclui o PR #18.
 A `main` é a única linha de produção. A v0.47.0 foi preservada antes da integração na branch
 `backup/v0.47.0-before-neural-20261226`, commit `047d5d64fc792796d5d7ea860dc1a929f2539524`.
 A referência foi conferida e é idêntica à main anterior. Não contém memória nem configurações locais.
+
+### v0.48.2, base do app (Claude, na `main` pelo PR #25)
+
+Branch `claude/project-thread-8s0d5u`, a partir da `main` v0.48.1. A v0.48.1 está guardada em `backup/v0.48.1`. Nenhuma tela, nota
+ou regra de autorização muda.
+
+| Arquivo | O que muda |
+| --- | --- |
+| `package.json`, `package-lock.json` | Electron 45.8.2 |
+| `main.js` | `clipboard.readText()` com `await` |
+| `scripts/start.js` | Baixa e confere o motor ao lado do atual; só troca quando está inteiro, e volta atrás se a troca falhar |
+| `slow-start.js` | Se a janela demora 20 s para abrir, avisa e oferece tentar de novo. Nunca recarrega sozinho |
+| `renderer/voice.js`, `renderer/realtime.js` | Só `gpt-transcribe` |
+| `test/e2e/engine.js`, `.github/workflows/engine-mac.yml` | Troca de motor testada no app real, num Mac Intel |
+
+**Chaveiro do macOS:** para o sistema, o motor novo é outro programa. Na primeira abertura ele pede uma vez a senha do Mac para usar a
+chave que protege as credenciais: digitar a senha e escolher "Sempre Permitir". O app faz essa pergunta antes de criar a janela.
+
+**Provado num Mac Intel do GitHub (macOS 15), com dados inventados:** o que o Electron 39 gravou (chaves, memória, armazenamento da
+janela) é lido pelo 45 depois da pergunta, e a segunda abertura não pergunta nada. A volta ao 39 também lê tudo,
+e pede a senha mais uma vez. Lá o aviso do Electron falha, porque o app não é assinado;
+o `mac-notify.js` passa então para o aviso por `osascript`. Aquela máquina não tem placa gráfica: o visual precisa ser visto no Mac do fundador.
+
+**O que conferir na revisão:** o lançador e a lista de mudanças do Electron 40 a 45. `safeStorage` síncrono ainda funciona no 45, mas sai no 46:
+a próxima troca de versão precisa migrar `credentials.js` e `memory-sealed.js` para a forma assíncrona.
 
 ### Design integrado — PR #22 (inclui PR #18)
 
@@ -20,6 +45,7 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 
 | Versão | Conteúdo | PR |
 | --- | --- | --- |
+| v0.48.2 | Electron 45, transcrição, lançador que nunca perde o motor bom, motivo da voz do Mac no chat | #25 |
 | v0.48.1 | Correções da revisão da v0.48.0, sem mudar o visual | #23 |
 | v0.48.0 | Neural Constellation, humanoide local, cenas e tema unificado | #22 (inclui #18) |
 | v0.47.0 | Linha de vídeos com uma aprovação só no fim, números reais, Community e Funnel | #21 (inclui #19 e #20) |
@@ -55,8 +81,10 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
 | Visual do JARVIS, v0.48.0 | ChatGPT | Na `main` pelo PR #22. Testado pelo fundador no Mac e revisado pelo Claude |
+| v0.48.2, base do app | Claude | Na `main` pelo PR #25. O fundador testou no Mac: "agora sim está funcionando", sem detalhar item a item. Revisão do ChatGPT atendida |
+| Protótipo visual do Cortex e do Sentinel | ChatGPT | PR #24, rascunho, isolado em `design/cortex-sentinel/` |
 | Correções da v0.48.1 | Claude | Na `main` pelo PR #23. Falta o fundador abrir no Mac e o ChatGPT conferir |
-| Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` atual e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
+| Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. O ChatGPT assumiu a atualização. Os achados 1 e 2 já estão corrigidos na `main` |
 | Fase 3: agente Memória, missões agendadas e avaliação por agente | Claude | Não começou; espera o teste da v0.47.0 |
 | Revisão da v0.43.0 e da v0.45.0 à v0.47.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
 

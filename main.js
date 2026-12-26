@@ -88,6 +88,7 @@ function createWindow() {
   mainWin = win;
   win.loadFile(path.join(__dirname, 'renderer', 'index.html')); miniMode = false; fullBounds = null;
   fullWasMaximized = false; fullWasFullScreen = false;
+  require('./slow-start').watch(win, options => dialog.showMessageBox(options));
   win.webContents.on('did-start-loading', endQuiet);
   win.on('closed', () => { endQuiet(); systemVoice.stop(); wakeHost.stop(); if (mainWin === win) mainWin = null; });
 }
@@ -267,7 +268,16 @@ ipcMain.handle('rail:news', async (e) => {
     error: items.length ? null : 'No headlines returned' };
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  // After an engine update macOS asks once for the keychain password, and the app
+  // stands still until it is answered. Asked here, before the window exists: a
+  // window caught half way through loading would stay blank.
+  if (process.platform === 'darwin') {
+    const asked = Date.now();
+    try { safeStorage.isEncryptionAvailable(); } catch {}
+    // Chromium restarts one of its services after standing still; let it finish.
+    if (Date.now() - asked > 2000) await new Promise(r => setTimeout(r, 2000));
+  }
   configureMediaPermissions(); createWindow();
   reminderClock.check();
   powerMonitor.on('resume', () => reminderClock.check());
@@ -785,7 +795,7 @@ ipcMain.handle('eyes:openScreenSettings', async (e) => {
 // Clipboard read ONLY behind the renderer's confirm card.
 ipcMain.handle('eyes:clipboard', async (e) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
-  const text = String(clipboard.readText() || '');
+  const text = String(await clipboard.readText() || '');
   return { ok: true, text: text.slice(0, 20000), truncated: text.length > 20000,
     chars: text.length };
 });

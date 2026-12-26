@@ -84,8 +84,7 @@
     if (o.noiseReduction !== null)
       input.noise_reduction = { type: o.noiseReduction === 'near_field' ? 'near_field' : 'far_field' }; // laptop mic
     if (o.transcriptionModel !== null)
-      input.transcription = { model: ['gpt-transcribe', 'gpt-4o-mini-transcribe', 'gpt-4o-transcribe', 'whisper-1']
-        .includes(o.transcriptionModel) ? o.transcriptionModel : DEFAULT_TRANSCRIPTION_MODEL };
+      input.transcription = { model: DEFAULT_TRANSCRIPTION_MODEL };
     const session = {
       type: 'realtime',
       model: MODELS.includes(o.model) ? o.model : MODELS[0],

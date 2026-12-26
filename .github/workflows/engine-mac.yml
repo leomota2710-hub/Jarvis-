@@ -1,0 +1,66 @@
+name: Engine update on an Intel Mac
+on:
+  pull_request:
+    paths: ['package-lock.json', 'scripts/start.js', 'test/e2e/engine.js', '.github/workflows/engine-mac.yml']
+permissions:
+  contents: read
+env:
+  APP: Electron.app/Contents/MacOS/Electron
+  OLD: 39.8.10
+jobs:
+  update:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      # An older Node on purpose: the launcher must still get the engine by itself.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci --ignore-scripts
+      - name: The launcher fetches the engine and opens the app
+        run: |
+          node scripts/start.js & pid=$!
+          for i in $(seq 60); do sleep 5; pgrep -f "dist/$APP" >/dev/null && break; done
+          sleep 15; pgrep -f "dist/$APP" >/dev/null || { echo "JARVIS did not stay open"; exit 1; }
+          pkill -f "dist/$APP"; wait $pid || true
+          cat node_modules/electron/dist/version
+          codesign -dv node_modules/electron/dist/Electron.app 2>&1 | head -5 || true
+      - name: The previous engine, to save data the old way
+        run: |
+          mkdir -p "$RUNNER_TEMP/old" "$RUNNER_TEMP/shots" && cd "$RUNNER_TEMP/old"
+          curl -fsSL -o e.zip "https://github.com/electron/electron/releases/download/v$OLD/electron-v$OLD-darwin-x64.zip" && ditto -x -k e.zip .
+      # The key that encrypts the saved keys lives in the macOS keychain. A new
+      # engine is another program there, so macOS asks once for the password.
+      - name: A keychain of its own
+        run: |
+          security create-keychain -p test test.keychain && security default-keychain -s test.keychain
+          security unlock-keychain -p test test.keychain && security set-keychain-settings test.keychain
+      - name: Saved by the old engine
+        timeout-minutes: 3
+        run: '"$RUNNER_TEMP/old/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" write "$RUNNER_TEMP/shots/1-old.png"'
+      - name: Read by the new engine, answering Always Allow
+        timeout-minutes: 4
+        run: |
+          "node_modules/electron/dist/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" read "$RUNNER_TEMP/shots/2-new.png" & pid=$!
+          sleep 20; screencapture -x "$RUNNER_TEMP/shots/2-question.png" || true
+          osascript -e 'tell application "System Events" to tell process "SecurityAgent"' -e 'set value of text field 1 of window 1 to "test"' -e 'click button "Always Allow" of window 1' -e 'end tell'
+          wait $pid
+      - name: The new engine again, with no question
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        run: '"node_modules/electron/dist/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" read "$RUNNER_TEMP/shots/3-new.png"'
+      - name: Read by the old engine again, as in a rollback
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        run: |
+          "$RUNNER_TEMP/old/$APP" test/e2e/engine.js "$RUNNER_TEMP/profile" read "$RUNNER_TEMP/shots/4-back.png" & pid=$!
+          sleep 20
+          osascript -e 'tell application "System Events" to tell process "SecurityAgent"' -e 'set value of text field 1 of window 1 to "test"' -e 'click button "Always Allow" of window 1' -e 'end tell' && echo "going back asks once too" || echo "no question on the way back"
+          wait $pid
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: engine-shots
+          path: ${{ runner.temp }}/shots
+          retention-days: 5
