@@ -233,8 +233,9 @@
       // The live voice sends its words as they grow; other voices send all at once.
       const growing = spoken && text.length > spoken.length && text.startsWith(spoken.slice(0, 40));
       spoken = text;
+      if (!speaking) { whole = text; lines = sentences(text); return; }
       if (growing || text === whole) { clearTimeout(lineTimer); whole = ''; const parts = sentences(text); showLine(parts[parts.length - 1] || text); return; }
-      whole = text; lines = sentences(text); if (speaking) playLines(0);
+      whole = text; lines = sentences(text); playLines(0);
     }
     function heard(text) { if (root.hidden) return; clearTimeout(lineTimer); lines = []; spoken = ''; whole = ''; caption.classList.add('user'); caption.textContent = hooks.safe(text).slice(0, 220); }
     function setState(name) {

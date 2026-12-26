@@ -1,11 +1,13 @@
 # Histórico de versões
 
-## Em revisão — design cinematográfico (PR #22, sobre v0.48.0)
+## Em revisão — Neural Constellation (PR #22, sobre v0.48.0)
 
-- Sistema visual em grafite, gelo e dourado discreto aplicado ao aplicativo, incluindo painéis e cenas, mantendo dados reais e identidades dos agentes.
+- Novo núcleo Neural Constellation: 28 centros, 1.568 pontos conectados e 650 partículas periféricas em perspectiva 3D, animação e pulsos reagindo ao estado existente; as formas de Terra e montanha foram preservadas. Não representa dados reais da memória.
+- Sistema visual em grafite, gelo e dourado discreto aplicado ao aplicativo, incluindo navegação, chat, painéis, cenas, foco, editor e configurações; mantém dados reais e identidades dos agentes.
+- Qualidade reduzida elimina detalhes, não os centros; usa o canvas e o ciclo de presença existentes, sem biblioteca adicional. 228 testes automáticos passam.
 - Transição entre notícias e relatório corrigida; controle de interrupção chama a voz existente; legendas temporizadas param quando a fala termina.
-- Presença para de atualizar quando invisível; importação e leitura da figura usam a mesma validação, e remoção informa falhas. Imagem e mapas privados continuam fora do GitHub.
-- Rascunho empilhado sobre PR #18, sem nova versão de produção; teste visual em Electron/Mac e revisão independente pendentes.
+- Presença para de atualizar quando invisível; importação e leitura da figura usam a mesma validação e decodificação; salvamento atômico, limite de pixels, remoção de arquivo inválido e falhas informadas. Legendas tardias não reaparecem enquanto a voz está parada. Imagem e mapas privados continuam fora do GitHub.
+- Rascunho empilhado sobre PR #18, sem nova versão de produção; revisão estática por agente Senior Dev passou após correções; teste visual em Electron/Mac e revisão do Claude pendentes.
 
 ## v0.48.0 — 26/12/2026
 

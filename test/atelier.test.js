@@ -19,11 +19,20 @@ test('local PNG format has identical bounds on importing and reopening', () => {
     return b;
   };
   assert.ok(F.valid(header(3600,720)));
-  for (const [w,h] of [[0,0],[3601,720],[3600,0],[3600,6001],[12003,500],[300,500]]) assert.equal(F.valid(header(w,h)),false);
+  for (const [w,h] of [[0,0],[3601,720],[3600,0],[3600,6001],[12003,500],[9000,3000],[300,500]]) assert.equal(F.valid(header(w,h)),false);
   const bad = header(3600,720); bad.write('IDAT',12); assert.equal(F.valid(bad),false);
   assert.equal(F.valid(Buffer.alloc(F.LIMIT+1)),false);
-  const main = read('main.js');
+  const bytes = header(3600,720);
+  const mock = (empty, width, height) => ({createFromBuffer: () => ({isEmpty: () => empty, getSize: () => ({width,height})})});
+  assert.ok(F.decoded(bytes,mock(false,3600,720)));
+  assert.equal(F.decoded(bytes,mock(true,3600,720)),false);
+  assert.equal(F.decoded(bytes,mock(false,3599,720)),false);
+  assert.equal(F.decoded(bytes,{createFromBuffer:()=>{throw Error('invalid PNG')}}),false);
+  const main = read('main.js'), presence = read('renderer/presence.js');
+  assert.match(presence, /known\(false, !!r\?\.exists\)/);
+  assert.match(presence, /figureForget'\)\.hidden = !exists/);
   assert.match(main, /figure:choose[\s\S]*?if \(!isPng\(bytes\)\)/);
+  assert.match(main, /if \(!decodeFigure\(bytes, nativeImage\)\)[\s\S]*?fs\.writeFile\(temp, bytes, \{ mode: 0o600 \}\)[\s\S]*?fs\.rename\(temp, figurePath\(\)\)/);
   assert.match(main, /figure:read[\s\S]*?fs\.stat\(figurePath\(\)\)[\s\S]*?isPng\(bytes\)/);
 });
 function mockNode(tag) {
@@ -68,6 +77,8 @@ test('scene transitions and interruption cannot leave an invisible or moving sce
   interrupt.listeners.click();
   t.mock.timers.tick(5000);
   assert.equal(interrupted,1); assert.equal(caption.textContent,''); assert.equal(interrupt.disabled,true);
+  c.said('Late transcript'); c.said('Late transcript continues'); c.said('Late transcript continues');
+  t.mock.timers.tick(5000); assert.equal(caption.textContent,'','late transcript cannot repaint after interruption');
   c.story({item:items[0],lang:'en'});
   assert.equal(c.root.classList.contains('travelling'),true);
   news(); t.mock.timers.tick(5000);

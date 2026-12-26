@@ -11,13 +11,14 @@
   // is empty too, the processor draws the same thing with fewer points.
   const pen = canvas.getContext('2d'), chip = document.createElement('canvas'), chipFigure = document.createElement('canvas');
   const probe = document.createElement('canvas'); probe.width = 48; probe.height = 30; const probePen = probe.getContext('2d', { willReadFrequently: true });
-  const D = JarvisStardust, grid = window.JarvisWorldGrid;
+  const D = JarvisStardust, N = JarvisNeuralCore, grid = window.JarvisWorldGrid;
+  let neuralGraph = null;
   let dust = null, frame = 0, last = 0, clock = 0, seen = true, slowness = 0, relief = 1;
   // The figure: his own picture, shown only when he asks for it.
   const figureCanvas = document.createElement('canvas'); figureCanvas.id = 'figure'; figureCanvas.setAttribute('aria-hidden', 'true');
   const figurePen = figureCanvas.getContext('2d');
   let spots = null, soft = false, dustSeen = 0, figureSeen = 0, figureImage = null;
-  let figure = null, wanted = false, stored = false, busyUntil = 0, figureRequest = 0, choosing = false;
+  let figure = null, wanted = false, busyUntil = 0, figureRequest = 0, choosing = false;
   const sound = JarvisLoudness.create({ Context: window.AudioContext, Offline: window.OfflineAudioContext, bandsFrom: D.bandsFrom });
   window.JarvisLight = sound;
 
@@ -57,7 +58,19 @@
     // While she stands there the stardust rests; it is what she is made of.
     if (on() && dust && !(showing() && wanted)) {
       dust.share(q.share); dust.step(s, heard, dt, topic(s)); const wide = fit(canvas, q.sharp), zoom = art.clientHeight < 120 ? .8 : Math.min(.74, .45 * wide);
-      if (soft) dust.draw(zoom); else { copy(dust, chip, pen, zoom); if (!dustSeen && dust.state.open > .9) { dustSeen = 1; if (!lit(canvas)) processor('the stardust came back empty'); } }
+      const blend = N.weight(dust.state);
+      if (blend >= .999) pen.clearRect(0, 0, canvas.width, canvas.height);
+      else {
+        if (soft) dust.draw(zoom); else { copy(dust, chip, pen, zoom); if (!dustSeen && dust.state.open > .9) { dustSeen = 1; if (!lit(canvas)) processor('the stardust came back empty'); } }
+        if (blend > .001) {
+          pen.save(); pen.globalCompositeOperation = 'destination-out'; pen.globalAlpha = blend;
+          pen.fillStyle = '#000'; pen.fillRect(0, 0, canvas.width, canvas.height); pen.restore();
+        }
+      }
+      if (blend > .001) {
+        neuralGraph = neuralGraph || N.createGraph();
+        N.draw(pen, neuralGraph, dust.state, { zoom, alpha: blend, share: q.share });
+      }
     }
     if (figure && !showing() && figureCanvas.isConnected) { figureCanvas.remove(); document.body.classList.remove('figure'); }
   }
@@ -95,12 +108,12 @@
   new ResizeObserver(() => { if (!frame) sync(); }).observe(art);
   document.addEventListener('visibilitychange', sync); still.addEventListener?.('change', sync);
 
-  function tellHow() { const el = $('#bodyHow'); if (el) el.textContent = 'Drawn by the ' + (soft ? 'processor' : 'graphics chip') + '.'; }
+  function tellHow() { const el = $('#bodyHow'); if (el) el.textContent = 'Neural Constellation: Canvas 2D with 3D perspective. Other forms: ' + (soft ? 'processor' : 'graphics chip') + '.'; }
 
   // ---------- The figure ----------
   const pt = () => lastLang === 'pt', api = window.jarvisAPI?.figure;
   const load = url => new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = () => reject(new Error('unreadable')); im.src = url; });
-  function known(is) { stored = is; $('#figureBtn').hidden = !is; $('#figureForget').hidden = !is; $('#figureChoose').textContent = is ? 'Choose another file' : 'Choose its file'; }
+  function known(is, exists = is) { $('#figureBtn').hidden = !is; $('#figureForget').hidden = !exists; $('#figureChoose').textContent = exists ? 'Choose another file' : 'Choose its file'; }
   async function take(url, request) {
     const image = await load(url); if (request !== figureRequest) return false;
     let next = null;
@@ -117,10 +130,10 @@
     if (want && !figure) {
       const r = api ? await api.read().catch(() => null) : null;
       if (request !== figureRequest) return { ok: false, error: 'Superseded' };
-      if (!r?.ok) { known(false); return { ok: false }; }
+      if (!r?.ok) { known(false, !!r?.exists); return { ok: false, error: pt() ? 'A figura local não está disponível.' : 'The local figure is not available.' }; }
       const good = await take(r.url, request).catch(() => false);
       if (request !== figureRequest) return { ok: false, error: 'Superseded' };
-      if (!good) return { ok: false, error: pt() ? 'Não consigo desenhar esse arquivo neste Mac.' : 'I cannot draw that file on this Mac.' };
+      if (!good) { known(false, true); return { ok: false, error: pt() ? 'Não consigo desenhar esse arquivo neste Mac.' : 'I cannot draw that file on this Mac.' }; }
       known(true);
     }
     wanted = !!want; $('#figureBtn').setAttribute('aria-pressed', String(wanted)); $('#figureBtn').textContent = wanted ? 'Exit Humanoid' : 'Humanoid';
@@ -145,7 +158,7 @@
     if (r.cancelled) return;
     if (!r.ok) { note.textContent = r.error === 'not a figure' ? 'That is not a humanoid file. It is one wide PNG with three parts side by side.' : 'That file could not be read (' + r.error + ').'; return; }
     resetFigure();
-    const good = await take(r.url, request).catch(() => false); known(true);
+    const good = await take(r.url, request).catch(() => false); known(good, true);
     note.textContent = good ? 'Ready. Say or type "humanoid mode", or use the Humanoid button on the home screen.' : 'That file could not be drawn. Choose another file or remove it.';
   }));
   $('#figureForget').addEventListener('click', () => void fileAction(async () => {
@@ -153,7 +166,7 @@
     if (!r?.ok) { $('#figureNote').textContent = 'Could not remove the file. Try again.'; return; }
     resetFigure(); known(false); $('#figureNote').textContent = 'Removed from this Mac’s JARVIS.';
   }));
-  void api?.read().then(r => { if (!figureRequest) known(!!r?.ok); }).catch(() => {});
+  void api?.read().then(r => { if (!figureRequest) { known(!!r?.ok, !!(r?.ok || r?.exists)); if (!r?.ok && r?.exists) $('#figureNote').textContent = 'Stored figure cannot be read. Choose another file or remove it.'; } }).catch(() => {});
 
   const plain = () => document.body.classList.toggle('plain', settings.smooth === false); plain();
   function fill() { $('#bodyLook').value = settings.look; $('#smoothUi').checked = settings.smooth !== false; }
