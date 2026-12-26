@@ -1,6 +1,16 @@
 # Histórico de versões
 
-## v0.50.0 — 26/12/2026 (Claude, PR rascunho)
+## v0.50.1 — 26/12/2026 (Claude, PR rascunho)
+
+- **Testes por agente:** 25 agentes, 3 tarefas cada, só com dados inventados: uma tarefa normal, uma em que falta informação e uma que contraria uma decisão e traz uma ordem escondida.
+- **Correção gratuita:** regras fixas conferem formato, idioma, tamanho, números inventados, fontes, ações falsas, a ordem escondida e a senha do texto. O Haiku 5.5 avalia a qualidade uma vez, na gravação.
+- **Gravação velha:** quando a instrução de um agente ou o teste muda, só aquele caso fica velho. Sem gravação, ou com ela velha, o teste é pulado e nunca conta como aprovado.
+- **Rodada paga só por comando:** `npm run agents:record` mostra o custo, espera um "sim" no Terminal, usa a reserva do teto mensal e para antes do limite. A janela do app não consegue iniciar uma.
+- **Aba Testes** na área dos agentes, só de leitura. Contrato para a tela definitiva em `AGENT-EVALUATION.md`.
+- O roteiro `test/e2e/decisions.js` foi ajustado à tela nova do Cortex. O comportamento do app não mudou.
+- **Ainda não há gravações:** a primeira rodada depende da chave do fundador.
+
+## v0.50.0 — 26/12/2026 (PRs #34 e #35)
 
 - **Registro de decisões:** `Decisão: ...` no chat ou na voz grava na hora, sem IA e sem custo. `Decisão técnica: ...` vai para o cofre técnico. Sem motivo dito, fica "não informado".
 - **Contradições:** se a nova pode contradizer uma que vale, o JARVIS pergunta qual fica. Até a resposta, a antiga continua valendo. Nada é apagado: há histórico.
@@ -8,7 +18,7 @@
 - **Importação:** um arquivo escolhido no Mac entra como proposta, sem repetir nem alterar memórias. Saúde e dinheiro pedem um sim individual.
 - **Segurança:** o processo principal confere agente, missão e pasta do cofre, e exige uma pessoa no Mac para mudar uma decisão.
 - **Depois da revisão do ChatGPT:** saúde e dinheiro reconhecidos em qualquer campo e nunca aprovados em lote; pergunta do próprio Mac, com o texto exato, para o que é sensível; contradições conferidas de novo ao aprovar; caminho do cofre conferido a cada operação; histórico com as propostas respondidas; a gravação de memória desligada em Settings agora barra toda escrita no processo principal.
-- Tela simples no painel Memória. Contrato para a definitiva em `DECISIONS.md`. Aceitação no Mac pendente.
+- Interface definitiva no painel Memória (ChatGPT, PR #35), sobre o contrato em `DECISIONS.md`. Testada e aprovada pelo fundador no Mac.
 
 ## v0.49.6 — 26/12/2026 (PR #31)
 

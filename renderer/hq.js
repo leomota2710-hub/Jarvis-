@@ -67,7 +67,7 @@
     top.append(count, tabs);
     status.setAttribute('role', 'status'); tabs.setAttribute('role', 'tablist'); band.hidden = true;
     root.append(top, band, status, view);
-    const TABS = [['hq', l('Sede', 'Headquarters')], ['missions', l('Entregas', 'Deliveries')], ['line', l('Linha de vídeos', 'Video line')], ['figures', l('Números', 'Figures')], ['card', l('Ficha', 'Company card')], ['people', l('Equipe', 'People')]];
+    const TABS = [['hq', l('Sede', 'Headquarters')], ['missions', l('Entregas', 'Deliveries')], ['line', l('Linha de vídeos', 'Video line')], ['figures', l('Números', 'Figures')], ['card', l('Ficha', 'Company card')], ['people', l('Equipe', 'People')], ['tests', l('Testes', 'Tests')]];
     const tabButtons = TABS.map(([id, text]) => { const b = button(text, () => go(id), 'tab'); b.setAttribute('role', 'tab'); tabs.append(b); return [id, b]; });
     function go(id) { tab = id; say(''); paint(); }
 
@@ -112,7 +112,7 @@
       if (fromPoll && typing()) { later = true; if (tab === 'hq') light(now); return; }
       const keep = view.scrollTop;
       view.replaceChildren(); view.className = 'hqView v-' + tab; view.dataset.lang = pt ? 'pt' : 'en';
-      ({ hq: paintHQ, missions: paintMissions, line: paintLine, figures: paintFigures, card: paintCard, people: paintPeople })[tab](now);
+      ({ hq: paintHQ, missions: paintMissions, line: paintLine, figures: paintFigures, card: paintCard, people: paintPeople, tests: () => global.JarvisAgentTests.mount(view, { lang: o.lang, call: o.tests }) })[tab](now);
       view.scrollTop = keep;
       const target = reveal && ['missions', 'line'].includes(tab) && view.querySelector('[data-mission="' + reveal + '"]');
       if (target) { reveal = ''; ((target.dataset.need !== 'review' && target.querySelector('[data-state=gate]')) || target).scrollIntoView({ block: 'start' }); target.querySelector('summary').focus({ preventScroll: true }); }

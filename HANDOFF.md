@@ -5,7 +5,7 @@ Só informações técnicas próprias para um repositório público. A entrega m
 ## Para onde vamos: v0.50, Cortex completo
 
 O fundador quer uma fonte única da verdade: Claude, ChatGPT, agentes e JARVIS consultam as decisões que ele já tomou e recomendam a
-partir delas. **Estado: v0.50.0 construída, em PR rascunho. As outras entregas esperam a autorização do fundador, uma a uma.**
+partir delas. **Estado: v0.50.0 na `main`. v0.50.1 construída, em PR rascunho. As outras esperam a autorização do fundador, uma a uma.**
 
 | Entrega | O que traz |
 | --- | --- |
@@ -30,7 +30,15 @@ decisões, lista semanal, contradições e histórico, sobre o contrato de dados
 
 ## Onde estamos (26/12/2026): comece por aqui
 
-**v0.50.0 — Registro de decisões (Claude, PR rascunho, fora da `main`; a entrada espera a autorização do fundador).** Base: `main` v0.49.6 (`acb7623`). Contrato em `DECISIONS.md`.
+**v0.50.1 — Testes por agente (Claude, PR rascunho, fora da `main`; a entrada espera a autorização do fundador).** Base: `main` v0.50.0 (`64a50ec`). Contrato em `AGENT-EVALUATION.md`.
+- **O que muda:** `evaluation/` (casos, regras, relatório e rodada paga), `npm run agents` (grátis), `npm run agents:record` (pago, com "sim" no Terminal), canal de leitura `agent-tests:report` e a aba Testes.
+- **O que não muda:** instruções dos agentes, `commander.js`, teto mensal, autorizações, Cortex e decisões. A rodada usa a mesma reserva de gasto do chat e da pesquisa (`company-task-start`).
+- **Não provado:** nenhuma resposta real foi gravada. As regras foram testadas com respostas escritas à mão; a primeira rodada pode mostrar uma regra rígida demais. Falta o teste no Mac.
+- **ChatGPT, conferir:** se algum caminho gasta sem o "sim" ou passa do limite (`evaluation/run.js`, `evaluation/app.js`), se um teste sem gravação pode aparecer como aprovado (`evaluation/engine.js`), e se os casos são justos (`evaluation/cases.js`).
+- **ChatGPT, desenhar:** a tela definitiva entra no lugar de `renderer/agent-tests.js`.
+- **Corrigido:** `test/e2e/decisions.js` procurava os textos da tela antiga e falhava na `main` v0.50.0. O app estava certo.
+
+**v0.50.0 — Registro de decisões (PRs #34 e #35), na `main` (`64a50ec`), testada e aprovada pelo fundador no Mac.** Base: `main` v0.49.6 (`acb7623`). Contrato em `DECISIONS.md`.
 - **O que muda:** `Decisão: ...` no chat e na voz; busca por relevância; histórico de substituições; pergunta quando pode haver contradição; importação local de um arquivo, sempre como proposta; identidade, pasta do cofre e presença conferidas no processo principal.
 - **O que não muda:** teto mensal, lógica de autorizações, briefing, Sentinel, vozes e notas existentes. Nenhuma chamada de IA nova.
 - **Revisão independente do ChatGPT (26/12):** sete pontos, todos corrigidos com testes de regressão. (1) saúde e dinheiro achados em qualquer campo, sem que a área os esconda; (2) sensíveis fora do lote; (3) confirmação do Mac ligada ao texto exato (`cortex/confirm.js`), e um toque vale uma mudança; (4) contradições conferidas de novo ao aprovar; (5) fim do `personalRoot`: caminho real por operação; (6) `settles` no histórico; (7) `writeMemory` conferido no processo principal em toda escrita.

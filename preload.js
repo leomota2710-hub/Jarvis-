@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('jarvisAPI', {
+  agentTests: () => ipcRenderer.invoke('agent-tests:report'),
   diagnostics:()=>ipcRenderer.invoke('system:diagnostics'),
   localProfile: () => ipcRenderer.sendSync('profile:read'),
   loadCredentials: () => ipcRenderer.invoke('credentials:load'),

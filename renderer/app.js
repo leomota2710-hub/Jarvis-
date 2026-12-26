@@ -4965,6 +4965,7 @@ function mountCompany(body,lang,opts){
    if(!coreAllowed()||(!/^(core-list|core-figures|company-get)$/.test(action)&&!coreWritable()))return {ok:false};
    const r=await mnemonicCall(action,payload);if(action.startsWith('core-agent'))void refreshCompanyAgents();if(action==='core-mission-remove')void refreshDock();return r;
   },
+  tests:()=>window.jarvisAPI?.agentTests?.(),
   providers:()=>JarvisBrain.connectedBrains(settings).map(provider=>({provider,model:settings.models[provider],label:JarvisBrain.BRAIN_NAMES[provider]})),
   run:async(id,choice,onStart)=>{
     if(!coreWritable()||settings.models[choice.provider]!==choice.model)return {ok:false,error:'unavailable'};

@@ -10,9 +10,11 @@
     "start": "node scripts/start.js",
     "cortex": "node scripts/connect-cortex.js",
     "voice": "node voice-log.js",
+    "agents": "node scripts/test-agents.js",
+    "agents:record": "node scripts/test-agents.js record",
     "test": "node --test test/*.test.js"
   },
-  "version": "0.50.0",
+  "version": "0.50.1",
   "engines": {
     "node": ">=20"
   },

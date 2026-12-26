@@ -3,6 +3,8 @@ const path = require('path');
 const fs = require('fs/promises');
 const { createCredentialStore } = require('./credentials');
 const { acquireSingleInstance, focusOrCreate } = require('./single-instance');
+// The paid tests of the agents, started by scripts/test-agents.js: no window, nothing else of the app.
+if (process.argv.some(a => a.startsWith('--agent-tests='))) { require('./evaluation/app').start({ app, safeStorage }); return; }
 // Quit a duplicate process before it registers IPC or touches local state.
 if (!acquireSingleInstance(app, () => focusOrCreate(() => mainWin, createWindow))) return;
 const { PROFILE_PATH, readLocalProfile, macFirstName } = require('./local-profile');
@@ -373,6 +375,11 @@ ipcMain.handle('mnemosyne:action', (e, action, payload) => {
     return r;
   }
   catch { return {ok:false,error:'unavailable'}; }
+});
+// Results of the agents' tests, read from the recordings of this folder. Free, and there is no channel that pays.
+ipcMain.handle('agent-tests:report', async e => {
+  if (!isOurSender(e)) return { ok: false, error: 'refused' };
+  try { return await require('./evaluation/engine').report(); } catch { return { ok: false, error: 'unavailable' }; }
 });
 // Read-only diagnostics: no paid/network calls and no raw paths or secrets.
 ipcMain.handle('system:diagnostics',async e=>{
