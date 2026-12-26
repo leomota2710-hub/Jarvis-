@@ -816,6 +816,7 @@ async function speak(text, force, turnOpts) {
     const key=paidOff||(freeVoice&&!inVoiceSession)?'':cloudKey;
     let localVoice=localVoiceSettings();
     turn.paid=!!key;
+    if(!cloudKey&&!freeVoice)noteMacVoice(await credentialsReady?'nokey':'keychain');
     // Being spoken over costs a transcription: only inside the ceiling or where he approved one.
     interruptible=interruptible&&(!!key||room==='ok'||inVoiceSession||chatApproved===chatScope());
     const voiceInstructions = turnOpts?.identity ? JarvisVoice.ttsInstructions({personality:settings.personality,formalPersona:settings.formalPersona,replyLanguage:settings.replyLanguage,feminine:feminineVoice(),serious:true}) + ' This is the ceremonial introduction. Read every sentence to the end. Use deliberate dramatic pauses between sentences, ' + (feminineVoice() ? 'a warm mezzo' : 'a dark warm bass-baritone') + ', restrained power and gravity, not a growl or robotic effect.' : undefined;
@@ -861,6 +862,7 @@ async function speak(text, force, turnOpts) {
           noteFallback(err.fallbackNote);
           if (err.fallbackNote) localVoice = Object.assign({}, localVoice, { enabled: false });
           if (err.status === 401 || err.status === 429) noteFallback('Cloud voice unavailable. Using the Mac system voice for this reply.');
+          if (hold) noteMacVoice(err.status === 401 ? 'rejected' : err.status === 429 ? 'credits' : 'failed', err.message);
           // local + OpenAI unavailable / model gone / playback: system voice below
         }
       }
@@ -2170,6 +2172,15 @@ const overApproved = () => chatApproved === chatScope(true) || (voiceOver && (cl
 // Speaking over a reply sends that clip to OpenAI, so the approval says so.
 const hearsOver = () => settings.interruptible !== false && !!JarvisBrain.normalizeKeys(settings.keys).keys.openai;
 const readsAloudPaid = () => !!settings.speakReplies && !localVoiceSettings().enabled && !!JarvisBrain.normalizeKeys(settings.keys).keys.openai;
+// The Mac voice never takes over in silence: once per opening for each cause, he is
+// told why and what to do.
+const macVoiceNoted = new Set();
+function noteMacVoice(cause, detail) {
+  if (macVoiceNoted.has(cause) || showcaseState.active) return;
+  macVoiceNoted.add(cause);
+  const why = JarvisVoice.macVoiceReason(cause, detail, lastLang === 'pt');
+  if (why) addMsg('assistant', why);
+}
 function noteCeilingVoice() {
   const today = localDateISO(new Date());
   if (ceilingVoiceNoted === today) return;
