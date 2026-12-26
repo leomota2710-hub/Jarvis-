@@ -4,17 +4,20 @@ Só informações técnicas próprias para um repositório público. A entrega m
 
 ## Onde estamos (26/12/2026): comece por aqui
 
-**`main` é a v0.47.0**, pelo PR #21, com autorização do fundador. É a única versão de produção e a
-base de todo trabalho novo. Para voltar atrás, a versão anterior é a v0.43.0, commit `3a03132`.
+**v0.48.0 — Neural Constellation**, integração autorizada pelo fundador no PR #22, que inclui o PR #18.
+A `main` é a única linha de produção. A v0.47.0 foi preservada antes da integração na branch
+`backup/v0.47.0-before-neural-20261226`, commit `047d5d64fc792796d5d7ea860dc1a929f2539524`.
+A referência foi conferida e é idêntica à main anterior. Não contém memória nem configurações locais.
 
-### Design em revisão — PR #22 (não é produção)
+### Design integrado — PR #22 (inclui PR #18)
 
-O PR #22 (`chatgpt/cinematic-design-v048`) parte do PR #18 na v0.48.0. O ChatGPT assumiu o visual: Neural Constellation (opção C aprovada, mais volumétrica), núcleo espacial em `renderer/neural-core.js` com 1.568 pontos, 28 centros, 3.362 ligações e 650 partículas periféricas; perspectiva, rotação e contração espacial no canvas existente, com qualidade adaptativa: até 29% pelo volume suavizado da voz (ritmo estimado se áudio indisponível), pulso lento de 18–27% enquanto pensa/trabalha, retorno gradual ao repouso. Tema unificado em `renderer/atelier.css` (gelo, grafite e dourado discreto), cenas com transições corrigidas, interrupção de voz pelo botão, ciclo de vida da presença e validação/decodificação da figura local antes de substituir o arquivo de forma atômica. A revisão também verificou a remoção de arquivo inválido e impediu que legendas tardias reapareçam após interrupção. Os 231 testes automáticos passaram; a contração também passou na revisão estática independente. A constelação é visual artístico, não uma leitura do conteúdo da memória. Escopo e análise em `CINEMATIC-DESIGN.md`. A figura aprovada é um arquivo privado escolhido localmente; nenhum material gráfico derivado vai para o repositório. Não altera autorizações, custos, memória ou execução de agentes. Revisão estática independente por agente Senior Dev: PASS após correções; ainda exige revisão do Claude, verificação de conflitos com a linha dele e teste em Mac Intel antes de integrar. Não usar como nova linha de produção.
+O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado em uma única alteração da main. O ChatGPT assumiu o visual: Neural Constellation (opção C aprovada, mais volumétrica), núcleo espacial em `renderer/neural-core.js` com 1.568 pontos, 28 centros, 3.362 ligações e 650 partículas periféricas; perspectiva, rotação e contração espacial no canvas existente, com qualidade adaptativa: até 29% pelo volume suavizado da voz (ritmo estimado se áudio indisponível), pulso lento de 18–27% enquanto pensa/trabalha, retorno gradual ao repouso. Tema unificado em `renderer/atelier.css` (gelo, grafite e dourado discreto), cenas com transições corrigidas, interrupção de voz pelo botão, ciclo de vida da presença e validação/decodificação da figura local antes de substituir o arquivo de forma atômica. A revisão também verificou a remoção de arquivo inválido e impediu que legendas tardias reapareçam após interrupção. Os 231 testes automáticos passaram; a contração também passou na revisão estática independente. A constelação é visual artístico, não uma leitura do conteúdo da memória. Escopo e análise em `CINEMATIC-DESIGN.md`. A figura aprovada é um arquivo privado escolhido localmente; nenhum material gráfico derivado vai para o repositório. Não altera autorizações, custos, memória ou execução de agentes. Revisão estática independente por agente Senior Dev: PASS após correções. A linha contém a main anterior sem divergência; o fundador autorizou integrar após ser informado de que ainda falta revisão do Claude e teste em Mac Intel. Esses testes continuam pendentes. Não confundir publicação da versão com aceitação no Mac.
 
 ### O que cada versão recente trouxe
 
 | Versão | Conteúdo | PR |
 | --- | --- | --- |
+| v0.48.0 | Neural Constellation, humanoide local, cenas e tema unificado | #22 (inclui #18) |
 | v0.47.0 | Linha de vídeos com uma aprovação só no fim, números reais, Community e Funnel | #21 (inclui #19 e #20) |
 | v0.46.0 | Contexto do negócio na Ficha, Argos e playbooks do canal | #20, dentro do #21 |
 | v0.45.0 | Editor de vídeo no Mac | #19, dentro do #21 |
@@ -28,7 +31,8 @@ O PR #22 (`chatgpt/cinematic-design-v048`) parte do PR #18 na v0.48.0. O ChatGPT
 
 ### O que foi testado
 
-- **Automático:** 203 testes, com `npm test`, e uma edição de vídeo inteira num Mac Intel do GitHub.
+- **v0.48.0:** 231 testes automáticos aprovados, revisão estática Senior Dev PASS; falta teste de voz, imagem e desempenho no Mac Intel e revisão do Claude.
+- **Anteriormente:** 203 testes, com `npm test`, e uma edição de vídeo inteira num Mac Intel do GitHub.
 - **Electron em Linux, com IA, voz, microfone e Garmin simulados:** telas, autorizações, pausa, teto,
   leitura de pedidos e animação.
 - **No Mac:** em 25/12/2026 o fundador relatou que tudo funciona na v0.41.0. Recebeu a v0.42.0 para
@@ -46,13 +50,13 @@ O PR #22 (`chatgpt/cinematic-design-v048`) parte do PR #18 na v0.48.0. O ChatGPT
 
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
-| Visual do JARVIS, a partir do PR #18 (v0.44.x) | ChatGPT | Passado pelo fundador em 25/12/2026. O PR #18 já inclui a `main` v0.47.0 e agora é a v0.48.0. Comece por "Design: passagem para o ChatGPT", abaixo |
+| Visual do JARVIS, v0.48.0 | ChatGPT | PR #22 inclui PR #18; revisão estática aprovada, integração autorizada, aguardando validação no Mac e revisão do Claude |
 | Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. Atualizar a partir da `main` atual e rodar `npm test`. Os achados 1 e 2 já estão corrigidos na `main` |
 | Fase 3: agente Memória, missões agendadas e avaliação por agente | Claude | Não começou; espera o teste da v0.47.0 |
 | Revisão da v0.43.0 e da v0.45.0 à v0.47.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
 
 O PR #14 (Cinematic e Lock In) foi substituído pela v0.43.0: ele só tinha o escopo, já aproveitado. Não
-continue esse PR. O PR #18 (novo visual e cenas) continua fora da `main`.
+continue esse PR. O PR #18 (novo visual e cenas) foi incluído no PR #22; não integrar separadamente.
 
 ### Para não fazerem a mesma coisa
 
@@ -150,7 +154,7 @@ cor escrita com opacidade zero. Por isso, em qualquer desenho novo:
 
 ## v0.44.0: novo visual e novas cenas (Claude, 25/12/2026)
 
-**Situação:** em pull request (PR #18), agora numerado v0.48.0, com a `main` v0.47.0 dentro. Não entra na `main` sem autorização do fundador.
+**Situação:** incorporado no PR #22 (v0.48.0), com autorização do fundador; testes reais no Mac ainda pendentes.
 
 | Parte | O que faz | Arquivos |
 | --- | --- | --- |

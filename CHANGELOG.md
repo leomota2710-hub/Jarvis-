@@ -1,18 +1,14 @@
 # Histórico de versões
 
-## Em revisão — Neural Constellation (PR #22, sobre v0.48.0)
+## v0.48.0 — Neural Constellation (26/12/2026; PR #22, inclui PR #18)
 
 - Novo núcleo Neural Constellation: 28 centros, 1.568 pontos conectados e 650 partículas periféricas em perspectiva 3D, animação e pulsos reagindo ao estado existente; as formas de Terra e montanha foram preservadas. Não representa dados reais da memória. Contração orgânica de até 29% do raio pela intensidade da fala, pulso lento de 18–27% durante pensamento/trabalho e retorno ao repouso, usando o sinal disponível ou o ritmo estimado existente.
 - Sistema visual em grafite, gelo e dourado discreto aplicado ao aplicativo, incluindo navegação, chat, painéis, cenas, foco, editor e configurações; mantém dados reais e identidades dos agentes.
 - Qualidade reduzida elimina detalhes, não os centros; usa o canvas e o ciclo de presença existentes, sem biblioteca adicional. 231 testes automáticos passam.
 - Transição entre notícias e relatório corrigida; controle de interrupção chama a voz existente; legendas temporizadas param quando a fala termina.
 - Presença para de atualizar quando invisível; importação e leitura da figura usam a mesma validação e decodificação; salvamento atômico, limite de pixels, remoção de arquivo inválido e falhas informadas. Legendas tardias não reaparecem enquanto a voz está parada. Imagem e mapas privados continuam fora do GitHub.
-- Rascunho empilhado sobre PR #18, sem nova versão de produção; revisão estática por agente Senior Dev passou após correções; teste visual em Electron/Mac e revisão do Claude pendentes.
-
-## v0.48.0 — 26/12/2026
-
-Em pull request (PR #18), ainda fora da `main`. Junta o novo visual e as cenas (v0.44.0 a v0.44.2) com a `main`
-v0.47.0. Não muda o visual.
+- Integração autorizada pelo fundador em um único PR; inclui o novo visual e as cenas de corrida, metas, agentes e humanoide do PR #18 (v0.44.0 a v0.44.2). Revisão estática Senior Dev PASS; teste visual em Electron/Mac e revisão do Claude pendentes.
+- Recuperação do código anterior: `backup/v0.47.0-before-neural-20261226` aponta para `047d5d64fc792796d5d7ea860dc1a929f2539524`, verificado idêntico à main anterior. O backup não contém dados pessoais.
 
 ## v0.47.0 — 26/12/2026
 
