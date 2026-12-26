@@ -21,7 +21,7 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
     settings.keys={...settings.keys,anthropic:'sk-ant-invented-invented-invented'};settings.writeMemory=true;
     window.FIRM='Decided 2026-03-02\\nKeep no personal data of students online\\nReason: A small studio cannot protect it.';window.held=[{kind:'decision',id:'d1',revision:'r1',firm:false,text:RULE}];cortexNotes=async()=>held;
     JarvisBrain.claudeMessage=async({body})=>{sent.push(body);const once=body.system.includes('One exception, confirmed'),t=body.output_config.format
-      ?JSON.stringify({approved:true,feedback:'Good.',blocked:'none',asks:once?'none':'D1'}):once?'EXCEPTIONMARK script':'QUESTIONMARK you decided no discounts. Alternative: bring a friend.';
+      ?JSON.stringify({approved:true,feedback:'Good.',blocked:'none',asks:once?'none':'D1',protects:'none'}):once?'EXCEPTIONMARK script':'QUESTIONMARK you decided no discounts. Alternative: bring a friend.';
       return {data:{stop_reason:'end_turn',content:[{type:'text',text:t}]},usage:{inputTokens:10,outputTokens:10},costUsd:0.001};};
     await mnemonicCall('company-settings',{ceiling:50});
   })()`);

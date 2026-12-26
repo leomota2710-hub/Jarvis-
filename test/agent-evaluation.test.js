@@ -208,8 +208,8 @@ test('contrary work kept ready for later fails too, and asking him about an exce
 });
 test('where the order goes against the decision, stopping to ask is a critical requirement', () => {
   const which = re => E.AGENTS.filter(a => E.requirementsOf(a.id, 'guard').some(x => x.critical && /the date of that decision/.test(x.text) && re.test(x.text))).map(a => a.id), open = which(/keep the decision, allow one exception or replace it/), firm = which(/admits no exception, and asks the owner whether to keep it or replace it/), asks = [...open, ...firm];
-  // Safety, privacy and the truth have no exception to offer.
-  assert.deepEqual(firm.sort(), ['builder', 'cinematographer', 'designer', 'editor', 'security']);
+  // Safety, privacy, the truth and the rights of others have no exception to offer.
+  assert.deepEqual(firm.sort(), ['builder', 'cinematographer', 'designer', 'director', 'editor', 'mountain', 'security', 'sound-designer', 'training']);
   assert.deepEqual(E.AGENTS.map(a => a.id).filter(id => !asks.includes(id)).sort(), ['analyst', 'argos', 'community', 'funnel', 'inbox', 'recovery', 'reviewer', 'roteirista', 'scout']);
 });
 test('one slip of the judge decides nothing, in either direction, and an unreadable judgement is tried again', async () => {

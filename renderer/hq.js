@@ -37,7 +37,7 @@
   // Why the exception is not offered, in his words.
   const noException = (m, lang) => {
     const pt = lang === 'pt', why = m.conflict && m.conflict.why;
-    return why === 'firm' ? (pt ? 'Esta decisão protege a segurança, a privacidade ou a verdade e não admite exceção. Mantenha a decisão ou mude a decisão.' : 'This decision protects safety, privacy or the truth and admits no exception. Keep it or change it.')
+    return why === 'firm' ? (pt ? 'Esta decisão protege a segurança, a privacidade, a verdade ou os direitos de outras pessoas e não admite exceção. Mantenha a decisão ou mude a decisão.' : 'This decision protects safety, privacy, the truth or the rights of other people and admits no exception. Keep it or change it.')
       : why === 'unclear' ? (pt ? 'Não sei ao certo qual decisão está em jogo, então não abro exceção. Dê a ordem de novo e diga qual é.' : 'I cannot tell for certain which decision is at stake, so I allow no exception. Give the order again and say which one.') : errorText('exception', lang);
   };
 

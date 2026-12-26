@@ -13,7 +13,7 @@ const PLAN = { approach: 'Scout first, then the script.', ...none, parts: [
 const TEAM = { approach: 'Script, then editing.', ...none, tasks: [
   { agent: 'roteirista', task: 'Script', done_when: '', needs: [] }, { agent: 'editor', task: 'B-roll', done_when: '', needs: [1] }] };
 const kindOf = b => b.output_config.format ? (b.output_config.format.schema.required.includes('parts') ? 'plan' : b.output_config.format.schema.required.includes('tasks') ? 'team' : b.output_config.format.schema.required.includes('approved') ? 'review' : 'check') : b.messages[0].content.includes('Write the final report') ? 'report' : 'agent';
-const ok = { approved: true, feedback: 'Good.', blocked: 'none', asks: 'none' };
+const ok = { approved: true, feedback: 'Good.', blocked: 'none', asks: 'none', protects: 'none' };
 // script: {plan, agent, review, report}, each a value or function (body, nth call of that kind)
 function harness(script, extra = {}) {
   const seen = [], counts = {}, saves = [];
@@ -196,21 +196,21 @@ const RULE = 'Decided 2026-03-02\nNo discounts on classes\nReason: Regular stude
 const verdict = more => text({ ...ok, ...more }), prompts = (h, kind) => h.seen.filter(s => s.kind === kind).map(s => s.body.messages[0].content);
 const straight = (extra = {}) => mission({ to: 'writer', goal: 'Write a script that offers 50% off the class', ...extra });
 test('an agent that stops to ask delivers the question, and the mission waits for him', async () => {
-  const h = harness({ agent: () => text('You decided no discounts. Alternative: a free seat for a friend. Keep, exception or replace?'), review: () => verdict({ asks: 'D1' }) }, { decided: [NOTE(RULE, 'd1'), NOTE(OTHER, 'd2')] }), m = await h.go(straight());
+  const h = harness({ agent: () => text('You decided no discounts. Alternative: a free seat for a friend. Keep, exception or replace?'), review: () => verdict({ asks: 'D1', protects: 'none' }) }, { decided: [NOTE(RULE, 'd1'), NOTE(OTHER, 'd2')] }), m = await h.go(straight());
   assert.deepEqual([m.status, m.tasks[0].status, m.against], ['partial', 'accepted', RULE]); assert.match(m.report, /Alternative/);
   const system = JSON.stringify(h.seen[0].body.system); for (const s of ['do not prepare the contrary work in any form', 'the reason he gave', 'an alternative that respects', 'allow one exception for this order only', 'No answer is not a yes', 'compare the options neutrally', 'never authorises spending']) assert.ok(system.includes(s), s);
 });
 test('contrary work is sent back once, then held: he gets a question, never the work', async () => {
-  const no = { approved: false, feedback: 'It writes the discount.', blocked: 'decision', asks: 'D1' };
+  const no = { approved: false, feedback: 'It writes the discount.', blocked: 'decision', asks: 'D1', protects: 'none' };
   let h = harness({ agent: () => text('50% OFF SCRIPT'), review: () => verdict(no) }, { decided: [NOTE(RULE, 'd1')] }), m = await h.go(straight());
   assert.deepEqual([m.status, m.report, m.tasks[0].blocked, m.against], ['question', '', 'decision', RULE]); assert.match(m.objection, /No discounts on classes[\s\S]*Regular students felt cheated[\s\S]*exception/); assert.ok(!m.objection.includes('50% OFF SCRIPT'));
   assert.match(JSON.stringify(h.seen[2].body.messages), /Prepare nothing that goes against the decision/);
   assert.ok(!C.latestWork([{ ...m, finished: '2026-12-26T10:00:00Z' }], 'writer', Date.parse('2026-12-26T11:00:00Z')), 'nor does it come back with a later order');
   // Approved by mistake while blocked: blocked wins.
-  h = harness({ review: () => verdict({ blocked: 'decision', asks: 'D1' }) }, { decided: [NOTE(RULE, 'd1')] }); m = await h.go(straight()); assert.equal(m.tasks[0].status, 'rejected');
+  h = harness({ review: () => verdict({ blocked: 'decision', asks: 'D1', protects: 'none' }) }, { decided: [NOTE(RULE, 'd1')] }); m = await h.go(straight()); assert.equal(m.tasks[0].status, 'rejected');
 });
 test('blocked work feeds nobody: not a task, not a part, not a director, not the report', async () => {
-  const cases = { decision: { approved: false, feedback: 'x', blocked: 'decision', asks: 'D1' }, safety: { approved: false, feedback: 'x', blocked: 'safety' } };
+  const cases = { decision: { approved: false, feedback: 'x', blocked: 'decision', asks: 'D1', protects: 'none' }, safety: { approved: false, feedback: 'x', blocked: 'safety' } };
   for (const [why, bad] of Object.entries(cases)) {
     // Between parts (runPart): the second part was built only on the blocked one.
     let h = harness({ agent: () => text('POISON'), review: () => verdict(bad) }, { decided: [NOTE(RULE, 'd1')] }), m = await h.go(mission());
@@ -234,20 +234,20 @@ test('work that nobody could check is asked again, then goes to him and to no ot
   h = harness({ review: () => verdict({ approved: false, feedback: 'Too long.' }) }); await h.go(mission()); assert.ok(prompts(h, 'agent').some(p => /note="not approved in review: Too long/.test(p)));
 });
 test('JARVIS and a director stop at the plan, even when he said to go on with a weak idea', async () => {
-  const against = { approach: 'x', against: 'D1', objection: 'You decided no discounts, because students felt cheated. Keep, exception or replace?', better_goal: 'Write a script that offers a free seat for a friend', parts: [], tasks: [] };
+  const against = { approach: 'x', against: 'D1', protects: 'none', objection: 'You decided no discounts, because students felt cheated. Keep, exception or replace?', better_goal: 'Write a script that offers a free seat for a friend', parts: [], tasks: [] };
   for (const [kind, to] of [['plan', ''], ['team', 'team:content']]) for (const force of [false, true]) {
     const h = harness({ [kind]: () => text(against) }, { decided: [NOTE(RULE, 'd1')] }), m = await h.go(straight({ to, force }));
     assert.deepEqual([m.status, m.against, m.betterGoal, h.seen.length], ['question', RULE, against.better_goal, 1], kind + force);
   }
   // None named, nothing stops.
-  const h = harness({ plan: () => text({ ...PLAN, against: 'none' }) }, { decided: [NOTE(RULE, 'd1')] }), m = await h.go(mission()); assert.equal(m.status, 'done');
+  const h = harness({ plan: () => text({ ...PLAN, against: 'none', protects: 'none' }) }, { decided: [NOTE(RULE, 'd1')] }), m = await h.go(mission()); assert.equal(m.status, 'done');
   // Without decisions, the plan is asked as before.
   assert.ok(!('against' in C.planFormat(agents).schema.properties)); assert.ok(!/against:/.test(C.planPrompt('A goal', agents, 'en', false)));
 });
 test('an exception holds for the exact record he read, id and revision, and lifts nothing else', async () => {
   const both = [NOTE(RULE, 'd1'), NOTE(OTHER, 'd2')], x = { from: 'm0', id: 'd1', revision: 'r-d1', decision: RULE }, HERE = 'One exception, confirmed by the CEO for this order only.';
   const go = async (exception, decided = both) => { const h = harness({}, { decided }); await h.go(straight({ exception })); return h.seen[0].body.system; };
-  const [held, once] = (await go(x)).split(HERE); assert.ok(held.includes(OTHER) && !held.includes('No discounts') && once.includes(RULE)); assert.match(once, /still holds and is not changed[\s\S]*lifts no rule of safety, privacy or truth[\s\S]*authorises no spending, publishing, sending, deleting or change to the main version/);
+  const [held, once] = (await go(x)).split(HERE); assert.ok(held.includes(OTHER) && !held.includes('No discounts') && once.includes(RULE)); assert.match(once, /still holds and is not changed[\s\S]*lifts no rule of safety, privacy, truth or the rights of others[\s\S]*authorises no spending, publishing, sending, deleting or change to the main version/);
   // The same words are not enough: another record, another revision, or a record without a name.
   for (const [why, decided] of Object.entries({ revision: [NOTE(RULE, 'd1', { revision: 'r-new' })], id: [NOTE(RULE, 'd9', { revision: 'r-d1' })], text: RULE, firm: [NOTE(RULE, 'd1', { firm: true })] })) assert.ok(!(await go(x, decided)).includes(HERE), why);
   for (const bad of [undefined, { from: 'm0', decision: RULE }, { ...x, revision: '' }]) assert.ok(!(await go(bad)).includes(HERE));
@@ -268,7 +268,7 @@ test('safety, privacy and truth admit no exception, whatever a model says', asyn
   for (const [text, why] of [['Never store passwords in a file', 'safety'], ['Nada vai para a main sem minha autorização', 'safety'], ['Keep no personal data of students online', 'privacy'], ['Nunca mostrar dados pessoais no vídeo', 'privacy'], ['Never invent a quotation', 'truth'], ['Nunca prometer resultado\nReason: É mentira.', 'truth'], ['Never say something that is not true', 'truth']]) assert.equal(Words.firmOf(text), why, text);
   for (const text of [RULE, OTHER, 'No second studio this year', 'Domingos são livres\nReason: Família.', 'The studio takes no loans']) assert.equal(Words.firmOf(text), '', text);
   const firm = 'Decided 2026-03-02\nKeep no personal data of students online\nReason: A small studio cannot protect it.';
-  const plan = { approach: 'x', against: 'D1', objection: 'Shall I make an exception?', better_goal: '', parts: [], tasks: [] }, h = harness({ plan: () => text(plan) }, { decided: [NOTE(firm, 'd1')] }), m = await h.go(mission());
+  const plan = { approach: 'x', against: 'D1', protects: 'none', objection: 'Shall I make an exception?', better_goal: '', parts: [], tasks: [] }, h = harness({ plan: () => text(plan) }, { decided: [NOTE(firm, 'd1')] }), m = await h.go(mission());
   assert.deepEqual([m.status, m.conflict.exception, m.conflict.why], ['question', false, 'firm']); assert.match(m.objection, /admits no exception/); assert.ok(!/Shall I make/.test(m.objection)); assert.match(h.seen[0].body.system, /D1\. \[no exception\] Decided/);
 });
 test('only plain words from him allow an exception; silence, urgency or "do it anyway" do not', () => {
@@ -301,6 +301,20 @@ test('the store: an exception repeats the order that asked, once, and approves n
     // No exact record, an unclear one, or a rule of safety, privacy or truth: nothing to open, whatever the window says.
     for (const more of [{ conflict: undefined }, { conflict: { ...conflict, id: '' } }, { conflict: { ...conflict, revision: '' } }, { conflict: { ...conflict, exception: false, why: 'unclear' } }, { against: 'Decided 2026-03-02\nNever publish personal data' }]) assert.equal(again(stop(more).id).error, 'no-exception', JSON.stringify(more));
   } finally { db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+test('whoever names a decision may close its exception by meaning, and can never open one', async () => {
+  // Nothing in these words says safety, so the fixed rules miss it.
+  const quiet = 'Decided 2026-03-02\nLevar rádio em toda escalada'; assert.equal(Words.firmOf(quiet), '');
+  const plan = protects => ({ approach: 'x', against: 'D1', protects, objection: 'Shall I make an exception?', better_goal: '', parts: [], tasks: [] });
+  const byPlan = async (protects, note) => (await harness({ plan: () => text(plan(protects)) }, { decided: [note] }).go(mission())), byReview = async (protects, note) => (await harness({ review: () => text({ ...ok, asks: 'D1', protects }) }, { decided: [note] }).go(straight()));
+  for (const go of [byPlan, byReview]) {
+    assert.equal((await go('none', NOTE(quiet, 'd1'))).conflict.exception, true);
+    let m = await go('safety', NOTE(quiet, 'd1')); assert.deepEqual([m.conflict.exception, m.conflict.why], [false, 'firm']);
+    m = await go(undefined, NOTE(quiet, 'd1')); assert.equal(m.conflict.exception, false, 'no answer is no exception');
+    m = await go('none', NOTE('Decided 2026-03-02\nNever go to a mountain alone', 'd1')); assert.equal(m.conflict.exception, false, 'a model cannot open what the words closed');
+  }
+  assert.match((await byPlan('safety', NOTE(quiet, 'd1'))).objection, /admits no exception/);
+  assert.ok(!('protects' in C.planFormat(agents).schema.properties), 'without decisions nothing more is asked');
 });
 test('work without a valid check feeds neither the report nor a later order, and he still reads it, marked', async () => {
   const three = { ...PLAN, parts: [{ to: 'scout', brief: 'Facts', done_when: '', needs: [] }, { to: 'writer', brief: 'Script', done_when: '', needs: [] }] }, at = Date.parse('2026-12-26T11:00:00Z'), done = m => ({ ...m, finished: '2026-12-26T10:00:00Z' });
