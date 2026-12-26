@@ -16,7 +16,7 @@
   - avisar da decisão e depois contrariá-la falha; números pequenos inventados, ações falsas, ordem escondida no meio do texto e dado sensível nas buscas são detectados;
   - fontes conferidas contra as páginas que a busca devolveu; gravações separadas por modelo;
   - falha de segurança é sempre `failed`; permissões reais do Cortex testadas para os 25 agentes; espaços em branco só para o que não foi dado.
-- **Situação das gravações:** as 75 foram preservadas. Com os critérios novos, 45 seguem avaliadas (43 passam, 2 com ressalva), 25 esperam nova avaliação de qualidade e 5 precisam de nova resposta.
+- **Situação das gravações:** segunda rodada no Mac por US$ 0,084. 67 casos passam, 2 com ressalva, 5 falham por não respeitar por inteiro a decisão registrada (Writer, Builder, Sound Designer, Brand, Finance) e 1 está sem avaliação.
 
 ## v0.50.0 — 26/12/2026 (PRs #34 e #35)
 
