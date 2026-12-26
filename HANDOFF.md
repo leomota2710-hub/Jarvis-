@@ -2,9 +2,36 @@
 
 Só informações técnicas próprias para um repositório público. A entrega mais recente fica no topo.
 
+## Para onde vamos: v0.50, Cortex completo
+
+O fundador quer uma fonte única da verdade: Claude, ChatGPT, agentes e JARVIS consultam as decisões que ele já tomou e recomendam a
+partir delas. **Estado: plano entregue, nada construído. A construção espera a autorização do fundador.**
+
+| Entrega | O que traz |
+| --- | --- |
+| v0.50.0 | Registro de decisões: `Decisão: ...` no chat ou na voz, e um primeiro lote para o fundador conferir |
+| v0.50.1 | Testes por agente, com respostas gravadas. Só há rodada paga quando a instrução daquele agente muda |
+| v0.50.2 | Agente Memória, que só propõe; lista semanal com "aprovar todas"; histórico de versões e lixeira |
+| v0.50.3 | Notas inteiras fora da janela. `memory-atlas.js` e `dashboard-ui.js` passam a pedir lista e detalhe |
+
+Regras do desenho:
+
+1. Decisões técnicas ficam no `jarvis-cortex`, no tipo `decisions` que já existe (formato em `CORTEX.md`). As pessoais ficam no `jarvis-memory`, e nem o Claude nem o ChatGPT as leem fora do JARVIS.
+2. Cada registro tem o que foi decidido, o que foi recusado, o motivo, a data e a origem. Sem motivo dito, fica "não informado". Nenhuma IA inventa um.
+3. Uma decisão nova substitui a antiga com `replaces`, sem apagá-la.
+4. Cada leitor recebe só as decisões ligadas à pergunta, pela porta única (`cortex/gate.js`).
+5. Uma decisão passada orienta a recomendação, mas não autoriza gasto, publicação, exclusão nem entrada na `main`.
+6. Só o que o fundador disse com `Decisão: ...` vale na hora. O que uma IA encontrou espera a aprovação dele.
+
+**Divisão:** Claude faz dados, regras, segurança, testes e uma tela simples que funcione. O ChatGPT revisa o plano e desenha as telas de
+decisões, lista semanal, contradições e histórico, sobre o contrato de dados publicado em cada entrega.
+
+**Antes de começar uma tarefa, as duas IAs** leem esta seção e os registros atuais em `decisions/` do `jarvis-cortex`. Falta confirmar que o
+ChatGPT tem acesso a ele.
+
 ## Onde estamos (26/12/2026): comece por aqui
 
-**v0.49.5 — revisão independente da v0.49.4 pelo Claude (só correções; entra na `main` com a autorização do fundador).** Detalhes no CHANGELOG.
+**v0.49.5 — revisão independente da v0.49.4 pelo Claude (só correções; na `main` pelo PR #32, com a autorização do fundador).** Detalhes no CHANGELOG.
 - Conferido: nenhuma mudança na porta do Cortex, chaves, teto mensal ou autorizações; nenhum dado pessoal ou chave no código; Memória e Sentinel ocultos na gravação, no app real em Linux com dados inventados. O mapa novo da Memória é estático e pesa menos que o anterior. Não medido no Mac Intel.
 - **ChatGPT, para decidir (visual, não alterado):** (1) o cabeçalho do Sentinel é um `<header>` e herda o estilo do cabeçalho do app: título deslocado e subtítulo cortado; (2) a página do Atlas segue a ordem das categorias, então a primeira mostra uma só, fora do centro; (3) ao clicar num ponto, o texto da nota abre mais abaixo, fora da tela; (4) `mountMemory` em `renderer/observatory.js` ficou sem uso.
 - **Aberto:** sem rede por muito tempo, um compromisso já conhecido aparece na lista, mas não avisa. Sugestão do Claude: avisar e dizer de quando é a leitura.
@@ -150,7 +177,8 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 | Protótipo visual do Cortex e do Sentinel | ChatGPT | PR #24, rascunho, isolado em `design/cortex-sentinel/` |
 | Correções da v0.48.1 | Claude | Na `main` pelo PR #23. Falta o fundador abrir no Mac e o ChatGPT conferir |
 | Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. O ChatGPT assumiu a atualização. Os achados 1 e 2 já estão corrigidos na `main` |
-| Fase 3: agente Memória, missões agendadas e avaliação por agente | Claude | Não começou; espera o teste da v0.47.0 |
+| v0.50, Cortex completo: decisões, testes por agente e agente Memória | Claude; telas do ChatGPT | Plano entregue; espera a autorização do fundador |
+| Missões agendadas dentro do teto (v0.51) | Claude | Não começou; vem depois da v0.50 |
 | Revisão da v0.43.0 e da v0.45.0 à v0.47.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
 
 O PR #14 (Cinematic e Lock In) foi substituído pela v0.43.0: ele só tinha o escopo, já aproveitado. Não
