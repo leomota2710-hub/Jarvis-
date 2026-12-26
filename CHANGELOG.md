@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## v0.49.3 — 26/12/2026 (rascunho)
+
+- **Sentinel:** uma lista do que precisa do usuário, montada com calendário, lembretes, metas, entregas dos agentes, Gmail, Garmin e, se ele escolher
+  assuntos, notícias. Regras fixas, sem IA e sem custo. Cada item diz o motivo e a fonte. Só lê: não envia, não marca, não compra.
+- **Google Calendar, só leitura,** pelo endereço secreto iCal, guardado cifrado. Aparece no Calendário e na agenda do briefing.
+- **Avisos do Mac:** compromisso em até 15 minutos, conflito de horário nas próximas 24 horas e meta vencida ou para hoje. No máximo 6 por dia,
+  nenhum entre 22h e 7h, nenhum repetido. No Lock In e na gravação eles esperam e voltam num só aviso.
+- Uma fonte que falha aparece como indisponível ou antiga, nunca como zero.
+- O relógio dos lembretes passa a ser o único do app; outros trabalhos entram nele.
+
 ## v0.49.2 — 26/12/2026 (PR #27)
 
 - Briefing com ordem editorial, notícias diversas e breve contexto fornecido pelo RSS, clima → notícias → Garmin → agenda/Gmail/lembretes, resumo de projetos/agentes e uma prioridade sugerida; revisão de orçamento na sexta e planejamento no domingo, sem dados financeiros novos.

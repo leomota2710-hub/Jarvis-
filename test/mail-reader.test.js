@@ -43,6 +43,6 @@ const head=(from,subject)=>{const t='From: '+from+'\r\nSubject: '+subject+'\r\nD
  for(const [user,password] of [['a"b@example.com',PASS],['a@example.com\r\nX',PASS],['a@example.com','my-normal-passw0rd']])
   assert.equal((await M.readInbox({user,password},{connect:()=>assert.fail('must not connect')})).error,'invalid');
  const main=fs.readFileSync(path.join(__dirname,'..','main.js'),'utf8');
- assert.ok(main.includes('values: { mailUser, mailPassword, ...values }'),'the window never receives the mail password');
+ assert.ok(main.includes('values: { mailUser, mailPassword, calendarUrl, ...values }'),'the window never receives the mail password');
  console.log('mail-reader.test.js PASS');
 })().catch(e=>{console.error(e);process.exit(1);});

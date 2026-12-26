@@ -17,16 +17,16 @@ function credentials() { return credentialStore || (credentialStore = createCred
 ipcMain.handle('credentials:load', async e => {
   if (!isOurSender(e)) return { ok: false };
   try {
-    const { exists, values: { mailUser, mailPassword, ...values } } = await credentials().load();
+    const { exists, values: { mailUser, mailPassword, calendarUrl, ...values } } = await credentials().load();
     return { ok: true, exists, values };
   } catch { return { ok: false }; }
 });
 ipcMain.handle('credentials:save', async (e, values) => {
   if (!isOurSender(e)) return { ok: false };
-  // The window never holds the mail password, so it is put back here.
+  // The window never holds the mail password or the calendar address, so they are put back here.
   try {
-    const { mailUser, mailPassword } = (await credentials().load()).values;
-    await credentials().save({ ...values, mailUser, mailPassword }); return { ok: true };
+    const { mailUser, mailPassword, calendarUrl } = (await credentials().load()).values;
+    await credentials().save({ ...values, mailUser, mailPassword, calendarUrl }); sentinel().forget('health'); return { ok: true };
   } catch { return { ok: false }; }
 });
 // Gmail, read-only (mail-reader.js). Off until he connects it in Settings.
@@ -45,12 +45,13 @@ ipcMain.handle('mail:connect', async (e, input) => {
     const test = await mail.readInbox({ user, password }, { loginOnly: true });
     if (!test.ok) return test;
     await credentials().save({ ...values, mailUser: user, mailPassword: password });
+    sentinel().forget('mail');
     return { ok: true, user };
   } catch { return { ok: false, error: 'storage' }; }
 });
 ipcMain.handle('mail:disconnect', async e => {
   if (!isOurSender(e)) return { ok: false };
-  try { await credentials().save({ ...(await credentials().load()).values, mailUser: '', mailPassword: '' }); return { ok: true }; }
+  try { await credentials().save({ ...(await credentials().load()).values, mailUser: '', mailPassword: '' }); sentinel().forget('mail'); return { ok: true }; }
   catch { return { ok: false, error: 'storage' }; }
 });
 ipcMain.handle('mail:check', async e => {
@@ -258,8 +259,7 @@ async function fetchFeed(feed) {
   const text = await res.text();
   return rail.parseRss(text.slice(0, 600000), feed.source, feed.take);
 }
-ipcMain.handle('rail:news', async (e) => {
-  if (!isOurSender(e)) return { ok: false, error: 'Refused', items: [] };
+async function loadNews() {
   const settled = await Promise.allSettled(rail.NEWS_FEEDS.map(fetchFeed));
   const lists = [], failed = [];
   settled.forEach((r, i) => {
@@ -269,7 +269,8 @@ ipcMain.handle('rail:news', async (e) => {
   const items = rail.mergeHeadlines(lists, 25);
   return { ok: items.length > 0, items, failed, fetchedAt: Date.now(),
     error: items.length ? null : 'No headlines returned' };
-});
+}
+ipcMain.handle('rail:news', async (e) => isOurSender(e) ? loadNews() : { ok: false, error: 'Refused', items: [] });
 
 app.whenReady().then(async () => {
   // After an engine update macOS asks once for the keychain password, and the app
@@ -379,7 +380,56 @@ ipcMain.handle('spotify:do', async (e, action, value) => {
 // The window went away in the middle of a session: nothing may stay silenced.
 function endQuiet() { quiet.clear(); void quiet.macFocus(false); void spotify.rest(); }
 app.on('before-quit', endQuiet);
+// Sentinel (sentinel/): reads his sources by fixed rules and says what needs him.
+// It joins the clock below and has no way to send, mark, buy or change anything.
+let sentinelNow;
+function sentinel() {
+  if (sentinelNow) return sentinelNow;
+  const mine = async fn => fn((await credentials().load()).values);
+  return sentinelNow = require('./sentinel/engine').createSentinel({
+    store: require('./sentinel/store').createSentinelStore(app.getPath('userData')),
+    notify: note => quiet.gate(note, 'sentinel'),
+    busy: () => quiet.active('lockin') || quiet.active('recording'),
+    changed: () => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('sentinel:changed'); },
+    local: require('./sentinel/sources').local(() => memoryStore()),
+    remote: require('./sentinel/sources').remote({ credentials: mine, news: () => loadNews() })
+  });
+}
+ipcMain.handle('sentinel:do', async (e, action, value) => {
+  if (!isOurSender(e)) return { ok: false, error: 'refused' };
+  try {
+    const s = sentinel();
+    switch (action) {
+      case 'snapshot': s.setLang(value); return s.snapshot();
+      case 'refresh': await s.refresh(true); return s.snapshot();
+      case 'answer': return s.act(String(value?.id || ''), value?.action);
+      case 'prefs': { const r = s.setPrefs(value); reminderClock.arm(); return r; }
+      case 'calendar': { const ok = s.setCalendar(value); return { ok }; }
+      case 'events': return { ok: true, rows: s.events() };
+      default: return { ok: false, error: 'refused' };
+    }
+  } catch { return { ok: false, error: 'unavailable' }; }
+});
+// Google Calendar, read-only (sentinel/ical.js). The address never goes to the window.
+ipcMain.handle('gcal:do', async (e, action, value) => {
+  if (!isOurSender(e)) return { ok: false, error: 'refused' };
+  try {
+    const { values } = await credentials().load();
+    if (action === 'status') return { ok: true, connected: !!values.calendarUrl, source: values.calendarUrl ? sentinel().source('google').state : 'off' };
+    if (action === 'disconnect') { await credentials().save({ ...values, calendarUrl: '' }); sentinel().forget('google'); return { ok: true, connected: false }; }
+    if (action !== 'connect') return { ok: false, error: 'refused' };
+    const Cal = require('./sentinel/ical'), url = Cal.checkAddress(value);
+    if (!url) return { ok: false, error: 'invalid' };
+    const test = await Cal.readCalendar(url, require('./sentinel/sources').span());
+    if (!test.ok) return test;
+    await credentials().save({ ...(await credentials().load()).values, calendarUrl: url });
+    sentinel().forget('google'); void sentinel().refresh();
+    return { ok: true, connected: true, count: test.events.length, skipped: test.skipped };
+  } catch { return { ok: false, error: 'storage' }; }
+});
+app.on('before-quit', () => { try { sentinelNow?.close(); } catch {} });
 const reminderClock = require('./reminder-scheduler').createScheduler({
+  jobs: [{ next: () => sentinel().next(), tick: () => sentinel().tick() }],
   reminders: () => memoryStore().reminders, notify: note => quiet.gate(note, 'reminder'),
   emit: rang => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('reminder:rang', rang); }
 });

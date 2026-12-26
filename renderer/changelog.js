@@ -7,6 +7,7 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-26', title: 'v0.49.3 Sentinel: Google Calendar, read-only, and one list of what needs you, from your calendar, reminders, goals, deliveries, Gmail, Garmin and the news topics you choose. A few Mac notices a day by fixed rules, none while you are locked in. No AI, and it never acts for you.' },
     { date: '2026-12-26', title: 'v0.49.2 Daily briefing: weather, contextual news, Garmin third, today’s plans and a changing personal greeting, with occasional dry wit and a recorded Garmin sleep end when available.' },
     { date: '2026-12-26', title: 'v0.49.1 Voice: when the local voice is switched on but its program is closed, the usual OpenAI voice reads inside your monthly ceiling, and JARVIS says so once.' },
     { date: '2026-12-26', title: 'v0.49.0 Cortex, the foundation: one door decides what each AI may read of your memory. A general question no longer carries your diary, an agent sees only what its work needs, and nothing leaves while you record. A separate technical vault lets JARVIS, Claude and ChatGPT leave each other signed messages.' },

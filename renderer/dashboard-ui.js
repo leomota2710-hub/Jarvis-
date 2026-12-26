@@ -74,14 +74,14 @@
     function paint() {
       toolbar.replaceChildren();toolbar.append(button('‹',()=>shift(-1)),e('h2','',new Intl.DateTimeFormat(locale,{month:'long',year:'numeric'}).format(month)),button('›',()=>shift(1)),button(l('Hoje','Today'),()=>{selected=today;month=D.parseKey(today);editing=null;paint();}));
       grid.replaceChildren();(pt?['Seg','Ter','Qua','Qui','Sex','Sáb','Dom']:['Mon','Tue','Wed','Thu','Fri','Sat','Sun']).forEach(d=>grid.append(e('div','calWeekday',d)));
-      const all=[...data.records,...local];
+      const all=[...data.records,...local,...global.JarvisSentinelView.newTo(opts.google||[],local)];
       for(const d of D.monthGrid(month.getFullYear(),month.getMonth())){
         const b=button(String(d.day),()=>{selected=d.key;month=D.parseKey(d.key);editing=null;paint();},'calendarDay'+(!d.inMonth?' outside':'')+(d.key===today?' today':'')+(d.key===selected?' selected':''));
         b.setAttribute('aria-label',d.key);b.setAttribute('aria-pressed',String(d.key===selected));const count=all.filter(x=>x.date===d.key).length;if(count)b.append(e('span','dayDot',String(count)));grid.append(b);
       }
       day.replaceChildren(heading(new Intl.DateTimeFormat(locale,{weekday:'long',day:'numeric',month:'long'}).format(D.parseKey(selected)),l('Compromissos registrados','Recorded events')));
       const events=all.filter(x=>x.date===selected).sort((a,b)=>a.time.localeCompare(b.time));
-      for(const v of events){const row=e('div','eventRow');const t=e('div','eventTime',v.time||l('—','—'));const desc=e('div','eventText');desc.append(e('strong','',textSafe(v.title)),e('small','',v.source==='local'?l('Neste Mac','On this Mac'):l('Memória · briefing','Vault · briefing')));row.append(t,desc);
+      for(const v of events){const row=e('div','eventRow');const t=e('div','eventTime',v.time||l('—','—'));const desc=e('div','eventText');desc.append(e('strong','',textSafe(v.title)),e('small','',v.source==='local'?l('Neste Mac','On this Mac'):v.source==='google'?'Google Calendar':l('Memória · briefing','Vault · briefing')));row.append(t,desc);
         const when=v.time?new Date(v.date+'T'+v.time+':00').getTime():0;
         if(opts.remind&&when>Date.now()){const bell=button(l('Lembrar','Remind me'),async()=>{bell.disabled=true;bell.textContent=await opts.remind({text:v.title,due:when})?l('Lembrete criado','Reminder set'):l('Não foi possível criar','Could not set it');});row.append(bell);}
         if(v.source==='local'){row.append(button(l('Editar','Edit'),()=>{editing=v;paint();}),button(l('Excluir','Delete'),()=>{if(confirm(l('Excluir este compromisso local?','Delete this local event?'))&&persist(local.filter(x=>x.id!==v.id))){editing=null;paint();}}));}day.append(row);}
@@ -95,7 +95,7 @@
     function shift(delta){month=new Date(month.getFullYear(),month.getMonth()+delta,1,12);selected=D.dateKey(month);editing=null;paint();}
     paint();
     if(data.unscheduled.length){const box=e('section','dashCard');box.append(e('h3','',l('Sem data confirmada','No confirmed date')),detailsList(data.unscheduled,4));body.append(box);}
-    body.append(e('p','dashMeta',l('Fonte: agenda em Memory/briefing.md e compromissos salvos neste Mac. Apple/Google Calendar não estão conectados.','Source: vault briefing agenda and events saved on this Mac. Apple/Google Calendar are not connected.')));
+    body.append(e('p','dashMeta',l('Fonte: agenda em Memory/briefing.md, compromissos salvos neste Mac e o Google Calendar, só leitura, quando conectado em Settings.','Source: vault briefing agenda, events saved on this Mac and Google Calendar, read-only, when connected in Settings.')));
   }
   function news(body,opts) {
     const pt=opts.lang==='pt',l=(a,z)=>pt?a:z;

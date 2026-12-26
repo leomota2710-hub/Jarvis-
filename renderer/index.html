@@ -23,7 +23,7 @@
 <div id="starfield" aria-hidden="true"></div>
 <div id="vignette" aria-hidden="true"></div>
 <header>
-  <div class="brand"><span class="dot" aria-hidden="true"></span><span class="brandWord">JARVIS</span><span class="buildVersion">v0.49.2</span></div>
+  <div class="brand"><span class="dot" aria-hidden="true"></span><span class="brandWord">JARVIS</span><span class="buildVersion">v0.49.3</span></div>
   <div class="headerStatus"><span id="onlinePill" title="Jarvis status"><i aria-hidden="true"></i>Online</span> <span id="modeBadge" class="badge">demo mode</span> <span id="contextBadge" class="badge" title="Vault context sent with your last message">context: —</span> <span id="costBadge" class="badge" title="Estimated chat API cost, all time / last reply">cost: —</span></div>
   <div class="headerSpacer"></div>
   <button class="chip" id="memoryBtn" title="Shared memory status" aria-expanded="false" aria-controls="memoryPanel">Memory: not connected</button>
@@ -46,6 +46,7 @@
     <button class="chip" data-chip="secondbrain">Second brain</button>
     <button class="chip" data-chip="agents">Agentes</button>
     <button class="chip" data-chip="office">Office</button>
+    <button class="chip" data-chip="sentinel">Sentinel</button>
     <button class="chip" data-chip="watchtower">Watchtower</button>
     <button class="chip" data-chip="hands">Hands</button>
     <button class="chip" data-chip="system">System check</button>
@@ -337,6 +338,25 @@
       <span class="row"><button type="button" id="mailConnect">Connect Gmail</button><button type="button" id="mailDisconnect" hidden>Disconnect</button></span>
       <p class="hint" id="mailStatus" aria-live="polite"></p>
     </fieldset>
+    <fieldset id="gcalSettings">
+      <legend>Google Calendar (read-only)</legend>
+      <p class="hint">On a computer, open calendar.google.com, then Settings, choose your calendar on the left, and under "Integrate calendar" copy "Secret address in iCal format". Paste it here yourself, never in chat.
+      Anyone with this address can read your calendar, so it is stored encrypted on this Mac. JARVIS cannot create, change or delete events. When the briefing is spoken, today's event titles go to OpenAI with the rest of the text.</p>
+      <label>Secret iCal address <input id="gcalAddress" type="password" placeholder="https://calendar.google.com/calendar/ical/…" autocomplete="off" spellcheck="false"></label>
+      <span class="row"><button type="button" id="gcalConnect">Connect Google Calendar</button><button type="button" id="gcalDisconnect" hidden>Disconnect</button></span>
+      <p class="hint" id="gcalStatus" aria-live="polite"></p>
+    </fieldset>
+    <fieldset id="sentinelSettings">
+      <legend>Sentinel (fixed rules, no AI)</legend>
+      <label class="check"><input id="sentinelEnabled" type="checkbox"> Watch my calendar, reminders, goals, deliveries, Gmail and Garmin</label>
+      <label class="check"><input id="sentinelNotices" type="checkbox"> Mac notices for an event within 15 minutes, a time conflict and an overdue or same-day goal</label>
+      <label>Notices a day, at most <input id="sentinelLimit" type="number" min="0" max="20" step="1"></label>
+      <label>Quiet from (hour) <input id="sentinelFrom" type="number" min="0" max="23" step="1"></label>
+      <label>Quiet until (hour) <input id="sentinelTo" type="number" min="0" max="23" step="1"></label>
+      <label>News topics to follow, separated by commas <input id="sentinelTopics" type="text" maxlength="500" placeholder="empty: no news" spellcheck="false"></label>
+      <span class="row"><button type="button" id="sentinelSave">Save Sentinel</button></span>
+      <p class="hint" id="sentinelStatus" aria-live="polite"></p>
+    </fieldset>
     <fieldset id="costSettings">
       <legend>Brain cost meter (estimates)</legend>
       <p class="hint" id="costMeter">No API replies yet this install. Costs are estimates from token counts and list prices — your provider balance is the truth. Auto routing uses the cheapest brain for quick/personal messages and Claude only for reasoning, writing and code, to protect small credits.</p>
@@ -405,6 +425,7 @@
 <script src="panels.js"></script>
 <script src="operations.js"></script>
 <script src="dashboard.js"></script>
+<script src="sentinel-view.js"></script>
 <script src="observatory.js"></script>
 <script src="memory-atlas.js"></script>
 <script src="mnemosyne-ui.js"></script>

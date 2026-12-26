@@ -1065,6 +1065,7 @@ document.querySelectorAll('.chip[data-chip]').forEach(c => c.addEventListener('c
   else if (chip === 'agents') runAgents(lastLang, panel);
   else if (chip === 'office' && typeof JarvisOffice !== 'undefined')
     runOffice({ type: 'office', lang: lastLang }, panel);
+  else if (chip === 'sentinel') renderSentinelPanel(lastLang);
   else if (chip === 'watchtower') runWatchtower(lastLang, panel);
   else if (chip === 'secondbrain' && typeof JarvisSecondBrain !== 'undefined')
     runSecondBrain({ type: 'second-brain', lang: lastLang }, panel);
@@ -1791,7 +1792,7 @@ $('#settingsBtn').addEventListener('click', async () => {
   JarvisScenes.fill();
   await credentialsReady;
   fillModels();
-  void paintMailStatus();
+  void paintMailStatus(); void paintSentinelSettings(); $('#sentinelStatus').textContent = '';
   $('#performanceMode').value = settings.performanceMode;
   $('#homeSpace').value = JarvisSpace.scene(settings.homeSpace);
   JarvisPresence.fill();
@@ -3310,6 +3311,11 @@ ask = async function (text, opts) {
   }
   if (await JarvisScenes.command(text, opts)) return;
   if (await window.JarvisVideo?.command?.(text, opts)) return;
+  const wantsSentinel = JarvisSentinelView.detect(text); // answered in the language in use
+  if (wantsSentinel) {
+    addMsg('user', text); remember('user', text);
+    return tell(await renderSentinelPanel(lang2()), opts);
+  }
   const askedLang = applyLanguageRequest(text);
   if (askedLang) {
     const formal = settings.formalPersona !== false;
@@ -3932,7 +3938,7 @@ async function buildDay(lang, first) {
   const news = (store.get('railCache', {}) || {}).news;
   const note = JarvisRituals.parseBriefingNote(publicOnly || settings.useVault === false ? '' : text);
   const day = JarvisDayBrief.compose({ now: Date.now(), lang, formal: settings.formalPersona, publicOnly,
-    note, watchtower: JarvisWatchtower, events: store.get('calendarEvents', []),
+    note, watchtower: JarvisWatchtower, events: publicOnly ? [] : await allEvents(),
     weather: weather || { configured: !!JarvisRail.WEATHER_FULL_URL },
     health: health || { connected: !!settings.garminKey, error: lang === 'pt' ? 'tempo esgotado' : 'timed out' },
     first: first ?? store.get('dailyBriefingLast', '') !== JarvisDayBrief.dayKey(Date.now()), turn: store.get('briefingTurn', 0), sarcasm: JarvisPersonality.normalizeTraits(settings.personality).sarcasm,
@@ -4098,12 +4104,13 @@ async function renderCalendarPanel(lang) {
   const body = openPanel(lang === 'pt' ? 'Calendário' : 'Calendar');
   if (showcaseState.active) { body.append(hudEl('p','hudNote','Calendar details hidden in showcase mode.')); return; }
   const gen = body.dataset.gen;
-  const text = await briefingNoteText();
+  const [text, googleRows] = await Promise.all([briefingNoteText(), googleEvents()]);
   if (panelStale(body) || body.dataset.gen !== gen) return;
   JarvisDashboardUI.calendar(body, {
     lang, note: JarvisRituals.parseBriefingNote(vaultVerified ? text : ''),
     local: store.get('calendarEvents', []),
-    save: events => store.set('calendarEvents', events),
+    google: googleRows,
+    save: events => { const kept = store.set('calendarEvents', events); void sendCalendar(); return kept; },
     remind: async ({ text: title, due }) => {
       const r = await mnemonicCall('reminder-add', { text: title, due });
       if (r.ok && remindersPanel) remindersPanel.paint();
@@ -4115,6 +4122,70 @@ async function renderCalendarPanel(lang) {
   remindersPanel = JarvisRemindersUI.mount(section, { lang, call: mnemonicCall, changed: () => { void refreshRinging(); },
     notify: line => window.jarvisAPI?.notify?.(line) });
 }
+// ---------- Sentinel (sentinel/ in the main process, sentinel-view.js here) ----------
+const sentinelCall = (action, value) => window.jarvisAPI?.sentinel?.do(action, value).catch(() => null) ?? Promise.resolve(null);
+async function googleEvents() { const r = await sentinelCall('events'); return JarvisSentinelView.calendarRows(r && r.rows); }
+async function allEvents() {
+  const own = store.get('calendarEvents', []);
+  return [...own, ...JarvisSentinelView.newTo(await googleEvents(), JarvisDashboard.localEvents(own))].filter(e => e.date >= JarvisDashboard.dateKey(new Date()));
+}
+// The calendar kept in this window, for the notices. It stays in memory there.
+async function sendCalendar() {
+  const note = vaultVerified && settings.useVault !== false ? JarvisRituals.parseBriefingNote(JarvisRituals.findBriefingNote(vaultNotes)?.text || '') : null;
+  const rows = [...JarvisDashboard.localEvents(store.get('calendarEvents', [])), ...(note ? JarvisDashboard.agendaRecords(note, JarvisWatchtower, new Date()).records : [])];
+  await sentinelCall('calendar', JarvisSentinelView.moments(rows));
+}
+async function renderSentinelPanel(lang) {
+  const body = openPanel('Sentinel');
+  if (showcaseState.active) {
+    const hidden = lang === 'pt' ? 'O Sentinel fica oculto enquanto você grava.' : 'The Sentinel stays hidden while you record.';
+    body.append(hudEl('p', 'hudNote', hidden)); return hidden;
+  }
+  const gen = body.dataset.gen, here = () => !panelStale(body) && body.dataset.gen === gen && !showcaseState.active;
+  await sendCalendar();
+  let last = null;
+  const show = s => { last = s; if (here()) JarvisSentinelView.paint(body, s, view); };
+  const again = async () => show(await sentinelCall('snapshot', lang));
+  const view = { lang, safe: s => JarvisBrain.redactSecrets(String(s)), refresh: async () => { await sentinelCall('refresh'); await again(); },
+    answer: async (id, action) => { await sentinelCall('answer', { id, action }); await again(); },
+    unmute: async kind => { await sentinelCall('prefs', { muted: last.prefs.muted.filter(k => k !== kind) }); await again(); },
+    go: { calendar: () => renderCalendarPanel(lang), reminders: () => renderCalendarPanel(lang), goals: () => renderProjectsPanel(lang), deliveries: () => openDeliveries(lang), health: () => renderTopicPanel('training', lang), news: renderNewsPanel } };
+  await again();
+  return JarvisSentinelView.line(last, lang, sirWord());
+}
+setTimeout(() => void sendCalendar(), 8000); setInterval(() => void sendCalendar(), 5 * 60000);
+
+const GCAL_MESSAGES = {
+  invalid: 'Not saved. Paste the "Secret address in iCal format": it starts with https://calendar.google.com/calendar/ical/ and ends with /private-…/basic.ics.',
+  address: 'Google refused this address. Copy the secret address again. Nothing was saved.', offline: 'Could not reach Google Calendar. Nothing was saved.',
+  timeout: 'Google Calendar took too long to answer. Nothing was saved.', format: 'The answer was not a calendar. Nothing was saved.', large: 'This calendar is too large to read. Nothing was saved.', storage: 'Secure storage is unavailable. Nothing was saved.'
+};
+async function paintSentinelSettings(message) {
+  const g = await window.jarvisAPI?.googleCalendar?.('status').catch(() => null), s = await sentinelCall('snapshot', lang2());
+  $('#gcalStatus').textContent = message || (g?.connected ? 'Connected. Read-only.' : 'Not connected.');
+  $('#gcalAddress').value = ''; $('#gcalDisconnect').hidden = !g?.connected;
+  if (!s?.ok) return;
+  $('#sentinelEnabled').checked = s.prefs.enabled; $('#sentinelNotices').checked = s.prefs.notices;
+  $('#sentinelLimit').value = s.prefs.limit; $('#sentinelFrom').value = s.prefs.quietFrom; $('#sentinelTo').value = s.prefs.quietTo;
+  $('#sentinelTopics').value = s.prefs.topics.join(', ');
+}
+$('#gcalConnect').addEventListener('click', async () => {
+  const button = $('#gcalConnect'), address = $('#gcalAddress').value; button.disabled = true; $('#gcalStatus').textContent = 'Checking with Google…';
+  try {
+    const r = await window.jarvisAPI?.googleCalendar?.('connect', address).catch(() => null);
+    await paintSentinelSettings(r?.ok ? 'Connected. Read-only. ' + r.count + ' events between last month and three months ahead.' + (r.skipped ? ' ' + r.skipped + ' repeat in a way I cannot read and are left out.' : '') : GCAL_MESSAGES[r?.error] || GCAL_MESSAGES.offline);
+  } finally { button.disabled = false; }
+});
+$('#gcalDisconnect').addEventListener('click', async () => {
+  const r = await window.jarvisAPI?.googleCalendar?.('disconnect').catch(() => null);
+  await paintSentinelSettings(r?.ok ? 'Disconnected. The address was removed from this Mac. Reset it in Google Calendar to make it useless.' : 'Could not disconnect.');
+});
+$('#sentinelSave').addEventListener('click', async () => {
+  const n = id => { const v = $(id).value.trim(); return v === '' ? NaN : Number(v); };
+  const r = await sentinelCall('prefs', { enabled: $('#sentinelEnabled').checked, notices: $('#sentinelNotices').checked, limit: n('#sentinelLimit'), quietFrom: n('#sentinelFrom'), quietTo: n('#sentinelTo'), topics: $('#sentinelTopics').value.split(',') });
+  $('#sentinelStatus').textContent = r?.ok ? 'Saved.' : 'Not saved. Use 0 to 20 notices and hours from 0 to 23.';
+});
+
 $('#panelClose')?.addEventListener('click', () => { closePanel(); $('#input').focus(); });
 $('#panelBack')?.addEventListener('click', () => { closePanel(); $('#input').focus(); });
 

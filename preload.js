@@ -11,6 +11,11 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
     disconnect: () => ipcRenderer.invoke('mail:disconnect'),
     check: () => ipcRenderer.invoke('mail:check')
   },
+  sentinel: {
+    do: (action, value) => ipcRenderer.invoke('sentinel:do', action, value),
+    onChange: (fn) => { ipcRenderer.on('sentinel:changed', () => fn()); }
+  },
+  googleCalendar: (action, value) => ipcRenderer.invoke('gcal:do', action, value),
   quiet: (mode, active) => ipcRenderer.invoke('quiet:set', mode, active === true),
   macFocus: (active) => ipcRenderer.invoke('quiet:focus', active === true),
   spotify: (action, value) => ipcRenderer.invoke('spotify:do', action, value),
