@@ -4,7 +4,7 @@ Só informações técnicas próprias para um repositório público. A entrega m
 
 ## Onde estamos (26/12/2026): comece por aqui
 
-**`main` é a v0.48.2**, a base do app com o Electron 45 (PR #25). Para voltar à v0.48.1, use a branch `backup/v0.48.1`
+**`main` é a v0.49.0**, a fundação do Cortex (PR #26), sobre a base v0.48.2 com o Electron 45 (PR #25, commit `571c112`). Para voltar à v0.48.1, use a branch `backup/v0.48.1`
 (commit `6574154`).
 
 **v0.48.0 — Neural Constellation**, integração autorizada pelo fundador no PR #22, que inclui o PR #18.
@@ -37,6 +37,27 @@ o `mac-notify.js` passa então para o aviso por `osascript`. Aquela máquina nã
 **O que conferir na revisão:** o lançador e a lista de mudanças do Electron 40 a 45. `safeStorage` síncrono ainda funciona no 45, mas sai no 46:
 a próxima troca de versão precisa migrar `credentials.js` e `memory-sealed.js` para a forma assíncrona.
 
+### v0.49.0, fundação do Cortex (Claude, na `main` pelo PR #26)
+
+Branch `claude/cortex-foundation`, PR #26, a partir da `main` v0.48.2. O contrato para as telas está em `CORTEX.md`. Nenhuma tela muda.
+
+| Arquivo | O que muda |
+| --- | --- |
+| `cortex/gate.js` | Quem lê o quê; negado por padrão |
+| `cortex/records.js` | Formato, leitura e escrita dos registros técnicos |
+| `main.js`, `preload.js` | `cortex:context`, `cortex:status`, `cortex:handoff` |
+| `renderer/app.js` | Cinco pontos que montavam contexto agora chamam a porta |
+| `renderer/intelligence.js`, `renderer/dispatch.js` | Tamanhos por pedido; comando `Cortex:`; quando a conversa acompanha a tarefa |
+| `sync.js`, `local-profile.js`, `vault-read.js` | Segundo repositório autorizado; notas iguais não são relidas |
+| `scripts/connect-cortex.js` | `npm run cortex`: liga o cofre técnico no Mac |
+| `renderer/app.js` (`speak`), `renderer/voice.js`, `voice-log.js` | Voz: uma nova tentativa quando a conexão cai, motivo sempre dito e registro local (`npm run voice`) |
+
+**Em aberto:** por que a voz do Mac entrou no primeiro teste da v0.48.2 e no da v0.49.0. As chaves estavam lidas nessa segunda vez. Se acontecer
+de novo, o registro diz a causa. `test/e2e/voice.js` testa a leitura no app real, com uma OpenAI inventada.
+
+**O que conferir na revisão:** se alguma pergunta comum perde contexto útil (`about()` em `cortex/gate.js`), as listas por agente
+(`GRANTS`) e se ainda há um caminho de nota para IA fora da porta.
+
 ### Design integrado — PR #22 (inclui PR #18)
 
 O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado em uma única alteração da main. O ChatGPT assumiu o visual: Neural Constellation (opção C aprovada, mais volumétrica), núcleo espacial em `renderer/neural-core.js` com 1.568 pontos, 28 centros, 3.362 ligações e 650 partículas periféricas; perspectiva, rotação e contração espacial no canvas existente, com qualidade adaptativa: até 29% pelo volume suavizado da voz (ritmo estimado se áudio indisponível), pulso lento de 18–27% enquanto pensa/trabalha, retorno gradual ao repouso. Tema unificado em `renderer/atelier.css` (gelo, grafite e dourado discreto), cenas com transições corrigidas, interrupção de voz pelo botão, ciclo de vida da presença e validação/decodificação da figura local antes de substituir o arquivo de forma atômica. A revisão também verificou a remoção de arquivo inválido e impediu que legendas tardias reapareçam após interrupção. Os 231 testes automáticos passaram; a contração também passou na revisão estática independente. A constelação é visual artístico, não uma leitura do conteúdo da memória. Escopo e análise em `CINEMATIC-DESIGN.md`. A figura aprovada é um arquivo privado escolhido localmente; nenhum material gráfico derivado vai para o repositório. Não altera autorizações, custos, memória ou execução de agentes. Revisão estática independente por agente Senior Dev: PASS após correções. A linha contém a main anterior sem divergência; o fundador autorizou integrar após ser informado de que ainda falta revisão do Claude e teste em Mac Intel. Esses testes continuam pendentes. Não confundir publicação da versão com aceitação no Mac.
@@ -45,6 +66,7 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 
 | Versão | Conteúdo | PR |
 | --- | --- | --- |
+| v0.49.0 | Fundação do Cortex: porta única da memória, cofre técnico; voz que tenta de novo e diz o motivo | #26 |
 | v0.48.2 | Electron 45, transcrição, lançador que nunca perde o motor bom, motivo da voz do Mac no chat | #25 |
 | v0.48.1 | Correções da revisão da v0.48.0, sem mudar o visual | #23 |
 | v0.48.0 | Neural Constellation, humanoide local, cenas e tema unificado | #22 (inclui #18) |
@@ -81,6 +103,7 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 | Trabalho | Responsável | Estado |
 | --- | --- | --- |
 | Visual do JARVIS, v0.48.0 | ChatGPT | Na `main` pelo PR #22. Testado pelo fundador no Mac e revisado pelo Claude |
+| v0.49.0, fundação do Cortex | Claude | Na `main` pelo PR #26. No Mac, o recado chegou ao repositório privado. Falta o fundador confirmar a voz. Primeira revisão do ChatGPT atendida; falta ele conferir as correções |
 | v0.48.2, base do app | Claude | Na `main` pelo PR #25. O fundador testou no Mac: "agora sim está funcionando", sem detalhar item a item. Revisão do ChatGPT atendida |
 | Protótipo visual do Cortex e do Sentinel | ChatGPT | PR #24, rascunho, isolado em `design/cortex-sentinel/` |
 | Correções da v0.48.1 | Claude | Na `main` pelo PR #23. Falta o fundador abrir no Mac e o ChatGPT conferir |

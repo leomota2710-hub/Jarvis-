@@ -28,8 +28,18 @@ async function findNotes(root,limits){
  found.sort((a,b)=>rank(a)-rank(b)||(rank(a)===2?path.basename(b).localeCompare(path.basename(a)):0)||a.localeCompare(b));
  return {found,unreadable};
 }
+// The vault is read again after every reply that is written down. A note that did
+// not change is not read from disk twice; only its date and size are looked at.
+const kept=new Map(),KEEP=6000;
 async function readNote(root,rel,limit){
- const handle=await fs.open(path.join(root,rel),'r');
+ const file=path.join(root,rel),st=await fs.stat(file),mark=st.mtimeMs+':'+st.ctimeMs+':'+st.size+':'+st.ino+':'+limit,old=kept.get(file);
+ if(old&&old.mark===mark&&Date.now()-st.mtimeMs>2000){kept.delete(file);kept.set(file,old);return old.note;}
+ const note=await readFile(file,rel,limit);
+ kept.set(file,{mark,note});if(kept.size>KEEP)kept.delete(kept.keys().next().value);
+ return note;
+}
+async function readFile(file,rel,limit){
+ const handle=await fs.open(file,'r');
  try{
   const {size}=await handle.stat(),tail=TAIL.test(rel);
   const bytes=Buffer.alloc(Math.min(size,limit*4));

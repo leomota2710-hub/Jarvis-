@@ -13,7 +13,7 @@ assert.ok(remoteProblem(fake));
 assert.equal(remoteProblem('git@github.com:example-owner/jarvis-memory.git',null,fake),null);
 assert.ok(remoteProblem('https://github.com/other-owner/jarvis-memory.git',null,fake));
 const empty=normalizeProfile(null);
-assert.deepEqual(empty,{weather:null,scheduledJobs:[],legacyGoals:[],missionLabels:{},memoryRemote:null,userName:null});
+assert.deepEqual(empty,{weather:null,scheduledJobs:[],legacyGoals:[],missionLabels:{},memoryRemote:null,cortexRemote:null,cortexPath:null,userName:null});
 assert.deepEqual(readLocalProfile('/nonexistent/invalid'),empty);
 const valid=normalizeProfile({weather:{name:'Example City',latitude:20,longitude:30,timeZone:'UTC'},scheduledJobs:[{id:'sample',label:'Example',time:'09:00',days:[1]},{id:'invalid',label:'Invalid',time:'99:00',days:null}],memoryRemote:fake,apiKey:'not-in-output'});
 assert.equal(valid.scheduledJobs.length,1);

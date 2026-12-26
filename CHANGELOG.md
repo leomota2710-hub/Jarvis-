@@ -1,5 +1,28 @@
 # Histórico de versões
 
+## v0.49.0 — 26/12/2026
+
+Na `main` pelo PR #26, com autorização do fundador, que testou o cofre técnico no Mac.
+Fundação do Cortex. Nenhuma tela muda, e nenhuma nota existente é movida, reclassificada ou reescrita. Contrato em `CORTEX.md`.
+
+- **Porta única (`cortex/gate.js`):** o processo principal decide que trechos de memória cada IA recebe. Chat, voz, pesquisa, conselho
+  e agentes passam por ela. Quem não está na lista não recebe nada.
+- **Só o necessário:** uma pergunta geral leva um resumo curto do perfil, e não o diário. Num cofre inventado, "Qual é a capital do Peru?"
+  caiu de 18.303 para 813 caracteres. Perguntas sobre o dia ou a vida do usuário continuam com o contexto.
+- **Agentes:** cada um lê só as notas do seu trabalho e as próprias entregas. As últimas mensagens da conversa só vão junto quando a tarefa se
+  refere a elas ("resume isso").
+- **Correção de privacidade:** no modo de gravação, pesquisa e conselho ainda enviavam notas e conversa antiga para a IA. Não enviam mais.
+- **Cofre técnico opcional (`jarvis-cortex`):** registros com autor, origem e data; correção sem apagar o anterior; filtro contra chaves e dados
+  pessoais. `Cortex: <texto>` no chat deixa um recado para o ChatGPT e o Claude.
+- **Voz:** no teste, a voz gratuita do Mac entrou no lugar da voz da OpenAI, sem causa visível. Se a conexão da voz cai, o JARVIS
+  tenta mais uma vez, dentro do mesmo limite de gasto. Todos os casos agora dizem o motivo no chat, inclusive dois que trocavam em silêncio, e a
+  tela mostra "voz do Mac". As causas ficam num arquivo pequeno no Mac: `npm run voice`. A causa daquele teste não foi confirmada.
+- **Perguntas pessoais** levam as mesmas notas fixas de antes. A primeira versão da porta deixava de fora uma nota que
+  a pergunta não citasse, ou que estivesse em outro idioma.
+- **`npm run cortex`** liga o cofre técnico no Mac e guarda uma cópia do perfil local.
+- **Leitura do cofre:** uma nota que não mudou não é lida do disco outra vez.
+- **Testes:** `test/cortex.test.js` e `test/e2e/cortex.js`, este no app real.
+
 ## v0.48.2 — 26/12/2026
 
 Na `main` pelo PR #25, com autorização do fundador, que testou no Mac.
