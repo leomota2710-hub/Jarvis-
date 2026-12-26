@@ -79,6 +79,7 @@
     savings: ['poupanca', 'guardar', 'finance'], poupanca: ['savings', 'finance', 'guardar'],
     sono: ['sleep', 'recovery', 'hrv'], sleep: ['sono', 'recovery', 'hrv'],
     corrida: ['run', 'running', 'pace', 'treino'], running: ['corrida', 'pace', 'training'],
+    maratona: ['marathon'], marathon: ['maratona'],
     github: ['branch', 'commit', 'repository', 'codigo'], codigo: ['code', 'github', 'software'],
     budget: ['orcamento', 'finance', 'cost'], orcamento: ['budget', 'custos', 'finance']
   };

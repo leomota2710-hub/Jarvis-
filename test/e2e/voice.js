@@ -1,0 +1,33 @@
+'use strict';
+// Reading a reply aloud inside the real app, with an invented OpenAI in the page. Nothing
+// goes to the network and nothing is spent.
+//   electron test/e2e/voice.js <new empty folder>
+const { app, BrowserWindow } = require('electron');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict');
+const base = path.resolve(process.argv[process.argv.findIndex(a => a.endsWith('voice.js')) + 1] || '');
+if (!base || fs.existsSync(base) && fs.readdirSync(base).length) { console.error('usage: voice.js <new empty folder>'); process.exit(2); }
+fs.mkdirSync(path.join(base, 'data'), { recursive: true }); os.homedir = () => base; app.setPath('userData', path.join(base, 'data'));
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+setTimeout(() => { console.error('TIMEOUT'); app.exit(3); }, 90000).unref?.();
+require('../../main.js');
+app.whenReady().then(async () => {
+  while (!BrowserWindow.getAllWindows()[0]) await new Promise(r => setTimeout(r, 50));
+  const win = BrowserWindow.getAllWindows()[0], page = code => win.webContents.executeJavaScript(code, true);
+  if (win.webContents.isLoading()) await new Promise(r => win.webContents.once('did-finish-load', r));
+  await new Promise(r => setTimeout(r, 1500));
+  await page(`window.T={plan:[],sockets:0,mac:0,said:[],labels:[]};
+    settings.keys.openai='sk-invented';settings.speakReplies=true;settings.interruptible=false;lastLang='pt';
+    window.fetch=async()=>new Response(JSON.stringify({value:'ek_x'}),{status:T.refuse||200});
+    window.WebSocket=class{constructor(){T.sockets++;const good=T.plan.shift();setTimeout(()=>{if(!good)return this.onerror();this.onopen();},20);}
+      send(){const pcm=btoa(String.fromCharCode(...new Uint8Array(4800)));this.onmessage({data:JSON.stringify({type:'response.output_audio.delta',delta:pcm})});this.onmessage({data:JSON.stringify({type:'response.done',response:{status:'completed',usage:null}})});}close(){}};
+    speakSystem=async()=>{T.mac++;T.labels.push(orbState.textContent);};
+    const add=addMsg;addMsg=(role,text,...rest)=>{T.said.push(text);return add(role,text,...rest);};window.confirm=()=>T.yes!==false;0`);
+  const run = (plan, extra = '') => page(`(async()=>{T.plan=${JSON.stringify(plan)};T.sockets=T.mac=0;T.said=[];T.labels=[];${extra};await speak('Uma resposta curta para ler.',true);return JSON.parse(JSON.stringify(T));})()`);
+  let r = await run([true]); assert.deepEqual([r.sockets, r.mac, r.said.length], [1, 0, 0]); console.log('ok: the usual voice reads');
+  r = await run([false, true]); assert.deepEqual([r.sockets, r.mac, r.said.length], [2, 0, 0]); console.log('ok: a dropped connection is tried again and the usual voice reads');
+  r = await run([false, false]); assert.deepEqual([r.sockets, r.mac], [2, 1]); assert.match(r.said.join(), /Usei a voz do Mac/); assert.match(r.labels.join(), /voz do Mac/); console.log('ok: twice dropped, the Mac voice says why, in the chat and on screen');
+  r = await run([], 'T.refuse=429'); assert.deepEqual([r.sockets, r.mac], [0, 1]); assert.match(r.said.join(), /cr\u00e9ditos/); console.log('ok: no credits is not tried again');
+  r = await run([], 'T.refuse=0;T.yes=false'); assert.deepEqual([r.sockets, r.mac], [0, 1]); assert.match(r.said.join(), /n\u00e3o foi autorizada/); console.log('ok: a declined question is said too');
+  const log = fs.readFileSync(path.join(base, 'data', 'voice-log.txt'), 'utf8'); for (const c of ['openai', 'retry', 'failed', 'credits', 'declined']) assert.ok(log.includes('| ' + c + ' |'), c); assert.ok(!log.includes('sk-'));
+  console.log('VOICE OK'); app.exit(0);
+}).catch(e => { console.error('VOICE FAILED', e && e.stack || e); app.exit(1); });

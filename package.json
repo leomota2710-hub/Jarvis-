@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node scripts/start.js",
     "cortex": "node scripts/connect-cortex.js",
+    "voice": "node voice-log.js",
     "test": "node --test test/*.test.js"
   },
   "version": "0.49.0",

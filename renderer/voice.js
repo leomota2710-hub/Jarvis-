@@ -120,9 +120,16 @@
       nokey: ['não há uma chave da OpenAI salva. Cole a chave em Settings.', 'no OpenAI key is saved. Paste it in Settings.'],
       rejected: ['a OpenAI recusou a chave. Confira a chave em Settings.', 'OpenAI rejected the key. Check it in Settings.'],
       credits: ['a OpenAI respondeu que faltam créditos ou que o limite foi atingido. Confira em platform.openai.com.', 'OpenAI says there are no credits left or a limit was reached. Check platform.openai.com.'],
+      declined: ['a voz paga não foi autorizada nesta resposta. Com um teto mensal na Ficha (Agentes), eu deixo de perguntar.', 'the paid voice was not allowed for this reply. With a monthly ceiling on the Card (Agents), I stop asking.'],
+      local: ['a voz local ligada em Settings não respondeu. Abra o programa dela ou desligue essa opção para voltar à voz da OpenAI. Detalhe: ' + more, 'the local voice switched on in Settings did not answer. Open its program, or switch that option off to go back to the OpenAI voice. Detail: ' + more],
       failed: ['a voz da OpenAI falhou nesta resposta. Detalhe: ' + more, 'the OpenAI voice failed on this reply. Detail: ' + more]
     }[cause] || [];
     return a ? (pt ? 'Usei a voz do Mac: ' + a : 'I used the voice of the Mac: ' + b) : '';
+  }
+  // Worth one more try: a dropped connection or a bad reading, soon after it began. Not
+  // a refusal, which would only be refused again, nor a reply he stopped.
+  function worthRetry(err, ms) {
+    return !!err && err.name !== 'AbortError' && !(err.status >= 400 && err.status < 500) && ms < 12000;
   }
   function speechCost(chars) { return 0.001 + Math.max(0, Number(chars) || 0) * 0.00005; }
   const TTS_VOICE = 'cedar'; // Sovereign voice for classic replies
@@ -305,7 +312,7 @@
     };
   }
 
-  const api = { macVoiceReason, speechCost, transcribeCost, VOICE_PROFILES, isFeminineVoice, normalizeVoiceProfile, migrateVoiceSettings, TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, TTS_INSTRUCTIONS, TTS_FALLBACK_INSTRUCTIONS, ttsInstructions, extensionForMime, pickMimeType,
+  const api = { macVoiceReason, worthRetry, speechCost, transcribeCost, VOICE_PROFILES, isFeminineVoice, normalizeVoiceProfile, migrateVoiceSettings, TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, TTS_INSTRUCTIONS, TTS_FALLBACK_INSTRUCTIONS, ttsInstructions, extensionForMime, pickMimeType,
     transcribeAudio, synthesizeSpeech, synthesizeSpeechWithLocalFallback, cleanForSpeech, chunkForSpeech,
     createVoiceLoop, micDeniedMessage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -167,3 +167,9 @@ test('no code in the window builds AI context around the door',()=>{
  const app=fs.readFileSync(path.join(dir,'app.js'),'utf8');
  for(const m of app.matchAll(/vaultNotes: ([^\n,}]+)/g))assert.match(m[1].trim(),/^(notes\b|\[\]|o\.vaultNotes)/,m[0]);
 });
+
+test('a question about him still brings a date written elsewhere or in English',async()=>{
+ const personal=[{path:'Memory/profile.md',text:'# Profile\n'+'filler words here. '.repeat(170)+'ENDMARK'},{path:'Memory/tasks.md',text:'# Tasks\nRACEMARK in September'},{path:'Sport/Races.md',text:'# Races\nFirst half marathon: DATEMARK'}];
+ const g=createGate({readPersonal:async()=>({ok:true,notes:personal})}),r=await g.context({reader:'chat',query:'qual a data da minha primeira meia maratona',vaultPath:'x'}),all=r.notes.map(n=>n.text).join('\n');
+ for(const m of ['ENDMARK','RACEMARK','DATEMARK'])assert.ok(all.includes(m),m);
+});

@@ -103,4 +103,4 @@ Se estiver público, ou se não der para saber, os registros ficam só no Mac. S
 
 - A janela ainda carrega todas as notas para os painéis e chama as IAs. A porta decide o que vai para as IAs; tirar as notas da janela fica para a v0.50.
 - Lista semanal de memórias, agente Memória, histórico de versões e telas do Cortex: v0.50.
-- A troca entre Claude e JARVIS foi testada com dados inventados e com o repositório privado real, em Linux. Falta o Mac do fundador.
+- A troca entre Claude e JARVIS foi testada com dados inventados e com o repositório privado real, em Linux. No Mac do fundador, o recado escrito no chat chegou ao repositório privado.

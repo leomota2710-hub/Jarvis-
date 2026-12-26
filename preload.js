@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   },
   vaultInfo: (vaultPath) => ipcRenderer.invoke('vault:info', vaultPath),
   openMicSettings: () => ipcRenderer.invoke('mic:openSettings'),
+  voiceLog: (entry) => ipcRenderer.invoke('voice:log',entry),
   systemVoice: (payload) => ipcRenderer.invoke('systemVoice:speak',payload),
   stopSystemVoice: () => ipcRenderer.invoke('systemVoice:stop'),
   localVoiceTts: (payload) => ipcRenderer.invoke('localVoice:tts', payload),

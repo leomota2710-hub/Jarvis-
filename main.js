@@ -189,6 +189,9 @@ ipcMain.handle('systemVoice:speak', (e,payload)=>isOurSender(e)?systemVoice.spea
 ipcMain.handle('systemVoice:stop', e=>{if(!isOurSender(e))return {ok:false};systemVoice.stop();return {ok:true};});
 app.on('before-quit',()=>systemVoice.stop());
 
+// Why the voice changed, kept in a small file on this Mac (npm run voice).
+ipcMain.handle('voice:log', (e, entry) => isOurSender(e) ? require('./voice-log').add(app.getPath('userData'), { ...entry, version: app.getVersion() }) : { ok: false });
+
 // Waiting to be called by name (wakeword/). The sound comes from the window, is
 // read by a process of its own on this Mac, and is never stored or sent.
 const wakeHost = require('./wakeword/host').createWakeHost({

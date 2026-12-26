@@ -27,15 +27,15 @@ function about(query){
  const w=words(query),day=has(w,DAY),past=has(w,PAST);
  return {day,past,his:day||past||has(w,HIS)||new Set(I.tokenize(query)).size<2};
 }
-// A note the question touches always comes, however it is worded: "how long until the
-// half marathon?" is about him without saying so. What a general question leaves
-// out is what it does not touch: the diary, the briefing and the other standing notes.
+// A question about him brings every standing note, as before the gate: a date may be
+// written in another language or in a note the question does not name. A general
+// question brings only the notes it touches, and leaves the diary out.
+const STANDING={profile:3400,briefing:3400,decisions:1600,agents:1800,tasks:1400,training:1300,projects:1300,channel:1100};
 function choose(notes,query,max){
- const q=about(query),tokens=I.expandTokens(I.tokenize(query)),core={profile:q.his?2600:800};
+ const q=about(query),tokens=I.expandTokens(I.tokenize(query)),core=q.his?STANDING:{profile:800};
  const near=re=>notes.some(n=>re.test(n.path)&&I.scoreNote(n,tokens)>=1);
- for(const [kind,cap,always] of [['briefing',q.day?3400:1600,q.his],['decisions',1600,/\b(decid|decis|escolh|chose|choice)/.test(I.fold(query))],['agents',1800],['tasks',1400,q.day],['training',1300,q.day],['projects',1300,q.day],['channel',1100]])
-  if(always||near(mem(kind)))core[kind]=cap;
- return I.buildContext(notes,query,{maxChars:max,core,recent:q.his,index:q.past,maxMatched:q.his?8:4});
+ if(!q.his)for(const kind of Object.keys(STANDING))if(kind!=='profile'&&near(mem(kind)))core[kind]=Math.min(1800,STANDING[kind]);
+ return I.buildContext(notes,query,{maxChars:max,core,recent:q.his,index:q.past||q.his,maxMatched:q.his?8:4});
 }
 const slug=name=>name.toLowerCase().replace(/\s+/g,'-');
 function createGate({readPersonal,readTechnical=async()=>null,local=()=>[],recording=()=>false,now=()=>Date.now()}){

@@ -810,6 +810,7 @@ async function speak(text, force, turnOpts) {
     else if(room==='approval'&&!inVoiceSession&&!freeVoice&&!(turnOpts?.chat&&chatApproved===chatScope())){
       const p=JarvisRealtime.PRICES[JarvisRealtime.MODELS[0]];
       paidOff=!confirm('Use paid voice to read this text? Mini listed audio output: $'+p.audioOut+' per million audio tokens, plus text input. Actual total varies.'+(hearsOver()?' If you speak over it, that clip is transcribed by OpenAI; unit price not verified.':'')+' Cancel uses the Mac system voice.');
+      if(paidOff)noteMacVoice('declined');
     }
     // The local voice is free, so it does not ask. If it fails outside an approved
     // session, the Mac system voice takes over instead of the paid one.
@@ -833,11 +834,12 @@ async function speak(text, force, turnOpts) {
       turn.now = (turn.now + ' ' + chunk).slice(-2000); turn.left--;
       const hold = key ? await allow({ use: true, usd: JarvisVoice.speechCost(chunk.length) }, over => !over || overApproved()) : null;
       if (hold && !await stillMine(turn)) { await settle(hold, 0); return; }
+      if (key && !hold) noteCeilingVoice();
       if (hold || localVoice.enabled) {
         try {
           // Local voice first when enabled; OpenAI fallback carries
           // fallbackNote. No key + local works = spoken, no key sent.
-          const r = await metered(hold, () => JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, apiKey: hold ? key : '', signal: abort.signal,
+          const began = Date.now(), read = paid => metered(paid, () => JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, apiKey: hold ? key : '', signal: abort.signal,
             localVoice, localSynthesize: localSynthesizeViaMain,
             voice: JarvisVoice.normalizeVoiceProfile(previewVoice || settings.realtimeVoiceName),
             instructions: voiceInstructions,
@@ -845,6 +847,20 @@ async function speak(text, force, turnOpts) {
             replyLanguage: settings.replyLanguage,
             serious: turnOpts && turnOpts.serious !== undefined ? turnOpts.serious : undefined }),
             x => x.provider === 'openai' ? JarvisRealtime.costForUsage(x.modelUsed, x.usage) : 0);
+          let r;
+          try { r = await read(hold); }
+          catch (err) {
+            // A connection that drops is tried once more in each reply, charged like the first.
+            if (!hold || turn.again || !JarvisVoice.worthRetry(err, Date.now() - began)) throw err;
+            turn.again = true; voiceLog('retry', err.message);
+            await new Promise(next => setTimeout(next, 400));
+            if (!await stillMine(turn)) return;
+            const second = await allow({ use: true, usd: JarvisVoice.speechCost(chunk.length) }, over => !over || overApproved());
+            if (!second) throw err;
+            if (!await stillMine(turn)) { await settle(second, 0); return; }
+            r = await read(second);
+          }
+          if (r.provider === 'openai') macVoiceOver();
           if (r.provider === 'openai')
             recordVoiceUsage(r.usage, r.modelUsed, JarvisRealtime.costForUsage(r.modelUsed, r.usage));
           if (!await stillMine(turn)) return; // newer speak owns the voice now
@@ -863,11 +879,13 @@ async function speak(text, force, turnOpts) {
           if (err.fallbackNote) localVoice = Object.assign({}, localVoice, { enabled: false });
           if (err.status === 401 || err.status === 429) noteFallback('Cloud voice unavailable. Using the Mac system voice for this reply.');
           if (hold) noteMacVoice(err.status === 401 ? 'rejected' : err.status === 429 ? 'credits' : 'failed', err.message);
+          else noteMacVoice('local', err.message);
           // local + OpenAI unavailable / model gone / playback: system voice below
         }
       }
       if (!await stillMine(turn)) return;
       ear?.cancel(turn); // the Mac voice cannot be told apart from him
+      setOrb('speaking', turn.label + (lastLang === 'pt' ? ' · voz do Mac' : ' · Mac voice'));
       await speakSystem(chunk);
       if(turn.gen===speakGen && fallbackNoted){voiceFallbackNotice='Last reply: Mac system voice (configured voice unavailable).';if($('#localVoiceStatus'))$('#localVoiceStatus').textContent=voiceFallbackNotice;}
       if (!await stillMine(turn)) return;
@@ -2172,16 +2190,22 @@ const overApproved = () => chatApproved === chatScope(true) || (voiceOver && (cl
 // Speaking over a reply sends that clip to OpenAI, so the approval says so.
 const hearsOver = () => settings.interruptible !== false && !!JarvisBrain.normalizeKeys(settings.keys).keys.openai;
 const readsAloudPaid = () => !!settings.speakReplies && !localVoiceSettings().enabled && !!JarvisBrain.normalizeKeys(settings.keys).keys.openai;
-// The Mac voice never takes over in silence: once per opening for each cause, he is
-// told why and what to do.
+// The Mac voice never takes over in silence: he is told why and what to do, once for
+// each cause until the usual voice is back. The causes also go to a small file on this
+// Mac (npm run voice), because a line in the chat scrolls away.
 const macVoiceNoted = new Set();
+let voiceLogged = '';
+function voiceLog(cause, detail) { void window.jarvisAPI?.voiceLog?.({ cause, detail: String(detail || '') })?.catch(() => {}); voiceLogged = cause; }
+function macVoiceOver() { macVoiceNoted.clear(); if (voiceLogged !== 'openai') voiceLog('openai'); }
 function noteMacVoice(cause, detail) {
+  voiceLog(cause, detail);
   if (macVoiceNoted.has(cause) || showcaseState.active) return;
   macVoiceNoted.add(cause);
   const why = JarvisVoice.macVoiceReason(cause, detail, lastLang === 'pt');
   if (why) addMsg('assistant', why);
 }
 function noteCeilingVoice() {
+  voiceLog('ceiling');
   const today = localDateISO(new Date());
   if (ceilingVoiceNoted === today) return;
   ceilingVoiceNoted = today;
