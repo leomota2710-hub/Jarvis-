@@ -16,12 +16,13 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
   const win = BrowserWindow.getAllWindows()[0], page = js => win.webContents.executeJavaScript(js, true), wait = ms => new Promise(x => setTimeout(x, ms));
   if (win.webContents.isLoading()) await new Promise(x => win.webContents.once('did-finish-load', x)); await wait(1500);
   await page(`(async()=>{
+    store.set('dailyBriefing',false); // no briefing of its own in the middle
     await mnemonicCall('company-settings',{ceiling:50});
     window.calls=[];window.spoken=[];lastLang='pt';settings.keys={...settings.keys,anthropic:'sk-ant-invented-invented-invented'};settings.garminKey='invented';settings.writeMemory=true;
     JarvisBrain.claudeMessage=async({body})=>{calls.push(JSON.stringify(body));return {data:{stop_reason:'end_turn',content:[{type:'text',text:body.system===JarvisUnderstand.SYSTEM?'{"actions":[]}':'Invented answer.'}]},usage:{inputTokens:10,outputTokens:10},costUsd:0.001};};
     JarvisBrain.callBrainRouted=async o=>{calls.push(JSON.stringify([o.text,o.history,o.vaultNotes]));return {text:'Resposta inventada.',brain:{provider:'anthropic',model:'claude-sonnet-5-6',label:'Claude',reason:'test'},usage:{inputTokens:10,outputTokens:10},costUsd:0.001};};
     window.fetch=async()=>{throw Error('no network in this test')};
-    speak=async (t,f,o)=>{spoken.push(t);window.how=o||{}};
+    window.realSpeak=speak;speak=async (t,f,o)=>{spoken.push(t);window.how=o||{}};
     const key=n=>{const d=new Date();d.setDate(d.getDate()+n);return JarvisDashboard.dateKey(d)};
     store.set('calendarEvents',[{id:'a',date:key(1),time:'09:30',title:'Reunião Aurora'},{id:'b',date:key(1),time:'15:00',title:'Dentista inventado'}]);
     JarvisGarmin.fetchHealth=async()=>({summary:{bodyBattery:42,restingHr:51},series:{daily:[],hrv:[],sleep:[4,3,2].map(n=>({date:key(-n),seconds:27000,score:80})).concat({date:key(0),seconds:19800,score:61,awake:2400})},performance:null});
@@ -29,7 +30,7 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
   })()`);
   const last = () => page(`[...document.querySelectorAll('#messages .msg.jarvis')].at(-1).textContent`), say = (t, voice) => page(`ask(${JSON.stringify(t)},{voice:${!!voice}}).then(()=>true)`);
   await say('O que eu tenho amanhã?', true); assert.match(await last(), /2 compromissos[\s\S]*09:30 · Reunião Aurora[\s\S]*Dentista inventado/);
-  assert.match(await page('spoken.at(-1)'), /2 compromissos.*O primeiro é às 09:30/); assert.equal(await page('how.local'), true, 'read on this Mac'); assert.ok(!/Aurora|Dentista/.test(await page('spoken.join()')));
+  assert.match(await page('spoken.at(-1)'), /2 compromissos.*O primeiro é às 09:30/); assert.equal(await page('how.his'), true, 'marked as his'); assert.ok(!/Aurora|Dentista/.test(await page('spoken.join()')));
   await say('como eu dormi?', true); assert.match(await last(), /5h30, nota 61/);
   await say('e por que isso?'); assert.match(await last(), /2h00 a menos.*40 minutos acordado/);
   await say('tenho algum email importante?', true); assert.match(await last(), /Banco Inventado: Contrato/); assert.ok(!/Banco|Contrato/.test(await page('spoken.join()')));
@@ -86,5 +87,17 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
   await page('showcaseState.active=true'); const before = await page('spoken.length'); await say('o que eu tenho amanhã?', true);
   assert.ok(!/Aurora|Dentista/.test(await page(`[...document.querySelectorAll('#messages .msg')].slice(-2).map(x=>x.textContent).join()`) + await page(`spoken.slice(${before}).join()`))); await page('showcaseState.active=false');
   console.log('ok: while he records, nothing of his day is shown or said');
+
+  // His choice of 27 Dec: his usual voice reads these too. The Mac's voice only when it cannot.
+  await page(`window.fakeSpeak=speak;speak=realSpeak;window.cloud=[];window.mac=[];window.asks=0;window.confirm=()=>{asks++;return false};settings.interruptible=false;settings.keys={...settings.keys,openai:'sk-invented-invented-invented'};
+    window.play=async()=>{};playAudioBuffer=()=>play();speakSystem=async t=>{mac.push(t)};
+    JarvisVoice.synthesizeSpeechWithLocalFallback=async o=>{cloud.push([o.text,o.voice]);if(window.broken)throw Object.assign(Error('invented failure'),{status:429});return {audio:new ArrayBuffer(8),contentType:'audio/wav',provider:'openai',modelUsed:'gpt-realtime-mini',usage:null}};true`);
+  await say('o que eu tenho amanhã?', true); await say('como eu dormi?', true); await say('tenho algum email importante?', true);
+  let read = await page('cloud'); assert.match(read.map(x => x[0]).join(' '), /2 compromissos.*09:30.*5 horas e 30 minutos/); assert.ok(!/Aurora|Dentista|Banco|Contrato/.test(JSON.stringify(read)), 'no title, sender or subject leaves');
+  assert.deepEqual([...new Set(read.map(x => x[1]))], [await page('JarvisVoice.normalizeVoiceProfile(settings.realtimeVoiceName)')]); assert.deepEqual(await page('mac'), []); assert.equal(await page('asks'), 0, 'inside the ceiling nothing is asked');
+  await page('window.broken=true;cloud=[];true'); await say('como eu dormi?', true); assert.equal((await page('mac')).join(' '), (await page('cloud')).map(x => x[0]).join(' '), 'the Mac reads the same words'); assert.ok((await page('mac')).length);
+  await page('window.broken=false;mac=[];play=()=>new Promise(x=>{currentAudioSettle=x});window.pend=ask("como eu dormi?",{voice:true});true'); await wait(500); assert.equal(await page('speakingNow&&readingHis'), true);
+  await page('dispatchShowcase({type:"enter"}); true'); await page('pend.then(()=>true)'); assert.equal(await page('speakingNow'), false, 'recording stops it'); assert.deepEqual(await page('mac'), []); await page('dispatchShowcase({type:"exit"}); speak=fakeSpeak; true');
+  console.log('ok: his usual voice reads his day, without titles or senders; the Mac steps in if it fails, and recording stops it');
   assert.deepEqual(problems, []); console.log('DAY ANSWERS OK'); app.exit(0);
 })().catch(e => { console.error('DAY ANSWERS FAILED', e && e.stack || e, problems); app.exit(1); });

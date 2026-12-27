@@ -17,7 +17,7 @@ Perguntas comuns iam para uma IA que não recebia a agenda nem o Garmin, ou term
 
 ## Privacidade
 
-- Agenda, sono, recuperação, treino e e-mail são **lidos só pela voz do Mac**: a voz natural do briefing não autoriza estes dados. A previsão do tempo usa a voz de sempre.
+- Agenda, sono, recuperação, treino e e-mail são lidos pela **mesma voz de sempre**. Decisão do Leonardo em 27/12: o texto lido, com horários e números do Garmin, vai para a OpenAI e é pago dentro do teto dele. Antes, este PR usava só a voz do Mac. Ela continua como reserva: sem chave, acima do teto ou se a voz natural falhar.
 - Na tela: títulos, remetentes, assuntos e números. Em voz alta: quantidades, horários, previsão e os números do Garmin. Nunca títulos, remetentes ou assuntos.
 - Na conversa guardada, que depois vai para a IA, fica só uma linha neutra. A pergunta sobre o dia fica como foi escrita. A pergunta para a internet e a resposta dela não ficam na conversa, no diário nem no registro.
 - A frase da pesquisa nunca é dita em voz alta. A resposta, sim: se for lida, o texto vai para a voz da OpenAI, e o cartão avisa.
@@ -33,7 +33,7 @@ Atendidas aqui: data, origem, estado e fuso; pesquisa só pedida e sem contexto 
 1. **Sono:** "ontem" mostra as duas noites possíveis, com as datas. "E por que isso?" usa a noite da resposta, e uma noite sem registro nunca é trocada por outra.
 2. **Chuva:** só as horas que faltam, no fuso do lugar. Previsão parcial, antiga, sem data, que falhou e local não configurado são ditos, cada um do seu jeito.
 3. **Fontes:** calendário, notas e lembretes têm estado próprio. Com qualquer um sem leitura, a resposta é "não encontrei, mas não li todas as fontes". O e-mail diz a janela e que a marca do Gmail não é urgência. Cada número da recuperação leva a sua data. Conselho de treino só com sono e mais um dado de hoje, com as ressalvas do agente de treino (dor, conflito, sem treino nas notas).
-4. **Pesquisa e privacidade:** como descrito acima.
+4. **Pesquisa e privacidade:** como descrito acima. A voz destas respostas mudou depois da revisão, por decisão do Leonardo.
 5. **`asked`:** testados repetição, proposta pendente e recusa anterior.
 
 ## O que não muda
