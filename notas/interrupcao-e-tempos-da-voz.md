@@ -2,7 +2,7 @@
 
 Regras lidas em: `8d20597`
 
-**Quem:** Claude. **Base:** `4ee00e1`, do PR 48, porque os dois mexem na leitura em voz alta. Entra depois dele.
+**Quem:** Claude. **Base:** `e0eea9c`, do PR 48, porque os dois mexem na leitura em voz alta. Entra depois dele.
 
 Pedido do Leonardo em 27/12/2026, entrega B do uso diário, com as condições da revisão 6523176250 do ChatGPT (PR 6 do `jarvis-cortex`).
 
@@ -30,7 +30,7 @@ Teto, preços, autorizações, design, voz escolhida, verificação da leitura e
 
 ## Provas
 
-- **Executado por mim, no Linux:** `npm test`, 616 de 616; `xvfb-run -a npm run test:app`, 11 de 11, com o roteiro novo `interruption`. O microfone, a voz e a IA são inventados.
+- **Executado por mim, no Linux:** `npm test`, 619 de 619; `xvfb-run -a npm run test:app`, 11 de 11, com o roteiro novo `interruption`. O microfone, a voz e a IA são inventados.
 - **Teste que falha antes:** com o código anterior, o primeiro caso de `interruption` falha: a pergunta que repete as palavras dele é ignorada.
 - **Não testado:** eco, ruído, volume, velocidade e conversa ao vivo reais. Nenhum teste pago.
 
@@ -43,3 +43,7 @@ Teto, preços, autorizações, design, voz escolhida, verificação da leitura e
 5. Falar com uma pausa no meio da frase: ele não corta.
 6. Dez minutos de conversa ao vivo sem responder a si mesmo.
 7. "Tempos da voz": anotar os números.
+
+## Junto com a entrega A
+
+Juntei este PR com o PR 49 (`bc2c129`) em uma cópia local: 637 testes e 12 roteiros passaram. O único conflito é a lista de roteiros em `test/e2e/run.js`, onde ficam os dois.
