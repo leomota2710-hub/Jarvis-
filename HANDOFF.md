@@ -3,7 +3,7 @@
 Só o que vale hoje, em até 150 linhas. Regras em [AGENTS.md](AGENTS.md), ordem em [ROADMAP.md](ROADMAP.md), detalhes de cada
 entrega em [notas/](notas/README.md) e [CHANGELOG.md](CHANGELOG.md). O HANDOFF antigo está em [docs/historico/](docs/historico/HANDOFF-2026-12-27.md).
 
-Atualizado em 27/12/2026, sobre a `main` `8e21905`.
+Atualizado em 27/12/2026, sobre a `main` `242c4a3`.
 
 ## Na `main`
 
@@ -14,21 +14,27 @@ Atualizado em 27/12/2026, sobre a `main` `8e21905`.
 - **Exceção do Leonardo, só para esse commit:** o merge não esperou os testes `edit` e `update` no Mac Intel do GitHub, que não conseguiu uma máquina. Ele se baseou nos testes anteriores aprovados, nos 536 testes atuais e na revisão independente, que confirmou não haver mudança no código do app. **Não é regra para outras versões.** [Registro](https://github.com/leomota2710-hub/Jarvis-/pull/43#issuecomment-8119564296).
 - **Pendente:** `edit` e `update` ainda não rodaram para a v0.51.2.1.
 
+**Engineering Foundation**, PR 44, merge `242c4a3dab5a847c0c8254f9b83c519dcd00034d`, do commit `169ea20`. A versão do app não mudou.
+
+- Regras em `AGENTS.md`, uma nota por PR, versão em um lugar só e o app real testado em todo PR. [Nota](notas/engineering-foundation.md).
+- O ChatGPT aprovou tecnicamente o `169ea20`. Os 560 testes e os nove roteiros passam na `main`.
+- **Exceção do Leonardo, só para esse commit:** o merge não esperou `edit` e `update`, parados por falta de máquina no GitHub. A validação continua pendente. **Não é regra.**
+
 ## Em andamento
 
 | Trabalho | Quem | Situação |
 | --- | --- | --- |
-| Engineering Foundation | Claude | PR 44, em rascunho, nota em [notas/engineering-foundation.md](notas/engineering-foundation.md). Quatro bloqueadores corrigidos; falta a conferência do ChatGPT no commit final e o OK do Leonardo |
-| `edit` e `update` da v0.51.2.1 | Claude | Esperam uma máquina do GitHub |
+| Proteção da `main` e dos backups | Leonardo configura, Claude confere só lendo | Instruções enviadas em 27/12/2026 |
+| `edit` e `update` no Mac Intel | Claude | Pendentes para a v0.51.2.1 e a Engineering Foundation. Esperam uma máquina do GitHub |
 
 ## A seguir, nesta ordem
 
-1. **Proteção da `main` e dos backups.** O Leonardo configura depois que a Engineering Foundation entrar. Passo a passo no `jarvis-cortex`, em `playbooks/`. A chave extra da `main` só depois de um ensaio que prove que nenhuma IA consegue desligá-la.
+1. **Proteção da `main` e dos backups.** O Leonardo configura. Passo a passo no `jarvis-cortex`, em `playbooks/`. A chave extra da `main` só depois de um ensaio que prove que nenhuma IA consegue desligá-la.
 2. **v0.51.2.2.** Oito correções recuperadas do PR 12, cada uma com teste de regressão. A lista está no `jarvis-cortex`, em `incidents/`. O eco é investigado à parte. Uma atividade só com horário GMT nunca ganha uma hora local inventada.
 3. **v0.51.3.** Chat, chaves de API e autorizações de gasto no processo principal, em três entregas: 3A autorizações, 3B texto, 3C voz e chaves.
 4. **Development Studio,** com o design já preparado pelo ChatGPT.
 
-O lugar dos sete dias de uso real e das entregas v0.51.4 a v0.51.10 está em confirmação com o Leonardo.
+**Proposta, à espera da aprovação do Leonardo:** Operational Readiness, sete dias de uso real depois da v0.51.3. Está no [ROADMAP](ROADMAP.md). O lugar das entregas v0.51.4 a v0.51.10 ainda está em confirmação.
 
 ## PRs antigos abertos
 

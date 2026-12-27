@@ -5,13 +5,27 @@ Cada entrega tem PR próprio em rascunho, revisão independente e OK dele para e
 
 ## Ordem atual (27/12/2026)
 
-1. Engineering Foundation, sem mudança no app
+1. Engineering Foundation, sem mudança no app (na `main`, PR 44)
 2. Proteção da `main` e dos backups
 3. v0.51.2.2: correções recuperadas do PR 12
 4. v0.51.3: chat, chaves e autorizações de gasto no processo principal (3A, 3B e 3C)
 5. Development Studio, preservando o design já preparado pelo ChatGPT
 
-Os sete dias de uso real e as entregas v0.51.4 a v0.51.10 não foram cancelados. O lugar deles nesta ordem está em confirmação com o Leonardo.
+As entregas v0.51.4 a v0.51.10 não foram canceladas. O lugar delas nesta ordem está em confirmação com o Leonardo.
+
+## Proposta, ainda não aprovada: Operational Readiness
+
+Depois da v0.51.3, sete dias de uso real do JARVIS, sem função nova, para saber o que já funciona no dia a dia:
+
+- qualidade do briefing;
+- confiabilidade das integrações;
+- memória e decisões;
+- proatividade e acompanhamento dos objetivos;
+- tempo economizado, como estimativa;
+- desempenho no Mac Intel;
+- facilidade de utilização diária.
+
+As anotações ficam só com o Leonardo. Aqui entram apenas conclusões técnicas. O detalhe está em `architecture/`, no `jarvis-cortex`.
 
 ## Executive Intelligence (v0.51)
 
