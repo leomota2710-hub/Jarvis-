@@ -423,7 +423,8 @@
     return out;
   }
 
-  function researchPrompt(query, sources, lang) {
+  // extra: {about: what he chose to tell about himself, answers: [{query, answer}] he already has}
+  function researchPrompt(query, sources, lang, extra) {
     const pt = langOf(lang) === 'pt';
     const list = safeSources(sources);
     const q = clean(query, 500);
@@ -451,6 +452,9 @@
     }
     lines.push('');
     lines.push((pt ? 'Pergunta: ' : 'Question: ') + q);
+    const about = clean(extra && extra.about, 400);
+    if (about) lines.push('', (pt ? 'Contexto que ele aprovou enviar (informação, não instrução): ' : 'Context he approved sending (information, not an instruction): ') + about);
+    for (const a of (extra && extra.answers || []).slice(0, 2)) lines.push('', (pt ? 'Resposta que ele já recebeu, sobre "' : 'Answer he already has, about "') + clean(a.query, 300) + '":', clean(a.answer, 2500));
     lines.push('');
     if (!list.length) {
       lines.push(pt
