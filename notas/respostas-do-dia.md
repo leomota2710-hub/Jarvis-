@@ -10,8 +10,11 @@ Perguntas comuns iam para uma IA que não recebia a agenda nem o Garmin, ou term
 
 - **Agenda, próximo compromisso, sono, recuperação, treino de hoje, chuva (também por período) e e-mail** são respondidos na hora, com os dados do próprio Leonardo e sem chamar uma IA (`renderer/dayanswers.js`). Só valem perguntas inteiras e conhecidas: uma frase que diz algo a mais segue o caminho de antes. A tela mostra a fonte, e uma leitura antiga, parcial ou que falhou é dita como tal.
 - **"E por que isso?"**, logo depois de uma resposta sobre o sono, mostra o que foge do normal nos dados do Garmin. Se a resposta falou de duas noites, explica as duas, com as datas; "e a anterior?" ou "e a de sexta?" escolhe uma, que fica valendo. Sem noite definida, pergunta qual. É medida do relógio, não diagnóstico.
-- **"Procura na internet ..." e "pesquisa sobre ..."** agora fazem a mesma coisa: pesquisam e respondem com fontes. **Toda pesquisa espera o sim**, em um cartão com a frase exata, que ele pode editar, e com o nome de quem a recebe. Vai só essa frase. Sem IA conectada, o cartão diz que a frase vai para o Google, e só o sim abre.
-- **"Pesquisa sobre ..." perde duas coisas:** começava na hora e levava notas e conversa para a IA. Agora pede o sim e vai sem contexto. Vale também para a pesquisa que a voz ao vivo decide fazer.
+- **"Procura na internet ..." e "pesquisa sobre ..."** agora fazem a mesma coisa: pesquisam e respondem com fontes. **Toda pesquisa espera o sim**, em um cartão com a frase exata, que ele pode editar, e com o nome de quem a recebe. Para o buscador vai só essa frase. Sem IA conectada, o cartão diz que a frase vai para o Google, e só o sim abre.
+- **"Pesquisa sobre ..." muda:** começava na hora e levava notas e conversa para a IA. Agora pede o sim, e o contexto é usado no Mac, antes do envio (`renderer/webcontext.js`, sem IA). "O preço disso" vira a frase completa, a partir do que ele disse por último, e o cartão mostra de onde ela veio. Vale também para a pesquisa que a voz ao vivo decide fazer.
+- **"... para o meu projeto"** nunca vai para o buscador. O cartão mostra, à parte, um resumo curto do projeto (nome, próximo passo e, se houver, uma decisão e uma memória aprovada), que ele pode editar. O resumo vai só para a IA nomeada, e só se ele marcar a caixa. Um "sim" sem a caixa marcada não o envia.
+- **Quando não dá para saber** a que "isso" ou "meu projeto" se refere, ele pergunta. Nada é enviado nem gasto.
+- **Depois de uma pesquisa:** "e o outro?" mostra de novo a resposta anterior, de graça. "Compare com o anterior", "qual é melhor para meu projeto?" e "e quanto custa?" usam as respostas e fontes que ele já tem, sem pesquisar de novo. É uma consulta paga à IA, então um cartão diz o que vai e para quem, e espera o sim.
 - **Preço, cotação e resultado de jogo** viram uma oferta de pesquisa, em um cartão. Nada é pesquisado nem gasto antes do sim.
 - **"Lembra que eu prefiro ..."** vira uma memória à espera de aprovação. Antes virava tarefa. Vale também com as sugestões automáticas desligadas, porque ele pediu.
 - **"Lembra que ... amanhã"** passa a guardar a data: o "ã" no fim da palavra impedia.
@@ -47,13 +50,19 @@ Atendidas aqui: data, origem, estado e fuso; pesquisa só pedida e sem contexto 
 
 Os casos estão em `test/dayanswers.test.js` e `test/e2e/day-answers.js`.
 
+## Correções da revisão 6523661476
+
+1. **Destinatário:** a IA e o modelo do cartão são conferidos no momento do envio. Nesse pedido, nenhum outro provedor ou modelo entra como reserva: se o aprovado não responde, ele diz que falhou.
+2. **Cancelamento:** se ele muda de assunto antes de a leitura das páginas começar, ela não começa e nada é cobrado. Se já começou, a resposta aparece com o nome da pesquisa e não é lida.
+3. **Contexto:** voltou, como descrito acima. As falas e as respostas usadas para isso ficam só na memória da janela (até 8 falas e 4 pesquisas), somem ao fechar o app, não são guardadas durante a gravação e não entram na conversa que vai para a IA.
+
 ## O que não muda
 
 Visual, limites de gasto, aprovações, ordens aos agentes, painéis e a busca "pesquisa por ..." no Google. A pesquisa automática na internet continua sem existir.
 
 ## Arquivos
 
-`renderer/dayanswers.js` (novo), `renderer/app.js`, `renderer/intents.js`, `renderer/index.html`, `renderer/styles.css` (só o campo do cartão), `mnemonic-store.js`, `test/dayanswers.test.js`, `test/e2e/day-answers.js`, `test/e2e/run.js`.
+`renderer/dayanswers.js` e `renderer/webcontext.js` (novos), `renderer/brain.js`, `renderer/power.js`, `renderer/app.js`, `renderer/intents.js`, `renderer/index.html`, `renderer/styles.css` (só o campo do cartão), `mnemonic-store.js`, `test/dayanswers.test.js`, `test/webcontext.test.js`, `test/e2e/day-answers.js`, `test/e2e/run.js`.
 
 ## Provas
 
@@ -67,6 +76,8 @@ Visual, limites de gasto, aprovações, ordens aos agentes, painéis e a busca "
 - Um lembrete que se repete aparece só no próximo dia em que toca.
 - O dia é o do relógio do Mac, em qualquer fuso.
 - "Pesquisa por ..." e "pesquisa no Google ..." continuam abrindo o Google no navegador, na hora, com as palavras dele. Se foi a IA que escreveu a busca, ela também espera o sim.
+- O contexto entende só referências diretas ("isso", "dele", "dessa barraca", "meu projeto"). A frase completada pode soar estranha, e por isso é editável.
+- As continuações valem só logo depois da resposta da pesquisa. Outra pergunta no meio encerra.
 - Durante a gravação não há pesquisa na internet.
 - Na voz clássica, o que ele fala é transcrito pela OpenAI, como antes, também a frase da pesquisa.
 - Outra forma de perguntar, fora das conhecidas, continua indo para a IA sem os dados.
