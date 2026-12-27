@@ -324,7 +324,8 @@
     for (const m of recent) {
       const text = to === (m.to || '') && (!to || to.startsWith('team:')) ? checkedReport(m)
         : to.startsWith('team:') ? (m.tasks || []).filter(t => 'team:' + t.team === to && passes(t)).map(t => '# ' + t.agent.name + '\n' + t.result).join('\n\n') : (m.tasks.filter(t => t.agent.id === to && passes(t)).at(-1) || {}).result;
-      if (text) return 'Order: ' + m.goal.slice(0, 400) + '\n' + text;
+      const left = unchecked(m).some(t => !to || to === m.to || to === 'team:' + t.team);
+      if (text) return 'Order: ' + m.goal.slice(0, 400) + (left ? '\n(Only part of that delivery: the rest was never checked and is not here.)' : '') + '\n' + text;
       // His last delivery was never checked: nothing travels, rather than an older one taken for it.
       if (unchecked(m).some(t => !to || to === 'team:' + t.team || to === t.agent.id)) return '';
     }

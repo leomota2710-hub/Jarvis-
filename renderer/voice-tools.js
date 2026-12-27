@@ -24,8 +24,8 @@
       { number: STORY }, ['number']),
     tool('research_web', 'Search the web, read the pages and get a sourced answer. For current facts you do not know. Uses the connected brain (a paid call of a few cents or less).',
       { query: { type: 'string' } }, ['query']),
-    tool('order_agents', 'Give a task to User\'s company of AI agents: one agent, one director, or JARVIS for the whole company. Paid, within the monthly ceiling he set. Only when he asks for the work itself: a remark, a wish or a question about an agent is not an order. The delivery arrives later in the chat.',
-      { to: { type: 'string', description: 'Name of the agent or director exactly as he said it, or "JARVIS".' }, task: { type: 'string', description: 'His request in his own words and language, complete: do not translate it, and do not add, drop or change anything.' } }, ['to', 'task']),
+    tool('order_agents', 'Give a task to User\'s company of AI agents: one agent or one director. Paid, within the monthly ceiling he set. Only when he asks for the work itself: a remark, a wish or a question about an agent is not an order. The delivery arrives later in the chat.',
+      { to: { type: 'string', description: 'Name of the agent or director exactly as he said it.' }, task: { type: 'string', description: 'His request in his own words and language, complete: do not translate it, and do not add, drop or change anything.' } }, ['to', 'task']),
     tool('agents_work', 'See how the agents\' mission is going, stop it, or open what they delivered. Stopping also pauses all agents until User resumes them in Settings. Free.',
       { action: { type: 'string', enum: ['status', 'stop', 'deliveries'] }, agent: { type: 'string', description: 'For deliveries: the agent he named, if any.' } }, ['action']),
     tool('get_briefing', 'Open and get the briefing of User\'s day: weather, selected consequential news, Garmin, upcoming calendar, important email, reminders and actionable exceptions. Use it when User says good morning (or "bom dia") or asks for the briefing or what today looks like. Local retrieval; existing voice session costs still apply.'),
@@ -83,6 +83,8 @@
       case 'order_agents': {
         // Two names, or a text that would be cut, is not an order: he is asked again.
         const to = text(a.to, 61).replace(/\s*:$/, ''), task = text(a.task, 1501);
+        // The whole company by this name waits for the approvals of v0.51.3.
+        if (/^jarvis$/i.test(to)) return { ok: false, error: 'An order to JARVIS himself is not taken by live voice yet. Nothing was started. Tell User to name an agent or a director, or to write the order in the chat.' };
         return to && to.length <= 60 && !to.includes(':') && task.length >= 3 && task.length <= 1500 ? { ok: true, args: { to, task } } : { ok: false, error: 'Say who and what.' };
       }
       case 'mac_action': {

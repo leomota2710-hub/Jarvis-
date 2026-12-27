@@ -252,7 +252,10 @@
       this._speakingSince = null; this._playing = null; this._said = ''; this._speakingOver = false; this._userPartial = ''; this._asstPartial = '';
       this._attempt = 0;
       this._seenUserDone = new Set(); this._seenAsstDone = new Set();
-      this._ended = new Map(); // replies already ended -> was their cost counted
+      // By reply, for as long as this client lives: a late event may come at any time,
+      // and an id is a few bytes in a conversation of at most an hour or so.
+      this._ended = new Map();        // ended -> was its cost counted
+      this._interrupted = new Set();  // he spoke over it: its tools never run
       this._connectedAt = 0; this._flaps = 0; this._disconnectTimer = null;
       this._userSpeaking = false; this._toolRounds = 0; this._replyQueued = false;
       this._muted = o.startMuted === true;
@@ -535,6 +538,7 @@
           item_id: this._assistantItemId, content_index: 0,
           audio_end_ms: played });
       }
+      for (const id of [this._activeResponseId, playing]) if (typeof id === 'string') this._interrupted.add(id);
       if (this._activeResponseId) this._send({ type: 'response.cancel', response_id: this._activeResponseId });
       else if (!playing) this._send({ type: 'response.cancel' });
       if (this._audio) this._audio.muted = true; // clear buffered speech
@@ -732,12 +736,12 @@
         case 'response_done': {
           const again = !!p.responseId && this._ended.has(p.responseId);
           if (p.usage && !(again && this._ended.get(p.responseId))) this._call(this.opts.onUsage, p.usage, this.model, costForUsage(this.model, p.usage));
-          if (p.responseId) {
-            this._ended.set(p.responseId, !!p.usage || !!this._ended.get(p.responseId));
-            if (this._ended.size > 200) this._ended.delete(this._ended.keys().next().value);
-          }
+          if (p.responseId) this._ended.set(p.responseId, !!p.usage || !!this._ended.get(p.responseId));
           // The same end twice: its tools already ran.
           if (again) break;
+          const dropped = !!p.responseId && this._interrupted.has(p.responseId);
+          if (dropped) for (const call of p.calls) this._send({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: call.callId,
+            output: JSON.stringify({ ok: false, error: 'Not run: User interrupted. Call it again only if he still wants it.' }) } });
           // Late end of a reply he already interrupted: a newer one is running.
           if (p.responseId && this._activeResponseId && p.responseId !== this._activeResponseId) break;
           this._activeResponseId = null;
@@ -747,7 +751,7 @@
             e.code = p.error.code; this._fail(e, false);
           }
           if (this._closed) break;
-          if (p.calls.length) { this._runTools(p.calls); break; }
+          if (p.calls.length && !dropped) { this._runTools(p.calls); break; }
           if (!this._playing) this._setState('listening'); // otherwise he is still being heard
           if (this._replyQueued) { this._replyQueued = false; this._replyAfterTools(); }
           break;

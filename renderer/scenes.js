@@ -161,7 +161,7 @@ window.JarvisScenes = (() => {
     if (hidden) return { ok: true, opened: 'his run on screen, figures covered', note: 'He is recording: do not say any figure, date or place.' };
     const known = v => v === null ? 'unknown' : v;
     return { ok: true, opened: 'his run on screen, with the route if the watch recorded one', date: run.start.slice(0, 10) + (run.gmt ? ' (GMT; his local day is not known)' : ''), km: run.km === null ? 'unknown' : Math.round(run.km * 100) / 100, minutes: run.seconds === null ? 'unknown' : Math.round(run.seconds / 60),
-      pace_per_km: run.pace ? JarvisGarmin.paceText(run.pace) : 'unknown', average_heart_rate: known(run.heart), climb_m: known(run.climb), note: 'One or two figures are enough, the rest is on screen. Never state a figure marked unknown, and never name a place.' };
+      pace_per_km: run.pace ? JarvisGarmin.paceText(run.pace) : 'unknown', average_heart_rate: known(run.heart), climb_m: known(run.climb), note: (run.unsure ? 'The order of this run and one close to it is uncertain: do not call it the latest for certain. ' : '') + 'One or two figures are enough, the rest is on screen. Never state a figure marked unknown, and never name a place.' };
   }
   JarvisStage.define('run', openRun);
   async function showRun(which, opts) {

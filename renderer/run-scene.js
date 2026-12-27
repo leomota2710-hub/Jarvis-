@@ -80,6 +80,7 @@
     } else {
       const when = new Date(r.start + (r.gmt ? 'Z' : '')), big = el('p', 'runDistance'), value = el('b'), stats = el('dl', 'runStats');
       right.append(el('p', 'cinKicker', new Intl.DateTimeFormat(pt ? 'pt-BR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', ...(r.gmt ? { timeZone: 'UTC' } : {}) }).format(when) + (r.gmt ? ' GMT' : '')));
+      if (r.unsure) right.append(el('p', 'cinNote', l('Ordem incerta: o Garmin não deu o fuso de uma corrida próxima.', 'Order uncertain: Garmin gave no time zone for a run close to this one.')));
       if (r.km !== null) { big.append(value, el('span', '', ' km')); right.append(big); count(value, r.km, v => n(v, 2), still); }
       for (const [name, v, show] of [[l('Tempo', 'Time'), r.seconds, clock], [l('Ritmo', 'Pace'), r.pace, v => pace(v) + ' /km'], [l('Coração', 'Heart rate'), r.heart, v => n(v, 0) + ' bpm'], [l('Subida', 'Climb'), r.climb, v => n(v, 0) + ' m']]) {
         if (v === null) continue; const box = el('div'), dd = el('dd'); box.append(el('dt', '', name), dd); stats.append(box); count(dd, v, show, still);

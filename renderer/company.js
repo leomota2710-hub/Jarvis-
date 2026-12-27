@@ -155,14 +155,31 @@
   const WORK = /^(?:(?:please|por favor|me|nos|to)\s+)*(?:pesquis|investig|anali[sz]|analys|escrev|reescrev|cri(?:a|e|ar|em)\b|fa(?:z|ca|cam|zer)\b|prepar|mont|edit|revis|rev(?:er|eja|ê)\b|corrij|corrig|compar|list|resum|busc|procur|ach(?:a|e|ar)\b|encontr|levant|sug(?:ir|er)|planej|planei|organiz|calcul|estud|explic|melhor(?:a|e|ar)\b|desenh|verific|traduz|trag|traz|mostr|dar?\b|mand(?:a|e|ar)\b|defin|avali|otimiz|gera|gere|write|rewrite|make|creat|research|design|plan|draft|check|review|build|find|look|give|cut|explain|study|suggest|improve|summar|translat|get|bring|show|turn|develop|outline|estimate|optimi)/;
   // After a name, a remark, a doubt or an idea for later is not work to pay for by itself.
   const HEDGE = /\b(?:sera que|talvez|quem sabe|maybe|perhaps|what if|i wonder|wondering)\b/;
-  const LATER = /\b(?:agora nao|nao agora|ainda nao|outra hora|mais tarde|not now|not yet|later)[\s.!]*$/;
+  // "Not now", "if there is time", "ask me first": it says when, not what. The subject of
+  // the work may hold the same words ("research what to do if it rains") and stays clear.
+  const COURTESY = /(?:[\s,.!]+(?:por favor|pf|please|jarvis|obrigad[oa]|valeu|thanks|thank you|ta|ok|okay|sir|senhor|viu))*[\s,.!?]*$/;
+  const PAUSE = '(?:agora nao|nao agora|ainda nao|nao ainda|hoje nao|nao hoje|outra hora|outro dia|mais tarde|not now|not yet|not today|some other time|another day|later)';
+  const LATER = [
+    new RegExp('\\b' + PAUSE + '$'), new RegExp('(?:^|[,;.(]\\s*|\\b(?:mas|but|porem|so|only|isso|isto|it|this|that)\\s+)(?:so |only )?' + PAUSE + '\\b'),
+    /(?:[,;.(]\s*|\b(?:mas|but|porem|isso|isto|it|this)\s+)(?:so |only )?(?:amanha|tomorrow|depois|semana que vem|next week)(?=$|\s*[,;.])/,
+    /[,;(]\s*(?:(?:mas|but|so|only|e|and)\s+)*(?:se|if|caso|quando|when|talvez|maybe|perhaps|quem sabe|sera|unless)\b/,
+    /\b(?:se|if|quando|when|caso|assim que|as soon as)\s+(?:(?:voce|vc|a gente|you|we)\s+)?(?:der(?: tempo| pra| para)?$|der tempo\b|(?:puder|puderes|conseguir|quiser|can|could)$|(?:sobrar|tiver|houver)(?: um| algum)? tempo\b|(?:for )?possivel\b|possible\b|(?:have|get)(?: some| the| a)? (?:time|chance)\b|there(?:'s| is) time\b)/,
+    /\b(?:se|if|quando|when|depois que|assim que|after|once|until|ate)\s+(?:eu|i)\s+(?:te )?(?:confirmar|autorizar|aprovar|mandar|disser|pedir|avisar|confirm|approve|say|tell|ask)\b/,
+    /\b(?:espera (?:eu|por mim|a minha|minha)|wait for (?:me|my)|antes (?:me )?(?:pergunt|confirm|avis)[a-z]*|me (?:pergunt|avis|confirm)[a-z]* antes|antes de (?:comecar|iniciar)|ask me (?:first|before)|before (?:you )?start(?:ing)?|nao (?:comec|inici)[a-z]*|(?:don't|do not|dont) start|te (?:aviso|confirmo|digo)|let you know|ainda (?:estou|to|tou) (?:pensando|decidindo|vendo)|still (?:thinking|deciding)|a menos que|unless)\b/
+  ];
+  const postponed = said => { const t = said.replace(COURTESY, ''); return LATER.some(re => re.test(t)); };
   const ASKED = /^(?:(?:por favor|please)[, ]+)?(?:(?:(?:voce|vc|you) )?(?:pode|poderia|can|could|would|will)(?: (?:voce|vc|you))? )?(?:(?:por favor|please)[, ]+)?/;
   // "pesquisou", "resumiu", "escreveu", "edited": it already happened.
   const PAST = /^(?:[a-z]{2,}[oi]u|fez|fizeram|deu|leu|escreveu|entendeu|respondeu|resolveu|did|made|wrote|researched|edited|created|fixed|finished|improved)\b/;
   const REMARK = /^(?:(?:muito |very |many )?(?:obrigad[oa]|valeu|vlw|thanks|thank you|parabens|congratulations|gostei|adorei|amei|bom trabalho|good (?:job|work)|well done|i (?:like|love)d?|nao gostei)\b|(?:perfeito|perfect|otimo|excelente|excellent|legal|beleza|show|great|nice|cool|ok|okay)(?: [a-z]+)?[\s.!]*$|(?:voce|vc|you|estou|tou|vou|estava|tava|esta|foi|era|i am|i'm|i was|you're|se|if|caso)\s)/;
   function workIn(goal) {
     const said = fold(goal).replace(/\s+/g, ' ').trim(), rest = said.replace(ASKED, ''), work = WORK.test(rest) && !PAST.test(rest);
-    return { work, unsure: LATER.test(said) || (!work && (HEDGE.test(said) || PAST.test(said) || REMARK.test(said) || /\?$/.test(said))) };
+    return { work, unsure: postponed(said) || (!work && (HEDGE.test(said) || PAST.test(said) || REMARK.test(said) || /\?$/.test(said))) };
+  }
+  // Did he doubt or postpone it, in his own words? What an AI makes of them does not settle that.
+  function doubted(said, agents) {
+    const own = parseOrder(said, agents), t = fold(said).replace(/\s+/g, ' ').trim();
+    return own && own.type === 'order' ? workIn(own.goal).unsure : HEDGE.test(t) || postponed(t) || postponed(t.replace(/^[^:]{1,60}:\s*/, ''));
   }
   // Returns {type:'order', to, label, goal, sure}, {type:'stop'}, {type:'status'} or null.
   // sure false: he named an agent, but maybe without asking for paid work.
@@ -225,14 +242,14 @@
   // True when he named that recipient and the task holds what he said: most of
   // its words, the same numbers, and no "not" or "without" lost on the way. A doubt is no order.
   function heard(said, order, agents) {
-    if (!said || HEDGE.test(fold(said)) || !named(said, order.to, agents)) return false;
+    if (!said || doubted(said, agents) || !named(said, order.to, agents)) return false;
     const spoken = tokens(said), task = tokens(order.goal), digits = list => [...new Set(list.filter(w => /^\d+$/.test(w)))].sort().join();
     if (digits(spoken) !== digits(task) || spoken.some(w => NEGATION.test(w)) !== task.some(w => NEGATION.test(w))) return false;
     const work = [...new Set(task)].filter(w => w.length > 2 && !/^\d+$/.test(w) && !FILLER.has(w) && !NEGATION.test(w));
     return work.length > 0 && work.filter(w => spoken.some(s => alike(s, w))).length / work.length >= 0.6;
   }
 
-  const api = { heard, named, TEAMS, KINDS, SCOPES, LIMITS, BUSINESS, emptyBusiness, forMission, team, teamOf, cardText, manualText, leaks, monthKey, meter, fold, parseOrder, orderLang, label, roster };
+  const api = { heard, named, doubted, TEAMS, KINDS, SCOPES, LIMITS, BUSINESS, emptyBusiness, forMission, team, teamOf, cardText, manualText, leaks, monthKey, meter, fold, parseOrder, orderLang, label, roster };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisCompany = api;
 })(typeof window !== 'undefined' ? window : globalThis);

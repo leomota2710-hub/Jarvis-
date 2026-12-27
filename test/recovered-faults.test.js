@@ -34,6 +34,8 @@ test('an order for two names, or for nobody, never picks somebody', () => {
   assert.deepEqual(voice(' Scout: ').args, { to: 'Scout', task: 'write a draft' });
   const read = to => U.read({ actions: [{ do: 'order_agent', what: 'write a draft', when: '', ...(to === undefined ? {} : { to }) }] });
   assert.deepEqual(read('Scout:'), [{ type: 'order', to: 'Scout', task: 'write a draft' }]);
+  // JARVIS by name and nobody at all are two different answers, and neither starts anything.
+  assert.match(voice('JARVIS').error, /not taken by live voice/); assert.match(voice('jarvis:').error, /not taken by live voice/); assert.equal(voice('').error, 'Say who and what.');
   assert.deepEqual(read('JARVIS'), [{ type: 'order', to: 'JARVIS', task: 'write a draft' }]);
   // Kept as an order for nobody: the app then asks who it is for.
   for (const to of ['Scout: Editor', '', ':', 42, null, undefined]) {
@@ -55,8 +57,8 @@ test('Garmin: the zones of another sport are not used', () => {
 });
 test('Garmin: a run with only its GMT time is listed, marked, and gets no local hour', () => {
   const run = (activityId, o) => ({ activityId, activityType: { typeKey: 'running' }, distance: 5000, duration: 1500, ...o });
-  const list = G.readRuns([run(1, { startTimeLocal: '2026-12-23 07:00:00', startTimeGMT: '2026-12-23 06:00:00' }), run(2, { startTimeGMT: '2026-12-24 06:30:00' }), run(3, { startTimeLocal: '2026-12-25 07:00:00' }), run(4, {}), run(5, { startTimeGMT: 'soon' })]);
-  assert.deepEqual(list.map(r => [r.id, r.start, r.gmt]), [['3', '2026-12-25T07:00:00', false], ['2', '2026-12-24T06:30:00', true], ['1', '2026-12-23T07:00:00', false]]);
+  const list = G.readRuns([run(1, { startTimeLocal: '2026-12-23 07:00:00', startTimeGMT: '2026-12-23 06:00:00' }), run(2, { startTimeGMT: '2026-12-24 06:30:00' }), run(3, { startTimeLocal: '2026-12-25 10:00:00' }), run(4, {}), run(5, { startTimeGMT: 'soon' })]);
+  assert.deepEqual(list.map(r => [r.id, r.start, r.gmt]), [['3', '2026-12-25T10:00:00', false], ['2', '2026-12-24T06:30:00', true], ['1', '2026-12-23T07:00:00', false]]);
   for (const text of ['2026-12-24T06:30:00Z', '2026-12-24T06:30:00.0', '2026-12-24T06:30:00+00:00']) assert.equal(G.readRuns([run(2, { startTimeGMT: text })])[0].start, '2026-12-24T06:30:00', text);
 });
 test('the day of the opening turns at 04:00 on the clock, also when the clock changes', () => {
@@ -113,4 +115,58 @@ test('someone who starts speaking at the last moment is not cut off, and a micro
   for (let i = 0; i < 6; i++) { await after(35); ear.push(frame(0.2)); }
   assert.equal(started, 1); assert.ok(ear.job, 'still recording past the limit');
   const clip = await Promise.race([heard, after(400, 'still waiting')]); assert.ok(Array.isArray(clip) && clip.length >= 6); assert.equal(ear.job, null);
+});
+
+// ---- After ChatGPT's review of 45ca2e7 ----
+const WAITS = ['Scout: pesquisa isso, mas não agora por favor', 'Scout: pesquisa isso se der tempo', 'Scout: pesquise tênis quando puder', 'Scout: pesquise tênis, se possível', 'Scout: pesquise tênis, mas só amanhã', 'Scout: faz isso depois', 'Scout: pesquise tênis quando eu confirmar',
+  'Scout: pesquise tênis, mas me pergunta antes', 'Scout: pesquise tênis, talvez', 'Scout: não agora, obrigado, pesquise depois', 'Scout: research shoes, but not now please', 'Scout: research shoes if you have time', 'Scout: research shoes later, thanks', 'Scout: research shoes but ask me first', 'pede pro Scout pesquisar tênis, mas agora não', 'Scout: pesquise tênis. Ainda estou pensando'];
+const CLEAR = ['Scout: pesquise o que fazer se chover na prova', 'Scout: pesquise se talvez valha a pena', 'Scout: pesquise o clima de amanhã', 'Scout: pesquise tênis, depois resuma', 'Scout: pesquise tênis por favor', 'Roteirista: escreva sobre deixar para mais tarde o que importa', 'Roteirista: escreva um roteiro: será que a disciplina basta?', 'Scout: research what to do when it rains', 'Scout: pesquise quando abre a inscrição'];
+test('an order put off or tied to a condition waits, whatever courtesy follows; a subject with the same words does not', () => {
+  for (const t of WAITS) assert.notEqual(sure(t), true, t);
+  for (const t of CLEAR) assert.equal(sure(t), true, t);
+});
+test('the doubt is read in his own words, with or without the form of an order', () => {
+  for (const t of [...WAITS, 'talvez o Scout pudesse pesquisar tênis', 'o Scout podia pesquisar tênis, mas não agora por favor', 'vê com o Scout uns tênis se der tempo']) assert.equal(P.doubted(t, agents), true, t);
+  for (const t of [...CLEAR, 'vê com o Scout quais criadores estão crescendo', 'o Scout podia dar uma olhada em tênis']) assert.equal(P.doubted(t, agents), false, t);
+  assert.equal(P.heard('vê com o Scout tênis de corrida se der tempo', { to: 'scout', goal: 'ver tênis de corrida' }, agents), false);
+});
+test('a reply he interrupted never runs its tool, whenever its end arrives, and its cost counts once', async () => {
+  const d = live(), start = id => d.emit({ type: 'response.created', response: { id } });
+  start('a'); d.client.interrupt(); d.emit(d.done('a', 'c1', null)); await after(5); // no other reply yet
+  assert.equal(d.tools.length, 0); assert.equal(d.usage.length, 0);
+  const answer = d.sent.filter(x => x.item?.type === 'function_call_output'); assert.equal(answer.length, 1); assert.match(answer[0].item.output, /Not run/);
+  assert.equal(d.sent.filter(x => x.type === 'response.create').length, 0, 'and nothing is said about it');
+  d.emit(d.done('a', 'c1')); d.emit(d.done('a', 'c1')); await after(5); assert.equal(d.usage.length, 1, 'a late cost, once'); assert.equal(d.tools.length, 0);
+  start('b'); d.client.interrupt(); start('c'); d.emit(d.done('b', 'c2')); await after(5); // another one is running
+  assert.equal(d.tools.length, 0); assert.equal(d.client._activeResponseId, 'c'); assert.equal(d.usage.length, 2);
+  for (let i = 0; i < 500; i++) { start('n' + i); d.emit(d.done('n' + i)); } d.emit(d.done('a', 'c1')); d.emit(d.done('b', 'c2')); await after(5); assert.equal(d.tools.length, 0, 'however late');
+  d.emit(d.done('c', 'c3')); await after(5); assert.equal(d.tools.length, 1);
+});
+test('after his own echo, the reply that was dropped still gives way to a new one', async () => {
+  const d = live(); d.client._pc = {}; Object.defineProperty(d.client, 'connected', { value: true });
+  d.emit({ type: 'response.created', response: { id: 'a' } }); d.client.carryOn('go on'); d.emit(d.done('a', 'c1')); await after(5);
+  assert.equal(d.tools.length, 0); assert.equal(d.sent.filter(x => x.type === 'response.create').length, 1);
+});
+const act = (typeKey, o) => ({ activityId: 9, activityType: { typeKey }, distance: 5000, duration: 1500, averageHR: 150, ...o });
+test('Garmin: a date no calendar has is unknown, and an uncertain order is said', () => {
+  for (const startTimeGMT of ['2026-02-30 06:30:00', '2026-13-01 06:30:00', '2026-12-24 25:00:00', '2026-12-24 06:61:00']) assert.deepEqual(G.readRuns([act('running', { startTimeGMT })]), [], startTimeGMT);
+  assert.deepEqual(G.readRuns([act('running', { startTimeLocal: '2026-02-30 06:30:00', startTimeGMT: '2026-03-01 06:30:00' })]).map(r => [r.start, r.gmt]), [['2026-03-01T06:30:00', true]]);
+  const list = (local, gmt) => G.readRuns([act('running', { startTimeLocal: local }), act('running', { startTimeGMT: gmt })]).map(r => r.unsure);
+  assert.deepEqual(list('2026-12-24 07:00:00', '2026-12-24 15:00:00'), [true, true]); assert.deepEqual(list('2026-12-24 07:00:00', '2026-12-26 15:00:00'), [false, false]);
+});
+test('Garmin: a session of unknown local day makes the totals it may belong to unknown, and no others', () => {
+  const now = new Date(2026, 11, 24, 12), known = act('running', { startTimeLocal: '2026-12-22 07:00:00' }), data = (...rows) => G.performanceData([known, ...rows], [], now);
+  assert.deepEqual([data().runKm, data().incomplete, data().latest], [5, false, known]);
+  const run = data(act('running', { startTimeGMT: '2026-12-23 06:00:00' })); assert.deepEqual([run.runKm, run.incomplete, run.latest, run.strengthDays], [null, true, null, 0]); assert.ok(run.days.every(d => d.km === null));
+  const gym = data(act('strength_training', { startTimeGMT: '2026-12-23 06:00:00' })); assert.deepEqual([gym.runKm, gym.strengthDays, gym.strengthSessions, gym.incomplete], [5, null, null, true]);
+  const old = data(act('running', { startTimeGMT: '2026-12-10 06:00:00' })); assert.deepEqual([old.runKm, old.incomplete, old.latest], [5, false, known]);
+  const weeks = G.compareWeeks([known, act('running', { startTimeGMT: '2026-12-15 06:00:00' })], now);
+  assert.equal(weeks.thisWeek.km, 5); assert.deepEqual([weeks.lastWeek.runs, weeks.lastWeek.km, weeks.lastWeek.pace], [null, null, null]);
+  const said = G.weeksForVoice(weeks, true); assert.deepEqual([said.all_of_last_week.runs, said.all_of_last_week.km], ['unknown', 'unknown']); assert.match(G.weeksLine(weeks, 'en'), /no comparison/);
+});
+test('part of a delivery is never handed on as the whole', () => {
+  const now = Date.parse('2026-12-27T12:00:00Z'), task = (id, result, status) => ({ agent: { id, name: id }, team: 'content', result, status });
+  const m = { to: '', goal: 'launch', status: 'partial', finished: '2026-12-27T10:00:00Z', report: 'ALL', checkedChars: 3, teams: [{ id: 'content' }], tasks: [task('roteirista', 'SCRIPT', 'accepted'), task('editor', 'LOOSE', 'review')] };
+  const got = C.latestWork([m], 'team:content', now); assert.match(got, /Only part of that delivery[\s\S]*SCRIPT/); assert.ok(!got.includes('LOOSE'));
+  assert.ok(!C.latestWork([{ ...m, tasks: [m.tasks[0]] }], 'team:content', now).includes('Only part'));
 });
