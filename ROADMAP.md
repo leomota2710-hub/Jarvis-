@@ -30,9 +30,25 @@ O JARVIS, os agentes, o Claude e o ChatGPT consultam as mesmas decisões, cada u
 
 - [x] v0.50.0: registro de decisões (na `main`; contrato em `DECISIONS.md`)
 - [x] v0.50.1: testes por agente (na `main`; aprovada pelo ChatGPT e conferida pelo fundador no Mac; 25 agentes gravados; contrato em `AGENT-EVALUATION.md`)
-- [ ] v0.50.2: agente Memória, lista semanal, histórico de versões e lixeira
-- [ ] v0.50.3: notas inteiras fora da janela do app
-- [ ] v0.51: missões agendadas e autonomia dentro do teto, só depois da v0.50
+
+## Próxima versão: Executive Intelligence (v0.51)
+
+Ciclo central: objetivo, recomendação, execução, evidência, resultado e aprendizado. O sucesso é medido por resultados comprovados, não pela
+quantidade de agentes ou missões. Plano na terceira versão, depois de duas revisões do ChatGPT. **Só a v0.51.1 está autorizada; ela está no PR #39, em rascunho.**
+As antigas v0.50.2 e v0.50.3 viraram as entregas 1, 2 e 6.
+
+- [ ] v0.51.1: histórico de memórias, lixeira e revisão semanal
+- [ ] v0.51.2: notas pessoais fora da janela
+- [ ] v0.51.3: chat, chaves de API e autorizações de gasto no processo principal (3A, 3B e 3C); sem contabilização, nenhum pedido pago
+- [ ] v0.51.4: objetivos com evidências e resultados
+- [ ] v0.51.5: motor de missões independente da interface
+- [ ] v0.51.6: agente Memória, que só propõe
+- [ ] v0.51.7: recomendações estratégicas, só leitura
+- [ ] v0.51.8: supervisão efetiva, com os dois níveis atuais
+- [ ] v0.51.9: avaliação de ponta a ponta e painel de resultados
+- [ ] v0.51.10: missões agendadas, só com especialistas, começando com uma
+
+Cada entrega tem PR próprio em rascunho, testes de segurança, revisão independente, teste no Mac e autorização do fundador para a `main`.
 
 ## Próximas fases
 
@@ -53,6 +69,6 @@ O JARVIS, os agentes, o Claude e o ChatGPT consultam as mesmas decisões, cada u
    - [ ] v0.38.1: página Entregas e aviso em toda tela (na main desde o PR #7)
    - [ ] v0.46.0, Fase 1: contexto do negócio na Ficha, Argos e playbooks do canal (na `main`, dentro da v0.47.0; falta o teste completo no Mac)
    - [ ] v0.47.0, Fase 2: linha de vídeos com uma aprovação só no fim, números reais, Community e Funnel (na `main`; no Mac, só a primeira etapa rodou com IA real)
-   - [ ] Fase 3: agente Memória e avaliação por agente (v0.50), missões agendadas dentro do teto (v0.51)
+   - [ ] Fase 3: avaliação por agente (v0.50.1, na `main`), agente Memória (v0.51.6) e missões agendadas dentro do teto (v0.51.10)
    - [ ] v0.45.0: Editor de vídeo no Mac (na `main`, dentro da v0.47.0; falta testar com uma gravação real)
    - [ ] Dados reais para Performance e Operações
