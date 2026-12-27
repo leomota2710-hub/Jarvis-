@@ -5,13 +5,40 @@ Cada entrega tem PR próprio em rascunho, revisão independente e OK dele para e
 
 ## Ordem atual (27/12/2026)
 
-1. Engineering Foundation, sem mudança no app
+1. Engineering Foundation, sem mudança no app (na `main`, PR 44)
 2. Proteção da `main` e dos backups
 3. v0.51.2.2: correções recuperadas do PR 12
 4. v0.51.3: chat, chaves e autorizações de gasto no processo principal (3A, 3B e 3C)
-5. Development Studio, preservando o design já preparado pelo ChatGPT
+5. Refinamento do briefing e da experiência de uso diário
+6. Development Studio, preservando o design já preparado pelo ChatGPT, só se as etapas anteriores estiverem concluídas e validadas
 
-Os sete dias de uso real e as entregas v0.51.4 a v0.51.10 não foram cancelados. O lugar deles nesta ordem está em confirmação com o Leonardo.
+As entregas v0.51.4 a v0.51.10 não foram canceladas. O lugar delas será definido com as próximas prioridades, depois da Operational Readiness.
+
+## Calendário (decisão do Leonardo, 27/12/2026)
+
+| Quando | O que acontece |
+| --- | --- |
+| 28 e 29/12/2026 | Construção, na ordem acima |
+| 30/12/2026 a 03/01/2027 | Operational Readiness: cinco dias de uso real |
+| 03/01/2027 | Relatório do Leonardo para o Claude e o ChatGPT, avaliação conjunta e próximas prioridades |
+
+O calendário não reduz critério de segurança nem de teste, e nenhuma autorização é dispensada. O que não estiver concluído, revisado e
+autorizado até 29/12 fica em branch, e o uso real começa com a última versão aprovada.
+
+## Operational Readiness
+
+Cinco dias de uso real do JARVIS, para saber o que já funciona no dia a dia. O Leonardo avalia:
+
+- qualidade do briefing;
+- confiabilidade das integrações;
+- memória e decisões;
+- proatividade e acompanhamento dos objetivos;
+- tempo economizado, como estimativa;
+- desempenho no Mac Intel;
+- facilidade de utilização diária.
+
+Nesse período ele usa uma versão estável, e as melhorias são feitas em branches separadas. As anotações ficam só com ele: aqui entram apenas
+conclusões técnicas. O detalhe está em `architecture/`, no `jarvis-cortex`.
 
 ## Executive Intelligence (v0.51)
 
