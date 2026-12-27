@@ -65,12 +65,12 @@ function createVaultAccess({file,currentFile=null,verified,ask,fs=require('node:
   if(current===undefined){try{const v=JSON.parse(await fs.readFile(currentFile,'utf8'));current=typeof v?.path==='string'?v.path:null;}catch{current=null;}}
   return current;
  }
- // Every folder he allowed as a vault, whatever the window says or leaves out. `missing`: one
- // is set up and cannot be looked at, so nobody can say what his decisions are.
+ // Every folder he allowed as a vault, whatever the window says or leaves out. `missing`: any
+ // of them, the selected one or not, cannot be looked at, so nobody can say what his decisions are.
  async function scope(){
   const l=await list(),now=currentFile?await using():null,all=[...new Set([...l,...(now?[now]:[])])],paths=[];
   for(const p of all)if(await real(p)===p)paths.push(p);
-  return {paths,missing:damaged||(now?!paths.includes(now):paths.length<all.length)};
+  return {paths,missing:damaged||paths.length<all.length};
  }
  return {resolve,grant,scope};
 }

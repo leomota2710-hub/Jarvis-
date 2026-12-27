@@ -294,6 +294,12 @@ test('review 7: the main process knows the vaults, and one it cannot read stops 
  await make()({vaultPath:vault});const quiet=await make()({});assert.deepEqual([quiet.personal,quiet.technical,quiet.rows.map(d=>d.id)],['ok','ok',['d1']],'the window left the path out');
  await assert.rejects(make()({vaultPath:'/does/not/exist'}),/vault/);assert.equal((await make({down:true})({})).technical,'unavailable');
  fs.renameSync(vault,vault+'-away');assert.equal((await make()({})).personal,'unavailable','the disk is not there');fs.renameSync(vault+'-away',vault);
+ // Two vaults: either one away is noticed, whichever is selected.
+ const second=path.join(base,'second');fs.mkdirSync(second);
+ for(const [selected,away] of [[vault,second],[second,vault],[vault,vault],[second,second]]){
+  fs.writeFileSync(file,JSON.stringify([vault,second]));fs.writeFileSync(currentFile,JSON.stringify({path:selected}));assert.equal((await make()({})).personal,'ok');
+  fs.renameSync(away,away+'-away');assert.equal((await make()({})).personal,'unavailable',path.basename(selected)+' selected, '+path.basename(away)+' away');fs.renameSync(away+'-away',away);
+ }
  fs.writeFileSync(file,'{');fs.writeFileSync(currentFile,'{');assert.equal((await make()({})).personal,'unavailable');
  fs.rmSync(file);fs.rmSync(currentFile);assert.equal((await make()({})).personal,'none');assert.equal((await make({personal:()=>true})({})).personal,'unavailable','his repository is set up and no folder is known');
  // And what that means for the channels.
