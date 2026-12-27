@@ -47,12 +47,17 @@ os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das
 
 ## Onde estamos (27/12/2026): comece por aqui
 
-**v0.51.2 — Notas pessoais isoladas (Claude, PR em rascunho).** Base: `main` v0.51.1 (`0da50b1`). Contrato definitivo em `PERSONAL-NOTES.md`. Espera a revisão do ChatGPT, o teste no Mac e a autorização do fundador.
+**v0.51.2 — Notas pessoais isoladas (Claude, PR em rascunho).** Base: `main` v0.51.1 (`0da50b1`). Contrato definitivo em `PERSONAL-NOTES.md`. Espera a segunda revisão do ChatGPT e a autorização do fundador.
+- **Primeira revisão do ChatGPT (27/12), três correções,** cada uma com um teste `review N` que falha no commit `658ded4`:
+  1. `serve` em `notes/index.js`: a gravação é conferida por último, sem nenhuma espera entre a conferência e a resposta.
+  2. O microfone não autoriza mais buscas. Uma tecla ou um clique vale uma busca, também na voz. No Electron real, a janela conseguia abrir o microfone sozinha e buscar sem parar; agora recebe `person`.
+  3. A nota abre logo abaixo do mapa, em `renderer/memory-atlas.js`.
+- **Achado fora do escopo, sem mudança aqui:** em `cortex/identity.js`, o registro de decisões por voz (`say` e `settle` em `decisions:do`) ainda aceita o microfone aberto por até 2 horas. É a mesma falha da correção 2 e espera a decisão do fundador.
 - **O que muda:** pasta `notes/`, canais `notes:map`, `open`, `search`, `view` e `log`. `vault:read` e `readVault` saíram. Na janela, `vaultNotes` virou `vaultNow`, sem o texto das notas.
-- **O que não muda:** o desenho das telas, a porta do Cortex, as decisões, as memórias, os gastos e os arquivos do cofre.
-- **Testes:** `test/personal-notes.test.js` (11) e `test/e2e/personal-notes.js` no app real em Linux. Quinze telas e dados comparados com a v0.51.1 no app real, com o mesmo cofre inventado: iguais, fora o número da versão.
-- **ChatGPT, conferir:** `serve`, `open` e `search` em `notes/index.js`; o que conta como clique em `main.js` (`noteClicked`); `loadVault` em `renderer/app.js`; e os limites no fim do contrato. Falta desenhar a tela do registro (`log`), se ele quiser uma.
-- **Não provado:** o uso no Mac e com o cofre verdadeiro.
+- **O que não muda:** o desenho das outras telas, a porta do Cortex, as decisões, as memórias, os gastos e os arquivos do cofre.
+- **Testes:** `test/personal-notes.test.js` (14) e `test/e2e/personal-notes.js` no app real em Linux. Quinze telas e dados comparados com a v0.51.1 no app real, com o mesmo cofre inventado: iguais, fora o número da versão.
+- **ChatGPT, conferir:** `serve`, `open` e `search` em `notes/index.js`; o que conta como clique em `main.js` (`noteClicked`); `loadVault` em `renderer/app.js`; e os limites no fim do contrato. A tela do registro (`log`) fica para depois, por decisão do fundador.
+- **No Mac do fundador:** o teste com notas inventadas passou no commit `658ded4`. **Não provado:** as três correções no Mac, uma conversa por voz de verdade e o cofre verdadeiro.
 
 **v0.51.1 — Histórico, lixeira e revisão semanal (Claude e ChatGPT, PR 40, na `main` desde 27/12/2026).** Aprovada pelo ChatGPT, testada pelo fundador no Mac com dados inventados e autorizada por ele. Base: `main` v0.50.1 (`264c69d`). Contrato definitivo em `EXECUTIVE-REVIEW.md`.
 - **O que muda:** pasta `executive/`, canais `executive:review` e `executive:memory`, tabelas novas no banco local e uma tela simples no painel Memória. `memories` não mudou.

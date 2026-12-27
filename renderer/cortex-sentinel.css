@@ -7,13 +7,20 @@
 .csGraph{height:clamp(245px,31vw,420px);position:relative;overflow:hidden;border:1px solid var(--cs-line);border-radius:16px;margin:14px 0;background:radial-gradient(ellipse at 48% 46%,#243950 0%,#111b29 39%,#0a111a 76%);}
 .csLinks,.csNodes{position:absolute;inset:0;width:100%;height:100%}
 .csNode{position:absolute;transform:translate(-50%,-50%);width:12px;height:12px;padding:0;border:1px solid #d5e5fb;border-radius:50%;background:var(--node);box-shadow:0 0 4px var(--node),0 0 12px var(--node);cursor:pointer}
-.csNode[aria-pressed=true]{width:17px;height:17px;background:#fff;box-shadow:0 0 5px #fff,0 0 18px var(--node);z-index:2}
+.csNode[aria-pressed=true]{width:17px;height:17px;background:#fff;outline:2px solid var(--cs-ice);outline-offset:4px;box-shadow:0 0 5px #fff,0 0 18px var(--node);z-index:2}
 .csLegend,.csAtlasFooter{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center;color:var(--cs-muted);font-size:11px;margin:8px 0}
 .csRef:before,.csCategory:before{display:inline-block;content:'';width:24px;margin-right:6px;vertical-align:middle;border-top:1px solid #9fc6ec}
 .csCategory:before{border-top-style:dashed;border-color:#7892aa}
 .csNoteList{max-height:126px;overflow:auto;padding:5px 0}
 .csInspector,.csTechnical{margin-top:12px;border:1px solid var(--cs-line);background:#121c27;border-radius:11px;padding:14px;overflow-wrap:anywhere}
 .csInspector h3,.csTechnical h3{margin:0 0 6px;color:var(--cs-ice)}
+/* The panel's title stays on top while it scrolls: the reader stops below it. */
+.csInspector{scroll-margin:76px 0 8px}
+.csReaderHead{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+.csReaderHead h3{min-width:0}
+.csInspector .csReaderHead .dashButton{margin:0;flex:none}
+.csReaderText{max-height:min(320px,38vh);overflow:auto;margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 var(--font);color:var(--soft)}
+.csReaderState{color:var(--cs-muted)}
 .csInspector .dashButton{margin:4px 5px 0 0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .csTechnicalGrid,.csMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:8px}
 .csTechnicalGrid>div,.csMetric{padding:10px;border:1px solid #263648;border-radius:10px;background:#0d1520}

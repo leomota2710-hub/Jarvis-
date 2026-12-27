@@ -254,7 +254,8 @@ const NO_NOTES = Object.freeze({ map: [], read: null,
   agents: { found: false, filled: false, reports: {}, office: {} }, counts: null });
 let vaultNow = NO_NOTES;
 const notesCall = (what, payload) => Promise.resolve(window.jarvisAPI?.notes?.[what]({ ...payload, vaultPath: settings.vaultPath || '' }))
-  .then(r => r || { ok: false }).catch(() => ({ ok: false, error: 'unavailable' }));
+  // The camera may have started while the answer was on its way.
+  .then(r => showcaseState.active ? { ok: false, error: 'recording' } : r || { ok: false }).catch(() => ({ ok: false, error: 'unavailable' }));
 let vaultVerified = false;
 let vaultInfoStatus = null, vaultLoadedPath = null, vaultLoadGeneration = 0;
 function memoryDiagnostic(lang=lastLang) {
@@ -3490,8 +3491,10 @@ ask = async function (text, opts) {
       const quoted=(r?.rows||[]).map(n=>({path:(n.folder?n.folder+'/':'')+n.title+'.md',text:n.excerpt||n.snippet,score:n.score}));
       reply = JarvisIntelligence.rememberAnswer(
         settings.useVault && !showcaseState.active ? [...recalled, ...quoted] : [], li.arg, li.lang);
-      // Not having looked is not the same as having found nothing.
-      if (r && !r.ok && r.error !== 'vault' && !recalled.length) reply = li.lang === 'pt'
+      // Not having looked is not the same as having found nothing. An open microphone is not enough.
+      if (r?.error === 'person') reply = (recalled.length ? reply + '\n\n' : '') + (li.lang === 'pt'
+        ? 'Para eu procurar nas suas notas, clique na janela ou aperte uma tecla e pergunte outra vez.' : 'For me to look in your notes, click the window or press a key, and ask again.');
+      else if (r && !r.ok && r.error !== 'vault' && !recalled.length) reply = li.lang === 'pt'
         ? 'Não consegui procurar nas suas notas agora. Pergunte outra vez, por favor.' : 'I could not look in your notes just now. Please ask again.';
     } else if (li.type === 'sync') {
       reply = li.lang === 'pt' ? 'A sincronizar a memória, senhor…'

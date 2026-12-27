@@ -39,15 +39,37 @@ function mount(root,groups,opts){
  const e=(tag,cls,label)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(label!=null)n.textContent=label;return n;};
  const button=(label,fn)=>{const b=e('button','dashButton',label);b.type='button';b.addEventListener('click',fn);return b;};
  const header=e('div','csAtlasHeader'),filters=e('div','csFilters'),search=e('input','dashInput'),stage=e('div','csGraph'),canvas=e('canvas','csLinks'),dots=e('div','csNodes'),legend=e('div','csLegend'),inspector=e('div','csInspector'),list=e('div','csNoteList'),footer=e('div','csAtlasFooter'),count=e('span','dashMeta');
- let group='',query='',page=0,active=-1,found=null,asking=0,typing;
+ let group='',query='',page=0,active=-1,found=null,asking=0,typing,note=null,reading=0;
  root.classList.add('csAtlas');
  search.type='search';search.placeholder=l('Pesquisar memórias…','Search memories…');search.setAttribute('aria-label',search.placeholder);
  count.setAttribute('aria-live','polite');canvas.width=800;canvas.height=460;canvas.setAttribute('aria-hidden','true');
  const prev=button(l('Anterior','Previous'),()=>{page--;paint();}),next=button(l('Próxima','Next'),()=>{page++;paint();});
  const names={Context:l('Contexto','Context'),Journal:l('Diário','Journal'),Projects:l('Projetos','Projects'),Health:l('Saúde','Health'),Finance:l('Finanças','Finance'),Knowledge:l('Conhecimento','Knowledge')};
  const name=n=>opts.safe(n.note.path.split(/[\\/]/).pop().replace(/\.md$/i,''));
- function choose(n){active=n.i;paint();opts.select(n.note);list.querySelector('[aria-pressed=true]')?.focus();}
- function visit(i){group='';query='';found=null;asking++;search.value='';page=Math.floor(i/LIMIT);active=i;paint();opts.select(model.nodes[i].note);}
+ // The page moves only if the reader is not whole on the screen. Focus never moves it.
+ const focusNote=()=>list.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+ const show=()=>inspector.scrollIntoView({block:inspector.offsetHeight>(root.closest('#panelView')?.clientHeight-84||Infinity)?'start':'nearest'});
+ function choose(n){active=n.i;paint();focusNote();void read();}
+ function reveal(i){group='';query='';found=null;asking++;search.value='';page=Math.floor(i/LIMIT);active=i;paint();void read();}
+ function visit(i){reveal(i);focusNote();}
+ // The text comes for this one click, and stays only while it is on the screen.
+ async function read(){
+  const mine=++reading;note={state:'loading'};reader();show();
+  const r=await opts.open(model.nodes[active].note.id);if(mine!==reading||!root.isConnected)return;
+  note=r.ok?{state:'open',text:r.note.text,clipped:r.note.clipped}:{state:'failed',error:r.error};reader();show();
+ }
+ function close(){reading++;note=null;focusNote();active=-1;paint();reader();}
+ function reader(){
+  inspector.replaceChildren();inspector.setAttribute('aria-busy',String(note?.state==='loading'));
+  if(active<0){inspector.append(e('p','dashMeta',l('Selecione uma memória para ler a nota e ver suas referências.','Select a memory to read the note and see its references.')));return;}
+  const n=model.nodes[active],refs=model.edges.filter(x=>x.kind==='reference'&&(x.a===active||x.b===active)),head=e('div','csReaderHead');
+  head.append(e('h3','',name(n)),button(l('Fechar','Close'),close));inspector.append(head,e('p','dashMeta',opts.safe(n.note.path)));
+  if(note.state==='open'){inspector.append(e('pre','csReaderText',opts.safe(note.text)));if(note.clipped)inspector.append(e('p','dashMeta',l('Mostrando só o começo desta nota longa.','Showing only the start of this long note.')));}
+  else{const p=e('p','csReaderState',note.state==='loading'?l('Abrindo a nota…','Opening the note…'):note.error==='recording'?l('Oculta durante a gravação.','Hidden while recording.'):l('Não foi possível abrir esta nota. Clique outra vez.','Could not open this note. Click it again.'));p.setAttribute('role','status');inspector.append(p);}
+  inspector.append(e('p','',l('Referências explícitas · ','Explicit references · ')+refs.length));
+  for(const r of refs.slice(0,20)){const id=r.a===active?r.b:r.a;inspector.append(button(name(model.nodes[id]),()=>visit(id)));}
+  if(refs.length>20)inspector.append(e('p','dashMeta',l('Exibindo 20 referências.','Showing 20 references.')));
+ }
  function paint(){
   const m=pageModel(model,group,query,page,found);page=m.page;
   filters.replaceChildren();for(const [g,ns] of [['',model.nodes],...Object.entries(groups)]){const b=button((g?names[g]||g:l('Todas','All'))+' · '+ns.length,()=>{group=g;page=0;paint();});b.setAttribute('aria-pressed',String(g===group));filters.append(b);}
@@ -60,18 +82,13 @@ function mount(root,groups,opts){
   dots.replaceChildren();list.replaceChildren();
   for(const n of m.points){const label=name(n),b=button(label,()=>choose(n)),point=button('',()=>choose(n));b.setAttribute('aria-pressed',String(n.i===active));b.title=opts.safe(n.note.path);
     point.className='csNode';point.style.left=(n.x*100)+'%';point.style.top=(n.y*100)+'%';point.style.setProperty('--node',n.color);point.setAttribute('aria-label',label);point.title=label;point.setAttribute('aria-pressed',String(n.i===active));point.tabIndex=-1;dots.append(point);list.append(b);}
-  inspector.replaceChildren();
-  if(active>=0){const n=model.nodes[active],refs=model.edges.filter(x=>x.kind==='reference'&&(x.a===active||x.b===active));
-   inspector.append(e('h3','',name(n)),e('p','dashMeta',opts.safe(n.note.path)),e('p','',l('Referências explícitas · ','Explicit references · ')+refs.length));
-   for(const r of refs.slice(0,20)){const id=r.a===active?r.b:r.a;inspector.append(button(name(model.nodes[id]),()=>visit(id)));}
-   if(refs.length>20)inspector.append(e('p','dashMeta',l('Exibindo 20 referências.','Showing 20 references.')));
-  }else inspector.append(e('p','dashMeta',l('Selecione uma memória para consultar suas referências.','Select a memory to inspect its references.')));
  }
  // Titles are matched here at once; what is inside the notes, by the main process.
  search.addEventListener('input',()=>{query=search.value;page=0;found=null;paint();const mine=++asking;clearTimeout(typing);
   if(query.trim())typing=setTimeout(async()=>{const r=await opts.search(query);if(mine===asking&&r.ok){found=new Set(r.phrases);paint();}},200);});
  header.append(filters,search);stage.append(canvas,dots);legend.append(e('span','csRef',l('Referência explícita','Explicit reference')),e('span','csCategory',l('Categoria em comum','Shared category')));
- footer.append(prev,count,next);root.append(header,stage,legend,footer,list,inspector);paint();
+ footer.append(prev,count,next);root.append(header,stage,inspector,legend,footer,list);paint();reader();
+ return {open:id=>{const i=model.nodes.findIndex(n=>n.note.id===id);if(i>=0)reveal(i);}};
 }
 const api={build,mount,pageModel,targets,references};if(typeof module!=='undefined'&&module.exports)module.exports=api;global.JarvisMemoryAtlas=api;
 })(typeof window!=='undefined'?window:globalThis);

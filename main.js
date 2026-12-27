@@ -157,7 +157,7 @@ function configureMediaPermissions() {
   };
   ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
     const ok = permission === 'media' && audioOnly(details) && isOurRenderer(details && details.requestingUrl);
-    if (ok) { presence.microphone(); noteTyped.microphone(); }
+    if (ok) presence.microphone();
     callback(ok);
   });
   ses.setPermissionCheckHandler((_wc, permission, requestingOrigin, details) =>
@@ -739,7 +739,9 @@ const decisions = createDecisions({
 const { describe, describeMemory } = require('./cortex/confirm');
 const presence = createPresence();
 // The same for his notes: a click on something opens one note, a key or a click makes one search.
-const noteClicked = createPresence({ typed: 5000 }), noteTyped = createPresence();
+// By voice it is still one search for each, up to two minutes later: time to press Talk, speak and
+// be transcribed. These two never hear of the microphone.
+const noteClicked = createPresence({ typed: 5000 }), noteTyped = createPresence({ talk: 120000 });
 // Reading needs our window. Whatever changes a decision also needs a person at the Mac.
 ipcMain.handle('decisions:do', async (e, action, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'refused' };

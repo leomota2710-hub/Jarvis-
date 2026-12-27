@@ -23,5 +23,5 @@ app.on('window-all-closed', () => app.exit(0)); // on the Mac too, where the app
   await page(`addMsg('assistant','**TEST WINDOW.** An invented vault. Your own notes are not open, and nothing is spent.');renderMemoryPanel('en')`);
   console.log('NOTES ' + (ok ? 'OK ' : 'FAILED ') + JSON.stringify({ ...r, ms: took }));
   await dialog.showMessageBox(win, { type: ok ? 'info' : 'error', message: ok ? 'Teste das notas: passou' : 'Teste das notas: FALHOU',
-    detail: `Notas inventadas no cofre: ${r.notes}\nTentativas de abrir sem clique: ${r.notes}\nRecusadas: ${r.refused}\nCofre inteiro na janela: ${r.whole ? 'SIM' : 'não'}\n\nAgora clique em uma nota da lista, mais abaixo no painel Memória. Ela deve abrir.` });
+    detail: `Notas inventadas no cofre: ${r.notes}\nTentativas de abrir sem clique: ${r.notes}\nRecusadas: ${r.refused}\nCofre inteiro na janela: ${r.whole ? 'SIM' : 'não'}\n\nAgora clique em um ponto do mapa. A nota deve abrir logo abaixo dele, com o ponto destacado e um botão Close.` });
 })().catch(e => { console.error('TRY FAILED', e && e.stack || e); app.exit(1); });

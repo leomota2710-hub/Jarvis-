@@ -35,7 +35,8 @@ const pause=()=>new Promise(setImmediate);
 //   resolve(path)   the real path of a vault he allowed, or null (cortex/identity.js)
 //   read(root)      readVault;  hidden(note): records with a door of their own
 //   clicked()       spends one real click on something, seen by this process
-//   typed(voice)    spends one real key or click; for the voice, the microphone he opened
+//   typed(voice)    spends one real key or click, which may be older when he then speaks. An open
+//                   microphone is not one: it lets JARVIS hear, not look in his notes
 //   others()        what the AI readers received, from the gate
 function createNotes({resolve,read,hidden=()=>false,recording=()=>false,clicked,typed,others=()=>[],now=()=>new Date()}){
  // New at every start: an id kept from another day opens nothing.
@@ -54,9 +55,11 @@ function createNotes({resolve,read,hidden=()=>false,recording=()=>false,clicked,
   const root=await resolve(p.vaultPath);if(!root)return refuse(purpose,'vault');
   const got=await gather(root);if(!got.ok)return refuse(purpose,'unavailable');
   const r=await work(got.notes.filter(n=>!hidden(n)),root,got);
-  // He may have begun to record, or taken the vault back, while it was being read.
+  // He may have begun to record, or taken the vault back, while it was being read. The recording
+  // is asked last, with nothing to wait for between that and the answer.
+  const same=await resolve(p.vaultPath)===root;
   if(recording())return refuse(purpose,'recording');
-  if(await resolve(p.vaultPath)!==root)return refuse(purpose,'vault');
+  if(!same)return refuse(purpose,'vault');
   if(r.error)return refuse(purpose,r.error);
   told(purpose,r.count);return {ok:true,contract:'notes.'+purpose,version:1,at:now().toISOString(),...r.out};
  }
