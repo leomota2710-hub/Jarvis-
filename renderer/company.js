@@ -159,7 +159,15 @@
   // the work may hold the same words ("research what to do if it rains") and stays clear.
   const COURTESY = /(?:[\s,.!]+(?:por favor|pf|please|jarvis|obrigad[oa]|valeu|thanks|thank you|ta|ok|okay|sir|senhor|viu))*[\s,.!?]*$/;
   const PAUSE = '(?:agora nao|nao agora|ainda nao|nao ainda|hoje nao|nao hoje|outra hora|outro dia|mais tarde|not now|not yet|not today|some other time|another day|later)';
+  // A moment to come. "Only tomorrow", "from Monday on" and "not before 6" put the work off;
+  // "a plan for Monday" and "what opens only on Monday" are the subject and stay clear.
+  const DAY = '(?:segunda|terca|quarta|quinta|sexta|sabado|domingo|monday|tuesday|wednesday|thursday|friday|saturday|sunday)';
+  const MOMENT = '(?:(?:de |para |pra |a partir de |from |for |until |ate )?(?:amanha|tomorrow|tonight|depois|mais tarde|later|after|once|when|if|quando|se|caso|assim que|daqui a|semana que vem|mes que vem|next (?:week|month|' + DAY + ')|this (?:evening|afternoon|weekend))|(?:hoje )?(?:a|de|na|no|pela|in the|at|this) ?(?:noite|tarde|manha|evening|night|afternoon|morning|fim de semana|weekend|proxim[ao])|(?:(?:a|na|no|on|para|pra|de|a partir de|from) )?(?:proxim[ao] )?' + DAY + '|(?:as|at|a partir das|after) \\d+h?|proxim[ao]|(?:em|in) (?:\\d+|an?|uma?|duas|dois|two|a few|alguns|algumas) (?:minut|hora|hour|dia|day|semana|week)[a-z]*)';
   const LATER = [
+    new RegExp('(?<!\\b(?:que|quem|porque|why|who|that|which)\\s)\\b(?:so|somente|apenas|unicamente|only)\\s+(?:(?:comec|inici|faz|fac|execut|start|do)[a-z]*\\s+(?:isso |isto |it |this )?)?' + MOMENT + '\\b'),
+    new RegExp('\\b(?:nao antes d[eao]s?|not (?:before|until|till))\\b'),
+    new RegExp('(?:^|[,;.(:-]\\s*)(?:(?:mas|but|e|and)\\s+)?(?:(?:comec|inici|deix|start|begin|leave|faz|fac|do)[a-z]*\\s+(?:isso |isto |it |this )?)?(?:a partir d[eao]s?|starting|from|para|pra|for|until)?\\s*' + '(?:amanha|tomorrow|mais tarde|later|semana que vem|mes que vem|next (?:week|month)|daqui a|(?:na |no |on )?(?:proxim[ao] |next )?' + DAY + ')\\b'),
+    /^(?!.*\b(?:que|como|quem|what|how|who|why|e|and|antes|before)\b).*(?<!\b(?:de|do|da|para|pra|for|of|ate|by|until)\s)\b(?:amanha|tomorrow|depois)$/,
     new RegExp('\\b' + PAUSE + '$'), new RegExp('(?:^|[,;.(]\\s*|\\b(?:mas|but|porem|so|only|isso|isto|it|this|that)\\s+)(?:so |only )?' + PAUSE + '\\b'),
     /(?:[,;.(]\s*|\b(?:mas|but|porem|isso|isto|it|this)\s+)(?:so |only )?(?:amanha|tomorrow|depois|semana que vem|next week)(?=$|\s*[,;.])/,
     /[,;(]\s*(?:(?:mas|but|so|only|e|and)\s+)*(?:se|if|caso|quando|when|talvez|maybe|perhaps|quem sabe|sera|unless)\b/,

@@ -25,7 +25,7 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
   })()`);
   const count = () => page(`mnemonicCall('core-list').then(r=>r.missions.length)`), say = t => page(`ask(${JSON.stringify(t)}).then(()=>true)`), card = () => page('!!pendingConfirm');
   let reads = 0;
-  for (const t of ['Scout: será que você consegue pesquisar tênis?', 'Scout: pesquisa tênis, mas não agora por favor', 'Scout: pesquisa tênis se der tempo', 'talvez o Scout pudesse pesquisar tênis', 'o Scout podia ver uns tênis, mas só quando eu confirmar']) {
+  for (const t of ['Scout: será que você consegue pesquisar tênis?', 'Scout: pesquisa tênis, mas não agora por favor', 'Scout: pesquisa tênis se der tempo', 'Scout: pesquisa tênis só amanhã', 'talvez o Scout pudesse pesquisar tênis', 'o Scout podia ver uns tênis, mas só quando eu confirmar']) {
     await say(t); assert.equal(await page('reads'), ++reads, 'the invented Claude read it as an order: ' + t);
     assert.equal(await count(), 0, 'nothing started: ' + t); assert.equal(await card(), true, 'a card waits: ' + t);
     await say('não'); assert.equal(await card(), false); assert.equal(await count(), 0, 'a no starts nothing');
