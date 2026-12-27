@@ -33,8 +33,12 @@ function describe(plan,pt){
 const PAGE=1500;
 const MEMORY={approve:['Aprovar esta memória?','Approve this memory?','Aprovar','Approve'],replace:['Trocar o que está na memória por isto?','Replace what is in memory with this?','Trocar','Replace'],
  save:['Guardar esta memória?','Keep this memory?','Guardar','Keep'],'approve-many':['Aprovar estas memórias?','Approve these memories?','Aprovar todas','Approve all'],erase:['Apagar esta memória para sempre?','Erase this memory for good?','Apagar para sempre','Erase for good']};
+const forgetVault=(v,l)=>({type:'warning',buttons:[l('Cancelar','Cancel'),l('Esquecer cofre','Forget vault')],defaultId:0,cancelId:0,noLink:true,message:l('Esquecer este cofre?','Forget this vault?'),detail:[v.path,
+ l('O JARVIS deixa de ler e de escrever nesta pasta. As decisões guardadas nela não contam mais ao conferir contradições.','JARVIS stops reading and writing in this folder. The decisions kept in it no longer count when contradictions are checked.'),
+ l('Nenhum arquivo é apagado. Para voltar a usar, escolha a pasta de novo.','No file is deleted. To use it again, choose the folder again.')].join('\n\n')});
 function describeMemory(plan,pt){
- const l=(a,b)=>pt?a:b,q=MEMORY[plan?.kind];if(!q||!plan.items?.length)return null;
+ const l=(a,b)=>pt?a:b;if(plan?.kind==='vault-forget')return plan.vault?.path?[forgetVault(plan.vault,l)]:null;
+ const q=MEMORY[plan?.kind];if(!q||!plan.items?.length)return null;
  const many=plan.items.length>1,lines=plan.items.map((m,i)=>(many?i+1+'. ':'')+'“'+m.text+'”'),hidden=many?[]:plan.items[0].private;
  if(hidden.length)lines.push(l('Trata de: ','It touches: ')+hidden.map(a=>a==='health'?l('saúde','health'):l('dinheiro','money')).join(l(' e ',' and '))+'.');
  for(const r of plan.replaces)lines.push(l('Sai: ','It takes the place of: ')+'“'+r.text+'”');

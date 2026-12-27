@@ -52,6 +52,7 @@ os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das
 - **O que não muda:** teto, autorizações de gasto, registro de decisões, porta do Cortex e agentes. Nenhuma IA.
 - **Mudança de comportamento:** `mnemosyne:action` perdeu `edit` e `remove`, e `add` exige um toque. A confirmação da janela ao guardar uma reflexão saiu, porque o próprio clique já é o sim.
 - **Revisão independente do ChatGPT (27/12), oito bloqueadores corrigidos,** cada um com um teste `review N` que falha no commit `9a3f09d`: revisão monotônica (`memory_ids`), pergunta do Mac em tudo que passa a valer, conferência logo antes de gravar, `erased.json` durável, vínculo da proposta com a memória, pergunta sem cortes, cofres resolvidos em `executive/scope.js` e registro de todos os identificadores.
+- **Esquecer um cofre (27/12):** `vaults` e `forget` em `cortex/identity.js`, ações `vaults` e `vault-forget`. A revogação é gravada antes de valer e não volta sozinha. **ChatGPT, conferir:** `check`, `resolve`, `grant` e `forget`.
 - **Gastos:** esta entrega não faz nenhum pedido pago. O extra de US$ 1 e o bloqueio de modelo sem preço são da v0.51.3.
 - **Testes:** `test/memory-review.test.js` (23) e `test/e2e/memory-review.js` no app real em Linux, com dados inventados. Ida e volta conferida com o código verdadeiro da v0.50.1. **Não provado:** no Mac do fundador, o aviso real do Mac e as cópias cifradas pelo chaveiro real.
 - **ChatGPT, desenhar:** a tela única sobre o contrato, trocando `renderer/mnemosyne-ui.js`.

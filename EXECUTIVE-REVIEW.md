@@ -53,7 +53,7 @@ await jarvisAPI.executive.memory(action, { vaultPath, lang, ...payload })
 - `checked.personal` e `checked.technical`: `ok`, `none` (não configurado) ou `unavailable` (configurado, e não pôde ser lido). `personal` fica `unavailable` se **qualquer** cofre autorizado estiver fora, mesmo que o selecionado esteja disponível.
 - `checked.decisions: false`: um dos dois está `unavailable`. A tela deve dizer isso. `bulk` vem vazio, e nada novo passa a valer: aprovar, lote, `add`, `edit`, `restore` e `unbin` respondem `unavailable` com `why: "decisions-unread"`. Recusar, adiar, remover e apagar continuam possíveis.
 - `erasure: "failed"`: a lista do que foi apagado para sempre não pôde ser gravada. Nada é apagado enquanto isso durar.
-- `writing: false`: a gravação de memória está desligada em Settings. Só remover, apagar e mudar o aviso funcionam.
+- `writing: false`: a gravação de memória está desligada em Settings. Só remover, apagar, esquecer um cofre e mudar o aviso funcionam.
 - `op` é sempre `add` nesta versão. `edit` e `delete` virão com o agente Memória. A tela deve ignorar um `op` ou `kind` que não conheça, sem quebrar.
 
 ## Ações: `executive:memory`
@@ -71,6 +71,8 @@ await jarvisAPI.executive.memory(action, { vaultPath, lang, ...payload })
 | `bin` | `{}` | `{ rows: [memória + { deletedAt, goneAt }] }` |
 | `unbin` | `{ id, revision }` | `{ row }`. Volta com as versões e a situação que tinha |
 | `erase` | `{ id, revision }` | `{ copies: { encrypted, legacy } }`. Vale para a lixeira e para uma memória em uso |
+| `vaults` | `{}` | `{ rows: [{ id, path, available, selected }] }`: os cofres pessoais autorizados |
+| `vault-forget` | `{ id }` | `{ path, selected }`. Revoga a autorização da pasta. `selected: true` pede que a tela solte o cofre e as notas já carregadas |
 | `schedule` | `{ notice?, weekday?, time? }` | `{ schedule }`. `weekday` 0 é domingo |
 
 Uma memória: `{ id, revision, text, type, status, created, updated, versions, sensitive, private, source }`. `status`: `approved` ou `pending`. `by`: `leonardo` ou `memory-agent`.
@@ -96,7 +98,7 @@ Uma memória: `{ id, revision, text, type, status, created, updated, versions, s
 | `invalid` | Pedido malformado. Com `why`: `duplicate` ou `limit` (600 memórias) |
 | `person` | Faltou um toque ou uma tecla real |
 | `declined` | Ele cancelou a pergunta do Mac |
-| `unavailable` | Falha. Com `why`: `decisions-unread` (um cofre configurado não pôde ser lido) ou `not-durable` (nada foi apagado, porque a lista do que não pode voltar não pôde ser gravada) |
+| `unavailable` | Falha. Com `why`: `decisions-unread` (um cofre configurado não pôde ser lido) ou `not-durable` (nada mudou, porque a lista que garante o `erase` ou o `vault-forget` não pôde ser gravada) |
 | `duplicate`, `limit` | Só em `add` |
 | `off`, `recording`, `vault`, `not-found` | Gravação de memória desligada, câmera, cofre não autorizado, não existe |
 
@@ -124,6 +126,15 @@ Uma memória: `{ id, revision, text, type, status, created, updated, versions, s
 | Exportações, Time Machine, conversas e notas do cofre | Fora do alcance, e a pergunta do Mac diz isso |
 
 A lista do que foi apagado tem só o identificador e a data. Fica no banco e em `erased.json`, ao lado dele, e é gravada no disco **antes** de o texto sair. Se não puder ser gravada, `erase` é recusado. Sem ela, nenhuma cópia é recuperada. Inclui os identificadores das propostas que viraram a memória apagada por `replace`. `copies` conta as cópias feitas desde o dia em que a memória nasceu: elas *podem* ter o texto.
+
+## Esquecer um cofre
+
+- `id` vem de `vaults`. Um caminho enviado pela janela não é aceito.
+- Pede um toque real e a pergunta do Mac, com o caminho inteiro. É recusado durante a gravação de tela.
+- Nenhum arquivo da pasta é lido, alterado ou apagado. O JARVIS deixa de ler e escrever nela, e as decisões guardadas nela não contam mais na conferência.
+- A revogação fica em `vault-forgotten.json` e vale mais que qualquer outra regra: um clone que seria aceito sozinho não volta. Só escolher a pasta de novo, na janela do Mac, a autoriza.
+- Serve também para uma pasta que não existe mais, e libera as aprovações que ela bloqueava. Se `memoryRemote` está configurado e nenhum cofre sobra, `personal` fica `unavailable` até outro ser escolhido.
+- O cofre técnico não aparece aqui. A v0.50.1 não conhece essa lista: ao voltar para ela, um clone verificado é aceito de novo.
 
 ## Aviso semanal
 

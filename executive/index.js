@@ -3,11 +3,11 @@
 // be tested. The window sends intentions. Whether there is a person, what may be approved and
 // what the Mac asks are decided here. Unknown fields are ignored. Contract: EXECUTIVE-REVIEW.md.
 const {LIMIT}=require('./ledger');
-const CHANGES=['add','settle','settle-bulk','edit','remove','restore','unbin','erase','schedule'];
-const REMOVES=['remove','erase','schedule']; // allowed with memory writing off: nothing new is written about him
+const CHANGES=['add','settle','settle-bulk','edit','remove','restore','unbin','erase','schedule','vault-forget'];
+const REMOVES=['remove','erase','schedule','vault-forget']; // allowed with memory writing off: nothing new is written about him
 const fail=(error,why)=>({ok:false,error,...(why?{why}:{})});
 const NOT_BUILT={state:'not-built',rows:[]};
-function createExecutive({store,decisions=async()=>({rows:[],personal:'none',technical:'none'}),presence,confirm,writing=()=>false,recording=()=>false,rearm=()=>{},now=()=>new Date()}){
+function createExecutive({store,decisions=async()=>({rows:[],personal:'none',technical:'none'}),vaults=null,presence,confirm,writing=()=>false,recording=()=>false,rearm=()=>{},now=()=>new Date()}){
  // One change at a time, its question included.
  let line=Promise.resolve();
  const inTurn=fn=>{const p=line.then(fn);line=p.catch(()=>{});return p;};
@@ -33,16 +33,21 @@ function createExecutive({store,decisions=async()=>({rows:[],personal:'none',tec
   if(action==='list')return {ok:true,rows:s.ledger.list(pt)};
   if(action==='bin')return {ok:true,rows:s.ledger.bin(pt)};
   if(action==='history')return s.ledger.history(p.id,pt);
+  if(action==='vaults'&&vaults)return Promise.resolve(vaults.vaults()).then(rows=>recording()?fail('recording'):{ok:true,rows});
   return fail('invalid');
  }
  async function change(action,p){
-  const s=store(),L=s.ledger,pt=p.lang==='pt';
+  const s=action==='vault-forget'?null:store(),L=s?.ledger,pt=p.lang==='pt';
   // Asked when its turn comes and again right before every write: he may have begun to record,
   // or switched the writing off, while it waited, while the vaults were read or while he read.
   const shut=()=>recording()?fail('recording'):!REMOVES.includes(action)&&writing()!==true?fail('off'):null;
   const no=shut();if(no)return no;
   if(action==='remove')return L.remove(p);
   if(action==='schedule'){const r=s.weekly.set(p);if(r.ok)rearm();return r;}
+  if(action==='vault-forget'){
+   const v=vaults&&(await vaults.vaults()).find(x=>x.id===p.id);if(!v)return fail('not-found');
+   return await agreed({kind:'vault-forget',vault:v,lang:p.lang})||shut()||vaults.forget(v.id);
+  }
   if(action==='erase'){
    const r=L.erase(p,{dry:true});if(!r.ok)return r;
    return await agreed({...r.plan,kind:'erase',lang:p.lang})||shut()||L.erase(p);

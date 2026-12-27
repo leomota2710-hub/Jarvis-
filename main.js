@@ -321,7 +321,7 @@ const { createDecisions, looksLike } = require('./cortex/decisions');
 let vaultGate;
 function vaultAccess() {
   return vaultGate ||= createVaultAccess({
-    file: path.join(app.getPath('userData'), 'vault-access.json'), currentFile: path.join(app.getPath('userData'), 'vault-current.json'),
+    file: path.join(app.getPath('userData'), 'vault-access.json'), currentFile: path.join(app.getPath('userData'), 'vault-current.json'), forgottenFile: path.join(app.getPath('userData'), 'vault-forgotten.json'),
     verified: async p => (await inspectVault(p, undefined, localProfile.memoryRemote)).verifiedRemote,
     ask: async p => (await dialog.showMessageBox(mainWin, { type: 'question', buttons: ['Allow / Permitir', 'No / Não'], defaultId: 1, cancelId: 1,
       message: 'Use this folder as your memory vault?\nUsar esta pasta como o seu cofre de memória?',
@@ -782,6 +782,7 @@ const executive = require('./executive').createExecutive({
   store: memoryStore, presence, writing: () => memoryWriting, recording: () => quiet.active('recording'), rearm: () => reminderClock.arm(),
   // Which vaults count is known here, not in the window (executive/scope.js).
   decisions: require('./executive/scope').createReach({ resolve: vaultRoot, scope: () => vaultAccess().scope(), list: o => decisions.list(o), technical: () => !!localProfile.cortexPath, personal: () => !!localProfile.memoryRemote }),
+  vaults: { vaults: () => vaultAccess().vaults(), forget: id => vaultAccess().forget(id) },
   confirm: async plan => {
     const pages = describeMemory(plan, plan.lang === 'pt');
     if (!pages) return false;

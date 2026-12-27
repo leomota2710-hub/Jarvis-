@@ -317,3 +317,43 @@ test('review 8: a memory with no versions that v0.50.1 deletes stays deleted',t=
  s.open();assert.ok(s.L.erasedIds().includes(id));assert.ok(s.store.recoverCopy(copy,out).ok);assert.ok(!fs.readFileSync(out,'latin1').includes('abacates'));
  s.close();fs.writeFileSync(s.file,old);s.open();assert.equal(s.row(id),undefined);
 });
+
+// ---- Forget Vault ----
+test('a vault he takes back is not read, does not return by itself, and no file of his is touched',async t=>{
+ const base=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'memory-forget-')));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+ const [one,two]=['one','two'].map(n=>{const p=path.join(base,n);fs.mkdirSync(p);fs.writeFileSync(path.join(p,'note.md'),'invented '+n);return p;}),f=n=>path.join(base,n+'.json');
+ const {createVaultAccess}=require('../cortex/identity');let asked=0;
+ const make=()=>createVaultAccess({file:f('access'),currentFile:f('current'),forgottenFile:f('forgotten'),verified:async()=>true,ask:async()=>{asked++;return true;}});
+ let v=make();await v.resolve(two);await v.resolve(one);const id=async p=>(await v.vaults()).find(x=>x.path===p)?.id;
+ assert.deepEqual((await v.vaults()).map(x=>[x.path,x.available,x.selected]),[[two,true,false],[one,true,true]]);
+ // The folder is gone from the disk: approvals stop, and taking it back frees them.
+ fs.renameSync(two,two+'-away');assert.equal((await v.scope()).missing,true);
+ const x=app(setup(t),{vaults:v}),want=await id(two);
+ assert.equal((await x.e.memory('vault-forget',{id:want})).error,'person');assert.equal((await x.do('vault-forget',{id:two})).error,'not-found','a path from the window is not an id');
+ x.yes=false;assert.equal((await x.do('vault-forget',{id:want})).error,'declined');assert.equal((await v.scope()).missing,true);
+ x.yes=true;x.during=()=>{x.rec=true;};assert.equal((await x.do('vault-forget',{id:want})).error,'recording');x.rec=false;x.during=null;assert.equal((await v.vaults()).length,2);
+ x.rec=true;assert.equal((await x.do('vaults')).error,'recording');x.rec=false;
+ x.on=false;assert.ok((await x.do('vault-forget',{id:want})).ok,'possible with memory writing off');x.on=true;
+ const page=describeMemory(x.asked.at(-1),false)[0];assert.ok(page.detail.includes(two));assert.match(page.detail,/No file is deleted/);assert.deepEqual([page.defaultId,page.cancelId],[0,0]);
+ assert.deepEqual(await v.scope(),{paths:[one],missing:false});fs.renameSync(two+'-away',two);
+ // It verifies by itself as his clone, and still does not come back, also after opening again.
+ for(let i=0;i<2;i++){assert.equal(await v.resolve(two),null);assert.deepEqual((await v.scope()).paths,[one]);v=make();}
+ assert.equal(asked,0);assert.equal(fs.readFileSync(path.join(two,'note.md'),'utf8'),'invented two');
+ // The selected one too, and a check that was already on its way.
+ let free;const slow=createVaultAccess({file:f('access2'),currentFile:f('current2'),forgottenFile:f('forgotten2'),verified:()=>new Promise(r=>free=r),ask:async()=>false});await slow.grant(one);
+ assert.deepEqual(await v.forget(await id(one)),{ok:true,path:one,selected:true});assert.equal(await v.resolve(one),null);assert.deepEqual(await make().vaults(),[]);
+ const late=slow.resolve(two);while(!free)await new Promise(r=>setImmediate(r));await slow.grant(two);await slow.forget((await slow.vaults()).find(z=>z.path===two).id);free(true);assert.equal(await late,null);assert.deepEqual((await slow.scope()).paths,[one]);
+ // Only his own choice brings it back.
+ assert.ok(await v.grant(two));assert.equal(await v.resolve(two),two);v=make();assert.deepEqual((await v.vaults()).map(z=>z.path),[two]);
+});
+test('a vault is not forgotten when that cannot be written, and a damaged list lets nothing in',async t=>{
+ const base=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'memory-forget-')));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+ const [one,two]=['one','two'].map(n=>{const p=path.join(base,n);fs.mkdirSync(p);return p;}),f=n=>path.join(base,n+'.json'),{createVaultAccess}=require('../cortex/identity');
+ const make=()=>createVaultAccess({file:f('access'),currentFile:f('current'),forgottenFile:f('forgotten'),verified:async()=>true,ask:async()=>true});
+ let v=make();await v.resolve(one);await v.resolve(two);
+ fs.mkdirSync(f('forgotten')+'.partial');fs.writeFileSync(path.join(f('forgotten')+'.partial','x'),'');
+ assert.deepEqual(await v.forget((await v.vaults())[0].id),{ok:false,error:'unavailable',why:'not-durable'});assert.equal((await v.scope()).paths.length,2);assert.equal(await v.resolve(one),one);
+ fs.rmSync(f('forgotten')+'.partial',{recursive:true});fs.writeFileSync(f('forgotten'),'{');v=make();
+ assert.equal((await v.scope()).missing,true);assert.equal(await v.resolve(one),null);
+ assert.ok(await v.grant(one));assert.deepEqual(await v.scope(),{paths:[one],missing:false});
+});
