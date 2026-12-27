@@ -1,14 +1,30 @@
 name: Engine update on an Intel Mac
 on:
   pull_request:
-    paths: ['package-lock.json', 'scripts/start.js', 'test/e2e/engine.js', '.github/workflows/engine-mac.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 env:
   APP: Electron.app/Contents/MacOS/Electron
   OLD: 39.8.10
 jobs:
+  # What changed decides whether the Mac is needed: scripts/ci-areas.js
+  areas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      engine: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.areas.outputs.engine }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      # On a pull request HEAD is the merge with main, so its first parent is main.
+      - id: areas
+        if: github.event_name == 'pull_request'
+        run: node scripts/ci-areas.js HEAD^1 HEAD
   update:
+    needs: areas
+    if: needs.areas.outputs.engine == 'true'
     runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
@@ -64,3 +80,15 @@ jobs:
           name: engine-shots
           path: ${{ runner.temp }}/shots
           retention-days: 5
+  # Red until the test on the Mac really passes. Without a machine: not tested, never approved.
+  resultado-mac:
+    name: resultado-mac (motor)
+    needs: [areas, update]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/ci-verdict.js --mac update engine
+        env:
+          NEEDS: ${{ toJSON(needs) }}
