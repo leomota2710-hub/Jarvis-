@@ -179,3 +179,47 @@ test('by live voice no order reaches JARVIS himself, under any of his names; an 
   assert.deepEqual([started, asked], [[], []]);
   await o.spoken(o.transcript('z', 'Scout: tênis'), P.parseOrder('Scout: tênis', agents)); assert.deepEqual(started, ['scout']);
 });
+
+// ---- After ChatGPT's review of f4c01b3 ----
+test('a refusal or a change of mind is never a sure order, nor after an AI read it; a "no" inside the subject is fine', () => {
+  for (const t of ['Scout: pesquise tênis, esquece', 'Scout: bitcoin não', 'Scout: nunca pesquise tênis', 'Scout: research shoes, never mind', 'quero que o Scout não pesquise tênis', 'Scout: pesquise tênis, não sei']) {
+    assert.notEqual(sure(t), true, t); assert.equal(P.doubted(t, agents), true, t);
+  }
+  for (const t of ['Scout: pesquise por que o bitcoin não sobe', 'Scout: pesquise como cancelar uma assinatura', 'Roteirista: escreva o roteiro, não use gírias', 'Roteirista: escreva sobre quem esquece o passado', 'Scout: find out why it does not rain'])
+    assert.equal(sure(t), true, t);
+  assert.equal(P.doubted('pede pro Scout pesquisar tênis no Google', agents), false, 'here "no" means "in the"');
+});
+test('late events of an earlier reply never pass for the current one, however often he interrupts', async () => {
+  const d = live(), start = id => d.emit({ type: 'response.created', response: { id } }), speak = () => d.emit({ type: 'input_audio_buffer.speech_started', item_id: 'u' }), stop = () => d.emit({ type: 'input_audio_buffer.speech_stopped', item_id: 'u' });
+  const words = (id, delta) => d.emit({ type: 'response.output_audio_transcript.delta', response_id: id, item_id: 'i' + id, delta });
+  // Words, sound and a repeated start of A while B is the current one; then he interrupts B.
+  start('a'); words('a', 'one'); speak(); stop(); start('b');
+  words('a', 'late'); d.emit({ type: 'output_audio_buffer.started', response_id: 'a' }); start('a');
+  assert.equal(d.client._activeResponseId, 'b'); assert.equal(d.client._playing, null);
+  speak(); assert.deepEqual(d.sent.filter(x => x.type === 'response.cancel').map(x => x.response_id), ['a', 'b']);
+  d.emit(d.done('b', 'cb')); d.emit(d.done('a', 'ca')); await after(5); assert.equal(d.tools.length, 0); assert.equal(d.usage.length, 2);
+  // Late words of an interrupted one, with none running, do not revive it.
+  stop(); words('b', 'late'); assert.equal(d.client._activeResponseId, null); assert.notEqual(d.client.state, 'speaking');
+  // One replaced by another before it ended goes with it.
+  start('c'); start('e'); speak(); d.emit(d.done('e', 'ce')); d.emit(d.done('c', 'cc')); await after(5); assert.equal(d.tools.length, 0);
+  // One asked for before he spoke, that only starts while he is speaking.
+  start('f'); assert.equal(d.client._activeResponseId, null); assert.equal(d.sent.at(-1).response_id, 'f'); d.emit(d.done('f', 'cf')); await after(5); assert.equal(d.tools.length, 0);
+  // And the real answer to him still works.
+  stop(); start('g'); words('g', 'yes'); assert.equal(d.client._activeResponseId, 'g'); d.emit(d.done('g', 'cg')); await after(5); assert.equal(d.tools.length, 1);
+});
+test('the last words of an interrupted reply are kept, once, without touching the current one', () => {
+  const heard = [], d = live(); d.client.opts.onAssistantTranscript = (t, m) => { if (m.done) heard.push(t); };
+  d.emit({ type: 'response.created', response: { id: 'a' } }); d.client.interrupt(); d.emit({ type: 'response.created', response: { id: 'b' } });
+  d.emit({ type: 'response.output_audio_transcript.delta', response_id: 'b', item_id: 'ib', delta: 'new' });
+  for (let i = 0; i < 2; i++) d.emit({ type: 'response.output_audio_transcript.done', response_id: 'a', item_id: 'ia', transcript: 'old' });
+  assert.deepEqual(heard, ['old']); assert.equal(d.client._assistantItemId, 'ib'); assert.equal(d.client._said, 'new'); assert.equal(d.client._activeResponseId, 'b');
+});
+test('Garmin: a known day with an impossible hour counts for the week, but is never called the latest', () => {
+  const now = new Date(2026, 11, 24, 12), good = act('running', { startTimeLocal: '2026-12-22 07:00:00' }), data = (...rows) => G.performanceData(rows, [], now);
+  for (const hour of ['25:00', 'garbage', '07:61:00', '']) {
+    const bad = act('running', { startTimeLocal: ('2026-12-23 ' + hour).trim() }), p = data(good, bad);
+    assert.equal(p.runKm, 10, hour); assert.equal(p.latest, null, hour); assert.equal(data(bad).latest, null, hour);
+    assert.equal(data(good, { ...bad, startTimeLocal: '2026-12-21 ' + hour }).latest, good, 'an older day changes nothing');
+  }
+  assert.equal(data(good).latest, good);
+});

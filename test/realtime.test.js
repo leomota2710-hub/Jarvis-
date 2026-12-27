@@ -206,6 +206,7 @@ function makeClient(extra, handlers) {
   assert.strictEqual(pc.dc.sent[1].response_id, 'r2');
   assert.strictEqual(client._audio.muted, true); // buffered speech silenced
   assert.strictEqual(client.state, 'listening');
+  pc.dc.emit({ type: 'input_audio_buffer.speech_stopped', item_id: 'u2' }); // the server says so before it answers him
   // --- his audio goes on after response.done: speaking over it still works ---
   {
     let t = 1000; client._now = () => t;
@@ -222,6 +223,7 @@ function makeClient(extra, handlers) {
     assert.strictEqual(pc.dc.sent[0].audio_end_ms, 700);
     assert.strictEqual(pc.dc.sent[1].item.content[0].text, 'NOTE 700 The whole briefing.');
     // It was his own voice: the reply to it is dropped, and he goes on.
+    pc.dc.emit({ type: 'input_audio_buffer.speech_stopped', item_id: 'u8' });
     pc.dc.emit({ type: 'response.created', response: { id: 'r9' } }); pc.dc.sent.length = 0;
     client.carryOn('go on');
     assert.deepStrictEqual(pc.dc.sent.map(e => e.type), ['response.cancel', 'conversation.item.create']);

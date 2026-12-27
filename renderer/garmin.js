@@ -281,9 +281,11 @@
     const running=valid.filter(a=>/running|^run$/.test(type(a)));
     const strength=valid.filter(a=>/strength_training|^strength$/.test(type(a)));
     const complete=rows!==null&&!lost(RUN)&&running.every(a=>num(a.distance)!==null&&a.distance>=0);
-    const latest=rows?.slice().sort((a,b)=>b.startTimeLocal.localeCompare(a.startTimeLocal))[0]||null;
+    const latest=rows?.filter(a=>clockTime(a.startTimeLocal)).sort((a,b)=>b.startTimeLocal.localeCompare(a.startTimeLocal))[0]||null;
     // One that may be newer, on a day nobody knows: then none is called the latest.
-    const newest=rows&&undated(activities,/./,latest?localDay(latest):'',end)?null:latest,gym=rows&&!lost(STRENGTH);
+    // The same when the day is known but its hour is not one a clock has.
+    const since=latest?localDay(latest):'',hourless=rows?.some(a=>!clockTime(a.startTimeLocal)&&localDay(a)>=since);
+    const newest=rows&&(hourless||undated(activities,/./,since,end))?null:latest,gym=rows&&!lost(STRENGTH);
     const history=unwrapList(vo2).map(a=>a?.generic).filter(a=>a&&typeof a.calendarDate==='string').map(a=>({date:a.calendarDate,vo2:pick(a,['vo2MaxPreciseValue','vo2MaxValue'],[5,100])})).filter(a=>a.vo2!==null).sort((a,b)=>a.date.localeCompare(b.date));
     const days=[];for(let i=0;i<7;i++){const d=new Date(date+'T12:00:00');d.setDate(d.getDate()+i);const k=isoDate(d);if(k>end)break;days.push({date:k,km:complete?running.filter(a=>a.startTimeLocal.slice(0,10)===k).reduce((s,a)=>s+a.distance/1000,0):null});}
     return {weekStart:date,runKm:complete?running.reduce((s,a)=>s+a.distance/1000,0):null,strengthDays:gym?new Set(strength.map(a=>a.startTimeLocal.slice(0,10))).size:null,strengthSessions:gym?strength.length:null,latest:newest,incomplete:lost(RUN)||lost(STRENGTH),history,days};

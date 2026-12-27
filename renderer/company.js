@@ -167,7 +167,18 @@
     /\b(?:se|if|quando|when|depois que|assim que|after|once|until|ate)\s+(?:eu|i)\s+(?:te )?(?:confirmar|autorizar|aprovar|mandar|disser|pedir|avisar|confirm|approve|say|tell|ask)\b/,
     /\b(?:espera (?:eu|por mim|a minha|minha)|wait for (?:me|my)|antes (?:me )?(?:pergunt|confirm|avis)[a-z]*|me (?:pergunt|avis|confirm)[a-z]* antes|antes de (?:comecar|iniciar)|ask me (?:first|before)|before (?:you )?start(?:ing)?|nao (?:comec|inici)[a-z]*|(?:don't|do not|dont) start|te (?:aviso|confirmo|digo)|let you know|ainda (?:estou|to|tou) (?:pensando|decidindo|vendo)|still (?:thinking|deciding)|a menos que|unless)\b/
   ];
-  const postponed = said => { const t = said.replace(COURTESY, ''); return LATER.some(re => re.test(t)); };
+  // He takes it back or refuses it, in any part of the sentence.
+  const REFUSED = [
+    /(?:^|[,;.:!?(-]\s*|\b(?:mas|but|porem|e|and)\s+)(?:nao|no|nem pensar|nunca|jamais|never)(?=$|\s*[,;.!])/, /\b(?:nao|or not|ou nao|melhor nao|better not)$/,
+    /(?:^|[,;.:!?(-]\s*|\b(?:mas|but|porem|e|and|ou|or)\s+)(?:esquec[ae]|cancel[ae]?|desist[a-z]*|deixa (?:quieto|isso)|mudei de ideia|never ?mind|forget (?:it|that|about)|scrap (?:it|that)|i changed my mind|changed my mind|no need|hold (?:on|off)|esper[ae]|wait)\b/,
+    /\bdeixa (?:pra|para) la\b/, /^(?:nunca|jamais|nem)\b/,
+    /\b(?:nao|nunca|never|don't|do not|dont|didn't)\s+(?:(?:e|eh|era) (?:pra|para)|precis[a-z]*|quero|queria|need|want|faz[a-z]*|fac[a-z]*|execut[a-z]*|rod[ae]|gast[a-z]*|start|run it|do (?:it|that|this|anything)|spend)\b/,
+    /(?:^|[,;.:!?(-]\s*|\b(?:mas|but|ou|or)\s+)(?:(?:eu |ainda )*nao sei|sei la|nao tenho certeza|(?:i'm |i am )?not sure|i (?:don't|dont) know)\b/, /\b(?:talvez|maybe|perhaps|quem sabe|eu acho|acho|i guess|i think)$/
+  ];
+  // Without the form of an order, any "not" or "stop" keeps an AI's reading from being certain.
+  // A bare "no" is left out: in Portuguese it means "in the". Refusals with it are in REFUSED.
+  const NO = /\b(?:nao|nunca|jamais|nem|never|not|don't|dont|esper[ae]|wait|stop|pare|parem|evite|avoid|esquec[ae]|cancel[ae]?)\b/;
+  const postponed = said => { const t = said.replace(COURTESY, ''); return LATER.some(re => re.test(t)) || REFUSED.some(re => re.test(t)); };
   const ASKED = /^(?:(?:por favor|please)[, ]+)?(?:(?:(?:voce|vc|you) )?(?:pode|poderia|can|could|would|will)(?: (?:voce|vc|you))? )?(?:(?:por favor|please)[, ]+)?/;
   // "pesquisou", "resumiu", "escreveu", "edited": it already happened.
   const PAST = /^(?:[a-z]{2,}[oi]u|fez|fizeram|deu|leu|escreveu|entendeu|respondeu|resolveu|did|made|wrote|researched|edited|created|fixed|finished|improved)\b/;
@@ -179,7 +190,7 @@
   // Did he doubt or postpone it, in his own words? What an AI makes of them does not settle that.
   function doubted(said, agents) {
     const own = parseOrder(said, agents), t = fold(said).replace(/\s+/g, ' ').trim();
-    return own && own.type === 'order' ? workIn(own.goal).unsure : HEDGE.test(t) || postponed(t) || postponed(t.replace(/^[^:]{1,60}:\s*/, ''));
+    return own && own.type === 'order' ? workIn(own.goal).unsure : HEDGE.test(t) || NO.test(t) || postponed(t) || postponed(t.replace(/^[^:]{1,60}:\s*/, ''));
   }
   // Returns {type:'order', to, label, goal, sure}, {type:'stop'}, {type:'status'} or null.
   // sure false: he named an agent, but maybe without asking for paid work.
