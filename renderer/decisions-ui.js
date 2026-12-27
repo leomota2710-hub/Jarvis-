@@ -15,19 +15,22 @@ const ERRORS={person:['Preciso de um toque ou de uma tecla sua antes de mudar um
  recording:['Suas decisões ficam escondidas durante a gravação.','Your decisions are hidden while you record.'],empty:['Não achei decisões nesse arquivo.','I found no decisions in that file.'],limit:['Esse arquivo é grande demais.','That file is too large.'],
  state:['Essa decisão não está mais disponível para essa ação.','That decision is no longer available for that action.'],invalid:['Confira o texto da decisão e tente novamente.','Check the decision text and try again.'],refused:['Esta operação não foi autorizada.','This operation was not authorized.'],cancelled:['Operação cancelada.','Operation cancelled.'],unavailable:['O Cortex não respondeu. Tente novamente.','Cortex did not respond. Try again.'],
  settled:['Essa pergunta já foi respondida.','That question was already answered.'],conflict:['Isso pode contradizer uma decisão que vale hoje. Escolha qual vale.','This may contradict a current decision. Choose which one holds.']};
-const error=(r,pt)=>(ERRORS[r?.error]||['Não consegui mexer nas decisões agora.','I could not work with the decisions just now.'])[pt?0:1];
+// Said aloud, the answer also tells him how to go on: each change needs its own click or key.
+const AGAIN=['Nada foi alterado. Clique na janela do JARVIS ou aperte uma tecla e diga outra vez.','Nothing changed. Click the JARVIS window or press a key, and say it again.'];
+const error=(r,pt,voice)=>voice===true&&r?.error==='person'?AGAIN[pt?0:1]:(ERRORS[r?.error]||['Não consegui mexer nas decisões agora.','I could not work with the decisions just now.'])[pt?0:1];
 const area=(a,pt)=>(AREAS[a]||AREAS.general)[pt?0:1],quote=s=>'“'+String(s)+'”';
 const day=(iso,pt)=>{const [y,m,d]=String(iso||'').split('-');return d?(pt?d+'/'+m+'/'+y:d+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1]+' '+y):'';};
 // The result of "Decisão: ..." as one line for the chat or the voice.
-function said(r,pt){
+function said(r,pt,voice){
  if(r.question)return (pt?'Isso pode contradizer o que você já decidiu: ':'That may contradict what you already decided: ')+r.question.against.map(a=>quote(a.decision)+' ('+day(a.decided||a.recorded,pt)+')').join('; ')+
-  (pt?'. Qual vale: a nova, a antiga ou as duas? Até você responder, a antiga continua valendo.':'. Which holds: the new one, the old one or both? Until you answer, the old one stands.');
- if(!r.ok)return error(r,pt);
+  (pt?'. Qual vale: a nova, a antiga ou as duas? Até você responder, a antiga continua valendo.':'. Which holds: the new one, the old one or both? Until you answer, the old one stands.')+
+  (voice===true?(pt?' Clique na janela ou aperte uma tecla antes de responder.':' Click the window or press a key before you answer.'):'');
+ if(!r.ok)return error(r,pt,voice);
  const where=r.space==='technical'?(pt?'cofre técnico':'technical vault'):(pt?'cofre pessoal':'personal vault');
  return (pt?'Decisão registrada no '+where+', em '+area(r.area,pt)+'.':'Decision recorded in the '+where+', under '+area(r.area,pt)+'.')+(r.replaced?(pt?' Ela substitui: ':' It replaces: ')+quote(r.replaced.decision)+'.':'')+
   (r.reason?'':pt?' Motivo: não informado.':' Reason: not given.')+(r.space==='technical'&&!r.sent?(pt?' Ainda está só neste Mac; segue na próxima sincronização.':' It is still only on this Mac; it goes with the next sync.'):'');
 }
-const settled=(r,pt)=>r.ok?({new:['A nova decisão vale. A antiga ficou no histórico.','The new decision holds. The old one is in the history.'],both:['As duas valem.','Both hold.'],old:['A antiga continua valendo.','The old one stands.']})[r.choice][pt?0:1]:error(r,pt);
+const settled=(r,pt,voice)=>r.ok?({new:['A nova decisão vale. A antiga ficou no histórico.','The new decision holds. The old one is in the history.'],both:['As duas valem.','Both hold.'],old:['A antiga continua valendo.','The old one stands.']})[r.choice][pt?0:1]:error(r,pt,voice);
 function listed(rows,topic,pt){
  const open=rows.filter(r=>['proposed','conflict'].includes(r.state)).length,now=rows.filter(r=>r.state==='current').slice(0,5);
  const head=now.length?(pt?'O que vale hoje'+(topic?' sobre '+topic:'')+':':'What holds today'+(topic?' on '+topic:'')+':'):(pt?'Não achei uma decisão sua'+(topic?' sobre '+topic:'')+'.':'I found no decision of yours'+(topic?' on '+topic:'')+'.');

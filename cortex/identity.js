@@ -31,14 +31,17 @@ function createIdentity({core=()=>({missions:[],agents:[]}),paused=()=>false}={}
  };
 }
 // One real key or click, seen by this process, is good for one change and for a few
-// seconds. The voice has no key: the microphone he opened stands for him, but only for
-// changes that are not private. The private ones ask for themselves (cortex/confirm.js).
-// `talk`: how old the key or click may be when what followed was said aloud (0: no longer than `typed`).
-function createPresence({now=()=>Date.now(),typed=15000,spoken=2*3600000,talk=0}={}){
- let hand=-Infinity,mic=-Infinity;
- return {touch:()=>{hand=now();},microphone:()=>{mic=now();},
-  take(voice){if(now()-hand<=(voice===true?Math.max(typed,talk):typed)){hand=-Infinity;return true;}return voice===true&&now()-mic<=spoken;}};
+// seconds. The voice has no key of its own, and an open microphone is not one: the window can
+// open it by itself. So what he says aloud spends a key or a click too, which may be older.
+// `talk`: how old it may be when what followed was said aloud (0: no longer than `typed`).
+function createPresence({now=()=>Date.now(),typed=15000,talk=0}={}){
+ let hand=-Infinity;
+ return {touch:()=>{hand=now();},
+  take(voice){const good=now()-hand<=(voice===true?Math.max(typed,talk):typed);if(good)hand=-Infinity;return good;}};
 }
+// One press, one touch. The character a key writes and the repeats of a key held down come
+// from the same press, so they are not another yes.
+const isPress=input=>['mouseDown','touchStart'].includes(input?.type)||['rawKeyDown','keyDown'].includes(input?.type)&&input.isAutoRepeat!==true;
 // Which folder is his vault. It holds after he picked it in the Mac's own window, when it
 // is the clone of his private repository, or after he answered once. Nothing else is read.
 // `forgottenFile`: the ones he took back. It wins over everything else, so a clone that
@@ -110,4 +113,4 @@ function createVaultAccess({file,currentFile=null,forgottenFile=null,verified,as
  }
  return {resolve,grant,scope,vaults,forget};
 }
-module.exports={createIdentity,createPresence,createVaultAccess,AGENT_AREAS,TEAM_AREAS};
+module.exports={createIdentity,createPresence,isPress,createVaultAccess,AGENT_AREAS,TEAM_AREAS};

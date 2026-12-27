@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## v0.51.2.1 — em revisão (Claude)
+
+- **Correção de segurança:** o microfone aberto não autoriza mais nenhuma decisão. Antes, a permissão dele valia por até 2 horas e para quantas decisões não sensíveis a janela pedisse, e a janela conseguia abri-lo sozinha.
+- **Por voz, um clique ou uma tecla por mudança:** vale por até 2 minutos e se gasta no uso. Registrar uma decisão é uma mudança; responder "a nova", "a antiga" ou "as duas" é outra.
+- **Uma tecla é um sim só:** segurar a tecla, ou a letra que ela escreve, não conta como outro toque.
+- **O JARVIS diz como continuar:** quando falta o toque, pede um clique ou uma tecla e que a frase seja repetida.
+- O que é digitado ou clicado, as perguntas do Mac para saúde e dinheiro e o protocolo A+ não mudaram. Nenhuma IA e nenhum custo novo.
+
 ## v0.51.2 — em revisão (Claude)
 
 - **Notas isoladas:** a janela não recebe mais o cofre. Ela diz para que quer as notas e recebe títulos e ligações, um resultado já calculado, ou a nota em que ele clicou.

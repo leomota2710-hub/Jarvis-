@@ -1,7 +1,7 @@
 'use strict';
 // The record of his decisions and who may see it. Every person and decision is invented.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const W=require('../renderer/decision-words'),D=require('../cortex/decisions'),{createGate}=require('../cortex/gate'),{createIdentity,createPresence,createVaultAccess}=require('../cortex/identity'),{readVault}=require('../vault-read'),{redactSecrets}=require('../renderer/brain'),UI=require('../renderer/decisions-ui');
+const W=require('../renderer/decision-words'),D=require('../cortex/decisions'),{createGate}=require('../cortex/gate'),{createIdentity,createPresence,isPress,createVaultAccess}=require('../cortex/identity'),{readVault}=require('../vault-read'),{redactSecrets}=require('../renderer/brain'),UI=require('../renderer/decisions-ui');
 const tmp=t=>{const d=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'decisions-')));t.after(()=>fs.rmSync(d,{recursive:true,force:true}));return d;};
 // asked: every question the Mac put to him. answer decides what he pressed.
 const make=(t,{answer=()=>true,...o}={})=>{
@@ -106,9 +106,40 @@ test('only the relevant ones leave, in little space, and each reader sees only i
  for(let i=0;i<30;i++)await d.say('Decisão: levar lanterna '+'abcdefghijklmnopqrstuvwxyzABCD'[i]+i+' na mochila roxa numero '+i+' '+'detalhe'.repeat(20));
  const some=(await d.relevant({query:'lanterna na mochila roxa'}));assert.ok(some.length<=5&&some.reduce((n,x)=>n+x.text.length,0)<=1600);
 });
-test('one key or click is good for one change, for a few seconds; the microphone only for the voice',()=>{
- let at=0;const p=createPresence({now:()=>at});assert.equal(p.take(),false);p.microphone();assert.equal(p.take(),false);assert.equal(p.take(true),true);
- p.touch();assert.equal(p.take(),true);assert.equal(p.take(),false,'an earlier click is not another one');p.touch();at=16000;assert.equal(p.take(),false);at=3*3600000;assert.equal(p.take(true),false);
+test('one key or click is good for one change, for a few seconds',()=>{
+ let at=0;const p=createPresence({now:()=>at});assert.equal(p.take(),false);
+ p.touch();assert.equal(p.take(),true);assert.equal(p.take(),false,'an earlier click is not another one');p.touch();at=16000;assert.equal(p.take(),false);
+});
+// v0.51.2.1. As main.js sets it up: the permission of the microphone used to be worth two hours of changes.
+const spokenPresence=()=>{const x={at:0};x.p=createPresence({now:()=>x.at,...talk});return x;},main=fs.readFileSync(path.join(__dirname,'../main.js'),'utf8'),talk={talk:Number(/const presence = createPresence\(\{ talk: (\d+) \}\)/.exec(main)?.[1])};
+test('v0.51.2.1: an open microphone authorises no decision, whatever the window says it is',()=>{
+ const {p}=spokenPresence();for(let i=0;i<5;i++)for(const voice of [true,false,undefined,'true'])assert.equal(p.take(voice),false);
+ assert.equal('microphone' in p,false);assert.doesNotMatch(main,/\.microphone\(/);
+ const media=main.slice(main.indexOf('function configureMediaPermissions'),main.indexOf('function micStatus'));assert.doesNotMatch(media,/presence|noteTyped|noteClicked|\.touch\(/,'the permission touches no authorisation');
+});
+test('v0.51.2.1: by voice each change spends its own key or click, which expires',()=>{
+ const x=spokenPresence(),{p}=x;assert.equal(talk.talk,120000);
+ p.touch();x.at+=120000;assert.equal(p.take(true),true,'Talk, a long decision, and its transcription');for(let i=0;i<5;i++)assert.equal(p.take(true),false,'one click, one change');assert.equal(p.take(false),false);
+ p.touch();x.at+=120001;assert.equal(p.take(true),false,'an old click is worth nothing');
+ p.touch();p.touch();p.touch();assert.equal(p.take(true),true);assert.equal(p.take(true),false,'clicks do not add up');
+ p.touch();x.at+=15001;assert.equal(p.take(false),false,'what is typed or pressed on the screen has no such wait');assert.equal(p.take('true'),false);
+ // Only a decision said aloud, or its answer, has the longer time.
+ assert.match(main,/presence\.take\(p\.voice === true && \['say', 'settle'\]\.includes\(action\)\)/);
+});
+test('v0.51.2.1: one press is one touch: not its character, nor the repeats of a key held down',()=>{
+ for(const type of ['mouseDown','touchStart','rawKeyDown','keyDown'])assert.equal(isPress({type,isAutoRepeat:false}),true,type);
+ for(const input of [{type:'char'},{type:'keyUp'},{type:'mouseUp'},{type:'mouseMove'},{type:'mouseEnter'},{type:'gestureScrollBegin'},{type:'rawKeyDown',isAutoRepeat:true},{type:'keyDown',isAutoRepeat:true},{},null])assert.equal(isPress(input),false,JSON.stringify(input));
+ assert.match(main,/if \(isPress\(input\)\) presence\.touch\(\);/);assert.equal(main.match(/\bpresence\.touch\(/g).length,1);
+});
+test('v0.51.2.1: a voice that is refused is told how to go on, in both languages, and what is typed reads as before',()=>{
+ const no={ok:false,error:'person'};assert.match(UI.said(no,false,true),/Nothing changed\. Click the JARVIS window or press a key, and say it again/);assert.match(UI.settled(no,true,true),/Nada foi alterado\. Clique na janela do JARVIS ou aperte uma tecla e diga outra vez/);
+ assert.match(UI.said(no,false),/I need a key or a click from you before I change a decision/);
+ const q={ok:true,question:{id:'n',against:[{id:'o',decision:'A invented tent is blue',decided:'2026-01-02'}]}};assert.match(UI.said(q,false,true),/Which holds[\s\S]*Click the window or press a key before you answer/);assert.doesNotMatch(UI.said(q,false),/press a key/);
+ assert.equal(UI.error({error:'declined'},false,true),UI.error({error:'declined'},false));
+});
+test('v0.51.2.1: said aloud, health and money are still asked by the Mac, and a no writes nothing',async t=>{
+ const x=make(t,{answer:()=>false});for(const text of ['Decisão: guardar 10 moedas de brinquedo na poupança','Decisão: tomar o remédio inventado de manhã'])assert.equal((await x.core.say({text,voice:true,vault:x.personal})).error,'declined');
+ assert.equal(x.asked.length,2);assert.deepEqual(files(x.personal),[]);
 });
 test('a folder is read only when it is his: picked, verified, or allowed once',async t=>{
  const base=tmp(t),dir=n=>{const p=path.join(base,n);fs.mkdirSync(p);return p;},mine=dir('mine'),other=dir('other'),no=dir('no'),file=path.join(base,'access.json');let asked=[];
