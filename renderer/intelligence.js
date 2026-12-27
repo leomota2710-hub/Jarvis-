@@ -448,7 +448,8 @@
     const matched = (notes || [])
       .filter(n => n && typeof n.text === 'string' &&
         !/(^|\/)Templates\//i.test(n.path || ''))
-      .map(n => ({ n, score: scoreNote(n, qTokens) }))
+      // A note of the vault comes from notes:search with its score, already cut.
+      .map(n => ({ n, score: typeof n.score === 'number' ? n.score : scoreNote(n, qTokens) }))
       .filter(s => s.score > 0)
       .sort((a, b) => b.score - a.score).slice(0, 4)
       .map(s => ({ path: s.n.path, text: excerpt(s.n, qTokens, 900) }));

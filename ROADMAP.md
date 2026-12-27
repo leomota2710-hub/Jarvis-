@@ -38,7 +38,7 @@ quantidade de agentes ou missões. Plano na terceira versão, depois de duas rev
 As antigas v0.50.2 e v0.50.3 viraram as entregas 1, 2 e 6.
 
 - [x] v0.51.1: histórico de memórias, lixeira, revisão semanal e cofres autorizados (na `main`; contrato em `EXECUTIVE-REVIEW.md`)
-- [ ] v0.51.2: notas pessoais fora da janela
+- [ ] v0.51.2: notas pessoais fora da janela (PR em rascunho; contrato em `PERSONAL-NOTES.md`)
 - [ ] v0.51.3: chat, chaves de API e autorizações de gasto no processo principal (3A, 3B e 3C); sem contabilização, nenhum pedido pago
 - [ ] v0.51.4: objetivos com evidências e resultados
 - [ ] v0.51.5: motor de missões independente da interface

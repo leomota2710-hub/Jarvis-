@@ -57,8 +57,8 @@ app.whenReady().then(async () => {
   await page(`renderMemoryPanel('en')`); await wait(600);
   if (process.env.SHOT) { win.setSize(1280, 900); await page(`${card}.scrollIntoView()`); await page(`${card}.querySelector('[data-view=review]').click()`); await wait(500); fs.writeFileSync(process.env.SHOT, (await win.webContents.capturePage()).toPNG()); }
   // The doors.
-  assert.equal((await page(`jarvisAPI.readVault(${JSON.stringify(strange)})`)).ok, false); assert.equal((await page(`jarvisAPI.readVault(${JSON.stringify(strange)})`)).ok, false); assert.equal(asked.filter(a => a.startsWith(strange)).length, 1, 'asked once'); console.log('ok: a folder he did not allow is not read, and is asked about once');
-  assert.equal((await page(`jarvisAPI.readVault(${JSON.stringify(vault)})`)).notes.some(n => n.path.includes('decisions')), false);
+  assert.equal((await page(`jarvisAPI.notes.map({vaultPath:${JSON.stringify(strange)}})`)).ok, false); assert.equal((await page(`jarvisAPI.notes.map({vaultPath:${JSON.stringify(strange)}})`)).ok, false); assert.equal(asked.filter(a => a.startsWith(strange)).length, 1, 'asked once'); console.log('ok: a folder he did not allow is not read, and is asked about once');
+  assert.equal((await page(`jarvisAPI.notes.map({vaultPath:${JSON.stringify(vault)}})`)).rows.some(n => n.folder.includes('decisions')), false);
   assert.equal((await page(`jarvisAPI.cortex.context({reader:'mission',mission:'invented',vaultPath:${JSON.stringify(vault)}})`)).ok, false); console.log('ok: a mission that does not exist receives nothing');
   await page(`jarvisAPI.quiet('recording',true)`); assert.equal((await does('list', {})).error, 'recording'); await page(`jarvisAPI.quiet('recording',false)`); console.log('ok: hidden while he records');
   assert.equal(fs.readFileSync(path.join(vault, 'Memory/profile.md'), 'utf8'), '# Profile\nInvented person, PROFILEMARK.');

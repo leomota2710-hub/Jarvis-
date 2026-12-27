@@ -106,7 +106,7 @@
   }
 
   // ---------- counting real vault files ----------
-  // notes: [{path, text}] exactly as vault:read returns them.
+  // notes: [{path, text}] as vault-read.js returns them, in the main process.
   // Paths only for folder counts; text only to count [[wikilinks]].
   // No title or body text ever leaves this function.
   function normPath(p) {
@@ -209,7 +209,7 @@
   }
 
   // ---------- compose the HUD view ----------
-  // opts: {notes, vaultState, captureReady, lang, formal, showcase}
+  // opts: {notes, or counts and templates from notes/index.js; vaultState, captureReady, lang, formal, showcase}
   // vaultState: 'connected' (folder exists, notes read) | 'none'
   // (no path set) | 'missing' (path set, folder not there) |
   // 'unreadable' (path set, no notes could be read).
@@ -218,8 +218,8 @@
     const pt = o.lang === 'pt';
     const who = address(o.lang, o.formal);
     const connected = o.vaultState === 'connected';
-    const counts = connected ? countVault(o.notes, o.skipped) : null;
-    const templates = connected ? templateStates(o.notes)
+    const counts = connected ? o.counts || countVault(o.notes, o.skipped) : null;
+    const templates = connected ? (o.templates ? TEMPLATES.map(t => Object.assign({}, t, { present: o.templates.includes(t.id) })) : templateStates(o.notes))
       : TEMPLATES.map(t => Object.assign({}, t, { present: null }));
     const honesty = pt
       ? 'Contagens só de ficheiros reais do cofre lidos pela app; títulos e texto das notas nunca aparecem aqui. A wiki é proposta pela IA e aprovada por ti — nada é criado, reescrito ou apagado sem o teu OK.'

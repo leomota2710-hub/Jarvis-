@@ -165,16 +165,10 @@
 
   const PAIN = /\b(dor|lesao|lesionado|doente|febre|gripe|pain|injured|injury|sick|ill|fever|flu|sore knee|joelho|tornozelo|ankle)\b/;
 
-  // The verdict. opts: {summary, series, coachText, briefingText,
-  // now, lang}. Returns {verdict:'train'|'rest'|'modify'|'unknown',
-  // coach:'rest'|'easy'|'moderate'|'hard'|'none', band, conflict,
-  // coachLines, headline, lines[], sources[]}
-  function verdict(opts) {
-    const o = opts || {};
-    const pt = o.lang === 'pt';
-    const now = o.now ? new Date(o.now) : new Date();
-    const coachText = String(o.coachText || '');
-    const briefingText = String(o.briefingText || '');
+  // What the notes say about today: the lines of the coach, where they came
+  // from, and whether pain or illness is mentioned. notes/index.js works it out.
+  function coachPlan(coach, briefing, now) {
+    const coachText = String(coach || ''), briefingText = String(briefing || '');
     // Coach lines: training.md first; briefing health lines only
     // as a fallback so a seeded briefing still counts.
     let coachLines = coachTodayLines(coachText, now);
@@ -184,9 +178,20 @@
         .filter(l => /\b(coach|treinador|treino|corrida|run|z[12]|descanso|rest)\b/.test(fold(l)));
       if (fromBriefing.length) { coachLines = fromBriefing; coachSource = 'briefing.md'; }
     }
+    return { coachLines, coachSource, pain: PAIN.test(fold(coachText + '\n' + briefingText)) };
+  }
+
+  // The verdict. opts: {summary, series, plan or coachText and briefingText,
+  // now, lang}. Returns {verdict:'train'|'rest'|'modify'|'unknown',
+  // coach:'rest'|'easy'|'moderate'|'hard'|'none', band, conflict,
+  // coachLines, headline, lines[], sources[]}
+  function verdict(opts) {
+    const o = opts || {};
+    const pt = o.lang === 'pt';
+    const now = o.now ? new Date(o.now) : new Date();
+    const { coachLines, coachSource, pain } = o.plan || coachPlan(o.coachText, o.briefingText, now);
     const coach = classifyCoach(coachLines);
     const rec = recoveryBand(o.summary, o.series);
-    const pain = PAIN.test(fold(coachText + '\n' + briefingText));
     const lines = [];
     const L = (en, ptText) => lines.push(pt ? ptText : en);
     let v, conflict = false;
@@ -268,7 +273,7 @@
     };
   }
 
-  const api = { detectCommand, findTrainingNote, coachTodayLines,
+  const api = { detectCommand, findTrainingNote, coachPlan, coachTodayLines,
     classifyCoach, recoveryBand, verdict, fold };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisTraining = api;

@@ -7,7 +7,7 @@
       detail: 'Brains (Muse, Claude, ChatGPT), voice, shared memory bridge, agent roster — shipped through v0.16.' },
     { id: 'clean-front-end', status: 'current',
       title: 'Decision record',
-      detail: 'v0.51.1: Weekly memory review, earlier versions and a 30-day bin. Verify on the Mac.' },
+      detail: 'v0.51.2: Your notes stay in the main process; the screen asks for them by purpose. Verify on the Mac.' },
     { id: 'packaged-app', status: 'next',
       title: 'Packaged app + auto-open',
       detail: 'A proper Mac app that opens itself when the Mac starts — no Terminal, keys stored safely.' },

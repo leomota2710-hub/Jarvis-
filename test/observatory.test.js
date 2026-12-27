@@ -9,5 +9,5 @@ assert.match(C.healthGraphics({}, {},p,'pt'),/VO₂ max/);
 const html='<item><title>London update</title><link>https://www.bbc.co.uk/news/a</link><description>Source excerpt</description><media:thumbnail url="https://ichef.bbci.co.uk/photo.jpg"/></item>';
 const n=R.parseRss(html,'BBC World',3)[0];assert.equal(n.image,'https://ichef.bbci.co.uk/photo.jpg');assert.equal(n.description,'Source excerpt');assert.equal(R.imageAllowed('https://bbci.co.uk.evil.test/x','BBC World'),false);assert.equal(R.imageAllowed('http://ichef.bbci.co.uk/x','BBC World'),false);assert.equal(O.regionGroups([n])[0].name,'UK');
 const day=O.sunVector(new Date('2026-03-20T12:00:00Z')),night=O.sunVector(new Date('2026-03-20T00:00:00Z'));assert.ok(day[2]>.95&&night[2]<-.95);
-const graph=A.build({Health:[{path:'health.md',text:'[[other]]'}],Context:[{path:'other.md',text:''}]});assert.equal(graph.nodes.length,2);assert.ok(graph.edges.some(e=>e.kind==='reference'));
+const graph=A.build({Health:[{id:'a',path:'health.md',links:['b']}],Context:[{id:'b',path:'other.md',links:[]}]});assert.equal(graph.nodes.length,2);assert.ok(graph.edges.some(e=>e.kind==='reference'));
 console.log('observatory.test.js PASS');

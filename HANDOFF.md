@@ -45,7 +45,14 @@ os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das
 - **Memórias apagadas:** backups não são reescritos; o texto some quando 14 cópias novas (não 14 dias) os substituem, e não pode voltar ao recuperar uma cópia.
 - **Pasta oficial no Mac:** `~/Downloads/jarvis-main`.
 
-## Onde estamos (26/12/2026): comece por aqui
+## Onde estamos (27/12/2026): comece por aqui
+
+**v0.51.2 — Notas pessoais isoladas (Claude, PR em rascunho).** Base: `main` v0.51.1 (`0da50b1`). Contrato definitivo em `PERSONAL-NOTES.md`. Espera a revisão do ChatGPT, o teste no Mac e a autorização do fundador.
+- **O que muda:** pasta `notes/`, canais `notes:map`, `open`, `search`, `view` e `log`. `vault:read` e `readVault` saíram. Na janela, `vaultNotes` virou `vaultNow`, sem o texto das notas.
+- **O que não muda:** o desenho das telas, a porta do Cortex, as decisões, as memórias, os gastos e os arquivos do cofre.
+- **Testes:** `test/personal-notes.test.js` (11) e `test/e2e/personal-notes.js` no app real em Linux. Quinze telas e dados comparados com a v0.51.1 no app real, com o mesmo cofre inventado: iguais, fora o número da versão.
+- **ChatGPT, conferir:** `serve`, `open` e `search` em `notes/index.js`; o que conta como clique em `main.js` (`noteClicked`); `loadVault` em `renderer/app.js`; e os limites no fim do contrato. Falta desenhar a tela do registro (`log`), se ele quiser uma.
+- **Não provado:** o uso no Mac e com o cofre verdadeiro.
 
 **v0.51.1 — Histórico, lixeira e revisão semanal (Claude e ChatGPT, PR 40, na `main` desde 27/12/2026).** Aprovada pelo ChatGPT, testada pelo fundador no Mac com dados inventados e autorizada por ele. Base: `main` v0.50.1 (`264c69d`). Contrato definitivo em `EXECUTIVE-REVIEW.md`.
 - **O que muda:** pasta `executive/`, canais `executive:review` e `executive:memory`, tabelas novas no banco local e uma tela simples no painel Memória. `memories` não mudou.

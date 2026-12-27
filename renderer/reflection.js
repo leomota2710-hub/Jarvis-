@@ -14,29 +14,35 @@ function journalCount(notes,date){
  if(!note)return null;
  return note.text.split(/^##\s+/m).filter(part=>/^\d{2}:\d{2}\s*·/.test(part)&&/^- User: .+/m.test(part)&&/^- Jarvis: .+/m.test(part)).length;
 }
+// What the vault says about one day, worked out in the main process (notes/index.js).
+const FILES=[/(^|\/)Memory\/briefing\.md$/i,/(^|\/)Memory\/tasks\.md$/i];
+const uses=(path,date)=>FILES.some(re=>re.test(path))||new RegExp('(^|/)Memory/journal/'+date+'\\.md$','i').test(path);
+function digest(notes,date,now=new Date()){
+ const [brief,queue]=FILES.map(re=>notes.find(n=>re.test(n.path))),parsed=brief?R.parseBriefingNote(brief.text):null,today=D.dateKey(now);
+ const agenda=parsed&&D.agendaRecords(parsed,W,now).records,tasks=queue?O.taskSnapshot(queue.text).tasks:null,open=tasks?.filter(t=>t.status!=='done');
+ return {journal:journalCount(notes,date),briefing:parsed?{date:String(parsed.updated||'').match(/\d{4}-\d{2}-\d{2}/)?.[0]||null,events:agenda.filter(e=>e.date===date).length,today:agenda.some(e=>e.date===today)}:null,
+  tasks:tasks?{awaiting:tasks.filter(t=>t.status==='needs-ok').length,open:open.length,done:tasks.filter(t=>t.status==='done'&&t.date===date).length,rows:open.slice(0,5)}:null};
+}
+// opts.vault is that digest; opts.notes, the notes themselves, is for the tests.
 function build(opts){
  const today=D.dateKey(opts.now||new Date()),date=opts.date;
  if(!D.parseKey(date)||date>today)throw Error('invalid date');
- const notes=opts.vaultReadable&&Array.isArray(opts.notes)?opts.notes:[],rows=Array.isArray(opts.memories)?opts.memories:null;
- const briefingNote=notes.find(n=>/(^|\/)Memory\/briefing\.md$/i.test(n.path));
- const parsed=R.parseBriefingNote(briefingNote?.text||'');
- const briefingDate=String(parsed.updated||'').match(/\d{4}-\d{2}-\d{2}/)?.[0]||null;
- const taskNote=notes.find(n=>/(^|\/)Memory\/tasks\.md$/i.test(n.path));
- const tasks=taskNote?O.taskSnapshot(taskNote.text).tasks:null;
- const local=D.localEvents(opts.calendar),agenda=briefingNote?D.agendaRecords(parsed,W,opts.now||new Date()).records:null;
+ const now=opts.now||new Date(),vault=opts.vaultReadable?opts.vault||digest(opts.notes||[],date,now):null,rows=Array.isArray(opts.memories)?opts.memories:null;
+ const brief=vault?.briefing,tasks=vault?.tasks,briefingDate=brief?.date||null;
+ const local=D.localEvents(opts.calendar);
  const goals=rows?.filter(r=>r.status==='approved'&&r.kind==='strategic')||[];
  const pending=rows?.filter(r=>r.status==='pending')||[];
  const count={
- journal:opts.vaultReadable?journalCount(notes,date):null,
+ journal:vault?vault.journal:null,
  localEvents:local.filter(e=>e.date===date).length,
- vaultEvents:agenda?agenda.filter(e=>e.date===date).length:null,
+ vaultEvents:brief?brief.events:null,
  mountain:M.load(opts.missions,'mountain').logs.filter(v=>v.date===date).length,
  ironman:M.load(opts.missions,'ironman').logs.filter(v=>v.date===date).length,
  approvedUpdates:rows?rows.filter(r=>r.status==='approved'&&typeof r.updated==='string'&&!isNaN(new Date(r.updated))&&D.dateKey(new Date(r.updated))===date).length:null,
  goals:rows?goals.length:null,pending:rows?pending.length:null,
- awaiting:tasks?tasks.filter(t=>t.status==='needs-ok').length:null,
- openTasks:tasks?tasks.filter(t=>t.status!=='done').length:null,
- doneTasks:tasks?tasks.filter(t=>t.status==='done'&&t.date===date).length:null
+ awaiting:tasks?tasks.awaiting:null,
+ openTasks:tasks?tasks.open:null,
+ doneTasks:tasks?tasks.done:null
  };
  const priorities=[];
  if(count.awaiting>0)priorities.push('approval');
@@ -44,9 +50,9 @@ function build(opts){
  if(briefingDate!==today)priorities.push('briefing');
  if(count.openTasks>0)priorities.push('tasks');
  if(count.goals>0)priorities.push('goals');
- if(local.some(e=>e.date===today)||agenda?.some(e=>e.date===today))priorities.push('calendar');
+ if(local.some(e=>e.date===today)||brief?.today)priorities.push('calendar');
  if(!priorities.length)priorities.push('next');
- return {snapshot:{date,capturedAt:(opts.now||new Date()).toISOString(),count,briefingDate,priorities:priorities.slice(0,3)},goals:goals.slice(0,5),tasks:(tasks||[]).filter(t=>t.status!=='done').slice(0,5)};
+ return {snapshot:{date,capturedAt:(opts.now||new Date()).toISOString(),count,briefingDate,priorities:priorities.slice(0,3)},goals:goals.slice(0,5),tasks:tasks?tasks.rows:[]};
 }
 function validateSnapshot(s){
  if(!s||!D.parseKey(s.date)||s.date>D.dateKey(new Date())||typeof s.capturedAt!=='string'||!Number.isFinite(Date.parse(s.capturedAt)))return null;
@@ -64,5 +70,5 @@ function label(code,lang){const pt=lang==='pt';const v={
  calendar:['Conferir os compromissos registrados para hoje.','Review today’s recorded appointments.'],
  next:['Definir uma prioridade realista para o próximo período.','Choose a realistic priority for the next period.']
  };return v[code]?.[pt?0:1]||'';}
-const api={build,validateSnapshot,yesterday,label,KEYS};if(typeof module!=='undefined'&&module.exports)module.exports=api;global.JarvisReflection=api;
+const api={build,digest,uses,validateSnapshot,yesterday,label,KEYS};if(typeof module!=='undefined'&&module.exports)module.exports=api;global.JarvisReflection=api;
 })(typeof window!=='undefined'?window:globalThis);

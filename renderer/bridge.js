@@ -107,8 +107,9 @@
       return Object.assign({}, t, { occ });
     });
   }
-  function planResultNotice(tasksText, seen) {
-    const results = withOccurrence(bridgeTasks(tasksText)
+  // tasks: the text of the note, or its lines already read by bridgeTasks.
+  function planResultNotice(tasks, seen) {
+    const results = withOccurrence((Array.isArray(tasks) ? tasks : bridgeTasks(tasks))
       .filter(t => t.status === 'done' || t.status === 'needs-ok'));
     const keys = results.map(resultKey);
     if (!Array.isArray(seen))

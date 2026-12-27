@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## v0.51.2 — em revisão (Claude)
+
+- **Notas isoladas:** a janela não recebe mais o cofre. Ela diz para que quer as notas e recebe títulos e ligações, um resultado já calculado, ou a nota em que ele clicou.
+- **Um clique, uma nota:** abrir exige um clique real, visto pelo processo principal. Pedir nota por nota sem clique é recusado.
+- **Gravação de tela:** nenhuma nota sai, mesmo que a gravação comece no meio da leitura.
+- **Registro:** cada leitura fica anotada com hora, finalidade e quantidade, sem título nem texto.
+- As telas mostram o mesmo de antes. Contrato e limites em `PERSONAL-NOTES.md`. Nenhuma IA e nenhum custo novo.
+
 ## v0.51.1 — 27/12/2026 (Claude e ChatGPT, PR 40)
 
 - **Histórico:** corrigir uma memória guarda a versão anterior, e é possível voltar a ela. Antes, a correção escrevia por cima.

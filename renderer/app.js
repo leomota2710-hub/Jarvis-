@@ -245,8 +245,16 @@ async function maybeSummariseHistory() {
     }
   } catch { /* keep full history; retry next turn */ }
 }
-let vaultNotes = [];
-let vaultRead = null; // what the last vault read left out, if anything
+// What this window knows of his notes: titles and links, and results worked out in the main
+// process (notes/index.js). The text of a note comes only when he clicks on it.
+const NO_NOTES = Object.freeze({ map: [], read: null,
+  tasks: { found: false, snapshot: JarvisOperations.taskSnapshot(''), bridge: [] },
+  briefing: { found: false, note: JarvisRituals.parseBriefingNote(''), topics: {} },
+  training: { plan: JarvisTraining.coachPlan('', '', new Date()) },
+  agents: { found: false, filled: false, reports: {}, office: {} }, counts: null });
+let vaultNow = NO_NOTES;
+const notesCall = (what, payload) => Promise.resolve(window.jarvisAPI?.notes?.[what]({ ...payload, vaultPath: settings.vaultPath || '' }))
+  .then(r => r || { ok: false }).catch(() => ({ ok: false, error: 'unavailable' }));
 let vaultVerified = false;
 let vaultInfoStatus = null, vaultLoadedPath = null, vaultLoadGeneration = 0;
 function memoryDiagnostic(lang=lastLang) {
@@ -309,7 +317,7 @@ function applyLanguageRequest(text) {
 const orb = $('#orb'), orbState = $('#orbState');
 let horizonMemory=JarvisHorizon.memoryNodes({});
 function updateHorizonMemory() {
-  const groups = vaultVerified && settings.useVault!==false ? JarvisDashboard.groupNotes(vaultNotes) : {};
+  const groups = vaultVerified && settings.useVault!==false ? JarvisDashboard.groupNotes(vaultNow.map) : {};
   horizonMemory=JarvisHorizon.memoryNodes(groups);
   const el=$('#memoryOrbitSummary');
   if(el){
@@ -407,15 +415,13 @@ function refreshBadge() {
 }
 
 function operationsSnapshot() {
-  const note = vaultNotes.find(n => /(^|\/)Memory\/tasks\.md$/i.test(n.path));
-  return JarvisOperations.taskSnapshot(note?.text || '');
+  return vaultNow.tasks.snapshot;
 }
 function refreshLocalPriority() {
   const el = $('#railPriority'); if (!el) return;
   if (!settings.proactiveEnabled || !settings.useVault || !vaultVerified) { el.textContent = ''; return; }
-  const briefing = JarvisRituals.findBriefingNote(vaultNotes);
   el.textContent = JarvisOperations.priority(operationsSnapshot(),
-    JarvisRituals.parseBriefingNote(briefing?.text || ''), localDateISO(new Date()), lastLang);
+    vaultNow.briefing.note, localDateISO(new Date()), lastLang);
 }
 let memoryExpanded = false;
 function refreshMemoryStatus(state) {
@@ -433,10 +439,10 @@ function refreshMemoryStatus(state) {
   refreshLocalPriority();
   updateHorizonMemory();
   if (railMemory) railMemory.textContent = connected
-    ? 'Memory connected · ' + vaultNotes.length + ' notes'
+    ? 'Memory connected · ' + vaultNow.map.length + ' notes'
     : chosen ? 'Memory · needs review'
     : 'Memory: not connected';
-  btn.textContent = connected ? 'Memory: connected · ' + vaultNotes.length + ' notes'
+  btn.textContent = connected ? 'Memory: connected · ' + vaultNow.map.length + ' notes'
     : chosen ? 'Memory · needs review' : 'Memory: not connected';
   btn.classList.toggle('live', connected);
   btn.title = memoryDiagnostic();
@@ -445,7 +451,7 @@ function refreshMemoryStatus(state) {
   panel.classList.toggle('connected', connected);
   $('#memoryTitle').textContent = connected ? 'Memory connected' : chosen ? 'Memory verification' : 'Memory not connected yet';
   $('#memoryText').textContent = connected
-    ? vaultNotes.length + ' notes loaded from your private jarvis-memory repo. ' + (settings.useVault === false ? 'Reading memory is off in Settings. ' : 'Jarvis reads them before answering. ') + (settings.writeMemory === false ? 'Journal writing is off in Settings.' : 'Each conversation is journalled.')
+    ? vaultNow.map.length + ' notes loaded from your private jarvis-memory repo. ' + (settings.useVault === false ? 'Reading memory is off in Settings. ' : 'Jarvis reads them before answering. ') + (settings.writeMemory === false ? 'Journal writing is off in Settings.' : 'Each conversation is journalled.')
     : memoryDiagnostic();
   $('#memorySteps').hidden = connected;
   renderRailAgents();
@@ -480,12 +486,11 @@ function addMsg(role, text, brainLabel, opts) {
 function announceBridgeResults() {
   if (JarvisLockIn.active() || bridgeNoticeBusy || typeof JarvisBridge === 'undefined') return;
   if (showcaseState.active) return;
-  const note = JarvisBridge.findTasksNote(vaultNotes);
-  if (!note) return;
+  if (!vaultNow.tasks.found) return;
   bridgeNoticeBusy = true;
   try {
     const seenRaw = bridgeSeenMemory || store.get('bridgeSeenResults', null);
-    const plan = JarvisBridge.planResultNotice(note.text,
+    const plan = JarvisBridge.planResultNotice(vaultNow.tasks.bridge,
       Array.isArray(seenRaw) ? seenRaw : null);
     if (!plan.notice.length) {
       bridgeSeenMemory = plan.seen; store.set('bridgeSeenResults', plan.seen);
@@ -513,6 +518,7 @@ function announceBridgeResults() {
 
 // Says plainly when notes were left out or shortened; empty when all were read.
 function vaultReadNotice() {
+  const vaultRead = vaultNow.read;
   if (!vaultRead) return '';
   const pt=lastLang==='pt', out=[];
   if (vaultRead.skipped) out.push(vaultRead.skipped+(pt?' notas ficaram de fora do limite de leitura':' notes were left out by the read limit'));
@@ -526,28 +532,32 @@ async function loadVault(expectedPath) {
   const gen=++vaultLoadGeneration;
   const current=()=>gen===vaultLoadGeneration && settings.vaultPath===pathToLoad;
   if (pathToLoad!==vaultLoadedPath) {
-    vaultNotes=[]; vaultVerified=false; vaultInfoStatus=null; vaultLoadedPath=pathToLoad;
+    vaultNow=NO_NOTES; vaultVerified=false; vaultInfoStatus=null; vaultLoadedPath=pathToLoad;
     refreshMemoryStatus();
   }
   if (!pathToLoad || !window.jarvisAPI) { refreshMemoryStatus(); return false; }
   try {
-    const [r,info]=await Promise.all([
-      window.jarvisAPI.readVault(pathToLoad),
+    const view=purpose=>notesCall('view',{purpose});
+    const [r,tasks,briefing,training,agents,counts,info]=await Promise.all([
+      notesCall('map'),view('tasks'),view('briefing'),view('training'),view('agents'),view('counts'),
       window.jarvisAPI.vaultInfo ? window.jarvisAPI.vaultInfo(pathToLoad).catch(()=>null) : null
     ]);
     if(!current())return false;
+    const all=[r,tasks,briefing,training,agents,counts],read=all.every(x=>x.ok);
+    // While he records nothing is handed over: what was known before stays as it was.
+    if(all.some(x=>x.error==='recording'))return vaultVerified||!!vaultNow.read;
     vaultInfoStatus=info||{verificationIssue:'check-failed'};
-    vaultNotes=r.ok && Array.isArray(r.notes)?r.notes:[];
-    vaultRead=r.ok?{total:r.total||0,skipped:r.skipped||0,failed:r.failed||0,clipped:r.clipped||0}:null;
-    vaultVerified=!!(r.ok && info?.isGit && info.verifiedRemote===true);
-    if(!r.ok && !vaultInfoStatus.verificationIssue)vaultInfoStatus={verificationIssue:'read-failed'};
-    $('#vaultStatus').textContent= vaultVerified?'Vault verified: '+vaultNotes.length+' notes.'+vaultReadNotice():memoryDiagnostic();
+    vaultNow=read?{map:r.rows.map(n=>({...n,path:(n.folder?n.folder+'/':'')+n.title+'.md'})),tasks,briefing,training,agents,counts,
+      read:{total:r.total,skipped:r.skipped,failed:r.failed,clipped:r.clipped}}:NO_NOTES;
+    vaultVerified=!!(read && info?.isGit && info.verifiedRemote===true);
+    if(!read && !vaultInfoStatus.verificationIssue)vaultInfoStatus={verificationIssue:'read-failed'};
+    $('#vaultStatus').textContent= vaultVerified?'Vault verified: '+vaultNow.map.length+' notes.'+vaultReadNotice():memoryDiagnostic();
     refreshMemoryStatus();
     if(vaultVerified)announceBridgeResults();
-    return !!r.ok;
+    return read;
   } catch {
     if(!current())return false;
-    vaultNotes=[]; vaultVerified=false; vaultInfoStatus={verificationIssue:'read-failed'};
+    vaultNow=NO_NOTES; vaultVerified=false; vaultInfoStatus={verificationIssue:'read-failed'};
     $('#vaultStatus').textContent=memoryDiagnostic(); refreshMemoryStatus(); return false;
   }
 }
@@ -1812,7 +1822,7 @@ async function refreshDiagnostics(){
  add('GPU acceleration',d.gpu||'Not measured');add('GPU utilisation','Not measured');
  for(const [name,key] of [['ChatGPT','openai'],['Claude','anthropic'],['Muse','meta'],['Google','google'],['Garmin','garmin'],['Gmail','gmail']])
   add(name,d.configured===null?'Unavailable':d.configured[key]?'Configured · not tested':'Not configured');
- add('Vault',settings.vaultPath?(vaultNotes.length?vaultNotes.length+' notes currently loaded':'Selected · no notes loaded'):'Not selected');
+ add('Vault',settings.vaultPath?(vaultNow.map.length?vaultNow.map.length+' notes currently loaded':'Selected · no notes loaded'):'Not selected');
  add('Secure storage',d.secureStorage?'Available':'Unavailable');
  add('Encrypted backups',d.memory?(d.memory.failed?'Last backup failed':d.memory.count+' kept'+(d.memory.last?' · '+d.memory.last:'')):'Unavailable');
  add('Legacy plain backups',d.memory?fmt(d.memory.legacyCount):'Unavailable');
@@ -2173,7 +2183,7 @@ function intentResultLine(intent, ok, detail) {
 // ---------- v0.24 power: eyes, research, files, tasks ----------
 // Scout is genuinely working only while a research fetch/synthesis
 // runs in THIS app; the rail/agents paint reads scoutTask (declared
-// at boot, see vaultNotes above) and the task text, then it clears.
+// at boot, see vaultNow above) and the task text, then it clears.
 // Nobody else is ever faked working.
 function powerCostSuffix(r, pt) {
   if (!r || r.demo || !r.brain) return '';
@@ -3476,8 +3486,13 @@ ask = async function (text, opts) {
     if (li.type === 'remember') {
       await loadVault();
       const recalled=await mnemonicContext(li.arg);
+      const r=settings.useVault && !showcaseState.active ? await notesCall('search',{query:li.arg,recall:true,voice:!!opts?.voice}) : null;
+      const quoted=(r?.rows||[]).map(n=>({path:(n.folder?n.folder+'/':'')+n.title+'.md',text:n.excerpt||n.snippet,score:n.score}));
       reply = JarvisIntelligence.rememberAnswer(
-        settings.useVault && !showcaseState.active ? [...recalled, ...vaultNotes] : [], li.arg, li.lang);
+        settings.useVault && !showcaseState.active ? [...recalled, ...quoted] : [], li.arg, li.lang);
+      // Not having looked is not the same as having found nothing.
+      if (r && !r.ok && r.error !== 'vault' && !recalled.length) reply = li.lang === 'pt'
+        ? 'Não consegui procurar nas suas notas agora. Pergunte outra vez, por favor.' : 'I could not look in your notes just now. Please ask again.';
     } else if (li.type === 'sync') {
       reply = li.lang === 'pt' ? 'A sincronizar a memória, senhor…'
         : 'Syncing memory, Sir…';
@@ -3594,10 +3609,9 @@ function hudSection(body, title, lines) {
 // when a stage ships); Briefing/Saúde/Flights/Snus lines come only
 // from the vault briefing note, empty state otherwise. No panel
 // click ever writes a message into the chat or speaks unasked.
-async function briefingNoteText() {
+async function briefingNote() {
   await loadVault();
-  const note = JarvisRituals.findBriefingNote(vaultNotes);
-  return note ? note.text : '';
+  return vaultNow.briefing;
 }
 function svgEl(tag, attrs) {
   const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -3726,7 +3740,7 @@ function renderProjectsCharts(stages, pt, agentsNote) {
       : 'No Memory/agents.md report in the vault yet — statuses appear here once one exists, no invented numbers.'));
   } else {
     const view = JarvisOffice.composeOffice({
-      reportsText: agentsNote.text, showcase: showcaseState.active });
+      reports: agentsNote.office, showcase: showcaseState.active });
     const all = [];
     for (const room of view.rooms) for (const a of room.agents) all.push(a);
     const counts = P.agentStatusCounts(all);
@@ -3836,10 +3850,9 @@ async function renderProjectsPanel(lang) {
   }
   const stages = JarvisPanels.JARVIS_STAGES;
   const summary = JarvisPanels.stageSummary(stages);
-  const text = await briefingNoteText();
+  const briefing = await briefingNote();
   if (gen!==panelGen||panelStale(body)) return;
-  const agentsNote = (typeof JarvisRituals !== 'undefined')
-    ? JarvisRituals.findAgentsNote(vaultNotes) : null;
+  const agentsNote = vaultNow.agents.found ? vaultNow.agents : null;
   page.build.append(hudEl('p', 'buildLead',
     (pt ? 'Onde estamos: ' : 'Where we are: ') + summary.label +
     (pt ? '. Gráficos derivados das etapas — percentagem global é uma estimativa.'
@@ -3864,7 +3877,7 @@ async function renderProjectsPanel(lang) {
     page.build.append(row);
   }
   // Channel project: only what the vault briefing actually says.
-  const lines = JarvisPanels.topicLines(text, 'channel');
+  const lines = briefing.topics.channel || [];
   hudSection(page.channel, pt ? 'Canal' : 'Channel',
     lines.length ? lines : [JarvisPanels.emptyState('channel', lang)]);
 }
@@ -3875,8 +3888,9 @@ function reflectionWriteAllowed(){return reflectionAllowed()&&settings.writeMemo
 async function reflectionModel(date){
  if(!reflectionAllowed())return null;
  const mem=await mnemonicCall('list');
- if(!reflectionAllowed())return null;
- const result=JarvisReflection.build({date,now:new Date(),vaultReadable:vaultVerified,notes:vaultVerified?vaultNotes:[],
+ const day=vaultVerified?await notesCall('view',{purpose:'reflection',date}):null;
+ if(!reflectionAllowed()||day&&!day.ok)return null;
+ const result=JarvisReflection.build({date,now:new Date(),vaultReadable:!!day,vault:day?.vault,
    memories:mem.ok?mem.rows:null,calendar:store.get('calendarEvents',[]),missions:store.get('missionProgress',{})});
  result.goals=result.goals.map(g=>({...g,text:JarvisBrain.redactSecrets(g.text)}));
  result.tasks=result.tasks.map(t=>({...t,task:JarvisBrain.redactSecrets(t.task),agent:JarvisBrain.redactSecrets(t.agent)}));
@@ -3945,7 +3959,7 @@ async function dayWeather() {
     daily: fits(cache.weatherFull) ? cache.weatherFull.daily : [] };
 }
 let dayHealthCache = null; // {at, key, data}: opening the report twice asks Garmin once
-async function dayHealth(lang, briefingText) {
+async function dayHealth(lang) {
   if (!settings.garminKey) return { connected: false };
   let data = dayHealthCache && dayHealthCache.key === settings.garminKey && Date.now() - dayHealthCache.at < 10 * 60000 ? dayHealthCache.data : null;
   if (!data) {
@@ -3953,9 +3967,8 @@ async function dayHealth(lang, briefingText) {
     catch (err) { return { connected: true, error: JarvisBrain.redactSecrets(String((err && err.message) || err)).slice(0, 160) }; }
     dayHealthCache = { at: Date.now(), key: settings.garminKey, data };
   }
-  const coach = settings.useVault !== false ? JarvisTraining.findTrainingNote(vaultNotes) : null;
-  const v = JarvisTraining.verdict({ summary: data.summary, series: data.series, coachText: coach ? coach.text : '',
-    briefingText, now: new Date(), lang });
+  const v = JarvisTraining.verdict({ summary: data.summary, series: data.series,
+    plan: settings.useVault !== false ? vaultNow.training.plan : null, now: new Date(), lang });
   return { connected: true, summary: data.summary, series: data.series, performance: data.performance, pain: v.pain, call: v.verdict, verdict: v.verdict === 'unknown' ? '' : v.headline };
 }
 let dayMailCache = null; // {at, data}: opening the report twice asks Gmail once
@@ -3970,11 +3983,11 @@ async function dayMail() {
 async function buildDay(lang, first) {
   let publicOnly = showcaseState.active;
   await credentialsReady;
-  const text = await briefingNoteText();
+  const saved = await briefingNote();
   const rail = within(12000, refreshRail(false)); // current weather and headlines
   const [weather, health, goals, reminders, inbox, core, about] = await Promise.all([
     within(14000, rail.then(dayWeather)),
-    publicOnly ? null : within(14000, dayHealth(lang, text)),
+    publicOnly ? null : within(14000, dayHealth(lang)),
     reflectionAllowed() ? mnemonicCall('strategy-list') : null,
     publicOnly ? null : mnemonicCall('reminder-list'),
     publicOnly ? { connected: false } : within(18000, dayMail()),
@@ -3985,7 +3998,7 @@ async function buildDay(lang, first) {
   publicOnly ||= showcaseState.active;
   const agendaData = publicOnly ? { rows: [] } : await allEvents();
   publicOnly ||= showcaseState.active;
-  const note = JarvisRituals.parseBriefingNote(publicOnly || settings.useVault === false ? '' : text);
+  const note = publicOnly || settings.useVault === false ? NO_NOTES.briefing.note : saved.note;
   const day = JarvisDayBrief.compose({ now: Date.now(), lang, formal: settings.formalPersona, publicOnly,
     note, watchtower: JarvisWatchtower, events: agendaData.rows, googleStatus: agendaData.status,
     weather: weather || { configured: !!JarvisRail.WEATHER_FULL_URL },
@@ -3995,7 +4008,7 @@ async function buildDay(lang, first) {
     goals: goals && goals.ok ? goals.goals : null, reminders: reminders && reminders.ok ? reminders : null,
     news: { items: newsItems(), fetchedAt: news && news.fetchedAt } });
   for (const k of ['text', 'body', 'intro', 'closing']) day[k] = JarvisBrain.redactSecrets(day[k]);
-  return { day, publicOnly, noteText: publicOnly ? '' : text };
+  return { day, publicOnly, note: publicOnly ? NO_NOTES.briefing.note : saved.note };
 }
 function paintDay(body, built, lang) {
   const pt = lang === 'pt';
@@ -4006,7 +4019,7 @@ function paintDay(body, built, lang) {
     return;
   }
   const saved = JarvisRituals.composeBriefing({ now: new Date(), lang, formal: settings.formalPersona,
-    changelog: JarvisChangelog.CHANGELOG, briefingText: built.noteText, hasVault: !!settings.vaultPath, concise: true });
+    changelog: JarvisChangelog.CHANGELOG, note: built.note, hasVault: !!settings.vaultPath, concise: true });
   JarvisDashboardUI.briefing(body, saved, { lang, day: built.day, story: item => explainStory(item),
     calendar: () => renderCalendarPanel(lang), news: renderNewsPanel,
     go: { reminders: () => renderCalendarPanel(lang), agenda: () => renderCalendarPanel(lang), weather: () => renderWeatherPanel(),
@@ -4051,13 +4064,12 @@ async function renderTopicPanel(topic, lang) {
   const titles = { flights: 'Flights', snus: 'Snus' };
   const body = openPanel(titles[topic] || topic);
   const gen = body.dataset.gen;
-  const text = await briefingNoteText();
+  const saved = await briefingNote();
   if (panelStale(body) || body.dataset.gen !== gen) return;
-  topicNotes(body, topic, titles[topic] || topic, text, pt, lang);
+  topicNotes(body, topic, titles[topic] || topic, saved, pt, lang);
 }
-function topicNotes(body, topic, title, text, pt, lang) {
-  const lines = (typeof JarvisPanels !== 'undefined')
-    ? JarvisPanels.topicLines(text, topic) : [];
+function topicNotes(body, topic, title, saved, pt, lang) {
+  const lines = saved.topics[topic] || [];
   if (lines.length) hudSection(body, title, lines);
   else body.append(hudEl('p', 'hudNote',
     (typeof JarvisPanels !== 'undefined')
@@ -4077,7 +4089,7 @@ async function renderHealthPanel(lang, opts) {
   const stale = () => panelStale(body) || body.dataset.gen !== gen;
   const wait = hudEl('p', 'hudNote', settings.garminKey ? (pt ? 'Lendo o Garmin…' : 'Reading your Garmin…') : '');
   body.append(wait);
-  const text = await briefingNoteText();
+  const saved = await briefingNote();
   if (stale()) return;
   let live = null, failed = '';
   if (settings.garminKey) {
@@ -4090,9 +4102,8 @@ async function renderHealthPanel(lang, opts) {
   // The verdict is deterministic: live Garmin plus the coach plan seeded in
   // the vault. The app has no coach portal access and says so; the coach
   // stays the authority (training.js rules).
-  const coach = JarvisTraining.findTrainingNote(vaultNotes);
   const v = JarvisTraining.verdict({ summary: live && live.summary, series: live && live.series,
-    coachText: coach ? coach.text : '', briefingText: text || '', now: new Date(), lang });
+    plan: vaultNow.training.plan, now: new Date(), lang });
   lastTrainingVerdict = v;
   if (live && live.performance?.latest) {
     const see = hudEl('button', 'dashButton', pt ? 'Ver o trajeto da última corrida' : 'See the route of the last run');
@@ -4125,7 +4136,7 @@ async function renderHealthPanel(lang, opts) {
   }
   if (!showcaseState.active) JarvisMissionUI.mount(body, lang, { labels: privateProfile.missionLabels,
     load: () => store.get('missionProgress', {}), save: data => store.set('missionProgress', data) });
-  topicNotes(body, 'training', pt ? 'Notas do cofre' : 'Vault notes', text, pt, lang);
+  topicNotes(body, 'training', pt ? 'Notas do cofre' : 'Vault notes', saved, pt, lang);
 }
 async function renderMemoryPanel(lang) {
   const pt = lang === 'pt';
@@ -4137,7 +4148,8 @@ async function renderMemoryPanel(lang) {
   const cortexStatus = !showcaseState.active ? await window.jarvisAPI?.cortex?.status(settings.vaultPath || '').catch(()=>null) : null;
   if (panelStale(body) || body.dataset.gen !== gen) return;
   JarvisDashboardUI.memory(body, {
-    lang, connected, notes: connected && !showcaseState.active ? vaultNotes : [],
+    lang, connected, notes: connected && !showcaseState.active ? vaultNow.map : [],
+    search: query => notesCall('search', { query }), open: id => notesCall('open', { id }),
     showcase: showcaseState.active, cortexStatus: showcaseState.active ? null : cortexStatus,
     diagnostic: showcaseState.active?'':memoryDiagnostic(lang),
     verify: async()=>{await loadVault();if(!panelStale(body)&&body.dataset.gen===gen)renderMemoryPanel(lang);},
@@ -4162,10 +4174,10 @@ async function renderCalendarPanel(lang) {
   const body = openPanel(lang === 'pt' ? 'Calendário' : 'Calendar');
   if (showcaseState.active) { body.append(hudEl('p','hudNote','Calendar details hidden in showcase mode.')); return; }
   const gen = body.dataset.gen;
-  const [text, google] = await Promise.all([briefingNoteText(), googleEvents()]);
+  const [saved, google] = await Promise.all([briefingNote(), googleEvents()]);
   if (panelStale(body) || body.dataset.gen !== gen) return;
   JarvisDashboardUI.calendar(body, {
-    lang, note: JarvisRituals.parseBriefingNote(vaultVerified ? text : ''),
+    lang, note: vaultVerified ? saved.note : NO_NOTES.briefing.note,
     local: store.get('calendarEvents', []),
     google: google.rows, googleStatus: JarvisSentinelView.calendarStatus(google.status,lang,true),
     save: events => { const kept = store.set('calendarEvents', events); void sendCalendar(); return kept; },
@@ -4190,7 +4202,7 @@ async function allEvents() {
 }
 // The calendar kept in this window, for the notices. It stays in memory there.
 async function sendCalendar() {
-  const note = vaultVerified && settings.useVault !== false ? JarvisRituals.parseBriefingNote(JarvisRituals.findBriefingNote(vaultNotes)?.text || '') : null;
+  const note = vaultVerified && settings.useVault !== false ? vaultNow.briefing.note : null;
   const rows = [...JarvisDashboard.localEvents(store.get('calendarEvents', [])), ...(note ? JarvisDashboard.agendaRecords(note, JarvisWatchtower, new Date()).records : [])];
   await sentinelCall('calendar', JarvisSentinelView.moments(rows));
 }
@@ -4492,11 +4504,11 @@ async function runSystemCheck(lang, opts) {
       status: keys.openai ? 'pass' : 'fail',
       detail: keys.openai ? L('gpt-transcribe (key present, not live-tested)', 'gpt-transcribe (chave presente, não testada ao vivo)') : L('needs ChatGPT key', 'precisa da chave ChatGPT') },
     { id: 'vault', label: L('Memory vault', 'Cofre de memória'),
-      status: !settings.vaultPath ? 'warn' : (vault && !vault.exists) ? 'fail' : vaultNotes.length ? 'pass' : 'warn',
+      status: !settings.vaultPath ? 'warn' : (vault && !vault.exists) ? 'fail' : vaultNow.map.length ? 'pass' : 'warn',
       // Showcase privacy: the vault path never goes on camera.
       detail: !settings.vaultPath ? L('not set in Settings', 'não definido em Settings')
         : (showcaseState.active ? L('vault set', 'cofre definido') : settings.vaultPath) +
-          ' · ' + vaultNotes.length + L(' notes', ' notas') },
+          ' · ' + vaultNow.map.length + L(' notes', ' notas') },
     { id: 'sync', label: L('Memory sync remote', 'Remoto de sincronização'),
       status: vault && vault.verifiedRemote === true && vault.remoteRepo === 'jarvis-memory' ? 'pass' : 'warn',
       detail: vault && vault.remoteHasCredentials
@@ -5014,9 +5026,7 @@ function mountCompany(body,lang,opts){
 async function runAgents(lang, opts) {
   const pt = lang === 'pt';
   await loadVault();
-  const note = JarvisRituals.findAgentsNote(vaultNotes);
-  const roster = JarvisRituals.agentRoster(
-    JarvisRituals.parseAgentReports(note ? note.text : ''));
+  const roster = JarvisRituals.agentRoster(vaultNow.agents.reports);
   for (const a of roster) {
     const live = liveAgentTasks[a.name];
     if (live) { a.status = 'working'; a.lastReport = live.task; }
@@ -5073,8 +5083,7 @@ async function runAgents(lang, opts) {
   // Memory/tasks.md with Muse's result notes. Honest empty state;
   // showcase shows counts only, task text stays off camera.
   if (typeof JarvisBridge !== 'undefined') {
-    const tasksNote = JarvisBridge.findTasksNote(vaultNotes);
-    const bridge = tasksNote ? JarvisBridge.bridgeTasks(tasksNote.text) : [];
+    const tasksNote = vaultNow.tasks.found, bridge = vaultNow.tasks.bridge;
     const section = hudEl('div', 'bridgeSection');
     section.append(hudEl('div', 'bridgeTitle',
       pt ? 'PONTE PARA O MUSE' : 'MUSE BRIDGE'));
@@ -5203,16 +5212,13 @@ function renderWatchtower(view, lang) {
 }
 async function runWatchtower(lang, opts) {
   await loadVault();
-  const briefingNote = JarvisRituals.findBriefingNote(vaultNotes);
-  const agentsNote = JarvisRituals.findAgentsNote(vaultNotes);
   const storedDecisions = store.get('watchtowerDecisions', {});
   const decisions = JarvisWatchtower.pruneDecisions(storedDecisions);
   if (JSON.stringify(decisions) !== JSON.stringify(storedDecisions))
     store.set('watchtowerDecisions', decisions);
   const view = JarvisWatchtower.composeWatchtower({
     now: new Date(), lang, formal: settings.formalPersona,
-    briefingText: briefingNote ? briefingNote.text : '',
-    agentsText: agentsNote ? agentsNote.text : '',
+    vault: { note: vaultNow.briefing.note, hasBriefing: vaultNow.briefing.found, reports: vaultNow.agents.reports, hasAgents: vaultNow.agents.filled },
     hasVault: !!settings.vaultPath,
     showcase: showcaseState.active,
     decisions
@@ -5487,9 +5493,8 @@ async function runOffice(cmd, opts) {
     return;
   }
   await loadVault();
-  const note = JarvisRituals.findAgentsNote(vaultNotes);
   const view = JarvisOffice.composeOffice({
-    reportsText: note ? note.text : '', brains,
+    reports: vaultNow.agents.office, brains,
     lang: cmd.lang, showcase: showcaseState.active
   });
   const body = showHud(pt ? 'Escritório dos agentes' : 'Agent office');
@@ -5604,7 +5609,7 @@ async function runSecondBrain(cmd, opts) {
     }
   }
   const view = JarvisSecondBrain.composeSecondBrain({
-    notes: vaultNotes, vaultState,
+    counts: vaultNow.counts?.counts, templates: vaultNow.counts?.templates, vaultState,
     captureReady: vaultState === 'connected' &&
       settings.writeMemory !== false &&
       !!(window.jarvisAPI && window.jarvisAPI.appendInbox),
@@ -5822,10 +5827,9 @@ function renderRailAgents() {
     box.replaceChildren(railEl('p', 'railNote', 'Roster unavailable.'));
     return;
   }
-  const note = (typeof JarvisRituals !== 'undefined')
-    ? JarvisRituals.findAgentsNote(vaultNotes) : null;
+  const note = vaultNow.agents.found;
   const view = JarvisOffice.composeOffice({
-    reportsText: note ? note.text : '', showcase: showcaseState.active });
+    reports: vaultNow.agents.office, showcase: showcaseState.active });
   box.replaceChildren();
   for (const room of view.rooms)
     for (const a of room.agents) {
