@@ -262,6 +262,7 @@ function createDecisions({technical,redact,terms=()=>[],known=()=>[],sent=async(
  // What one reader may receive for one question. Only current ones, never all of them.
  // sensitive: only JARVIS itself, answering him. Everybody else gets none that touches
  // health or money, whatever its area and whichever vault it is in.
+ const revisionOf=r=>crypto.createHash('sha256').update(JSON.stringify([r.id,r.space,r.title,r.decision,r.reason||'',r.refused||'',r.note||'',r.decided||r.recorded,r.replaces||''])).digest('hex').slice(0,24);
  async function relevant({query='',areas=null,sensitive=false,spaces=['personal','technical'],max=1600,limit=5,vault}){
   const got=await Promise.all(spaces.map(s=>load(s,vault))),rows=got.flatMap(r=>r||[]).filter(r=>r.state==='current'&&(sensitive||!r.sensitive)&&(r.space==='technical'||!areas||areas.includes(r.area)));
   const best=(String(query).trim()?rank(rows,query,true):rows.sort(newest)).slice(0,limit),out=[];let left=max;
@@ -269,7 +270,9 @@ function createDecisions({technical,redact,terms=()=>[],known=()=>[],sent=async(
    const head='Decided '+(r.decided||r.recorded)+(r.reason?'':' · reason not given')+'\n',more=(r.refused?'\nRefused: '+r.refused:'')+(r.reason?'\nReason: '+r.reason:'')+(r.note?'\nNote: '+r.note:'');
    const text=head+r.decision+more.slice(0,400),name='Decision: '+r.title;
    if(text.length+name.length>left)continue;
-   left-=text.length+name.length;out.push({path:name,kind:'decision',id:r.id,text});
+   left-=text.length+name.length;
+   // id and revision name this exact record, whole, whatever part of it fits in the text. firm: no exception lifts it.
+   out.push({path:name,kind:'decision',id:r.id,revision:revisionOf(r),firm:!!Words.firmOf(r.title,r.decision,r.reason||'',r.refused||'',r.note||''),text});
   }
   return out;
  }

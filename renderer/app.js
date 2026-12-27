@@ -4591,9 +4591,10 @@ async function refreshCompanyAgents(){if(coreAllowed()){const r=await mnemonicCa
 async function giveOrder({file,transcript,onRead,...p}){
  if(!claudeReady())return {ok:false,error:'unavailable'};
  // A step of the video line has its order in the store.
- if(!p.line)p={...p,lang:JarvisCompany.orderLang(p.goal,p.lang)};
- if(p.to==='community'&&!p.material){const s=JarvisCommander.splitMaterial(p.goal);p={...p,goal:s.goal,...(s.material?{material:s.material}:{})};}
- if(p.to==='argos'){
+ // An exception repeats the order that asked, and the store takes its words from there.
+ if(!p.line&&!p.exception)p={...p,lang:JarvisCompany.orderLang(p.goal,p.lang)};
+ if(p.to==='community'&&!p.material&&!p.exception){const s=JarvisCommander.splitMaterial(p.goal);p={...p,goal:s.goal,...(s.material?{material:s.material}:{})};}
+ if(p.to==='argos'&&!p.exception){
   const r=await readReference(p,{file,transcript,onRead});if(!r.ok)return r;
   p={...p,goal:r.goal,reference:r.reference};
  }
@@ -4755,7 +4756,7 @@ function lineNews(line,missions,stepwise){
  if(!line||lineMoving.has(line.id))return null;
  const need=JarvisLine.needs(line,missions,stepwise);if(!need)return null;
  const pt=line.lang==='pt',m=JarvisLine.lastOf(line.steps[line.at],missions),who=JarvisCompany.label(JarvisLine.owner(line,line.at),companyAgents,line.lang),t=m?.tasks[0];
- const why=need==='problem'?t?.problem||t?.feedback||(m.error?JarvisHQ.errorText(m.error,line.lang):pt?'O JARVIS não conseguiu conferir esta etapa.':'JARVIS could not check this step.')
+ const why=need==='problem'?(m.against?JarvisHQ.errorText('decision',line.lang):'')||t?.problem||t?.feedback||(m.error?JarvisHQ.errorText(m.error,line.lang):pt?'O JARVIS não conseguiu conferir esta etapa.':'JARVIS could not check this step.')
   :need==='failed'?JarvisHQ.errorText(m.error,line.lang)+(m.errorDetail?' ('+m.errorDetail+')':''):need==='stopped'?lineStop[line.id]||(pt?'Falta só continuar.':'It only needs to go on.'):'';
  const title=need==='review'?(pt?'Seu vídeo está pronto para revisar':'Your video is ready to review'):need==='decide'?who+(pt?' terminou: falta a sua aprovação':' finished: it needs your approval'):need==='problem'?(pt?'O vídeo parou: '+who+' precisa de você':'The video stopped: '+who+' needs you'):(pt?'O vídeo parou em '+who:'The video stopped at '+who);
  const cost=line.steps.reduce((n,s)=>n+JarvisLine.costOf(s,missions).spent,0);
@@ -4777,7 +4778,7 @@ async function launchMission(mission,card){
   working=name;renderRailAgents();
  };
  try{
-  const list=await mnemonicCall('core-list'),decided=(await cortexNotes('mission','',null,mission.id)).map(n=>n.text).join('\n\n');
+  const list=await mnemonicCall('core-list'),decided=await cortexNotes('mission','',null,mission.id);
   const m=await JarvisCommander.run({mission,agents:list.ok?list.agents:companyAgents,card,decided,signal:abort.signal,
    // The last delivery of the same agent or team, so "make it shorter" works.
    previous:list.ok?JarvisCommander.latestWork(list.missions.filter(x=>x.id!==mission.id),mission.to,Date.now()):'',
@@ -4840,6 +4841,19 @@ function tellVideo(m,news){
  $('#messages').scrollTop=$('#messages').scrollHeight;
  remember('assistant',said);
 }
+// What he may answer. Against a decision of his: keep it, one exception, or change it for good.
+function askChoice(m){
+ openQuestion={mission:m,at:Date.now()};
+ const pt=m.lang==='pt',bar=hudEl('div','orderChoices'),add=(text,answer,main)=>{const b=hudEl('button','hqBtn'+(main?' main':''),text);b.type='button';b.onclick=()=>{bar.remove();openQuestion={mission:m,at:Date.now()};void answerQuestion(answer);};bar.append(b);};
+ if(m.betterGoal)add(pt?'Usar a sugestão':'Use the suggestion','better',true);
+ if(!m.against)add(pt?'Fazer do meu jeito':'Do it my way','mine');
+ else{
+  add(pt?'Manter a decisão':'Keep the decision','keep',!m.betterGoal);
+  if(m.conflict?.exception)add(pt?'Exceção só para esta ordem':'Exception for this order only','exception');
+  add(pt?'Mudar a decisão':'Change the decision','replace');
+ }
+ $('#messages').append(bar);
+}
 // The delivery comes back to the chat, where the order was given.
 function tellMission(m){
  if(m.status==='cancelled')return;
@@ -4847,30 +4861,41 @@ function tellMission(m){
  if(document.body.classList.contains('panel-open'))document.body.dataset.view='chat';
  const pt=m.lang==='pt',who=orderedTo(m,m.lang),cost=JarvisIntelligence.formatCost(m.spent);
  if(m.status==='question'){
-  openQuestion={mission:m,at:Date.now()};
-  addMsg('assistant',(pt?'**'+who+'**: antes de gastar o seu dinheiro, um aviso. ':'**'+who+'**: a word before spending your money. ')+m.objection+(m.betterGoal?'\n\n'+(pt?'**Sugestão:** ':'**Suggestion:** ')+m.betterGoal:''));
-  const bar=hudEl('div','orderChoices'),add=(text,better)=>{const b=hudEl('button','hqBtn'+(better?' main':''),text);b.type='button';b.onclick=()=>{bar.remove();void answerQuestion(better);};bar.append(b);};
-  if(m.betterGoal)add(pt?'Usar a sugestão':'Use the suggestion',true);
-  add(pt?'Fazer do meu jeito':'Do it my way',false);
-  $('#messages').append(bar);$('#messages').scrollTop=$('#messages').scrollHeight;
+  addMsg('assistant',(pt?'**'+who+'**: antes de continuar, um aviso. ':'**'+who+'**: a word before going on. ')+m.objection+(m.betterGoal?'\n\n'+(pt?'**Sugestão:** ':'**Suggestion:** ')+m.betterGoal:''));
+  askChoice(m);$('#messages').scrollTop=$('#messages').scrollHeight;
   remember('assistant',who+': '+m.objection);return;
  }
- const text=m.report||m.tasks.filter(t=>t.result).at(-1)?.result||'',short=text.length>3500?text.slice(0,3500).replace(/\s+\S*$/,'')+'…':text;
+ const last=m.report?null:m.tasks.filter(t=>t.result&&!t.blocked).at(-1),text=m.report||(last?JarvisCommander.unchecked(m).includes(last)?JarvisCommander.uncheckedText(last,m.lang):last.result:''),short=text.length>3500?text.slice(0,3500).replace(/\s+\S*$/,'')+'…':text;
  const head='**'+who+'** · '+(m.status==='done'?(pt?'pronto':'done'):m.status==='partial'?(pt?'pronto, com ressalvas':'done, with reservations'):(pt?'não consegui concluir':'could not finish'))+' · '+cost;
  const why=m.error?JarvisHQ.errorText(m.error,m.lang)+(m.errorDetail?' ('+m.errorDetail+')':''):'';
  hqView?.note(who+(m.report?(pt?': entrega pronta, no chat e em Entregas.':': delivered, in the chat and under Deliveries.'):(pt?': não consegui concluir.':': could not finish.')));
  const before=$('#messages').children.length;
  addMsg('assistant',head+(why?'\n\n'+why:'')+(short?'\n\n'+short:''));
  const go=hudEl('div','orderChoices'),full=hudEl('button','hqBtn main',m.report?(pt?'Abrir a entrega completa':'Open the full delivery'):(pt?'Ver a missão':'View the mission'));full.type='button';full.onclick=()=>void openMission(m);go.append(full);$('#messages').append(go);
+ if(m.against&&!m.line)askChoice(m);
  $('#messages').children[before]?.scrollIntoView({block:'start'}); // a long delivery is read from its first line
  // Health and money stay out of the chat history, which goes to whichever brain he chats with.
+ // Nor does work that nobody could check: he reads it on the screen, and no model does.
+ const loose=JarvisCommander.unchecked(m).length>0,safe=loose?(JarvisCommander.checkedReport(m).slice(0,3500)+'\n\n'+(pt?'(há uma entrega não conferida, mostrada só na tela)':'(one deliverable was not checked and is shown on screen only)')).trim():short;
  const guarded=['performance','business'].some(id=>m.to==='team:'+id||m.teams.some(t=>t.id===id)||m.tasks.some(t=>JarvisCompany.teamOf(t.agent)?.id===id));
- remember('assistant',who+(pt?' entregou: ':' delivered: ')+(guarded?(pt?'(entrega guardada na área dos agentes)':'(deliverable kept in the agents area)'):short||why));
+ remember('assistant',who+(pt?' entregou: ':' delivered: ')+(guarded?(pt?'(entrega guardada na área dos agentes)':'(deliverable kept in the agents area)'):safe||why));
 }
 function remember(role,content){history.push({role,content:JarvisBrain.redactSecrets(content)});history=history.slice(-60);store.set('history',history);}
-async function answerQuestion(better){
+// The permanent change goes through the record of decisions, with his own words and its own confirmation.
+function replaceDecision(m){
+ const pt=m.lang==='pt',i=$('#input'),line=pt?'Escreva a nova decisão depois de "Decisão:" e envie. Eu mostro a antiga, e ela só muda quando você confirmar.':'Write the new decision after "Decision:" and send it. I show you the old one, and it only changes when you confirm.';
+ if(!i.value.trim())i.value=pt?'Decisão: ':'Decision: ';i.focus();addMsg('assistant',line);remember('assistant',line);
+}
+async function answerQuestion(answer){
  const q=openQuestion;openQuestion=null;if(!q)return;
- const m=q.mission,order={type:'order',to:m.to,label:orderedTo(m,m.lang),goal:better&&m.betterGoal?m.betterGoal:m.goal,force:true};
+ const m=q.mission,order={type:'order',to:m.to,label:orderedTo(m,m.lang),goal:answer==='better'&&m.betterGoal?m.betterGoal:m.goal,force:true,...(answer==='exception'?{exception:m.id}:{})};
+ const say=line=>{addMsg('assistant',line);remember('assistant',line);},pt=m.lang==='pt';
+ // A decision is only gone against after he says so in words, or on the button that says it.
+ const open=m.conflict?.exception===true;
+ if(m.against&&answer==='exception'&&!open){openQuestion=q;return say(JarvisHQ.noException(m,m.lang));}
+ if(m.against&&answer==='unclear'){openQuestion=q;return say(pt?'Isso contraria uma decisão sua, então preciso ouvir com todas as letras: "manter a decisão"'+(open?', "abrir uma exceção"':'')+' ou "mudar a decisão"?':'That goes against a decision of yours, so I need it in plain words: "keep the decision"'+(open?', "allow an exception"':'')+' or "change the decision"?');}
+ if(answer==='keep')return say(pt?'Decisão mantida. Nada contrário a ela foi preparado.':'Decision kept. Nothing contrary to it was prepared.');
+ if(answer==='replace')return replaceDecision(m);
  const said=await runOrder(order,m.lang,{model:m.model,budget:m.budget});
  addMsg('assistant',said.line);remember('assistant',said.line);
 }
@@ -4891,9 +4916,7 @@ async function resumeAgents(){
 function readOrder(text){
  if(!coreAllowed()||typeof text!=='string')return null;
  if(openQuestion&&Date.now()-openQuestion.at<1800000){
-  const t=JarvisCompany.fold(text).replace(/[.!]+$/,'').trim();
-  if(/^(?:(?:sim|yes)[, ]*)?(?:usa|use|usar|pode usar|aceito|vai com|go with)(?: (?:a|the))? (?:sugestao|suggestion)$/.test(t))return {type:'answer',better:true};
-  if(/^(?:faz|faca|fazer|do it)(?: assim mesmo| mesmo assim| do meu jeito| my way| anyway)$/.test(t))return {type:'answer',better:false};
+  const answer=JarvisCommander.readAnswer(text,openQuestion.mission.against);if(answer)return {type:'answer',answer};
  }
  return JarvisCompany.parseOrder(text,companyAgents);
 }
@@ -4908,7 +4931,7 @@ async function runOrder(o,lang,terms={}){
  if(o.type==='deliveries'){void openDeliveries(lang);return {ok:true,line:pt?'Aqui estão as entregas'+sir+'.':'Here are the deliveries'+sir+'.'};}
  // Cutting a video is work for the Editor's own desk, not for a paid mission.
  if(o.type==='order'&&o.to==='editor'&&window.JarvisVideo?.open&&JarvisVideo.detect(o.goal)){await JarvisVideo.open();return {ok:true,line:JarvisVideo.line(false)};}
- if(o.type==='answer'){void answerQuestion(o.better);return {ok:true,line:''};}
+ if(o.type==='answer'){void answerQuestion(o.answer);return {ok:true,line:''};}
  if(o.type==='status'){
   const r=await mnemonicCall('core-list');if(!r.ok)return {ok:false,line:pt?'A memória local não abriu.':'Local memory did not open.'};
   const live=r.missions.find(m=>m.status==='running'),wait=r.missions.filter(m=>m.status==='queued').length,last=r.missions.find(m=>m.finished);
@@ -4926,15 +4949,15 @@ async function runOrder(o,lang,terms={}){
  if(o.type==='line')return beginLine(o,lang,c);
  const who=typeof o.label==='string'?o.label:o.label[pt?'pt':'en'],model=terms.model||missionModel();
  if(!(c.settings.ceiling>0)){
-  await runAgents(lang,{quiet:true,panel:true,order:{to:o.to,goal,force:o.force,file:terms.file}});
+  await runAgents(lang,{quiet:true,panel:true,order:{to:o.to,goal,force:o.force,exception:o.exception,file:terms.file}});
   return {ok:false,waiting:true,line:pt?'A ordem para '+who+' está pronta'+sir+'. Falta só autorizar o gasto na tela. Com um teto mensal na Ficha, eu começo direto.':'The order for '+who+' is ready'+sir+'. It only needs your approval of the cost on screen. With a monthly ceiling on the Card, I start at once.'};
  }
  const budget=[terms.budget,JarvisCommander.defaultBudget(model,o.to,c.left)].find(b=>b&&b<=c.left);
  if(!budget){
-  await runAgents(lang,{quiet:true,panel:true,order:{to:o.to,goal,force:o.force,file:terms.file}});
+  await runAgents(lang,{quiet:true,panel:true,order:{to:o.to,goal,force:o.force,exception:o.exception,file:terms.file}});
   return {ok:false,waiting:true,line:JarvisHQ.errorText('ceiling',lang)+(pt?' A ordem para '+who+' está na tela'+sir+': ela só começa se você autorizar o gasto acima do teto.':' The order for '+who+' is on screen'+sir+': it only starts if you approve spending above the ceiling.')};
  }
- const r=await giveOrder({to:o.to,goal,lang,model,budget,force:o.force===true,file:terms.file,onRead:()=>addMsg('assistant',pt?'Vou ler o vídeo primeiro'+sir+'.':'I will read the video first'+sir+'.')});
+ const r=await giveOrder({to:o.to,goal,lang,model,budget,force:o.force===true,...(o.exception?{exception:o.exception}:{}),file:terms.file,onRead:()=>addMsg('assistant',pt?'Vou ler o vídeo primeiro'+sir+'.':'I will read the video first'+sir+'.')});
  // The button comes after the caller has written the line.
  if(r.error==='reference'){setTimeout(()=>offerVideo(o,lang),0);return {ok:false,line:r.missing};}
  if(!r.ok)return {ok:false,line:JarvisHQ.errorText(r.error,lang)};
@@ -4959,12 +4982,13 @@ function mountCompany(body,lang,opts){
  const section=hudEl('section','hq');body.append(section);
  return hqView=JarvisHQ.mount(section,{
   lang:lang==='pt'?'pt':'en',order:opts&&opts.order,tab:opts&&opts.tab,mission:opts&&opts.mission,unseen:unseenMission,onOpen:seeMission,ready:claudeReady,model:missionModel,ceo:JarvisUser.name(),
-  give:giveOrder,startLine,moving:id=>lineMoving.has(id),lineStop:id=>lineStop[id]||'',approveLine:id=>lineOk.add(id),editVideo:window.JarvisVideo?.open&&window.jarvisAPI?.video?text=>void JarvisVideo.open(text):null,startQueued,stop:()=>void stopAgents(),
+  give:giveOrder,replaceDecision:m=>{closePanel();setCommandView('chat');replaceDecision(m);},startLine,moving:id=>lineMoving.has(id),lineStop:id=>lineStop[id]||'',approveLine:id=>lineOk.add(id),editVideo:window.JarvisVideo?.open&&window.jarvisAPI?.video?text=>void JarvisVideo.open(text):null,startQueued,stop:()=>void stopAgents(),
   pickVideo,
   call:async(action,payload)=>{
    if(!coreAllowed()||(!/^(core-list|core-figures|company-get)$/.test(action)&&!coreWritable()))return {ok:false};
    const r=await mnemonicCall(action,payload);if(action.startsWith('core-agent'))void refreshCompanyAgents();if(action==='core-mission-remove')void refreshDock();return r;
   },
+  tests:()=>window.jarvisAPI?.agentTests?.(),
   providers:()=>JarvisBrain.connectedBrains(settings).map(provider=>({provider,model:settings.models[provider],label:JarvisBrain.BRAIN_NAMES[provider]})),
   run:async(id,choice,onStart)=>{
     if(!coreWritable()||settings.models[choice.provider]!==choice.model)return {ok:false,error:'unavailable'};

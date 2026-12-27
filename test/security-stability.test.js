@@ -71,7 +71,7 @@ test('a scoped health item stays out of other teams, and a search carrying card 
  const sent=[],seen=[];let n=0;
  const m={...order,to:'scout',id:'example',status:'running',teams:[],tasks:[],report:'',spent:0,held:0,commandCost:0};
  await Commander.run({mission:m,agents:Core.DEFAULTS,card,save:async()=>({ok:true}),search:async q=>{sent.push(q);return[];},request:async body=>{
-  seen.push(body);if(!body.output_config.format&&n++<2)return {costUsd:0.001,data:{stop_reason:'tool_use',content:[{type:'tool_use',id:'t'+n,name:'search_web',input:{query:n===1?'very sensitive health fact here':'philosophy short videos'}}]}};return {costUsd:0.001,data:{stop_reason:'end_turn',content:[{type:'text',text:body.output_config.format?'{"approved":true,"feedback":"ok"}':'work'}]}};
+  seen.push(body);if(!body.output_config.format&&n++<2)return {costUsd:0.001,data:{stop_reason:'tool_use',content:[{type:'tool_use',id:'t'+n,name:'search_web',input:{query:n===1?'very sensitive health fact here':'philosophy short videos'}}]}};return {costUsd:0.001,data:{stop_reason:'end_turn',content:[{type:'text',text:body.output_config.format?'{"approved":true,"feedback":"ok","blocked":"none","asks":""}':'work'}]}};
  }});
  assert.deepEqual(sent,['philosophy short videos']);assert.ok(seen.some(b=>b.tools));assert.ok(seen.every(b=>!/sensitive health/i.test(b.system)));
 });
@@ -132,7 +132,7 @@ test('known provider rejection settles standalone reservation, unknown failure k
 });
 // ---- Independent review (Claude) ----
 const oneTask=()=>({...order,id:'example',status:'running',teams:[],tasks:[],report:'',spent:0,held:0,commandCost:0});
-const answers=body=>({costUsd:0.001,data:{stop_reason:'end_turn',content:[{type:'text',text:body.output_config.format?'{"approved":true,"feedback":"ok"}':'work'}]}});
+const answers=body=>({costUsd:0.001,data:{stop_reason:'end_turn',content:[{type:'text',text:body.output_config.format?'{"approved":true,"feedback":"ok","blocked":"none","asks":""}':'work'}]}});
 test('review: the Portuguese "no" is not a refusal, a real refusal still is',()=>{
  assert.equal(C.parseOrder('Scout: no YouTube, veja os canais de filosofia',Core.DEFAULTS).goal,'no YouTube, veja os canais de filosofia');
  for(const t of ['Scout: não faça nada','Scout: no more research','Scout: do not search'])assert.equal(C.parseOrder(t,Core.DEFAULTS),null);

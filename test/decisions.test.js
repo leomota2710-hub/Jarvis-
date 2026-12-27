@@ -230,3 +230,11 @@ test('history includes both sides of a conflict when both continue to hold',asyn
  const c=await d.settle({id:b.id,choice:'both',against:[a.id]});assert.ok(c.ok);
  const h=await d.history(c.id);assert.deepEqual(new Set(h.rows.map(r=>r.id)),new Set([a.id,b.id,c.id]));
 });
+test('a mission receives the exact record: id, revision of the whole text, and whether an exception may exist',async t=>{
+ const {d,personal}=make(t),a=await d.say('Decisão: treinar corrida longa domingo'),b=await d.say('Decisão: nunca mostrar dados pessoais no canal');
+ const get=async q=>(await d.relevant({query:q}))[0],one=await get('corrida longa domingo'),two=await get('dados pessoais canal');
+ assert.deepEqual([one.id,one.firm,two.id,two.firm],[a.id,false,b.id,true]);assert.match(one.revision,/^[0-9a-f]{24}$/);assert.equal((await get('corrida longa domingo')).revision,one.revision);
+ // The same id with other words, as after a hand edit in Obsidian, is another revision.
+ const file=files(personal).map(f=>path.isAbsolute(f)?f:path.join(personal,f)).find(f=>fs.readFileSync(f,'utf8').includes('id: '+a.id));fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace(/corrida longa domingo/g,'corrida longa no domingo cedo'));
+ const now=await get('corrida longa domingo');assert.equal(now.id,a.id);assert.notEqual(now.revision,one.revision);
+});

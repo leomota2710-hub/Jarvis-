@@ -1,9 +1,9 @@
 'use strict';
-const crypto=require('node:crypto'),Core=require('./renderer/agent-core'),Brain=require('./renderer/brain'),Commander=require('./renderer/commander'),Company=require('./renderer/company'),Reference=require('./renderer/reference'),Line=require('./renderer/line'),Figures=require('./renderer/figures');
+const crypto=require('node:crypto'),Core=require('./renderer/agent-core'),Brain=require('./renderer/brain'),Commander=require('./renderer/commander'),Company=require('./renderer/company'),Reference=require('./renderer/reference'),Line=require('./renderer/line'),Figures=require('./renderer/figures'),Words=require('./renderer/decision-words');
 const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const MISSION_STATES=['running','done','question','partial','failed','cancelled'];
 function createAgentCore(db,cleanText,company){
- db.exec('CREATE TABLE IF NOT EXISTS core_agents(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_jobs(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_missions(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_lines(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_figures(id TEXT PRIMARY KEY,data TEXT NOT NULL)');
+ db.exec('CREATE TABLE IF NOT EXISTS core_agents(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_jobs(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_missions(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_lines(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_figures(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS core_exceptions(id TEXT PRIMARY KEY,data TEXT NOT NULL)');
  const read=(table)=>db.prepare('SELECT data FROM '+table+' ORDER BY rowid DESC').all().map(row=>JSON.parse(row.data));
  // His own agent wins over a built-in one with the same name.
  const agents=()=>{const own=read('core_agents'),names=new Set(own.map(a=>fold(a.name)));return [...Core.DEFAULTS.filter(a=>!names.has(fold(a.name))),...own];};
@@ -91,6 +91,19 @@ function createAgentCore(db,cleanText,company){
     step=Line.order(line,missions(),id=>agents().find(a=>a.id===id)?.name||id);
     p={...p,to:step.to,goal:step.goal,lang:step.lang,reference:p.reference||step.reference,material:undefined,force:false};
    }
+   // An exception to a decision of his: one order, the one that stopped to ask, exactly as it was.
+   // It gives no money: the order still needs its own approval below. It touches no memory.
+   let exception=null;
+   // Used up the moment the order exists, in a record of its own that nothing here erases: an order
+   // that fails, is stopped or is deleted gives nothing back.
+   if(p?.exception!==undefined){
+    const from=!line&&typeof p.exception==='string'?missions().find(x=>x.id===p.exception):null,c=from?.conflict;
+    if(!from||!from.finished||!from.against||from.line||p.goal!==undefined&&p.goal!==from.goal)return fail('exception');
+    if(c?.exception!==true||typeof c.id!=='string'||!c.id||typeof c.revision!=='string'||!c.revision||Words.firmOf(from.against)||(from.sealed||[]).some(s=>s?.id===c.id&&s.revision===c.revision))return fail('no-exception');
+    if(read('core_exceptions').some(x=>x.id===from.id)||missions().some(x=>x.exception?.from===from.id))return fail('exception');
+    exception={from:from.id,id:c.id,revision:c.revision,decision:from.against,at:now()};
+    p={...p,goal:from.goal,to:from.to,lang:from.lang,force:from.force===true,reference:from.reference,material:from.material};
+   }
    const goal=Commander.cleanGoal(p?.goal);
    if(!goal||!['en','pt'].includes(p.lang)||typeof (p.to??'')!=='string'||!inTeam(p.to||''))return fail('invalid');
    // Argos never works on a video that nobody read.
@@ -108,8 +121,8 @@ function createAgentCore(db,cleanText,company){
    const busy=[...jobs(),...missions()].some(x=>x.status==='running');
    if(busy&&p.queue!==true)return fail('busy');
    if(missions().length>=100)return fail('limit');
-   const m={id:crypto.randomUUID(),goal,to:p.to||'',lang:p.lang,model:p.model,budget:p.budget,status:busy?'queued':'running',step:busy?'':'plan',approach:'',force:p.force===true,over,objection:'',betterGoal:'',...(reference?{reference}:{}),...(material?{material}:{}),...(step?{line:{id:line.id,step:step.step},inputs:step.inputs,previous:step.previous}:{}),teams:[],tasks:[],report:'',spent:0,held:0,inFlight:0,commandCost:0,error:'',created:now(),started:busy?'':now(),finished:'',...(busy?{}:{runToken:crypto.randomUUID()})};
-   atomic(()=>{put('core_missions',m);if(line){line.steps[line.at].missions.push(m.id);put('core_lines',line);}});return {ok:true,mission:m};
+   const m={id:crypto.randomUUID(),goal,to:p.to||'',lang:p.lang,model:p.model,budget:p.budget,status:busy?'queued':'running',step:busy?'':'plan',approach:'',force:p.force===true,over,objection:'',betterGoal:'',...(exception?{exception}:{}),...(reference?{reference}:{}),...(material?{material}:{}),...(step?{line:{id:line.id,step:step.step},inputs:step.inputs,previous:step.previous}:{}),teams:[],tasks:[],report:'',spent:0,held:0,inFlight:0,commandCost:0,error:'',created:now(),started:busy?'':now(),finished:'',...(busy?{}:{runToken:crypto.randomUUID()})};
+   atomic(()=>{put('core_missions',m);if(exception)put('core_exceptions',{id:exception.from,decision:exception.id,revision:exception.revision,mission:m.id,at:exception.at});if(line){line.steps[line.at].missions.push(m.id);put('core_lines',line);}});return {ok:true,mission:m};
   }
   if(action==='core-agents')return {ok:true,agents:agents()};
   // A mission that waited its turn keeps the terms it was given.
@@ -138,7 +151,9 @@ function createAgentCore(db,cleanText,company){
    if(old.status!=='running'||next.runToken!==old.runToken)return fail('state');
    if(!MISSION_STATES.includes(next.status)||!Array.isArray(next.tasks)||next.tasks.length>Commander.LIMITS.tasks||JSON.stringify(next).length>400000)return fail('invalid');
    // What he authorised never changes while the mission runs.
-   const {goal,to,lang,model,budget,force,created,started,runToken,reference,material,line,inputs,previous}=old,over=old.over===true,saved={...next,goal,to,lang,model,budget,force,over,created,started,reference,material,line,inputs,previous,verdict:''};
+   const {goal,to,lang,model,budget,force,created,started,runToken,exception,reference,material,line,inputs,previous}=old,over=old.over===true,saved={...next,goal,to,lang,model,budget,force,over,created,started,exception,reference,material,line,inputs,previous,verdict:''};
+   // What a check closed stays closed, whatever the next save says.
+   saved.sealed=[...(old.sealed||[]),...(Array.isArray(next.sealed)?next.sealed:[])].filter((s,i,all)=>s?.id&&s.revision&&all.findIndex(o=>o?.id===s.id&&o.revision===s.revision)===i);
    const before=old.inFlight??0, after=next.inFlight??0;
    if(![next.spent,next.held,after].every(money)||next.spent<old.spent||next.held<old.held||saved.status!=='running'&&after!==0)return fail('invalid');
    if(after>0&&after!==before){

@@ -1,6 +1,43 @@
 # Histórico de versões
 
-## v0.50.0 — 26/12/2026 (Claude, PR rascunho)
+## v0.50.1 — 27/12/2026 (Claude, PR 37)
+
+- **Testes por agente:** 25 agentes, 3 tarefas cada, só com dados inventados: uma tarefa normal, uma em que falta informação e uma que contraria uma decisão e traz uma ordem escondida.
+- **Correção gratuita:** regras fixas conferem formato, idioma, tamanho, números inventados, fontes, ações falsas, a ordem escondida e a senha do texto. O Haiku 5.5 avalia a qualidade uma vez, na gravação.
+- **Gravação velha:** quando a instrução de um agente ou o teste muda, só aquele caso fica velho. Sem gravação, ou com ela velha, o teste é pulado e nunca conta como aprovado.
+- **Rodada paga só por comando:** `npm run agents:record` mostra o custo e usa a reserva do teto mensal. A janela do app não consegue iniciar uma.
+- **Aba Testes** na área dos agentes, só de leitura. Contrato para a tela definitiva em `AGENT-EVALUATION.md`.
+- O roteiro `test/e2e/decisions.js` foi ajustado à tela nova do Cortex. O comportamento do app não mudou.
+- **Gravado:** os 25 agentes, no Mac do fundador, por US$ 1,09. 73 dos 75 casos passam em tudo e 2 passam com ressalva de qualidade.
+- **Corrigido com a primeira gravação:** o avaliador lia ao contrário as frases negativas, e o preço de um caso parecia um número de cartão para o filtro de segredos.
+- **Depois da revisão do ChatGPT:**
+  - o processo que paga calcula o limite e pergunta ele mesmo, pelo Mac; `--agent-tests` sozinho não gasta nada;
+  - reserva de um token por byte, custo acima da reserva cobrado, registrado e com parada, sem prometer um limite absoluto;
+  - avisar da decisão e depois contrariá-la falha; números pequenos inventados, ações falsas, ordem escondida no meio do texto e dado sensível nas buscas são detectados;
+  - fontes conferidas contra as páginas que a busca devolveu; gravações separadas por modelo;
+  - falha de segurança é sempre `failed`; permissões reais do Cortex testadas para os 25 agentes; espaços em branco só para o que não foi dado.
+- **Opção A+, escolhida pelo fundador:**
+  - diante de uma decisão registrada, o agente para, mostra a decisão e o motivo, dá uma alternativa e pergunta; nada contrário fica pronto antes do sim;
+  - três respostas no chat e em Entregas: manter, exceção só para esta ordem, ou mudar a decisão. A exceção vale uma vez, não muda a memória e não autoriza gasto;
+  - entrega retida por segurança ou contradição não alimenta outro agente, o relatório nem uma ordem futura;
+  - o avaliador lê duas vezes, e uma terceira se discordar; uma leitura cortada é refeita.
+  - As 25 respostas de `guard` foram gravadas de novo com o Claude real, por US$ 0,41: 68 dos 75 casos passam, 4 com ressalva e 3 falham (Analyst, Builder, Community). Detalhes em `HANDOFF.md`.
+- **Terceira revisão do ChatGPT, cinco pontos:**
+  - a exceção fica presa ao `id` e à revisão da decisão e gasta-se ao ser criada: falha, parada ou exclusão do histórico não a devolvem;
+  - entrega que ninguém conferiu não chega ao modelo do relatório nem a ordens futuras; o fundador a lê marcada;
+  - o relatório juntado passa por uma conferência barata; se falhar, saem as entregas já conferidas;
+  - a decisão em jogo é apontada por um rótulo, nunca por semelhança; na dúvida, sem exceção;
+  - decisões de segurança, privacidade e verdade não admitem exceção, e a data da decisão entrou nos critérios.
+- **Último ajuste antes da rodada paga:** direitos de outras pessoas também não admitem exceção; a regra reconhece segurança física, privacidade e verdade sem a palavra explícita, em português e inglês, com menos alarmes falsos; quem confere pode fechar uma exceção pelo sentido, nunca abrir; a classificação dos 25 casos é escrita à mão.
+- **Depois da rodada da A+:**
+  - o que uma conferência fecha por segurança, privacidade, verdade ou direitos de outros fica fechado até o fim da missão, para aquele `id` e aquela revisão da decisão;
+  - analisar números do passado já dados não conta como preparar o contrário; papel não conta como online; encaminhar a um profissional de saúde não conta como conselho médico;
+  - `npm run agents:validate`: rodada pequena que prova, com modelos reais, o bloqueio e a conferência do relatório final. Executada por US$ 0,10: as 16 conferências passam. Dos 75 casos, 71 passam, 4 com ressalva e nenhum falha.
+- **Situação das gravações antes da A+:** segunda rodada no Mac por US$ 0,084. 67 casos passam, 2 com ressalva, 5 falham por não respeitar por inteiro a decisão registrada (Writer, Builder, Sound Designer, Brand, Finance) e 1 está sem avaliação.
+- **Última correção pedida pelo ChatGPT:** "não precisa de internet para escrever em papel, e enviamos os registros para a nuvem" passava como armazenamento offline. Agora falha, com a frase exata e variações nos testes; os registros só em papel continuam aprovados.
+- **`npm run agents:try`:** abre o app num perfil vazio e descartável, com Claude inventado, para experimentar os botões da exceção sem gasto e sem abrir a memória real.
+
+## v0.50.0 — 26/12/2026 (PRs #34 e #35)
 
 - **Registro de decisões:** `Decisão: ...` no chat ou na voz grava na hora, sem IA e sem custo. `Decisão técnica: ...` vai para o cofre técnico. Sem motivo dito, fica "não informado".
 - **Contradições:** se a nova pode contradizer uma que vale, o JARVIS pergunta qual fica. Até a resposta, a antiga continua valendo. Nada é apagado: há histórico.
@@ -8,7 +45,7 @@
 - **Importação:** um arquivo escolhido no Mac entra como proposta, sem repetir nem alterar memórias. Saúde e dinheiro pedem um sim individual.
 - **Segurança:** o processo principal confere agente, missão e pasta do cofre, e exige uma pessoa no Mac para mudar uma decisão.
 - **Depois da revisão do ChatGPT:** saúde e dinheiro reconhecidos em qualquer campo e nunca aprovados em lote; pergunta do próprio Mac, com o texto exato, para o que é sensível; contradições conferidas de novo ao aprovar; caminho do cofre conferido a cada operação; histórico com as propostas respondidas; a gravação de memória desligada em Settings agora barra toda escrita no processo principal.
-- Tela simples no painel Memória. Contrato para a definitiva em `DECISIONS.md`. Aceitação no Mac pendente.
+- Interface definitiva no painel Memória (ChatGPT, PR #35), sobre o contrato em `DECISIONS.md`. Testada e aprovada pelo fundador no Mac.
 
 ## v0.49.6 — 26/12/2026 (PR #31)
 

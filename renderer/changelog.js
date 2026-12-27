@@ -7,6 +7,7 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-26', title: 'v0.50.1 Tests for each agent: three jobs with invented data for every built-in agent, checked by fixed rules and a small model. Answers are recorded only by a Terminal command that shows the cost and waits for your yes. Results in Agents, Tests.' },
     { date: '2026-12-26', title: 'v0.50.0 Your decisions: write or say "Decision: ..." and JARVIS records it, recalls it when it matters, asks when a new one contradicts an old one, and keeps the history. Bring in a file of past decisions and approve them in Memory.' },
     { date: '2026-12-26', title: 'v0.49.6 Concise daily briefing: relevance-first news, Garmin, upcoming agenda, important email and reminders, actionable project and agent exceptions; the same selected speech locally and live.' },
     { date: '2026-12-26', title: 'v0.49.5 Google Calendar: a calendar with many birthdays, long repeats or years of past events no longer loses upcoming appointments, and one that failed for lack of network is read again within a minute.' },
