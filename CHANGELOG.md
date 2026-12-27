@@ -1,6 +1,6 @@
 # Histórico de versões
 
-## v0.51.1 — 27/12/2026 (Claude, candidata, em rascunho)
+## v0.51.1 — 27/12/2026 (Claude e ChatGPT, PR 40)
 
 - **Histórico:** corrigir uma memória guarda a versão anterior, e é possível voltar a ela. Antes, a correção escrevia por cima.
 - **Lixeira:** o que é excluído fica 30 dias. "Apagar agora" pergunta no Mac, remove as versões e diz quantas cópias antigas ainda podem ter o texto.

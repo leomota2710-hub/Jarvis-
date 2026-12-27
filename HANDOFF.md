@@ -29,7 +29,7 @@ decisões, lista semanal, contradições e histórico, sobre o contrato de dados
 
 ## Planejamento da v0.51, Executive Intelligence (27/12/2026)
 
-**Estado: v0.51.1 no PR #40, que junta o backend do PR #39 e a tela do ChatGPT; contrato em `EXECUTIVE-REVIEW.md`. Só entra na `main` com a autorização do fundador.** As outras esperam. O ChatGPT revisou o plano duas vezes, e a terceira versão incorpora as dez observações dele. O plano, os critérios de aceitação,
+**Estado: v0.51.1 na `main` desde 27/12/2026 (PR #40, com o backend do PR #39 e a tela do ChatGPT); contrato em `EXECUTIVE-REVIEW.md`.** As outras esperam. O ChatGPT revisou o plano duas vezes, e a terceira versão incorpora as dez observações dele. O plano, os critérios de aceitação,
 os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das dez entregas está no `ROADMAP.md`.
 
 - **Ordem:** a proteção de chaves e autorizações (v0.51.3) vem antes de qualquer função paga nova. As missões agendadas são a última entrega.
@@ -47,7 +47,7 @@ os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das
 
 ## Onde estamos (26/12/2026): comece por aqui
 
-**v0.51.1 — Histórico, lixeira e revisão semanal (Claude, PR em rascunho, fora da `main`).** Autorizada pelo fundador em 27/12/2026, só ela. Base: `main` v0.50.1 (`264c69d`). Contrato definitivo em `EXECUTIVE-REVIEW.md`.
+**v0.51.1 — Histórico, lixeira e revisão semanal (Claude e ChatGPT, PR 40, na `main` desde 27/12/2026).** Aprovada pelo ChatGPT, testada pelo fundador no Mac com dados inventados e autorizada por ele. Base: `main` v0.50.1 (`264c69d`). Contrato definitivo em `EXECUTIVE-REVIEW.md`.
 - **O que muda:** pasta `executive/`, canais `executive:review` e `executive:memory`, tabelas novas no banco local e uma tela simples no painel Memória. `memories` não mudou.
 - **O que não muda:** teto, autorizações de gasto, registro de decisões, porta do Cortex e agentes. Nenhuma IA.
 - **Mudança de comportamento:** `mnemosyne:action` perdeu `edit` e `remove`, e `add` exige um toque. A confirmação da janela ao guardar uma reflexão saiu, porque o próprio clique já é o sim.
@@ -56,7 +56,7 @@ os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das
 - **Para testar sem tocar nos dados reais:** `npm run memory:try` (perfil descartável, dados inventados) e `npm run memory:try -- vault-away` (um cofre fora).
 - **Esquecer um cofre (27/12):** `vaults` e `forget` em `cortex/identity.js`, ações `vaults` e `vault-forget`. A revogação é gravada antes de valer e não volta sozinha. **ChatGPT, conferir:** `check`, `resolve`, `grant` e `forget`.
 - **Gastos:** esta entrega não faz nenhum pedido pago. O extra de US$ 1 e o bloqueio de modelo sem preço são da v0.51.3.
-- **Testes:** `test/memory-review.test.js` (26) e `test/e2e/memory-review.js` no app real em Linux, com dados inventados. Ida e volta conferida com o código verdadeiro da v0.50.1. **Não provado:** no Mac do fundador, o aviso real do Mac e as cópias cifradas pelo chaveiro real.
+- **Testes:** `test/memory-review.test.js` (26) e `test/e2e/memory-review.js` no app real em Linux, com dados inventados. Ida e volta conferida com o código verdadeiro da v0.50.1. **No Mac do fundador:** revisão, arquivo, lixeira, bloqueio com um cofre fora, a pergunta do Forget Vault e a recuperação de uma cópia cifrada pelo chaveiro real. **Não provado:** o aviso semanal real e o uso com o perfil verdadeiro. A tela logo depois do sim do Forget Vault não foi fotografada; ela é conferida pelo teste automático no app real em Linux.
 - **Tela do ChatGPT integrada** no PR 40, junto com o backend do PR 39. Ajustes de compatibilidade: mensagens de `not-durable` e `decisions-unread`, aviso de `erasure`, e um "não" no Mac mantém o texto digitado. O desenho não mudou.
 - **ChatGPT, conferir:** `sweep`, `promise` e `takes` em `executive/ledger.js`; `change` em `executive/index.js`; e `executive/scope.js`.
 
