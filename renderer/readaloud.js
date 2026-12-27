@@ -41,11 +41,34 @@
     const c = checker();
     return !!c && c.check(script, transcript, { lang }).ok; // no checker, no reading
   }
-  // What was said, by part of the reply: a repeated event does not say it twice. The end
-  // of the reply carries the same text, for when the event of a part did not come.
-  function transcriptOf(parts, response) {
-    if (parts.size) return [...parts.values()].join(' ');
-    return (response.output || []).flatMap(x => x.content || []).map(c => c.transcript || '').filter(Boolean).join(' ');
+  // What the service sent, by part of its reply. The transcript of a part comes up to three
+  // times (piece by piece, at its end and at the end of the reply): they must agree, every
+  // part with sound needs one, and a part with words needs its sound.
+  function received() {
+    const parts = new Map(), seen = new Set(), clean = s => String(s || '').replace(/\s+/g, ' ').trim(); let id = '', broken = false;
+    const at = (o, c) => { const k = (o || 0) * 1000 + (c || 0); if (!parts.has(k)) parts.set(k, { sound: [], pieces: '', words: null }); return parts.get(k); };
+    const settled = (p, text) => { if (p.words !== null && p.words !== clean(text)) broken = true; p.words = clean(text); };
+    return {
+      // False for an event that came twice or belongs to another reply.
+      mine(ev) {
+        if (ev.event_id) { if (seen.has(ev.event_id)) return false; seen.add(ev.event_id); }
+        const from = ev.response_id || (ev.response && ev.response.id); if (!from) return true;
+        id = id || from; return from === id;
+      },
+      sound(ev, bytes) { at(ev.output_index, ev.content_index).sound.push(bytes); },
+      piece(ev) { at(ev.output_index, ev.content_index).pieces += ev.delta || ''; },
+      words(ev) { settled(at(ev.output_index, ev.content_index), ev.transcript); },
+      // The end of the reply is the full account: it may not differ from the events, nor
+      // miss or add a part. When it brings no words, the events must be complete.
+      finish(output) {
+        const told = new Set();
+        (output || []).forEach((x, o) => (x.content || []).forEach((c, i) => { if (c.transcript != null) { const p = at(o, i); told.add(p); settled(p, c.transcript); } }));
+        if (told.size && told.size !== parts.size) broken = true;
+        const list = [...parts].sort((a, b) => a[0] - b[0]).map(x => x[1]);
+        const whole = !broken && list.every(p => p.sound.length && p.words && (!p.pieces || clean(p.pieces) === p.words));
+        return { chunks: list.flatMap(p => p.sound), transcript: whole ? list.map(p => p.words).join(' ') : '' };
+      }
+    };
   }
 
   async function mint(o) {
@@ -68,7 +91,7 @@
     const secret = await mint(o);
     if (o.signal && o.signal.aborted) throw aborted();
     return new Promise((resolve, reject) => {
-      const chunks = [], said = new Map(); let timer, done = false;
+      const got = received(); let timer, done = false;
       const ws = new Socket(SOCKET_URL + encodeURIComponent(o.model), ['realtime', 'openai-insecure-api-key.' + secret]);
       const settle = (fn, value) => {
         if (done) return; done = true; clearTimeout(timer);
@@ -78,26 +101,30 @@
       };
       const onAbort = () => settle(reject, aborted());
       // Idle timeout: long scripts are fine while audio keeps arriving.
-      const alive = () => { clearTimeout(timer); timer = setTimeout(() => settle(reject, failure('Voice reply timed out')), o.timeoutMs || 30000); };
+      const alive = () => { clearTimeout(timer); if (done) return; timer = setTimeout(() => settle(reject, failure('Voice reply timed out')), o.timeoutMs || 30000); };
       if (o.signal) o.signal.addEventListener('abort', onAbort);
       alive();
-      ws.onopen = () => { alive(); ws.send(JSON.stringify(responseFor(o.text))); };
+      ws.onopen = () => { if (done) return; alive(); // he may have stopped while it was connecting
+        ws.send(JSON.stringify(responseFor(o.text))); };
       ws.onerror = () => settle(reject, failure('Voice connection failed'));
       ws.onclose = () => settle(reject, failure('Voice connection closed early'));
       ws.onmessage = msg => {
         if (done) return; alive();
         let ev; try { ev = JSON.parse(msg.data); } catch { return; }
+        if (!got.mine(ev)) return;
         if (ev.type === 'response.output_audio.delta') {
           const raw = atob(ev.delta || ''), bytes = new Uint8Array(raw.length);
           for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-          chunks.push(bytes);
-        } else if (ev.type === 'response.output_audio_transcript.done') said.set([ev.item_id, ev.output_index, ev.content_index].join(), ev.transcript || '');
+          got.sound(ev, bytes);
+        } else if (ev.type === 'response.output_audio_transcript.done') got.words(ev);
+        else if (ev.type === 'response.output_audio_transcript.delta') got.piece(ev);
         else if (ev.type === 'error') settle(reject, asError(ev.error));
         else if (ev.type === 'response.done') {
           const r = ev.response || {};
           if (r.status !== 'completed') return settle(reject, asError(r.status_details && r.status_details.error, r.status));
+          const { chunks, transcript } = got.finish(r.output);
           if (!chunks.length) return settle(reject, failure('OpenAI sent back empty audio'));
-          if (!isFaithful(o.text, transcriptOf(said, r), o.lang)) return settle(reject, failure('The voice model did not read the text as written', 0, 'unfaithful'));
+          if (!isFaithful(o.text, transcript, o.lang)) return settle(reject, failure('The voice model did not read the text as written', 0, 'unfaithful'));
           settle(resolve, { audio: pcmToWav(chunks), contentType: 'audio/wav', usage: r.usage || null });
         }
       };

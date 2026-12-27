@@ -122,7 +122,7 @@
       credits: ['a OpenAI respondeu que faltam créditos ou que o limite foi atingido. Confira em platform.openai.com.', 'OpenAI says there are no credits left or a limit was reached. Check platform.openai.com.'],
       declined: ['a voz paga não foi autorizada nesta resposta. Com um teto mensal na Ficha (Agentes), eu deixo de perguntar.', 'the paid voice was not allowed for this reply. With a monthly ceiling on the Card (Agents), I stop asking.'],
       local: ['a voz local ligada em Settings não respondeu. Abra o programa dela ou desligue essa opção para voltar à voz da OpenAI. Detalhe: ' + more, 'the local voice switched on in Settings did not answer. Open its program, or switch that option off to go back to the OpenAI voice. Detail: ' + more],
-      unfaithful: ['a leitura da OpenAI não pôde ser confirmada palavra por palavra com o texto, por isso não a toquei. O texto na tela está certo.', 'the OpenAI reading could not be confirmed word for word against the text, so I did not play it. The text on screen is right.'],
+      unfaithful: ['a leitura da OpenAI não pôde ser confirmada palavra por palavra com o texto, por isso não a toquei. O texto original permanece na tela.', 'the OpenAI reading could not be confirmed word for word against the text, so I did not play it. The original text stays on screen.'],
       failed: ['a voz da OpenAI falhou nesta resposta. Detalhe: ' + more, 'the OpenAI voice failed on this reply. Detail: ' + more]
     }[cause] || [];
     return a ? (pt ? 'Usei a voz do Mac: ' + a : 'I used the voice of the Mac: ' + b) : '';
@@ -169,24 +169,40 @@
   }
   const TTS_INSTRUCTIONS = ttsInstructions();
 
-  // Make brain text speakable: drop markdown, links, code, emoji noise.
-  // Signs that change the meaning stay: "> 40", "~5 km", "5 * 3", "#5".
-  function cleanForSpeech(text) {
-    return String(text || '')
-      .replace(/```[\s\S]*?```/g, ' ')
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(/https?:\/\/\S+/g, ' ')
-      .replace(/(\d)\s*\*\s*(?=\d)/g, '$1 × ')
-      .replace(/^[ \t]*(?:>[ \t]*)+/gm, '').replace(/~~/g, '').replace(/~(?!\s*[\d€$£R])/g, '')
-      .replace(/#(?!\d)/g, '').replace(/(?<=[\p{L}\d])_(?=[\p{L}\d])/gu, ' ')
-      .replace(/[*_`]/g, '')
-      .replace(/^\s*[-+]\s+/gm, '')
+  // Make brain text speakable: the marks of the page go, and nothing it says is lost. What
+  // cannot be read aloud (code, an address) is said to be on screen; signs, a crossed-out
+  // passage and the state of a task are said; each block keeps its pause.
+  function cleanForSpeech(text, lang) { // lang: only for a text that does not show its own
+    const checker = global.JarvisVoiceCheck || (typeof require === 'function' ? require('./voice-check.js') : null);
+    const raw = String(text || ''), pt = checker ? checker.languageOf(raw, lang) === 'pt' : false, word = (a, b) => pt ? a : b;
+    const bullets = (raw.match(/^[ \t]*[-+*•][ \t]+/gm) || []).length;
+    return raw.replace(/\r\n?/g, '\n')
+      .replace(/```[\s\S]*?(?:```|$)/g, '\n\n' + word('código na tela', 'code on screen') + '\n\n')
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
+      .replace(/<?https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?]\/?>?/g, word('link na tela', 'link on screen'))
+      .replace(/<br\s*\/?>/gi, '\n').replace(/<\/?(?:b|i|u|em|strong|p|span|div|code)>/gi, '')
+      // Tables: the ruler goes, and the cells are told apart.
+      .replace(/^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(?:\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*$/gm, '')
+      .replace(/^[ \t]*\|(.+)\|[ \t]*$/gm, (_, row) => '\n' + row.split('|').map(c => c.trim()).join(', ') + '\n')
+      // A dash before a number stays as written unless the text has a list; before degrees,
+      // money or a percentage it stays always. The check then decides, or refuses.
+      .replace(/^[ \t]*[-+*•][ \t]+/gm, (m, at, all) => { const rest = all.slice(at + m.length); return /[-+]/.test(m) && /^(?:[\d.,]|[€$£]|r\$|us\$)/i.test(rest) && (bullets < 2 || /^(?:[^\d\n]|[\d.,]+\s*(?:[°%€$£]|graus|degrees))/i.test(rest)) ? m.trimStart() : '\n'; })
+      .replace(/^\n?\[ \][ \t]+/gm, '\n' + word('por fazer: ', 'to do: ')).replace(/^\n?\[x\][ \t]+/gim, '\n' + word('feito: ', 'done: '))
+      .replace(/^[ \t]*(?:#[ \t]+(?!\d)|#{2,6}[ \t]+)(.*)$/gm, '\n$1\n').replace(/(?<![\p{L}\p{N}])#(?=\p{L})/gu, '')
+      .replace(/>=/g, '≥').replace(/<=/g, '≤').replace(/^[ \t]*(?:>[ \t]*)+(?![\s\d€$£-])/gm, '')
+      .replace(/~~([\s\S]+?)~~/g, word('(riscado: $1)', '(crossed out: $1)')).replace(/~(?=\p{L})([^~\n]+?)~/gu, '$1')
+      .replace(/`/g, '').replace(/\*{2,}/g, '')
+      .replace(/(?<=[\p{L}\d)])\s*\*\s*(?=[\p{L}\d(])/gu, (m, at, all) => /^\*$/.test(m) || /\d$/.test(all.slice(0, at)) && /^\d/.test(all.slice(at + m.length)) ? ' × ' : m)
+      .replace(/\*/g, '')
+      .replace(/(?<=\d)_(?=\d)/g, '').replace(/(?<=[\p{L}\d])_+(?=[\p{L}\d])/gu, ' ').replace(/_/g, '')
+      .replace(/([^\s.,;:!?…])[ \t]*\n\s*\n\s*(?=\S)/g, '$1. ')
+      .replace(/([^\s.,;:!?…])[ \t]*\n\s*(?=[\p{Lu}\d])/gu, '$1. ').replace(/(?<![\p{L}])(não|no|not|never|nunca|nem)[ \t]*\n\s*/giu, '$1, ')
       .replace(/\s+/g, ' ')
       .trim();
   }
-  function chunkForSpeech(text, max) {
-    const limit = Math.max(50, max || 900), clean = cleanForSpeech(text), chunks = [];
+  function chunkForSpeech(text, max, lang) {
+    const limit = Math.max(50, max || 900), clean = cleanForSpeech(text, lang), chunks = [];
     let rest = clean;
     while (rest.length > limit) {
       let cut = rest.lastIndexOf('. ', limit);
@@ -225,7 +241,7 @@
     for (let i = 0; ; i++) {
       try {
         const r = await reader.readAloud({ text, apiKey: opts.apiKey, model: models[i],
-          lang: opts.replyLanguage,
+          lang: opts.lang || opts.replyLanguage,
           voice: normalizeVoiceProfile(opts.voice || TTS_VOICE), instructions, signal: opts.signal,
           timeoutMs: opts.timeoutMs, WebSocketImpl: opts.WebSocketImpl,
           fetchImpl: (url, init, ms) => fetchWithTimeout(fetchImpl, url, init, ms) });

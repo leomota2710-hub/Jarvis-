@@ -14,7 +14,7 @@ Cada entrega tem PR próprio em rascunho, revisão independente e OK dele para e
 7. Operational Readiness: cinco dias de uso real
 8. Development Studio, preservando o design já preparado pelo ChatGPT, só se as etapas anteriores estiverem concluídas e validadas
 
-**Voz única (decisão do Leonardo, 27/12/2026):** uma só voz natural da OpenAI, a Cedar, em todo o JARVIS, com o mesmo timbre em português e inglês e a configuração em um só lugar. A voz do Mac continua como alternativa gratuita. A ElevenLabs fica de fora por enquanto, e nenhum limite de gasto aumenta.
+**Voz única (decisão do Leonardo, 27/12/2026):** uma só voz natural da OpenAI, a Cedar original, em todo o JARVIS, com o mesmo timbre em português e inglês e a configuração em um só lugar. A voz do Mac continua como alternativa gratuita. A ElevenLabs fica de fora por enquanto, e nenhum limite de gasto aumenta.
 
 **Design:** o atual fica como está até o fim dos cinco dias de uso.
 
@@ -24,7 +24,7 @@ As entregas v0.51.4 a v0.51.10 não foram canceladas. O lugar delas será defini
 
 | Quando | O que acontece |
 | --- | --- |
-| 28 e 29/12/2026 | Construção, na ordem acima |
+| 28 e 29/12/2026 | Construção, na ordem acima. Parte da terça-feira, 29/12, fica para testes reais no Mac |
 | 30/12/2026 a 03/01/2027 | Operational Readiness: cinco dias de uso real |
 | 03/01/2027 | Relatório do Leonardo para o Claude e o ChatGPT, avaliação conjunta e próximas prioridades |
 

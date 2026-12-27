@@ -156,7 +156,7 @@ const play = list => RA.readAloud({ text: 'O valor não foi confirmado.', apiKey
 test('a repeated event is not said twice, parts are joined, and the end of the reply can carry the text', async () => {
   const good = 'O valor não foi confirmado.';
   assert.ok((await play([audio, part(good), part(good), end()])).audio);
-  assert.ok((await play([audio, part('O valor não'), part('foi confirmado.', 1), end()])).audio);
+  assert.ok((await play([audio, { ...audio, content_index: 1 }, part('O valor não'), part('foi confirmado.', 1), end()])).audio);
   assert.ok((await play([audio, end([{ content: [{ type: 'output_audio', transcript: good }] }])])).audio);
   await refused(play([audio, end()]));
   await refused(play([audio, end([{ content: [{ type: 'output_audio', transcript: 'O valor foi confirmado.' }] }])]));
@@ -164,10 +164,10 @@ test('a repeated event is not said twice, parts are joined, and the end of the r
 });
 test('a refused reading is not paid a second time, and he is told why in both languages', () => {
   assert.equal(V.worthRetry(Object.assign(new Error('x'), { code: 'unfaithful' }), 900), false);
-  assert.match(V.macVoiceReason('unfaithful', '', true), /voz do Mac.*não a toquei/); assert.match(V.macVoiceReason('unfaithful', '', false), /voice of the Mac.*did not play it/);
+  assert.match(V.macVoiceReason('unfaithful', '', true), /voz do Mac.*não a toquei.*original permanece na tela/); assert.match(V.macVoiceReason('unfaithful', '', false), /voice of the Mac.*did not play it/);
 });
 test('signs that change the meaning reach the voice', () => {
-  for (const [a, b] of [['HRV > 40', 'HRV > 40'], ['> uma citação', 'uma citação'], ['~5 km', '~5 km'], ['5 * 3', '5 × 3'], ['5*3', '5 × 3'], ['o item #5', 'o item #5'], ['## Título', 'Título'], ['**b** e ~~c~~', 'b e c']]) assert.equal(V.cleanForSpeech(a), b);
+  for (const [a, b] of [['HRV > 40', 'HRV > 40'], ['> uma citação', 'uma citação'], ['~5 km', '~5 km'], ['5 * 3', '5 × 3'], ['5*3', '5 × 3'], ['o item #5', 'o item #5'], ['## Título', 'Título'], ['**b** e ~~c~~', 'b e (riscado: c)']]) assert.equal(V.cleanForSpeech(a), b);
 });
 test('one check only: the reader keeps no copy, and the page loads it first', () => {
   const file = f => fs.readFileSync(path.join(__dirname, '../renderer', f), 'utf8'), page = file('index.html');
