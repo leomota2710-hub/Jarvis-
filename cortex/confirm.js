@@ -28,15 +28,17 @@ function describe(plan,pt){
  if(!many&&plan.space==='technical')lines.push(l('Vai para o cofre técnico, que o Claude e o ChatGPT leem.','It goes to the technical vault, which Claude and ChatGPT read.'));
  return {type:'question',buttons:[l('Cancelar','Cancel'),q[pt?2:3]],defaultId:0,cancelId:0,noLink:true,message:q[pt?0:1]+(many?' ('+plan.items.length+')':''),detail:lines.join('\n\n')};
 }
-// The same question for a memory (executive/index.js).
+// The same question for a memory (executive/index.js), as one or more pages. A yes is worth
+// only what was read, so no text is ever cut: a long list goes on in another window.
+const PAGE=1500;
 const MEMORY={approve:['Aprovar esta memória?','Approve this memory?','Aprovar','Approve'],replace:['Trocar o que está na memória por isto?','Replace what is in memory with this?','Trocar','Replace'],
- 'approve-many':['Aprovar estas memórias?','Approve these memories?','Aprovar todas','Approve all'],erase:['Apagar esta memória para sempre?','Erase this memory for good?','Apagar para sempre','Erase for good']};
+ save:['Guardar esta memória?','Keep this memory?','Guardar','Keep'],'approve-many':['Aprovar estas memórias?','Approve these memories?','Aprovar todas','Approve all'],erase:['Apagar esta memória para sempre?','Erase this memory for good?','Apagar para sempre','Erase for good']};
 function describeMemory(plan,pt){
  const l=(a,b)=>pt?a:b,q=MEMORY[plan?.kind];if(!q||!plan.items?.length)return null;
- const many=plan.items.length>1,lines=many?plan.items.map(m=>'• “'+cut(m.text,200)+'”'):['“'+cut(plan.items[0].text,600)+'”'],hidden=many?[]:plan.items[0].private;
+ const many=plan.items.length>1,lines=plan.items.map((m,i)=>(many?i+1+'. ':'')+'“'+m.text+'”'),hidden=many?[]:plan.items[0].private;
  if(hidden.length)lines.push(l('Trata de: ','It touches: ')+hidden.map(a=>a==='health'?l('saúde','health'):l('dinheiro','money')).join(l(' e ',' and '))+'.');
- for(const r of plan.replaces)lines.push(l('Sai: ','It takes the place of: ')+'“'+cut(r.text,300)+'”');
- for(const r of plan.keeps)lines.push(l('Continua valendo: ','Still holds: ')+'“'+cut(r.text,300)+'”');
+ for(const r of plan.replaces)lines.push(l('Sai: ','It takes the place of: ')+'“'+r.text+'”');
+ for(const r of plan.keeps)lines.push(l('Pode contradizer isto, que continua valendo: ','It may contradict this, which still holds: ')+'“'+r.text+'”');
  if(plan.kind==='erase'){
   const {encrypted,legacy}=plan.copies;
   lines.push(l('O texto e todas as versões saem do JARVIS agora. Não dá para desfazer.','The text and all its versions leave JARVIS now. It cannot be undone.'));
@@ -44,6 +46,9 @@ function describeMemory(plan,pt){
   if(legacy)lines.push(l('Cópias antigas sem cifra que ainda podem ter o texto: ','Old unencrypted copies that may still hold the text: ')+legacy+l('. O JARVIS não as apaga.','. JARVIS does not delete them.'));
   lines.push(l('Arquivos exportados, o Time Machine, conversas e notas do cofre não são alterados.','Exported files, Time Machine, chats and vault notes are not changed.'));
  }
- return {type:plan.kind==='erase'?'warning':'question',buttons:[l('Cancelar','Cancel'),q[pt?2:3]],defaultId:0,cancelId:0,noLink:true,message:q[pt?0:1]+(many?' ('+plan.items.length+')':''),detail:lines.join('\n\n')};
+ const pages=[[]];
+ for(const line of lines){if(pages.at(-1).length&&pages.at(-1).join('\n\n').length+line.length+2>PAGE)pages.push([]);pages.at(-1).push(line);}
+ return pages.map((p,i)=>({type:plan.kind==='erase'?'warning':'question',buttons:[l('Cancelar','Cancel'),i<pages.length-1?l('Continuar','Continue'):q[pt?2:3]],defaultId:0,cancelId:0,noLink:true,
+  message:q[pt?0:1]+(many?' ('+plan.items.length+')':'')+(pages.length>1?' · '+(i+1)+'/'+pages.length:''),detail:p.join('\n\n')}));
 }
 module.exports={describe,describeMemory};

@@ -28,9 +28,9 @@ let db;try{
  assert.equal(db.ledger.settle({id:proposal.id,revision:db.ledger.page().memory[0].revision,choice:'approve'}).ok,true);
  assert.equal(call('retrieve',{query:'voz grave'}).notes.length,1);
  assert.equal(call('retrieve',{query:'astronomia'}).notes.length,0);
- const other=call('add',{kind:'strategic',text:'Meu objetivo é concluir Example Mountain'});assert.equal(other.ok,true);
+ const other=db.ledger.add({type:'strategic',text:'Meu objetivo é concluir Example Mountain'});assert.equal(other.ok,true);
  assert.equal(call('retrieve',{query:'Example Mountain'}).notes.length,1);
- assert.equal(call('add',{kind:'x',text:'irrelevant'}).ok,false);
+ assert.equal(db.ledger.add({type:'x',text:'irrelevant'}).ok,false);
  assert.equal(db.ledger.edit({id:proposal.id,revision:rev(proposal.id),text:'Prefiro voz serena'}).ok,true);
  assert.equal(call('retrieve',{query:'grave'}).notes.length,0);
  assert.equal(call('preferences',{learn:true,context:false}).ok,true);

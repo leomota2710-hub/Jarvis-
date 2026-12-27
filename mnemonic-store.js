@@ -77,16 +77,7 @@ function createStore(dir,now=()=>new Date(),secureStorage=null){
  const core=require('./agent-core-store').createAgentCore(db,cleanText,company);
  const list=()=>db.prepare('SELECT id,kind,text,status,source,created,updated FROM memories ORDER BY updated DESC,id').all();
  const fail=(error)=>({ok:false,error});
- function put(payload,status,source){
-  const kind=payload?.kind,text=cleanText(payload?.text);
-  if(!TYPES.includes(kind)||!text)return fail('invalid');
-  const hash=fingerprint(text);
-  if(db.prepare('SELECT id FROM memories WHERE hash=?').get(hash))return fail('duplicate');
-  if(db.prepare('SELECT count(*) AS n FROM memories').get().n>=MAX)return fail('limit');
-  const now=new Date().toISOString(),id=crypto.randomUUID();
-  db.prepare('INSERT INTO memories(id,kind,text,hash,status,source,created,updated) VALUES(?,?,?,?,?,?,?,?)').run(id,kind,text,hash,status,source,now,now);
-  return {ok:true,id};
- }
+ const put=(payload,status,source)=>ledger.insert(payload||{},status,source);
  function retrieve(query,maxChars){
   if(!prefs().context||typeof query!=='string')return [];
   const tokens=I.expandTokens([...new Set(I.tokenize(query.slice(0,2000)))].slice(0,24)).slice(0,40);
@@ -132,9 +123,8 @@ function createStore(dir,now=()=>new Date(),secureStorage=null){
   if(action==='reflection-remove'){return db.prepare('DELETE FROM reflections WHERE date=?').run(String(payload?.date||'')).changes?{ok:true}:fail('not-found');}
   if(action==='list')return {ok:true,rows:list(),prefs:prefs()};
   if(action==='preferences'){if(typeof payload?.learn!=='boolean'||typeof payload?.context!=='boolean')return fail('invalid');db.prepare('UPDATE preferences SET learn=?,context=? WHERE id=1').run(+payload.learn,+payload.context);return {ok:true};}
-  if(action==='add')return put(payload,'approved','manual');
   if(action==='suggest'){if(!prefs().learn)return {ok:true,skipped:true};const r=candidate(payload?.text);return r&&!ledger.turnedDown(r.text)?put(r,'pending','user statement'):{ok:true,skipped:true};}
-  // Correcting, approving and removing are in executive/index.js, which asks for a person.
+  // Adding, correcting, approving and removing are in executive/index.js, which asks for a person.
   if(action==='retrieve')return {ok:true,notes:retrieve(payload?.query,payload?.maxChars)};
   return fail('invalid');
  }

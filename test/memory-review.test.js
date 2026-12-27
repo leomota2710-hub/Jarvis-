@@ -9,7 +9,7 @@ function setup(t,{secure=null,dir=fs.mkdtempSync(path.join(os.tmpdir(),'memory-r
  let at=Date.UTC(2027,0,6,12);const now=()=>new Date(at++);let store=M.createStore(dir,now,secure);
  const s={dir,file:path.join(dir,'mnemosyne','memory-v1.sqlite'),copies:path.join(dir,'mnemosyne','backups'),get store(){return store;},get L(){return store.ledger;},move:ms=>{at+=ms;},now:()=>at,
   open(){store=M.createStore(dir,now,secure);return s;},close:()=>store.close(),
-  add:(text,kind='personal')=>{const r=store.dispatch('add',{text,kind});assert.ok(r.ok,r.error);return r.id;},
+  add:(text,kind='personal')=>{const r=store.ledger.insert({text,kind},'approved','manual');assert.ok(r.ok,r.error);return r.id;},
   // A proposal, as the chat makes one from his own sentence.
   say:text=>{store.dispatch('preferences',{learn:true,context:true});const r=store.dispatch('suggest',{text});assert.ok(r.id,JSON.stringify(r));return r.id;},
   row:id=>store.ledger.list().find(r=>r.id===id),all:()=>JSON.stringify(store.dispatch('list').rows)};
@@ -18,10 +18,11 @@ function setup(t,{secure=null,dir=fs.mkdtempSync(path.join(os.tmpdir(),'memory-r
 }
 // The channels as main.js builds them: a person who clicks, and a Mac that asks.
 function app(s,over={}){
- const asked=[],presence=createPresence(),x={asked,yes:true,on:true,rec:false,decisions:[],touch:()=>presence.touch()};
- x.e=createExecutive({store:()=>s.store,presence,decisions:async()=>x.decisions,writing:()=>x.on,recording:()=>x.rec,confirm:async plan=>{asked.push(plan);await x.during?.();return x.yes;},...over});
+ const asked=[],presence=createPresence(),x={asked,yes:true,on:true,rec:false,decisions:[],vaults:{personal:'ok',technical:'none'},touch:()=>presence.touch()};
+ x.e=createExecutive({store:()=>s.store,presence,decisions:async()=>({rows:x.decisions,...x.vaults}),writing:()=>x.on,recording:()=>x.rec,confirm:async plan=>{asked.push(plan);await x.during?.();return x.yes;},...over});
  x.do=(a,p)=>{presence.touch();return x.e.memory(a,p);};x.see=p=>x.e.review(p);return x;
 }
+const words=(plan,pt)=>describeMemory(plan,pt).map(p=>p.detail).join('\n');
 const A='Prefiro treinar na academia de manhã',B='Prefiro treinar na academia de noite';
 
 test('an edit keeps the version before it, and going back gives the exact text',t=>{
@@ -98,7 +99,7 @@ test('correcting a proposal into a contradiction shows it before anything is wri
  assert.equal(s.row(id).status,'pending');
  assert.equal((await x.do('settle',{id,revision:r.row.revision,choice:'both',text:B})).row.text,B);
  const n=s.say('Gosto de samambaia'),v=(await x.see()).memory.rows[0];
- const health=await x.do('settle',{id:n,revision:v.revision,choice:'approve',text:'Gosto de remédio para ansiedade'});assert.ok(health.ok);assert.equal(x.asked.length,1,'it became sensitive, so the Mac asks');
+ const health=await x.do('settle',{id:n,revision:v.revision,choice:'approve',text:'Gosto de remédio para ansiedade'});assert.ok(health.ok);assert.equal(x.asked.length,2,'the contradiction asked, and this one became sensitive, so the Mac asks');
 });
 test('a decision that holds counts as a contradiction, and a memory cannot replace it',async t=>{
  const s=setup(t),x=app(s);x.decisions=[{id:'20261201-leonardo-aaaaaaaa',decision:A,state:'current',decided:'2026-12-01',sensitive:false},{id:'x',decision:B,state:'withdrawn'}];
@@ -130,7 +131,7 @@ test('approve all is one write: any item that fails stops every one',async t=>{
  x.during=()=>{x.during=null;s.add(A);};
  assert.deepEqual((await x.do('settle-bulk',{items:list})).refused,[{id:c,error:'refused',why:'contradiction'}]);
  const good=(await see()).memory.rows;assert.deepEqual((await x.do('settle-bulk',{items:good})).done,ids.slice(0,2));
- assert.match(describeMemory(x.asked.at(-1),true).detail,/violeta[\s\S]*samambaia/);assert.equal(s.row(money).status,'pending');
+ assert.match(words(x.asked.at(-1),true),/violeta[\s\S]*samambaia/);assert.equal(s.row(money).status,'pending');
 });
 test('a failure in the middle of the list writes nothing',async t=>{
  const s=setup(t),x=app(s);['violeta','samambaia','girassol'].forEach(w=>s.say('Gosto de '+w));const items=(await x.see()).memory.rows,before=s.all();
@@ -151,7 +152,7 @@ test('the window alone changes nothing: a person, one click for one change, and 
  x.touch();const both=await Promise.all([x.e.memory('remove',p),x.e.memory('settle',{id:h,revision:row.revision,choice:'reject'})]);
  assert.deepEqual(both.map(r=>r.error||'ok'),['ok','person']);assert.ok((await x.do('unbin',{id,revision:s.L.bin()[0].revision})).ok);
  x.yes=false;assert.equal((await x.do('settle',{id:h,revision:row.revision,choice:'approve',confirmed:true})).error,'declined');assert.equal(s.row(h).status,'pending');
- assert.match(describeMemory(x.asked[0],false).detail,/dormir cedo[\s\S]*health/);assert.equal(describeMemory(x.asked[0],false).defaultId,0);
+ assert.match(words(x.asked[0],false),/dormir cedo[\s\S]*health/);assert.equal(describeMemory(x.asked[0],false)[0].defaultId,0);
  x.yes=true;x.during=()=>{x.on=false;};assert.equal((await x.do('settle',{id:h,revision:row.revision,choice:'approve'})).error,'off','switched off during the question');
  assert.equal((await x.do('edit',{id,revision:s.row(id).revision,text:'Outra coisa inventada'})).error,'off');assert.equal(s.all(),before);
  x.during=null;assert.ok((await x.do('remove',{id,revision:s.row(id).revision})).ok,'removing stays possible');
@@ -166,7 +167,7 @@ test('erased for good: gone from the database, counted in the copies, and never 
  s.move(DAY);s.store.dispatch('list');const [copy]=s.store.dispatch('backup-status').files,out=path.join(s.dir,'out.sqlite'),sealed=fs.readFileSync(path.join(s.copies,copy));
  assert.equal((await x.do('erase',{id,revision:'old'})).error,'stale');x.yes=false;assert.equal((await x.do('erase',{id,revision:s.row(id).revision})).error,'declined');assert.ok(s.row(id));
  x.yes=true;assert.deepEqual(await x.do('erase',{id,revision:s.row(id).revision}),{ok:true,copies:{encrypted:1,legacy:1}});
- assert.match(describeMemory(x.asked.at(-1),true).detail,/mangas[\s\S]*cifradas[^\n]*: 1[\s\S]*sem cifra[^\n]*: 1/);
+ assert.match(words(x.asked.at(-1),true),/mangas[\s\S]*cifradas[^\n]*: 1[\s\S]*sem cifra[^\n]*: 1/);
  assert.ok(!/abacates|mangas/.test(fs.readFileSync(s.file,'latin1')));assert.ok(!/abacates|mangas/.test(JSON.stringify(s.store.exportData())));
  assert.ok(fs.readFileSync(path.join(s.copies,copy)).equals(sealed),'a copy is never rewritten');
  assert.ok(s.store.recoverCopy(copy,out).ok);assert.ok(!/abacates|mangas/.test(fs.readFileSync(out,'latin1')));
@@ -207,4 +208,106 @@ test('600 memories, 200 decisions and a full list stay quick',async t=>{
  for(let i=0;i<560;i++)s.add(`Gosto de ${w[i%10]} ${w[(i/10|0)%10]} numero ${i}`);for(let i=0;i<40;i++)s.say(`Prefiro ${w[i%10]} com ${w[i%7]} opcao ${i}`);
  x.decisions=Array.from({length:200},(_,i)=>({id:'d'+i,decision:`Usar ${w[i%10]} no projeto ${i} de papel`,state:'current'}));
  const at=performance.now();await x.see();const ms=performance.now()-at;console.log('review of 600 memories and 200 decisions: '+Math.round(ms)+' ms');assert.ok(ms<3000);
+});
+
+// ---- The independent review of PR 39, one test for each finding ----
+const raw=s=>fs.readFileSync(s.file,'latin1'),sidecar=s=>path.join(s.dir,'mnemosyne','erased.json');
+// The plain database inside an encrypted copy, as somebody would put it back by hand.
+const inside=(s,name)=>Buffer.from(JSON.parse(safe.decryptString(fs.readFileSync(path.join(s.copies,name)))).data,'base64');
+test('review 1: a revision that was used is never good again',async t=>{
+ const s=setup(t),x=app(s),id=s.add('Gosto de violeta'),first=s.row(id).revision;
+ assert.ok((await x.do('remove',{id,revision:first})).ok);assert.ok((await x.do('unbin',{id,revision:s.L.bin()[0].revision})).ok);
+ for(const a of ['remove','edit','erase'])assert.deepEqual(await x.do(a,{id,revision:first,text:'Gosto de lavanda'}),{ok:false,error:'stale',why:'changed'},a);
+ const p=s.say('Gosto de girassol'),row=(await x.see()).memory.rows[0];
+ assert.ok((await x.do('settle',{id:p,revision:row.revision,choice:'later'})).ok);s.move(8*DAY);
+ assert.equal((await x.do('settle',{id:p,revision:row.revision,choice:'approve'})).error,'stale','put off and back is not the same moment');
+ assert.equal(s.row(p).status,'pending');
+});
+test('review 2: whatever becomes valid and is private or contradicts something is asked by the Mac',async t=>{
+ const s=setup(t),x=app(s),money='Meu salário mensal é 2000 euros',id=s.add('Gosto de violeta'),rev=()=>s.row(id).revision;
+ x.yes=false;
+ assert.equal((await x.do('edit',{id,revision:rev(),text:money})).error,'declined');assert.equal(s.row(id).text,'Gosto de violeta');
+ assert.equal((await x.do('add',{text:money,type:'personal'})).error,'declined');assert.equal(s.L.list().length,1);
+ x.yes=true;assert.ok((await x.do('edit',{id,revision:rev(),text:money})).ok);assert.ok((await x.do('edit',{id,revision:rev(),text:'Gosto de lavanda'})).ok);
+ let n=x.asked.length;assert.equal(n,3,'the ordinary text was not asked');
+ x.yes=false;assert.equal((await x.do('restore',{id,version:2,revision:rev()})).error,'declined');assert.equal(s.row(id).text,'Gosto de lavanda');
+ x.yes=true;assert.ok((await x.do('restore',{id,version:2,revision:rev()})).ok);assert.match(words(x.asked.at(-1),true),/2000 euros[\s\S]*dinheiro/);
+ n=x.asked.length;assert.ok((await x.do('edit',{id,revision:rev(),text:money,type:'strategic'})).ok);assert.equal(x.asked.length,n,'only the category');
+ await x.do('remove',{id,revision:rev()});x.yes=false;assert.equal((await x.do('unbin',{id,revision:s.L.bin()[0].revision})).error,'declined');assert.equal(s.row(id),undefined);x.yes=true;
+ // A contradiction, with a memory and with a decision, and it is named in the question.
+ s.add(A);const other=s.add('Gosto de samambaia');x.yes=false;
+ for(const r of [await x.do('add',{text:B,type:'personal'}),await x.do('edit',{id:other,revision:s.row(other).revision,text:B})])assert.equal(r.error,'declined');
+ assert.ok(words(x.asked.at(-1),true).includes(A));
+ x.decisions=[{id:'d1',space:'personal',decision:'Usar a barraca azul na trilha',state:'current'}];
+ assert.equal((await x.do('add',{text:'Não usar a barraca azul na trilha',type:'operational'})).error,'declined');assert.match(words(x.asked.at(-1),true),/continua valendo: “Usar a barraca azul/);
+ // What it touches changed while he read: the yes was for something else.
+ x.yes=true;x.during=()=>{x.during=null;const m=s.L.list().find(r=>r.text===A);s.L.edit({id:m.id,revision:m.revision,text:A+' cedo'});};
+ assert.deepEqual(await x.do('add',{text:B,type:'personal'}),{ok:false,error:'stale',why:'contradiction'});assert.ok(!s.L.list().some(r=>r.text===B));
+ // A decision appears between the two readings, although nothing was asked at first.
+ let calls=0;const y=app(s,{decisions:async()=>({personal:'ok',technical:'none',rows:calls++?[{id:'d2',decision:'Usar o fogareiro verde na trilha',state:'current'}]:[]})});
+ assert.equal((await y.do('add',{text:'Não usar o fogareiro verde na trilha',type:'operational'})).error,'stale');
+});
+test('review 3: nothing that waited its turn is written once he records',async t=>{
+ const s=setup(t),id=s.add('Gosto de violeta'),gone=s.add('Gosto de cacto'),p=s.say('Gosto de girassol');let free;const gate=new Promise(r=>free=r);let calls=0;
+ const x=app(s,{decisions:async()=>{if(calls++===1)await gate;return {rows:[],personal:'ok',technical:'none'};}}),row=(await x.see()).memory.rows[0],before=s.all();
+ const all=[],go=async(a,q)=>{all.push(x.do(a,q));await new Promise(r=>setImmediate(r));};
+ for(const [a,q] of [['settle',{id:p,revision:row.revision,choice:'approve'}],['edit',{id,revision:s.row(id).revision,text:'Gosto de lavanda'}],['remove',{id:gone,revision:s.row(gone).revision}],['erase',{id:gone,revision:s.row(gone).revision}],['schedule',{notice:false}]])await go(a,q);
+ await new Promise(r=>setImmediate(r));x.rec=true;free();
+ assert.deepEqual((await Promise.all(all)).map(r=>r.error),Array(5).fill('recording'));assert.equal(s.all(),before);assert.equal(s.store.weekly.get().notice,true);
+ x.rec=false;x.during=()=>{x.rec=true;};assert.equal((await x.do('erase',{id:gone,revision:s.row(gone).revision})).error,'recording');assert.ok(s.row(gone));
+});
+test('review 4: when the list of what was erased cannot be kept, nothing is erased and it says so',async t=>{
+ const s=setup(t,{secure:safe}),x=app(s),id=s.add('Segredinho inventado dos abacates'),erase=()=>x.do('erase',{id,revision:s.row(id).revision});
+ s.move(DAY);s.store.dispatch('list');const [copy]=s.store.dispatch('backup-status').files,old=inside(s,copy);
+ fs.mkdirSync(sidecar(s));assert.deepEqual(await erase(),{ok:false,error:'unavailable',why:'not-durable'});assert.ok(s.row(id));assert.equal((await x.see()).erasure,'failed');
+ assert.throws(()=>s.store.recoverCopy(copy,path.join(s.dir,'out.sqlite')));assert.ok(!fs.existsSync(path.join(s.dir,'out.sqlite')),'no copy is opened without the list');
+ // The end of the 30 days obeys the same rule, and the memory still opens.
+ const b=s.add('Gosto de cacto');s.L.remove({id:b,revision:s.row(b).revision});s.move(31*DAY);s.close();s.open();assert.equal(s.L.bin().length,1);
+ fs.rmdirSync(sidecar(s));s.close();s.open();assert.equal(s.L.bin().length,0);
+ assert.ok((await erase()).ok);assert.equal((await x.see()).erasure,'ok');assert.ok(JSON.parse(fs.readFileSync(sidecar(s))).rows.some(r=>r.id===id));
+ s.close();fs.writeFileSync(s.file,old);s.open();assert.equal(s.row(id),undefined,'the old database does not bring it back');assert.ok(!raw(s).includes('abacates'));
+ // A damaged list is set aside and written again from the database.
+ fs.writeFileSync(sidecar(s),'{');s.close();s.open();assert.ok(JSON.parse(fs.readFileSync(sidecar(s))).rows.some(r=>r.id===id));assert.ok(fs.readdirSync(path.dirname(s.file)).some(f=>f.startsWith('erased.json.damaged-')));
+});
+test('review 5: erasing a memory also erases the proposal it came from, in every old copy',async t=>{
+ const s=setup(t,{secure:safe}),x=app(s),main=s.add(A),p=s.say(B);s.move(DAY);s.store.dispatch('list');
+ const [copy]=s.store.dispatch('backup-status').files,out=path.join(s.dir,'out.sqlite'),old=inside(s,copy),bytes=fs.readFileSync(path.join(s.copies,copy));
+ assert.ok((await x.do('settle',{id:p,revision:(await x.see()).decide.rows[0].revision,choice:'replace'})).ok);
+ assert.ok((await x.do('erase',{id:main,revision:s.row(main).revision})).ok);
+ assert.ok(s.store.recoverCopy(copy,out).ok);assert.ok(!/de noite|de manh/.test(fs.readFileSync(out,'latin1')));assert.ok(fs.readFileSync(path.join(s.copies,copy)).equals(bytes));
+ s.close();fs.writeFileSync(s.file,old);s.open();assert.equal(s.L.list().length,0);assert.ok(!/de noite|de manh/.test(raw(s)));
+});
+test('review 6: the question of the Mac shows every word, on as many pages as it takes',()=>{
+ const long=(n,end)=>('Gosto de caminhar na serra inventada '+n+' ').padEnd(590,'x')+end,items=Array.from({length:12},(_,i)=>({text:long(i,'fim'+i),private:[]}));
+ const pages=describeMemory({kind:'approve-many',items,replaces:[],keeps:[]},true),all=pages.map(p=>p.detail).join('\n');
+ assert.ok(pages.length>1&&pages.every(p=>p.detail.length<=1500&&p.cancelId===0&&p.defaultId===0));assert.ok(items.every(i=>all.includes('“'+i.text+'”')));assert.match(pages[0].message,/1\/\d/);
+ const one=end=>describeMemory({kind:'replace',items:[{text:long(1,end),private:[]}],replaces:[{text:long(2,end)}],keeps:[{text:long(3,end)}]},false).map(p=>p.detail).join();
+ assert.notEqual(one('sim'),one('nao'));assert.equal(one('sim').split('sim”').length,4);
+ assert.deepEqual(pages.map(p=>p.buttons[1]).slice(-2),['Continuar','Aprovar todas']);
+});
+test('review 7: the main process knows the vaults, and one it cannot read stops approvals',async t=>{
+ const base=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'memory-reach-')));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+ const vault=path.join(base,'vault'),file=path.join(base,'access.json'),currentFile=path.join(base,'current.json');fs.mkdirSync(vault);
+ const {createVaultAccess}=require('../cortex/identity'),{createReach}=require('../executive/scope');
+ const make=(over={})=>{const a=createVaultAccess({file,currentFile,verified:async p=>p===vault,ask:async()=>false});
+  return createReach({resolve:a.resolve,scope:a.scope,technical:()=>true,list:async({space,vault:v})=>({ok:true,connected:{personal:!!v,technical:!over.down},rows:space==='personal'?[{id:'d1',space,decision:A,state:'current'}]:[]}),...over});};
+ await make()({vaultPath:vault});const quiet=await make()({});assert.deepEqual([quiet.personal,quiet.technical,quiet.rows.map(d=>d.id)],['ok','ok',['d1']],'the window left the path out');
+ await assert.rejects(make()({vaultPath:'/does/not/exist'}),/vault/);assert.equal((await make({down:true})({})).technical,'unavailable');
+ fs.renameSync(vault,vault+'-away');assert.equal((await make()({})).personal,'unavailable','the disk is not there');fs.renameSync(vault+'-away',vault);
+ fs.writeFileSync(file,'{');fs.writeFileSync(currentFile,'{');assert.equal((await make()({})).personal,'unavailable');
+ fs.rmSync(file);fs.rmSync(currentFile);assert.equal((await make()({})).personal,'none');assert.equal((await make({personal:()=>true})({})).personal,'unavailable','his repository is set up and no folder is known');
+ // And what that means for the channels.
+ const s=setup(t),x=app(s),id=s.add('Gosto de violeta'),gone=s.add('Gosto de cacto'),p=s.say('Gosto de girassol');s.L.remove({id:gone,revision:s.row(gone).revision});
+ for(const vaults of [{personal:'ok',technical:'unavailable'},{personal:'unavailable',technical:'none'}]){
+  x.vaults=vaults;const r=await x.see();assert.deepEqual([r.checked.decisions,r.checked.personal,r.checked.technical,r.memory.bulk],[false,vaults.personal,vaults.technical,[]]);const row=r.memory.rows[0];
+  for(const [a,q] of [['settle',{id:p,revision:row.revision,choice:'approve'}],['settle-bulk',{items:[row]}],['add',{text:'Gosto de lavanda',type:'personal'}],['edit',{id,revision:s.row(id).revision,text:'Gosto de lavanda'}],['unbin',{id:gone,revision:s.L.bin()[0].revision}]])assert.deepEqual(await x.do(a,q),{ok:false,error:'unavailable',why:'decisions-unread'},a);
+ }
+ assert.ok((await x.do('settle',{id:p,revision:(await x.see()).memory.rows[0].revision,choice:'reject'})).ok);assert.ok((await x.do('remove',{id,revision:s.row(id).revision})).ok);
+});
+test('review 8: a memory with no versions that v0.50.1 deletes stays deleted',t=>{
+ const s=setup(t,{secure:safe}),id=s.add('Segredinho inventado dos abacates');s.move(DAY);s.store.dispatch('list');
+ const [copy]=s.store.dispatch('backup-status').files,out=path.join(s.dir,'out.sqlite'),old=inside(s,copy);s.close();
+ const db=new sqlite.DatabaseSync(s.file);assert.equal(db.prepare('SELECT count(*) AS n FROM memory_versions').get().n,0);db.exec('PRAGMA secure_delete=ON');db.prepare('DELETE FROM memories WHERE id=?').run(id);db.close();
+ s.open();assert.ok(s.L.erasedIds().includes(id));assert.ok(s.store.recoverCopy(copy,out).ok);assert.ok(!fs.readFileSync(out,'latin1').includes('abacates'));
+ s.close();fs.writeFileSync(s.file,old);s.open();assert.equal(s.row(id),undefined);
 });

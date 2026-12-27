@@ -321,7 +321,7 @@ const { createDecisions, looksLike } = require('./cortex/decisions');
 let vaultGate;
 function vaultAccess() {
   return vaultGate ||= createVaultAccess({
-    file: path.join(app.getPath('userData'), 'vault-access.json'),
+    file: path.join(app.getPath('userData'), 'vault-access.json'), currentFile: path.join(app.getPath('userData'), 'vault-current.json'),
     verified: async p => (await inspectVault(p, undefined, localProfile.memoryRemote)).verifiedRemote,
     ask: async p => (await dialog.showMessageBox(mainWin, { type: 'question', buttons: ['Allow / Permitir', 'No / Não'], defaultId: 1, cancelId: 1,
       message: 'Use this folder as your memory vault?\nUsar esta pasta como o seu cofre de memória?',
@@ -368,10 +368,10 @@ function memoryStore() {
 }
 ipcMain.handle('mnemosyne:action', (e, action, payload) => {
   if (!isOurSender(e)) return {ok:false,error:'refused'};
+  // An approved memory has one door only, with a person, the Mac's question and the decisions.
+  if (action === 'add') return executive.memory('add', { text: payload?.text, type: payload?.kind, lang: payload?.lang, vaultPath: payload?.vaultPath });
   // Removing stays possible; writing anything new about him does not.
-  if (!memoryWriting && ['add','suggest','reflection-save','strategy-save'].includes(action)) return {ok:false,error:'off'};
-  // An approved memory needs a person at the Mac. The rest of its life is in executive/.
-  if (action === 'add' && !presence.take(false)) return {ok:false,error:'person'};
+  if (!memoryWriting && ['suggest','reflection-save','strategy-save'].includes(action)) return {ok:false,error:'off'};
   try {
     const r = memoryStore().dispatch(action,payload);
     if (typeof action === 'string' && action.startsWith('reminder-') && action !== 'reminder-list') reminderClock.arm();
@@ -780,16 +780,14 @@ ipcMain.handle('decisions:do', async (e, action, payload) => {
 // The Executive Intelligence screen: weekly review, versions and bin (executive/index.js).
 const executive = require('./executive').createExecutive({
   store: memoryStore, presence, writing: () => memoryWriting, recording: () => quiet.active('recording'), rearm: () => reminderClock.arm(),
-  decisions: async p => {
-    const vault = p?.vaultPath ? await vaultRoot(p.vaultPath) : null;
-    if (p?.vaultPath && !vault) throw Error('vault');
-    const r = await decisions.list({ vault });
-    if (!r.ok || vault && !r.connected.personal) throw Error('unavailable');
-    return r.rows;
-  },
+  // Which vaults count is known here, not in the window (executive/scope.js).
+  decisions: require('./executive/scope').createReach({ resolve: vaultRoot, scope: () => vaultAccess().scope(), list: o => decisions.list(o), technical: () => !!localProfile.cortexPath, personal: () => !!localProfile.memoryRemote }),
   confirm: async plan => {
-    const o = mainWin && !mainWin.isDestroyed() && describeMemory(plan, plan.lang === 'pt');
-    return !!o && (await dialog.showMessageBox(mainWin, o)).response === 1;
+    const pages = describeMemory(plan, plan.lang === 'pt');
+    if (!pages) return false;
+    // Every page needs its own yes. A recording that starts meanwhile closes the question.
+    for (const page of pages) if (!mainWin || mainWin.isDestroyed() || quiet.active('recording') || (await dialog.showMessageBox(mainWin, page)).response !== 1) return false;
+    return true;
   }
 });
 ipcMain.handle('executive:review', (e, payload) => isOurSender(e) ? executive.review(payload) : { ok: false, error: 'refused' });

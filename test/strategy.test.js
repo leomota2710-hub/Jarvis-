@@ -14,7 +14,7 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'strategy-'));let db;
 try{
  db=M.createStore(dir);const c=(...args)=>db.dispatch(...args);
  const payload={title:'Example Mountain',due:'',blocker:'',status:'active',priority:3,milestones:[{text:'Book guide',due:today,done:false}]};
- assert.equal(c('add',{kind:'personal',text:'Example memory'}).ok,true);
+ assert.equal(db.ledger.add({type:'personal',text:'Example memory'}).ok,true);
  const created=c('strategy-save',payload);assert.equal(created.ok,true);
  const g=created.goal;assert.equal(c('strategy-save',{...g,status:'completed'}).ok,false);
  assert.equal(c('strategy-save',{...g,blocker:'password: fake'}).ok,false);

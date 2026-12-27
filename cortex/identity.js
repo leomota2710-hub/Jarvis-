@@ -40,10 +40,10 @@ function createPresence({now=()=>Date.now(),typed=15000,spoken=2*3600000}={}){
 }
 // Which folder is his vault. It holds after he picked it in the Mac's own window, when it
 // is the clone of his private repository, or after he answered once. Nothing else is read.
-function createVaultAccess({file,verified,ask,fs=require('node:fs/promises'),path=require('node:path')}){
- let known=null;const refused=new Set(),open=new Map();
+function createVaultAccess({file,currentFile=null,verified,ask,fs=require('node:fs/promises'),path=require('node:path')}){
+ let known=null,damaged=false,current;const refused=new Set(),open=new Map();
  const real=async p=>{try{const r=await fs.realpath(p);return (await fs.stat(r)).isDirectory()?r:null;}catch{return null;}};
- const list=async()=>{if(!known){try{const v=JSON.parse(await fs.readFile(file,'utf8'));known=Array.isArray(v)?v.filter(x=>typeof x==='string').slice(-20):[];}catch{known=[];}}return known;};
+ const list=async()=>{if(!known){try{const v=JSON.parse(await fs.readFile(file,'utf8'));known=Array.isArray(v)?v.filter(x=>typeof x==='string').slice(-20):[];damaged=!Array.isArray(v);}catch(e){known=[];damaged=e.code!=='ENOENT';}}return known;};
  async function grant(p){const r=await real(p);if(!r)return false;const l=await list();refused.delete(r);if(!l.includes(r)){known=[...l,r].slice(-20);try{await fs.writeFile(file,JSON.stringify(known),{mode:0o600});}catch{}}return true;}
  async function check(p){
   if((await list()).includes(p))return true;
@@ -57,8 +57,21 @@ function createVaultAccess({file,verified,ask,fs=require('node:fs/promises'),pat
   if(typeof p!=='string'||!p||p.length>1000||p.includes('\0')||!path.isAbsolute(p))return null;
   const r=await real(p);if(!r)return null;
   if(!open.has(r))open.set(r,check(r).finally(()=>open.delete(r)));
-  return await open.get(r)&&await real(p)===r?r:null;
+  if(!(await open.get(r)&&await real(p)===r))return null;
+  if(currentFile&&await using()!==r){current=r;try{await fs.writeFile(currentFile,JSON.stringify({path:r}),{mode:0o600});}catch{}}
+  return r;
  }
- return {resolve,grant};
+ async function using(){
+  if(current===undefined){try{const v=JSON.parse(await fs.readFile(currentFile,'utf8'));current=typeof v?.path==='string'?v.path:null;}catch{current=null;}}
+  return current;
+ }
+ // Every folder he allowed as a vault, whatever the window says or leaves out. `missing`: one
+ // is set up and cannot be looked at, so nobody can say what his decisions are.
+ async function scope(){
+  const l=await list(),now=currentFile?await using():null,all=[...new Set([...l,...(now?[now]:[])])],paths=[];
+  for(const p of all)if(await real(p)===p)paths.push(p);
+  return {paths,missing:damaged||(now?!paths.includes(now):paths.length<all.length)};
+ }
+ return {resolve,grant,scope};
 }
 module.exports={createIdentity,createPresence,createVaultAccess,AGENT_AREAS,TEAM_AREAS};

@@ -81,12 +81,12 @@ function fakeStorage(key=crypto.randomBytes(32)){
 }
 test('secure backup is encrypted, recoverable to a fresh copy, and does not change live memory',()=>fixture(dir=>{
  const safe=fakeStorage();let now=new Date(2026,11,25,10),s=M.createStore(dir,()=>now,safe),c=(...a)=>s.dispatch(...a);
- c('add',{kind:'personal',text:'Fictional marker alpha'});s.close();now=new Date(2026,11,26,10);s=M.createStore(dir,()=>now,safe);
+ s.ledger.insert({kind:'personal',text:'Fictional marker alpha'},'approved','manual');s.close();now=new Date(2026,11,26,10);s=M.createStore(dir,()=>now,safe);
  try{
   const b=c('backup-status');assert.equal(b.encrypted,true);assert.equal(b.count,1);
   const folder=path.join(dir,'mnemosyne','backups'),file=b.files[0],bytes=fs.readFileSync(path.join(folder,file));
   assert.equal(bytes.includes(Buffer.from('SQLite format 3')),false);assert.equal(bytes.includes(Buffer.from('Fictional marker alpha')),false);
-  c('add',{kind:'personal',text:'Fictional marker beta'});
+  s.ledger.insert({kind:'personal',text:'Fictional marker beta'},'approved','manual');
   const dst=path.join(dir,'recovered.sqlite');assert.equal(s.recoverCopy(file,dst).ok,true);
   const db=new (require('node:sqlite').DatabaseSync)(dst,{readOnly:true});try{assert.equal(db.prepare('SELECT count(*) n FROM memories').get().n,1);}finally{db.close();}
   assert.equal(c('list').rows.length,2);
@@ -97,7 +97,7 @@ test('secure backup is encrypted, recoverable to a fresh copy, and does not chan
  }finally{s.close();}
 }));
 test('unavailable key storage never falls back to plaintext and old copies remain intact',()=>fixture(dir=>{
- let now=new Date(2026,11,24,10),s=M.createStore(dir,()=>now);s.dispatch('add',{kind:'personal',text:'Fictional memory'});s.close();now=new Date(2026,11,25,10);s=M.createStore(dir,()=>now);s.close();
+ let now=new Date(2026,11,24,10),s=M.createStore(dir,()=>now);s.ledger.insert({kind:'personal',text:'Fictional memory'},'approved','manual');s.close();now=new Date(2026,11,25,10);s=M.createStore(dir,()=>now);s.close();
  const folder=path.join(dir,'mnemosyne','backups'),old=fs.readdirSync(folder);
  now=new Date(2026,11,26,10);s=M.createStore(dir,()=>now,{isEncryptionAvailable:()=>false});
  try{assert.equal(s.dispatch('backup-status').failed,true);assert.deepEqual(fs.readdirSync(folder),old);assert.equal(s.dispatch('list').rows.length,1);}finally{s.close();}
@@ -158,7 +158,7 @@ test('review: a job he stops in flight is cancelled, not a timeout, and stays re
  assert.equal(result.error,'cancelled');assert.equal(result.cost,undefined);
 });
 test('review: plaintext left by a crash is removed, and nothing else is',()=>fixture(dir=>{
- let now=new Date(2026,11,25,10),s=M.createStore(dir,()=>now);s.dispatch('add',{kind:'personal',text:'Fictional memory'});s.close();
+ let now=new Date(2026,11,25,10),s=M.createStore(dir,()=>now);s.ledger.insert({kind:'personal',text:'Fictional memory'},'approved','manual');s.close();
  const folder=path.join(dir,'mnemosyne','backups');fs.mkdirSync(folder,{recursive:true});
  const old=path.join(folder,'.snapshot-abc123'),live=path.join(folder,'.snapshot-def456'),legacy=path.join(folder,'memory-2026-12-01.sqlite');
  for(const d of [old,live]){fs.mkdirSync(d);fs.writeFileSync(path.join(d,'snapshot.sqlite'),'plain');}

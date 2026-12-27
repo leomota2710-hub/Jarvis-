@@ -7,6 +7,15 @@
 - **Revisão semanal:** até 12 propostas por vez. As comuns podem ser aprovadas juntas, tudo ou nada; contradição, saúde e dinheiro, uma a uma. Aviso no domingo às 18:00 de Dublin, só se houver algo.
 - **Segurança:** uma aprovação só vale para o texto mostrado, e a janela sozinha não aprova, corrige nem apaga. Guardar uma memória nova também exige um toque real.
 - **Cópias:** recuperar uma cópia antiga não traz de volta o que foi apagado para sempre.
+- **Depois da revisão do ChatGPT, oito correções com teste de regressão:**
+  - uma aprovação usada nunca volta a valer;
+  - o Mac pergunta sempre que saúde, dinheiro ou uma contradição passa a valer, também ao escrever, corrigir, restaurar e devolver da lixeira;
+  - o que esperava na fila não é gravado depois que a câmera começa;
+  - se a lista do que foi apagado não puder ser gravada, nada é apagado e o JARVIS avisa;
+  - apagar uma memória apaga também a proposta que deu origem a ela, nas cópias recuperadas;
+  - a pergunta do Mac mostra todos os textos inteiros;
+  - o processo principal sabe quais cofres conferir, e um cofre ilegível impede aprovações;
+  - o que a v0.50.1 apagar depois de uma volta continua apagado, mesmo sem versões.
 - Contrato para a tela definitiva em `EXECUTIVE-REVIEW.md`. Nenhuma IA e nenhum custo novo.
 
 ## v0.50.1 — 27/12/2026 (Claude, PR 37)
