@@ -91,7 +91,8 @@ function createWindow() {
   });
   mainWin = win;
   // Real keys and clicks, seen by this process: whatever changes a decision needs one.
-  win.webContents.on('input-event', (_e, input) => { if (['mouseDown', 'rawKeyDown', 'keyDown', 'char', 'touchStart'].includes(input.type)) presence.touch(); });
+  win.webContents.on('input-event', (_e, input) => { if (['mouseDown', 'rawKeyDown', 'keyDown', 'char', 'touchStart'].includes(input.type)) { presence.touch(); noteTyped.touch(); }
+    if (['mouseDown', 'touchStart'].includes(input.type) || ['rawKeyDown', 'keyDown'].includes(input.type) && ['Enter', ' '].includes(input.key)) noteClicked.touch(); });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html')); miniMode = false; fullBounds = null;
   fullWasMaximized = false; fullWasFullScreen = false;
   require('./slow-start').watch(win, options => dialog.showMessageBox(options));
@@ -304,17 +305,8 @@ ipcMain.handle('vault:pick', async (e) => {
   await vaultAccess().grant(r.filePaths[0]); return r.filePaths[0];
 });
 
-// Read every markdown note for context search (see vault-read.js)
+// Every markdown note, read here and never handed over whole (see notes/index.js below).
 const { readVault } = require('./vault-read');
-// The records of his decisions go to the window only through decisions:do.
-ipcMain.handle('vault:read', async (e, vaultPath) => {
-  if (!isOurSender(e)) return { ok: false, error: 'Refused', notes: [] };
-  if (!vaultPath) return readVault('');
-  const root = await vaultRoot(vaultPath);
-  if (!root) return { ok: false, error: 'Vault folder not found, or not allowed', notes: [] };
-  const r = await readVault(root);
-  return r.ok ? { ...r, notes: r.notes.filter(n => !looksLike(n)) } : r;
-});
 // Which folder may be read or written as his vault (cortex/identity.js).
 const { createIdentity, createPresence, createVaultAccess } = require('./cortex/identity');
 const { createDecisions, looksLike } = require('./cortex/decisions');
@@ -746,6 +738,10 @@ const decisions = createDecisions({
 });
 const { describe, describeMemory } = require('./cortex/confirm');
 const presence = createPresence();
+// The same for his notes: a click on something opens one note, a key or a click makes one search.
+// By voice it is still one search for each, up to two minutes later: time to press Talk, speak and
+// be transcribed. These two never hear of the microphone.
+const noteClicked = createPresence({ typed: 5000 }), noteTyped = createPresence({ talk: 120000 });
 // Reading needs our window. Whatever changes a decision also needs a person at the Mac.
 ipcMain.handle('decisions:do', async (e, action, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'refused' };
@@ -807,6 +803,13 @@ const gate = require('./cortex/gate').createGate({
   },
   recording: () => quiet.active('recording')
 });
+// The records of his decisions go to the window only through decisions:do.
+const notes = require('./notes').createNotes({
+  resolve: vaultRoot, read: readVault, hidden: looksLike, recording: () => quiet.active('recording'),
+  clicked: () => noteClicked.take(false), typed: voice => noteTyped.take(voice), others: () => gate.log()
+});
+for (const what of ['map', 'open', 'search', 'view', 'log'])
+  ipcMain.handle('notes:' + what, (e, payload) => isOurSender(e) ? notes[what](payload) : { ok: false, error: 'refused' });
 ipcMain.handle('cortex:context', async (e, request) => {
   if (!isOurSender(e)) return { ok: false, error: 'refused', notes: [] };
   try { return await gate.context({ ...request, vaultPath: request?.vaultPath ? await vaultRoot(request.vaultPath) || '' : '' }); } catch { return { ok: false, error: 'unavailable', notes: [] }; }

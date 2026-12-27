@@ -29,7 +29,14 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   recoverMemoryCopy:(name,lang)=>ipcRenderer.invoke('mnemosyne:recover-copy',name,lang),
   exportMemory: (lang) => ipcRenderer.invoke('mnemosyne:export', lang === 'pt' ? 'pt' : 'en'),
   pickVault: () => ipcRenderer.invoke('vault:pick'),
-  readVault: (vaultPath) => ipcRenderer.invoke('vault:read', vaultPath),
+  // His notes, by purpose (notes/index.js). None of these returns the vault.
+  notes: {
+    map: (payload) => ipcRenderer.invoke('notes:map', payload),
+    open: (payload) => ipcRenderer.invoke('notes:open', payload),
+    search: (payload) => ipcRenderer.invoke('notes:search', payload),
+    view: (payload) => ipcRenderer.invoke('notes:view', payload),
+    log: () => ipcRenderer.invoke('notes:log')
+  },
   appendJournal: (payload) => ipcRenderer.invoke('vault:appendJournal', payload),
   appendInbox: (payload) => ipcRenderer.invoke('vault:appendInbox', payload),
   appendConversation: (payload) => ipcRenderer.invoke('vault:appendConversation', payload),

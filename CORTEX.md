@@ -42,8 +42,8 @@ Regras:
 5. Nenhum arquivo do `renderer` escolhe notas por conta própria: `test/cortex.test.js` falha se isso voltar.
 
 **Até onde a porta protege hoje:** desde a v0.50.0, o processo principal confere o agente, a missão, a pasta do cofre e a presença de uma pessoa
-(`cortex/identity.js`), e pergunta pelo Mac antes de uma mudança sensível (`cortex/confirm.js`). A janela ainda carrega as notas por `vault:read` e ainda chama as IAs, então isso não basta contra um código malicioso dentro
-dela. Tirar as notas da janela é a v0.51.2.
+(`cortex/identity.js`), e pergunta pelo Mac antes de uma mudança sensível (`cortex/confirm.js`). A janela não carrega mais as notas (`PERSONAL-NOTES.md`), mas ainda chama as IAs, então isso não basta contra um código malicioso dentro
+dela.
 
 `jarvisAPI.cortex.status()` serve aos painéis: diz se o cofre técnico está ligado, quantos registros valem, quantos são propostas,
 os conflitos, quantos arquivos estão sem etiqueta e as últimas 50 leituras (quem, quando, quais notas, quantos caracteres). O
@@ -102,6 +102,6 @@ Se estiver público, ou se não der para saber, os registros ficam só no Mac. S
 
 ## O que ainda não existe
 
-- A janela ainda carrega todas as notas para os painéis e chama as IAs. A porta decide o que vai para as IAs; tirar as notas da janela fica para a v0.51.2.
+- A janela não carrega mais as notas desde a v0.51.2 (`PERSONAL-NOTES.md`), mas ainda chama as IAs, e por isso recebe os trechos que a porta escolhe. Isso muda na v0.51.3.
 - Lista semanal e histórico de versões das memórias: v0.51.1. Agente Memória: v0.51.6.
 - A troca entre Claude e JARVIS foi testada com dados inventados e com o repositório privado real, em Linux. No Mac do fundador, o recado escrito no chat chegou ao repositório privado.

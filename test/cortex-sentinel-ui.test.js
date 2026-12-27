@@ -2,13 +2,13 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const Atlas=require('../renderer/memory-atlas'),View=require('../renderer/sentinel-view'),Brief=require('../renderer/daybrief');
 test('real atlas pages, groups, exact refs and empty results',()=>{
- const groups={Context:Array.from({length:65},(_,i)=>({path:'context/n'+i+'.md',text:i===0?'[[n63]] [[health/h]]':''})),Health:[{path:'health/h.md',text:''}]};
+ const groups={Context:Array.from({length:65},(_,i)=>({id:'c'+i,path:'context/n'+i+'.md',links:i===0?['c63','h']:[]})),Health:[{id:'h',path:'health/h.md',links:[]}]};
  const model=Atlas.build(groups);
  const first=Atlas.pageModel(model,'','',0),second=Atlas.pageModel(model,'','',1);
  assert.equal(first.points.length,60);assert.equal(second.points.length,6);
  assert.ok(first.edges.every(e=>e.a<60&&e.b<60));assert.equal(model.edges.filter(e=>e.kind==='reference').length,2);
  assert.equal(Atlas.pageModel(model,'Health','',0).total,1);
- assert.equal(Atlas.pageModel(model,'','[[n63]]',0).total,1);
+ assert.equal(Atlas.pageModel(model,'','inside the text',0,new Set(['c0'])).total,1);
  assert.equal(Atlas.pageModel(model,'','no such note',8).points.length,0);
  assert.ok(first.points.every(n=>n.x>=0&&n.x<=1&&n.y>=0&&n.y<=1));
 });

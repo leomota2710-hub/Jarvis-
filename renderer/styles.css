@@ -774,8 +774,6 @@ body:not(.mini):not(.showcase) #panelView{background:var(--surface);padding:22px
 .memoryList{max-height:250px;overflow:auto;margin-top:12px;padding:5px 12px}
 .noteRow{display:block;width:100%;text-align:left;padding:10px 6px;border-bottom:1px solid var(--line);font-size:13px;color:var(--text);overflow-wrap:anywhere}
 .noteRow:hover{background:var(--raised)}
-.memoryPreview:empty{display:none}
-.memoryPreview pre{max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 var(--font);color:var(--soft)}
 .calendarToolbar{display:flex;align-items:center;gap:8px;margin-bottom:16px}
 .calendarToolbar h2{flex:1;text-align:center;font-size:18px;font-weight:500;text-transform:capitalize;margin:0}
 .calendarGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}

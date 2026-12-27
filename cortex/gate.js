@@ -91,6 +91,6 @@ function createGate({readPersonal,readTechnical=async()=>null,local=()=>[],recor
   const cur=await technicalNotes();
   return {ok:true,technical:cur?{connected:true,current:cur.rows.length,proposed:cur.proposed.length,conflicts:cur.conflicts,held:cur.held.length,unlabelled:cur.unlabelled.length}:{connected:false},decisions:decisions?(await decisions.list({vault}).catch(()=>null))?.counts||null:null,log:log.slice(-50).reverse()};
  }
- return {context,status};
+ return {context,status,log:()=>log.slice()};
 }
 module.exports={createGate,about,READERS:Object.keys(READERS)};

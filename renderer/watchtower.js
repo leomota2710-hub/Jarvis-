@@ -389,10 +389,11 @@
     const pt = lang === 'pt';
     const showcase = o.showcase === true;
     const who = address(lang, o.formal);
-    const note = Rituals.parseBriefingNote(o.briefingText || '');
-    const hasBriefing = !!(o.briefingText && String(o.briefingText).trim());
-    const hasAgents = !!(o.agentsText && String(o.agentsText).trim());
-    const reports = Rituals.parseAgentReports(o.agentsText || '');
+    // vault: both notes read already by notes/index.js, in place of their text.
+    const note = o.vault ? o.vault.note : Rituals.parseBriefingNote(o.briefingText || '');
+    const hasBriefing = o.vault ? o.vault.hasBriefing : !!(o.briefingText && String(o.briefingText).trim());
+    const hasAgents = o.vault ? o.vault.hasAgents : !!(o.agentsText && String(o.agentsText).trim());
+    const reports = o.vault ? o.vault.reports : Rituals.parseAgentReports(o.agentsText || '');
     const roster = Rituals.agentRoster(reports);
     const agentsWaiting = hasAgents
       ? roster.filter(a => reports[a.id] && reports[a.id].status === 'needs-ok')

@@ -194,7 +194,7 @@
   function composeOffice(opts) {
     const o = opts || {};
     const pt = o.lang === 'pt';
-    const reports = parseReports(o.reportsText || '');
+    const reports = o.reports || parseReports(o.reportsText || ''); // read already by notes/index.js
     const agents = AGENTS.map(a => {
       const r = reports[a.id];
       return {

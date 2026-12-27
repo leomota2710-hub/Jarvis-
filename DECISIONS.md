@@ -114,7 +114,7 @@ entram no cálculo do limite da missão, e uma busca na web que repita um trecho
 - Uma pasta só é lida ou escrita como cofre se foi escolhida na janela do Mac, se é o clone verificado do repositório privado ou se o fundador permitiu uma vez. Cada operação usa o caminho real, conferido na hora. Nenhum cofre fica guardado entre operações.
 - `memory:writing`: a janela informa a configuração ao abrir e a cada mudança. Até lá, nada é escrito.
 
-**Limites honestos:** a janela ainda guarda as outras notas pessoais e ainda faz as chamadas às IAs, até a v0.51.2 e a v0.51.3. Um código malicioso dentro dela poderia, logo depois de um
+**Limites honestos:** a janela não guarda mais as outras notas pessoais desde a v0.51.2, mas ainda faz as chamadas às IAs, até a v0.51.3. Um código malicioso dentro dela poderia, logo depois de um
 toque real ou com o microfone já aberto, gravar uma decisão não sensível, se passar pelo chat ou religar a gravação de memória. As sensíveis dependem da pergunta do Mac. Sensibilidade, contradição e
 área são achadas por listas de palavras, em português e inglês: podem escapar algumas e haver alarme falso. A lista de sensíveis é larga de propósito.
 

@@ -41,11 +41,11 @@ async function readNote(root,rel,limit){
 async function readFile(file,rel,limit){
  const handle=await fs.open(file,'r');
  try{
-  const {size}=await handle.stat(),tail=TAIL.test(rel);
+  const {size,mtime}=await handle.stat(),tail=TAIL.test(rel);
   const bytes=Buffer.alloc(Math.min(size,limit*4));
   const {bytesRead}=await handle.read(bytes,0,bytes.length,tail?Math.max(0,size-bytes.length):0);
   const text=bytes.subarray(0,bytesRead).toString('utf8');
-  return {path:rel,text:tail?text.slice(-limit):text.slice(0,limit),clipped:size>bytes.length||text.length>limit};
+  return {path:rel,text:tail?text.slice(-limit):text.slice(0,limit),clipped:size>bytes.length||text.length>limit,updated:mtime.toISOString()};
  }finally{await handle.close();}
 }
 async function readVault(root,overrides){
@@ -60,7 +60,7 @@ async function readVault(root,overrides){
    for(const r of await Promise.all(batch.map(rel=>readNote(root,rel,limits.noteChars).catch(()=>null)))){
     if(!r){failed++;continue;}
     if(r.clipped)clipped++;
-    chars+=r.text.length;notes.push({path:r.path,text:r.text});
+    chars+=r.text.length;notes.push(r); // the same object while the note does not change
    }
   }
   return {ok:true,notes,total:found.length,skipped:found.length-Math.min(i,picked.length),failed,clipped};

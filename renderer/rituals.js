@@ -198,14 +198,14 @@
     });
   }
   function composeBriefing(opts) {
-    // opts: {now, lang, formal, changelog, briefingText, hasVault}
+    // opts: {now, lang, formal, changelog, briefingText or note (already parsed), hasVault}
     const now = opts.now || new Date();
     const lang = opts.lang === 'pt' ? 'pt' : 'en';
     const who = address(lang, opts.formal);
     const dateStr = new Intl.DateTimeFormat(lang === 'pt' ? 'pt-PT' : 'en-GB',
       { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(now);
     const imp = improvementsSummary(opts.changelog, now);
-    const note = parseBriefingNote(opts.briefingText || '');
+    const note = opts.note || parseBriefingNote(opts.briefingText || '');
     const sections = [];
     const lines = [greetingFor(now, lang) + ', ' + who + '.',
       (lang === 'pt' ? 'Hoje é ' : 'Today is ') + dateStr + '.'];

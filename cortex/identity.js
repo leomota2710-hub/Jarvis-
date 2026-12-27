@@ -33,10 +33,11 @@ function createIdentity({core=()=>({missions:[],agents:[]}),paused=()=>false}={}
 // One real key or click, seen by this process, is good for one change and for a few
 // seconds. The voice has no key: the microphone he opened stands for him, but only for
 // changes that are not private. The private ones ask for themselves (cortex/confirm.js).
-function createPresence({now=()=>Date.now(),typed=15000,spoken=2*3600000}={}){
+// `talk`: how old the key or click may be when what followed was said aloud (0: no longer than `typed`).
+function createPresence({now=()=>Date.now(),typed=15000,spoken=2*3600000,talk=0}={}){
  let hand=-Infinity,mic=-Infinity;
  return {touch:()=>{hand=now();},microphone:()=>{mic=now();},
-  take(voice){if(now()-hand<=typed){hand=-Infinity;return true;}return voice===true&&now()-mic<=spoken;}};
+  take(voice){if(now()-hand<=(voice===true?Math.max(typed,talk):typed)){hand=-Infinity;return true;}return voice===true&&now()-mic<=spoken;}};
 }
 // Which folder is his vault. It holds after he picked it in the Mac's own window, when it
 // is the clone of his private repository, or after he answered once. Nothing else is read.

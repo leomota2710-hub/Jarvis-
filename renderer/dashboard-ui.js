@@ -43,8 +43,8 @@
     const groups=D.groupNotes(opts.notes), hero=e('section','dashCard memoryHero');
     const title=e('div','memoryTitle');title.append(e('h2','',l('Cortex · Neural Atlas','Cortex · Neural Atlas')),e('p','',opts.connected?l('Cofre pessoal verificado · ','Personal vault verified · ')+opts.notes.length+l(' notas carregadas',' loaded notes'):l('Cofre pessoal não verificado','Personal vault not verified')));
     const atlas=e('div','memoryAtlas');hero.append(title);body.append(hero);
-    let selectAtlas=()=>{};
-    if(opts.connected){hero.append(atlas);global.JarvisMemoryAtlas.mount(atlas,groups,{lang:opts.lang,safe:textSafe,select:n=>selectAtlas(n)});}
+    let reader=null; // the one place where a note is read: under the map
+    if(opts.connected){hero.append(atlas);reader=global.JarvisMemoryAtlas.mount(atlas,groups,{lang:opts.lang,safe:textSafe,search:opts.search,open:opts.open});}
     const tech=e('section','csTechnical'),t=opts.cortexStatus?.technical;
     tech.append(e('h3','',l('Cofre técnico','Technical vault')));
     if(opts.cortexStatus?.ok&&t?.connected){
@@ -64,17 +64,17 @@
       body.append(diagnostic);
     }
     if(!opts.connected || opts.showcase) return;
-    const groupsEl=e('div','memoryGroups'), list=e('div','dashCard memoryList'), preview=e('div','dashCard memoryPreview');let selected='All';
+    const groupsEl=e('div','memoryGroups'), list=e('div','dashCard memoryList');let selected='All';
     const search=e('input','dashInput');search.type='search';search.placeholder=l('Buscar no título ou conteúdo das notas…','Search note titles or content…');search.setAttribute('aria-label',search.placeholder);
-    function showNote(n){if(n)preview.replaceChildren(e('h3','',textSafe(n.path)),e('pre','',textSafe(n.text||'').slice(0,12000)));}
-    selectAtlas=n=>{showNote(n);};
-    const paint=()=>{groupsEl.replaceChildren();Object.entries({All:opts.notes,...groups}).forEach(([name,ns])=>groupsEl.append(button(name+' · '+ns.length,()=>{selected=name;preview.replaceChildren();paint();},'dashButton '+(name===selected?'selected':''))));
-      list.replaceChildren();const source=selected==='All'?opts.notes:groups[selected];const q=search.value.trim();const I=global.JarvisIntelligence;
-      const matches=q&&I?source.map(n=>({n,score:I.scoreNote(n,I.expandTokens(I.tokenize(q).slice(0,24)))+(I.fold(n.path).includes(I.fold(q))?20:0)+(I.fold(n.text).includes(I.fold(q))?4:0)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).map(x=>x.n):source;
+    const paint=()=>{groupsEl.replaceChildren();Object.entries({All:opts.notes,...groups}).forEach(([name,ns])=>groupsEl.append(button(name+' · '+ns.length,()=>{selected=name;paint();},'dashButton '+(name===selected?'selected':''))));
+      list.replaceChildren();const source=selected==='All'?opts.notes:groups[selected];const matches=found?found.map(id=>source.find(n=>n.id===id)).filter(Boolean):source;
       for(const n of matches.slice(0,150)){
-        const b=button(textSafe(n.path),()=>showNote(n),'noteRow');list.append(b);}
+        const b=button(textSafe(n.path),()=>reader.open(n.id),'noteRow');list.append(b);}
       if(!list.children.length)list.append(e('p','dashEmpty',l('Nenhuma nota encontrada.','No matching notes.')));
-    };search.addEventListener('input',paint);body.append(groupsEl,search,list,preview);paint();
+    };
+    // The main process looks inside the notes and answers with the ones that match, best first.
+    let found=null,typing;search.addEventListener('input',()=>{clearTimeout(typing);const q=search.value.trim();if(!q){found=null;paint();return;}
+      typing=setTimeout(async()=>{const r=await opts.search(q);if(search.value.trim()===q&&search.isConnected){found=r.ok?r.rows.map(n=>n.id):[];paint();if(!r.ok)list.replaceChildren(e('p','dashEmpty',l('Não foi possível buscar. Digite outra vez.','Could not search. Type it again.')));}},200);});body.append(groupsEl,search,list);paint();
     body.append(e('p','dashMeta',l('O atlas apresenta notas reais, 60 por página; referências entre páginas não são desenhadas. Não há conexões semânticas inventadas.','The atlas shows real notes, 60 per page; cross-page references are not drawn. No inferred semantic links.')));
   }
   function calendar(body,opts) {
