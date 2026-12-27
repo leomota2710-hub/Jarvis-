@@ -7,6 +7,7 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const base = path.resolve(process.argv[process.argv.findIndex(a => a.endsWith('memory-review.js')) + 1] || '');
 if (!base || fs.existsSync(base) && fs.readdirSync(base).length) { console.error('usage: memory-review.js <new empty folder>'); process.exit(2); }
 fs.mkdirSync(path.join(base, 'data'), { recursive: true });
+const vaults = ['first', 'second'].map(n => path.join(fs.realpathSync(base), n)); fs.mkdirSync(vaults[0]); fs.mkdirSync(vaults[1]); fs.writeFileSync(path.join(vaults[0], 'note.md'), 'An invented note');
 os.homedir = () => base; app.setPath('userData', path.join(base, 'data'));
 process.env.HTTPS_PROXY = process.env.https_proxy = 'http://127.0.0.1:9';
 const asked = []; let answer = 1; dialog.showMessageBox = async (...a) => { asked.push(a.at(-1)); return { response: answer }; };
@@ -40,7 +41,16 @@ app.whenReady().then(async () => {
   // Something private written by hand: the Mac asks, and after a no the text is still there.
   answer = 0; await page(`(()=>{const t=${box}.querySelector('form.mnemoForm textarea');t.value='Meu salário inventado é 2000 euros';0})()`); await press('Save memory'); assert.match(await status(), /did not confirm/); assert.match(asked.at(-1).detail, /2000 euros[\s\S]*money/);
   assert.match(await page(`${box}.querySelector('form.mnemoForm textarea').value`), /2000 euros/); answer = 1; await press('Save memory'); assert.ok((await texts('list')).some(t => /2000 euros/.test(t))); console.log('ok: private text written by hand asks too, and a no loses nothing');
-  await tab('Protection'); assert.match(await page(`${box}.textContent`), /Suggest memories/); await tab('Review');
+  answer = 0; for (const v of vaults) assert.equal((await page(`jarvisAPI.readVault(${JSON.stringify(v)})`)).ok, true, v); fs.renameSync(vaults[1], vaults[1] + '-away'); answer = 1; await page(`renderMemoryPanel('en')`); await wait(900);
+  await tab('Protection'); assert.match(await page(`${box}.textContent`), /Suggest memories[\s\S]*Authorized Vaults[\s\S]*Connected[\s\S]*Unavailable[\s\S]*Export memory/); assert.match(await page(`${box}.textContent`), /Memory approvals are paused/);
+  if (process.env.SHOT) { await page(`${box}.querySelector('.execVault').scrollIntoView({block:'center'})`); await wait(400); fs.writeFileSync(process.env.SHOT + '-vaults.png', (await win.webContents.capturePage()).toPNG()); }
+  assert.equal((await memory('vault-forget', { id: vaults[1], revision: 'x', confirmed: true })).error, 'not-found');
+  answer = 0; await press('Forget vault', 'second'); assert.match(await status(), /did not confirm/); assert.equal((await memory('vaults')).rows.length, 2); assert.ok(asked.at(-1).detail.includes(vaults[1]));
+  answer = 1; await press('Forget vault', 'second'); assert.deepEqual((await memory('vaults')).rows.map(v => v.name), ['first']); assert.equal((await page(`jarvisAPI.executive.review({})`)).checked.decisions, true); assert.doesNotMatch(await page(`${box}.textContent`), /are paused/);
+  await page(`settings.vaultPath=${JSON.stringify(vaults[0])};loadVault()`); assert.equal(await page(`vaultNotes.length`), 1); await press('Forget vault', 'first'); await wait(300);
+  assert.deepEqual(await page(`[settings.vaultPath,vaultNotes.length]`), ['', 0]); assert.match(await page(`${box}.textContent`), /are paused[\s\S]*No authorized vaults/); assert.equal((await page(`jarvisAPI.readVault(${JSON.stringify(vaults[0])})`)).ok, false);
+  assert.equal((await page(`jarvisAPI.executive.review({})`)).checked.decisions, false); assert.ok(fs.existsSync(path.join(vaults[0], 'note.md'))); console.log('ok: a vault is taken back, its notes leave the window, and its files stay');
+  await tab('Review');
   if (process.env.SHOT) for (const [name, w] of [['wide', 1280], ['narrow', 760]]) { for (const text of name === 'wide' ? ['Prefiro treinar na academia de noite', 'Gosto de girassol'] : []) await old('suggest', { text }); win.setSize(w, 1000); await page(`renderMemoryPanel('en')`); await wait(900); await page(`${box}.scrollIntoView()`); await wait(400); fs.writeFileSync(process.env.SHOT + '-' + name + '.png', (await win.webContents.capturePage()).toPNG()); }
   await page(`jarvisAPI.quiet('recording',true)`); assert.equal((await page(`jarvisAPI.executive.review({})`)).error, 'recording'); assert.equal((await memory('list')).error, 'recording'); await page(`jarvisAPI.quiet('recording',false)`); console.log('ok: hidden while he records');
   assert.deepEqual(problems, []); console.log('MEMORY REVIEW OK'); app.exit(0);

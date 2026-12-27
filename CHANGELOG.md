@@ -17,6 +17,7 @@
   - o processo principal sabe quais cofres conferir, e um cofre ilegível impede aprovações;
   - o que a v0.50.1 apagar depois de uma volta continua apagado, mesmo sem versões.
 - **Tela Executive Intelligence, do ChatGPT:** revisão, arquivo, lixeira e proteção em quatro abas.
+- **Esquecer um cofre:** uma pasta antiga pode ser revogada, sem apagar arquivos. Ela só volta se for escolhida de novo.
 - Contrato para a tela definitiva em `EXECUTIVE-REVIEW.md`. Nenhuma IA e nenhum custo novo.
 
 ## v0.50.1 — 27/12/2026 (Claude, PR 37)

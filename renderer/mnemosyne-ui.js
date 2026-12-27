@@ -50,12 +50,19 @@ function mount(root,opts){
 .execReview .execSchedule select,.execReview .execSchedule input[type=time]{min-width:95px;max-width:170px}
 .execReview .mnemoList{max-height:none;overflow:visible}
 .execReview .execFooter{border-top:1px solid var(--exec-line);margin-top:14px;padding-top:10px}
+.execReview .execVault{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:13px 0 6px}
+.execReview .execVaultText{flex:1 1 220px;min-width:0}
+.execReview .execVaultText p{margin:0 0 3px}
+.execReview .execState{font-size:11px;color:#86c5a0}
+.execReview .execState::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
+.execReview .execState.away{color:var(--exec-warn)}
+.execReview .execForget{background:transparent;color:#e8a4a4;border:1px solid #69474a}
 @media(max-width:500px){.execReview .execCompare,.execReview .execFuture{grid-template-columns:1fr}.execReview .execMetric{padding:10px 7px}.execReview .execSection{padding:12px 10px}}
 `;
  const title=e('div','mnemoTitle');title.append(e('div','dashEyebrow','J.A.R.V.I.S. / CORTEX'),e('h2','','Executive Intelligence'),e('p','',l('Revisão semanal · Memória local','Weekly review · Local memory')));
  const status=e('p','dashMeta');status.setAttribute('role','status');
  const container=e('div','mnemoContent');root.append(css,title,status,container);
- let data={rows:[],prefs:{learn:false,context:true}},review=null,bin=[],past=null,draft=null,filter='all',query='',editing=null,busy=false,backup=null,tab='review',hasEdits=false;
+ let data={rows:[],prefs:{learn:false,context:true}},review=null,bin=[],vaults=null,past=null,draft=null,filter='all',query='',editing=null,busy=false,backup=null,tab='review',hasEdits=false;
  const safe=s=>String(s??'');
  const messages={off:l('A gravação de memória está desligada em Settings.','Memory writing is off in Settings.'),invalid:l('Conteúdo inválido ou possível credencial. Não inclua senhas ou chaves.','Invalid content or possible credential. Do not include passwords or keys.'),duplicate:l('Esta memória já existe.','This memory already exists.'),limit:l('Limite de 600 registros locais atingido.','600 local records limit reached.'),person:l('Preciso de um toque ou de uma tecla sua antes de mudar uma memória.','I need a key or a click from you before I change a memory.'),
   declined:l('Nada foi alterado: você não confirmou na janela do Mac.','Nothing changed: you did not confirm in the Mac window.'),stale:l('Isto mudou depois de aparecer na tela. Nada foi alterado; confira de novo.','This changed after it was shown. Nothing was changed; check it again.'),
@@ -68,8 +75,8 @@ function mount(root,opts){
  const act=async(action,p={})=>{try{return await opts.act(action,{...p,lang:opts.lang})||{ok:false,error:'unavailable'};}catch{return {ok:false,error:'unavailable'};}};
  // `contradiction` is about a corrected proposal only when the answer brings the row to show.
  const why=r=>(r?.why==='contradiction'&&!r.row?null:messages[r?.why])||messages[r?.error]||l('Não foi possível concluir.','Could not complete.');
- async function refresh(){const [r,own,rev,old]=await Promise.all([call('list'),act('list'),Promise.resolve().then(()=>opts.review({lang:opts.lang})).catch(()=>null),act('bin')]);if(!root.isConnected)return;if([own,rev,old].some(x=>x?.error==='recording')){data={rows:[],prefs:{}};review=null;bin=[];draft=past=editing=null;container.replaceChildren();status.textContent=messages.recording;return;}review=rev;bin=old?.ok?old.rows:[];if(r?.ok&&own?.ok)r.rows=own.rows;else if(r)r.ok=false;if(!r?.ok){container.replaceChildren(button(l('Tentar novamente','Try again'),refresh));status.textContent=messages.unavailable;return;}data=r;backup=await call('backup-status');if(root.isConnected)paint();}
- async function mutate(action,payload){if(busy)return;busy=true;container.inert=true;status.textContent=l('Salvando…','Saving…');try{const r=await (['add','preferences'].includes(action)?call(action,payload):act(action,payload));if(!root.isConnected)return;if(r?.ok){editing=draft=past=null;status.textContent=action==='erase'&&r.copies?l('Removida do banco. Cópias possivelmente restantes: ','Removed from database. Possible remaining backups: ') + r.copies.encrypted+l(' cifradas, ',' encrypted, ')+r.copies.legacy+l(' antigas sem cifra.',' legacy unencrypted.'):l('Atualizado neste Mac.','Updated on this Mac.');await refresh();}else{status.textContent=why(r);if(['declined','person'].includes(r?.error))return; /* nothing changed: what he typed stays */draft=r?.why==='contradiction'&&r.row||null;await refresh();}}finally{busy=false;container.inert=false;}}
+ async function refresh(){const [r,own,rev,old,allowed]=await Promise.all([call('list'),act('list'),Promise.resolve().then(()=>opts.review({lang:opts.lang})).catch(()=>null),act('bin'),act('vaults')]);if(!root.isConnected)return;if([own,rev,old,allowed].some(x=>x?.error==='recording')){data={rows:[],prefs:{}};review=vaults=null;bin=[];draft=past=editing=null;container.replaceChildren();status.textContent=messages.recording;return;}review=rev;vaults=allowed?.ok?allowed.rows:null;bin=old?.ok?old.rows:[];if(r?.ok&&own?.ok)r.rows=own.rows;else if(r)r.ok=false;if(!r?.ok){container.replaceChildren(button(l('Tentar novamente','Try again'),refresh));status.textContent=messages.unavailable;return;}data=r;backup=await call('backup-status');if(root.isConnected)paint();}
+ async function mutate(action,payload){if(busy)return;busy=true;container.inert=true;status.textContent=l('Salvando…','Saving…');try{const r=await (['add','preferences'].includes(action)?call(action,payload):act(action,payload));if(!root.isConnected)return;if(r?.ok){editing=draft=past=null;if(action==='vault-forget')await opts.onForgotten?.(r);status.textContent=action==='erase'&&r.copies?l('Removida do banco. Cópias possivelmente restantes: ','Removed from database. Possible remaining backups: ') + r.copies.encrypted+l(' cifradas, ',' encrypted, ')+r.copies.legacy+l(' antigas sem cifra.',' legacy unencrypted.'):l('Atualizado neste Mac.','Updated on this Mac.');await refresh();}else{status.textContent=action==='vault-forget'&&r?.why==='not-durable'?l('O cofre continua autorizado: não consegui gravar a revogação.','The vault is still authorized: I could not write the change down.'):why(r);if(['declined','person'].includes(r?.error))return; /* nothing changed: what he typed stays */draft=r?.why==='contradiction'&&r.row||null;await refresh();}}finally{busy=false;container.inert=false;}}
  function selectKind(v){const select=e('select','dashInput');for(const [k,n] of Object.entries(categories)){const option=e('option','',n[pt?0:1]);option.value=k;select.append(option);}select.value=v||'personal';select.setAttribute('aria-label',l('Categoria','Category'));return select;}
  function editor(row){
   const form=e('form','mnemoForm'),kind=selectKind(row?.type),input=e('textarea','dashInput');input.rows=3;input.required=true;input.maxLength=600;input.minLength=4;input.placeholder=l('Ex.: Meu objetivo é concluir uma meia maratona.','E.g. My goal is to finish a half marathon.');input.value=row?.text||'';input.setAttribute('aria-label',l('Texto da memória','Memory text'));
@@ -164,7 +171,7 @@ function mount(root,opts){
    const label=e('label','mnemoToggle'),check=e('input');check.type='checkbox';check.checked=data.prefs[key];check.onchange=()=>mutate('preferences',{...data.prefs,[key]:check.checked});label.append(check,e('span','',caption));settings.append(label);
   }
   settings.append(e('p','dashMeta',l('Sugestões são opcionais, não são fatos até aprovação. Respeita as opções de leitura e escrita de memória do app. Quando usada como contexto, a memória relevante é enviada ao provedor de IA selecionado.','Suggestions are optional, not facts until approval. Respects the app’s memory reading/writing switches. Relevant memories used as context are sent to the selected AI provider.')));
-  if(tab==='settings'){container.append(settings,backupCard());return;}container.append(e('h3','',l('Registrar memória','Record memory')),editor(null),e('h3','',l('Arquivo revisável','Reviewable archive')));
+  if(tab==='settings'){container.append(settings,vaultCard(),backupCard());return;}container.append(e('h3','',l('Registrar memória','Record memory')),editor(null),e('h3','',l('Arquivo revisável','Reviewable archive')));
   const filters=e('div','mnemoFilters'),search=e('input','dashInput');search.type='search';search.placeholder=l('Buscar nas memórias…','Search memories…');search.value=query;search.setAttribute('aria-label',search.placeholder);
   const fillList=()=>{list.replaceChildren();const q=query.trim().toLowerCase();const found=kept.filter(r=>(filter==='all'||r.type===filter)&&(!q||r.text.toLowerCase().includes(q)||categories[r.type]?.join(' ').toLowerCase().includes(q)));
    if(!found.length){list.append(e('p','dashEmpty',l('Nenhuma memória nesta seleção.','No memories in this selection.')));return;}
@@ -175,6 +182,18 @@ function mount(root,opts){
   for(const [key,caption] of [['all',l('Todas','All')],...Object.entries(categories).map(([k,n])=>[k,n[pt?0:1]])]){const b=button(caption,()=>{filter=key;editing=null;paint();});if(filter===key)b.classList.add('selected');filters.append(b);}
   const list=e('div','mnemoList');search.oninput=()=>{query=search.value;editing=null;fillList();};container.append(filters,search,list);fillList();
   container.append(e('p','dashMeta',l('SQLite local · não sincronizado com GitHub/Obsidian · não criptografado pelo app. A data indica a última alteração, não quando o fato ocorreu. Excluir manda para a lixeira por 30 dias e não apaga conversas ou notas antigas.','Local SQLite · not synced to GitHub/Obsidian · not encrypted by the app. Date indicates last edit, not when the fact occurred. Deleting sends it to the bin for 30 days and does not delete old chats or notes.')));
+ }
+ function vaultCard(){
+  const box=e('section','execSection'),head=e('div','execSectionHead');head.append(e('h3','',l('Cofres autorizados','Authorized Vaults')));box.append(head);
+  if(!vaults){box.append(e('p','execNotice',l('Não foi possível ler a lista de cofres.','The list of vaults could not be read.')));return box;}
+  if(vaults.some(v=>!v.available)||review?.checked?.personal==='unavailable')box.append(e('p','execNotice',l('As aprovações de memória estão pausadas.','Memory approvals are paused.')));
+  if(!vaults.length)box.append(e('p','execEmpty',l('Nenhum cofre autorizado.','No authorized vaults.')));
+  for(const v of vaults){
+   const item=e('article','execItem execVault'),text=e('div','execVaultText'),state=e('span','execState'+(v.available?'':' away'),v.available?l('Conectado','Connected'):l('Indisponível','Unavailable'));
+   text.append(e('p','',v.name),e('div','dashMeta',v.path));
+   const forget=button(l('Esquecer cofre','Forget vault'),()=>mutate('vault-forget',{id:v.id,revision:v.revision}));forget.classList.add('execForget');forget.setAttribute('aria-label',forget.textContent+': '+v.name);
+   item.append(text,state,forget);box.append(item);}
+  return box;
  }
  function backupCard(){
   const box=e('div','mnemoSettings'),line=!backup?.ok?l('Situação das cópias de segurança indisponível.','Backup status unavailable.'):

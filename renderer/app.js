@@ -4151,6 +4151,8 @@ async function renderMemoryPanel(lang) {
     if(hero) hero.after(mnemonic);else body.prepend(mnemonic);
     JarvisMnemosyneUI.mount(mnemonic,{lang,call:(action,p)=>mnemonicCall(action,action==='add'?{...p,lang,vaultPath:settings.vaultPath||''}:p),
       review:p=>window.jarvisAPI?.executive?.review({...p,vaultPath:settings.vaultPath||''}),act:(action,p)=>window.jarvisAPI?.executive?.memory(action,{...p,vaultPath:settings.vaultPath||''}),
+      // The vault in use was taken back: its notes leave the window too, and a live voice that heard them ends.
+      onForgotten:async r=>{if(!r.selected&&r.path!==settings.vaultPath)return;if(realtimeActive)stopRealtime(true);settings.vaultPath='';store.set('settings',settings);const input=$('#vaultPath');if(input)input.value='';await loadVault();},
       exportMemory:()=>window.jarvisAPI?.exportMemory(lang),recoverCopy:name=>window.jarvisAPI?.recoverMemoryCopy(name,lang)});
     const decided=hudEl('section','dashCard mnemonicCard');mnemonic.before(decided);
     JarvisDecisionsUI.mount(decided,{lang,call:decisionCall,canWrite:()=>settings.writeMemory!==false});

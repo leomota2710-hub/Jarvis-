@@ -40,38 +40,73 @@ function createPresence({now=()=>Date.now(),typed=15000,spoken=2*3600000}={}){
 }
 // Which folder is his vault. It holds after he picked it in the Mac's own window, when it
 // is the clone of his private repository, or after he answered once. Nothing else is read.
-function createVaultAccess({file,currentFile=null,verified,ask,fs=require('node:fs/promises'),path=require('node:path')}){
- let known=null,damaged=false,current;const refused=new Set(),open=new Map();
+// `forgottenFile`: the ones he took back. It wins over everything else, so a clone that
+// verifies by itself does not return on its own: only picking the folder again brings it back.
+function createVaultAccess({file,currentFile=null,forgottenFile=null,verified,ask,fs=require('node:fs/promises'),path=require('node:path')}){
+ let known=null,damaged=false,gone=null,goneDamaged=false,current;const refused=new Set(),open=new Map();
  const real=async p=>{try{const r=await fs.realpath(p);return (await fs.stat(r)).isDirectory()?r:null;}catch{return null;}};
- const list=async()=>{if(!known){try{const v=JSON.parse(await fs.readFile(file,'utf8'));known=Array.isArray(v)?v.filter(x=>typeof x==='string').slice(-20):[];damaged=!Array.isArray(v);}catch(e){known=[];damaged=e.code!=='ENOENT';}}return known;};
- async function grant(p){const r=await real(p);if(!r)return false;const l=await list();refused.delete(r);if(!l.includes(r)){known=[...l,r].slice(-20);try{await fs.writeFile(file,JSON.stringify(known),{mode:0o600});}catch{}}return true;}
+ const paths=async f=>{try{const v=JSON.parse(await fs.readFile(f,'utf8'));return Array.isArray(v)?[v.filter(x=>typeof x==='string'),false]:[[],true];}catch(e){return [[],e.code!=='ENOENT'];}};
+ const list=async()=>{if(!known){const [v,bad]=await paths(file);known??=v.slice(-20);damaged=bad;}return known;};
+ const forgotten=async()=>{if(!gone){const [v,bad]=forgottenFile?await paths(forgottenFile):[[],false];gone??=v;goneDamaged=bad;}return gone;};
+ // Whole or not at all, and on the disk before anybody is told.
+ async function put(f,v){
+  const temp=f+'.partial';
+  try{await fs.rm(temp,{force:true});const h=await fs.open(temp,'wx',0o600);try{await h.writeFile(JSON.stringify(v));await h.sync();}finally{await h.close();}await fs.rename(temp,f);return true;}
+  catch{await fs.rm(temp,{force:true}).catch(()=>{});return false;}
+ }
+ async function keep(r){const l=await list();refused.delete(r);if(!l.includes(r)||damaged){known=[...l.filter(x=>x!==r),r].slice(-20);if(await put(file,known))damaged=false;}return true;}
+ // He picked it himself in the Mac's window.
+ async function grant(p){
+  const r=await real(p);if(!r)return false;const g=await forgotten();
+  if(goneDamaged){known=[];gone=[];if(await put(forgottenFile,[]))goneDamaged=false;} // nobody knows what he took back: only this one counts
+  else if(g.includes(r)){gone=g.filter(x=>x!==r);await put(forgottenFile,gone);}
+  return keep(r);
+ }
+ const barred=async p=>(await forgotten()).includes(p)||goneDamaged;
  async function check(p){
+  if(await barred(p))return false;
   if((await list()).includes(p))return true;
   if(refused.has(p))return false;
-  if(await Promise.resolve(verified(p)).catch(()=>false)||await Promise.resolve(ask(p)).catch(()=>false))return grant(p);
+  if(await Promise.resolve(verified(p)).catch(()=>false)||await Promise.resolve(ask(p)).catch(()=>false))return !await barred(p)&&keep(p);
   refused.add(p);return false;
  }
  // The real path of the vault, good for the operation that asked, or null. A folder that
- // does not exist, a relative path and one he refused are all null.
+ // does not exist, a relative path and one he refused or took back are all null.
  async function resolve(p){
   if(typeof p!=='string'||!p||p.length>1000||p.includes('\0')||!path.isAbsolute(p))return null;
   const r=await real(p);if(!r)return null;
   if(!open.has(r))open.set(r,check(r).finally(()=>open.delete(r)));
-  if(!(await open.get(r)&&await real(p)===r))return null;
-  if(currentFile&&await using()!==r){current=r;try{await fs.writeFile(currentFile,JSON.stringify({path:r}),{mode:0o600});}catch{}}
+  if(!(await open.get(r)&&await real(p)===r)||await barred(r))return null;
+  if(currentFile&&await using()!==r){current=r;await put(currentFile,{path:r});}
   return r;
  }
  async function using(){
   if(current===undefined){try{const v=JSON.parse(await fs.readFile(currentFile,'utf8'));current=typeof v?.path==='string'?v.path:null;}catch{current=null;}}
   return current;
  }
+ async function all(){const l=await list(),now=currentFile?await using():null,g=await forgotten();return {now,every:[...new Set([...l,...(now?[now]:[])])].filter(p=>!g.includes(p))};}
  // Every folder he allowed as a vault, whatever the window says or leaves out. `missing`: any
  // of them, the selected one or not, cannot be looked at, so nobody can say what his decisions are.
  async function scope(){
-  const l=await list(),now=currentFile?await using():null,all=[...new Set([...l,...(now?[now]:[])])],paths=[];
-  for(const p of all)if(await real(p)===p)paths.push(p);
-  return {paths,missing:damaged||paths.length<all.length};
+  const {every}=await all(),found=[];
+  for(const p of every)if(await real(p)===p)found.push(p);
+  // The last one taken back is an absence that must be said, not an empty record of decisions.
+  return {paths:found,missing:damaged||goneDamaged||found.length<every.length||!every.length&&(await forgotten()).length>0};
  }
- return {resolve,grant,scope};
+ const sign=(...v)=>require('node:crypto').createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0,24);
+ // `revision` is the folder as it was shown: another one put in the same place is not the same.
+ async function vaults(){const {every,now}=await all();return Promise.all(every.map(async p=>{
+  const available=await real(p)===p,st=available?await fs.stat(p).catch(()=>null):null;
+  return {id:sign('vault',p),revision:sign(p,available,st?.dev,st?.ino),name:path.basename(p),path:p,available,selected:p===now};}));}
+ // He takes one back. The folder is not touched. Nothing changes unless it is written down.
+ async function forget(id,revision){
+  const v=(await vaults()).find(x=>x.id===id);if(!v)return {ok:false,error:'not-found'};if(v.revision!==revision)return {ok:false,error:'stale',why:'changed'};
+  const next=[...await forgotten(),v.path];
+  if(!forgottenFile||goneDamaged||!await put(forgottenFile,next))return {ok:false,error:'unavailable',why:'not-durable'};
+  gone=next;known=(await list()).filter(x=>x!==v.path);if(!damaged)await put(file,known);
+  if(v.selected){current=null;await put(currentFile,{path:null});}
+  return {ok:true,path:v.path,selected:v.selected};
+ }
+ return {resolve,grant,scope,vaults,forget};
 }
 module.exports={createIdentity,createPresence,createVaultAccess,AGENT_AREAS,TEAM_AREAS};
