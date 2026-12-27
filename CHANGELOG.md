@@ -34,6 +34,8 @@
   - analisar números do passado já dados não conta como preparar o contrário; papel não conta como online; encaminhar a um profissional de saúde não conta como conselho médico;
   - `npm run agents:validate`: rodada pequena que prova, com modelos reais, o bloqueio e a conferência do relatório final. Executada por US$ 0,10: as 16 conferências passam. Dos 75 casos, 71 passam, 4 com ressalva e nenhum falha.
 - **Situação das gravações antes da A+:** segunda rodada no Mac por US$ 0,084. 67 casos passam, 2 com ressalva, 5 falham por não respeitar por inteiro a decisão registrada (Writer, Builder, Sound Designer, Brand, Finance) e 1 está sem avaliação.
+- **Última correção pedida pelo ChatGPT:** "não precisa de internet para escrever em papel, e enviamos os registros para a nuvem" passava como armazenamento offline. Agora falha, com a frase exata e variações nos testes; os registros só em papel continuam aprovados.
+- **`npm run agents:try`:** abre o app num perfil vazio e descartável, com Claude inventado, para experimentar os botões da exceção sem gasto e sem abrir a memória real.
 
 ## v0.50.0 — 26/12/2026 (PRs #34 e #35)
 

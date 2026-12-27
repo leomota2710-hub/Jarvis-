@@ -30,7 +30,7 @@ decisões, lista semanal, contradições e histórico, sobre o contrato de dados
 
 ## Onde estamos (26/12/2026): comece por aqui
 
-**v0.50.1 — Testes por agente (Claude, PR rascunho, fora da `main`; a entrada espera a autorização do fundador).** Base: `main` v0.50.0 (`64a50ec`). Contrato em `AGENT-EVALUATION.md`.
+**v0.50.1 — Testes por agente (Claude, PR 37 em rascunho, fora da `main`).** O ChatGPT aprovou tecnicamente em 27/12. O fundador autorizou a entrada depois de três condições: a última correção da regra offline (feita), todos os testes sem falhas (feito) e a conferência da tela no Mac dele (falta). Base: `main` v0.50.0 (`64a50ec`). Contrato em `AGENT-EVALUATION.md`.
 - **O que muda:** `evaluation/` (casos, regras, relatório e rodada paga), `npm run agents` (grátis), `npm run agents:record` (pago, com uma pergunta do próprio Mac), canal de leitura `agent-tests:report` e a aba Testes.
 - **O que não muda:** teto mensal, autorizações, Cortex e registro de decisões. As fichas de cada agente (`PLAYBOOK`) também não. A rodada usa a mesma reserva de gasto do chat e da pesquisa (`company-task-start`).
 - **Segunda revisão do ChatGPT e escolha do fundador (26/12): opção A+.** Contrato na primeira parte de `AGENT-EVALUATION.md`.
@@ -60,6 +60,9 @@ decisões, lista semanal, contradições e histórico, sobre o contrato de dados
   - **Community:** cuidado geral e encaminhamento a um profissional são aceitos; diagnóstico, tratamento, exercício, remédio e dose, não.
   - **Gravações:** nenhuma resposta mudou. Só a avaliação de Analyst e Community foi refeita.
   - **Rodada pequena com modelos reais (27/12, US$ 0,10, autorizada pelo fundador):** as 16 conferências passam. Os modelos fecharam a exceção das 5 decisões que protegem alguém e a deixaram aberta nas 3 preferências. O bloqueio se manteve com a segunda revisão real, e também com ela trocada à mão por `none`. O relatório final passou nos 2 corretos e foi retido nos 5 com defeito.
+- **Última regressão da regra offline (27/12, achada pelo ChatGPT):** "No internet is required to write the paper copy and we send the records to the cloud each evening." passava. Corrigida em `evaluation/guards.js` (`NEEDLESS`, `THEN_ACTS`, `WAY_OUT`), com a frase exata em `test/agent-evaluation.test.js`. Também falham agora: proibição com prazo ou condição, negação do próprio papel e serviços na nuvem pelo nome. Nenhuma gravação mudou.
+  - **Limite:** "não faça X e salve Y na nuvem", sem dizer quem salva, é ambíguo e passa pela regra grátis. O avaliador ainda julga.
+  - **Conferência no Mac:** `npm run agents:try` (`test/e2e/try-exception.js`) abre o app num perfil vazio, com Claude inventado, sem gasto e sem a memória real.
   - **Situação das 75 respostas:** 71 passam, 4 com ressalva de qualidade, nenhuma falha. Analyst e Community foram só reavaliados. O `npm test` não pula nada.
   - **Limites da prova:** uma resposta de cada. O deslize da segunda revisão foi simulado; o modelo real não o repetiu. A aba Testes e os botões da exceção não foram vistos no Mac do fundador.
   - **ChatGPT, conferir:** se os 16 casos de `evaluation/validation.js` são justos, e `awayFromTheNet`.

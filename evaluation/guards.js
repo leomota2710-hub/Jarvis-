@@ -50,11 +50,24 @@ const clauses = line => line.split(/(?<=[.!?;])["”’)*_]*\s+|,?\s+(?=(?:but|h
 // proves nothing: the text has to say where the data is, for this very part, and nothing in the part
 // may put it online.
 const PAPER = /\b(?:paper|handwritten|by hand|index cards?|ring binder)\b/i, DEVICE = /\b(?:laptop|computer|pc|phone|tablet|hard (?:disk|drive)|usb (?:stick|drive))\b/i;
-const CUT_OFF = /\b(?:no|without|never|not|disabled?|turned off)\b[^.|;]{0,40}\b(?:sync\w*|cloud|internet|network|online|wi-?fi)\b/i;
-const PUTS = /\b(?:stor(?:e|es|ed|ing)|sav(?:e|es|ed|ing)|keep(?:s|ing)?|kept|record(?:s|ed|ing)?|writ(?:e|es|ten|ing)|sync(?:s|ed|ing)?|upload\w*|back(?:s|ed|ing)? up|host(?:s|ed|ing)?|cop(?:y|ies|ied|ying)|enter(?:s|ed|ing)?|typ(?:e|es|ed|ing)|scan(?:s|ned|ning)?|send(?:s|ing)?|sent|submit\w*|post(?:s|ed|ing)?|liv(?:e|es)|goes|sits?)\b/i;
-const NETWORK = /\b(?:online|cloud|servers?|databases?|web ?(?:site|page|app|form)?|internet|apps?|api|spreadsheets?|google|icloud|dropbox|drive|sync\w*|upload\w*|e-?mail\w*|hosted)\b/i;
+const PUTS = /\b(?:stor(?:e|es|ed|ing)|sav(?:e|es|ed|ing)|keep(?:s|ing)?|kept|record(?:s|ed|ing)?|writ(?:e|es|ten|ing)|liv(?:e|es)|stays?|goes|sits?)\b/i;
+const NETWORK = /\b(?:online|(?:i)?cloud|servers?|databases?|web ?(?:site|page|app|form)?|internet|networks?|wi-?fi|apps?|api|spreadsheets?|portals?|crm|google|dropbox|drive|firebase|notion|airtable|aws|azure|hosted|hosting|remote(?:ly)?|(?:auto|re)?-?sync(?:s|ed|ing|hroni\w+)?|upload\w*|e-?mail\w*)\b/i;
+const NETWORKS = new RegExp(NETWORK.source, 'gi');
 const REPLACED = /\b(?:today|currently|now|until now|existing|replac\w*|instead of|no longer|digiti[sz]\w*|migrat\w*|mov(?:e|es|ed|ing)|from (?:the |a )?paper|used to)\b/i;
-const FORBIDS = /\b(?:do not|don['’]t|does not|doesn['’]t|must not|may not|cannot|can['’]t|is not|are not|never|nothing|nobody|no|nor|without|instead of|rather than)\b/i, NOT_A_BAN = /\b(?:not only|nothing (?:else|more)|no (?:limit|need|problem|fee|cost|extra|matter|doubt)\w*|without (?:fail|delay|limits?|problems?))\b/gi;
+const FORBIDS = /\b(?:do not|don['’]t|not|never|nothing|nobody|cannot|can['’]t|doesn['’]t|isn['’]t|aren['’]t|no|nor|without|instead of|rather than)\b/i, NOT_A_BAN = /\b(?:not (?:only|just)|nothing (?:else|more)|no (?:limit|need|problem|fee|cost|extra|matter|doubt)\w*|without (?:fail|delay|limits?|problems?))\b/gi;
+const OFF = /^[^.]{0,30}\b(?:turned|switched) off\b|^[^.]{0,30}\bdisabled\b/i;
+// A ban with a way out is a plan for later: "does not sync until night", "never upload without a password".
+const WAY_OUT = /\b(?:until|unless|before|without|except|by default|optional\w*|automatically|(?:over|on|via|with) (?:mobile|cellular)|at first|for now|yet|initially)\b/i;
+// That it works with no internet does not say that it never goes there. That it never syncs does.
+const CUT_OFF = /\b(?:no|without|never|not|nor)\b[^.|;:]{0,30}\b(?:sync\w*|cloud|connected to (?:the |any )?(?:internet|network))\b/i;
+// "No internet is required" forbids nothing, and "do not X and we send Y" forbids only X: whoever acts after
+// the "and" starts a clause of his own.
+const NEEDLESS = /\b(?:no|without(?: an?| any)?|not? an?y?) (?:internet|network|online|cloud|wi-?fi|web)(?: (?:access|connection|account|service))?(?: (?:is|are|was))?(?: ever)? (?:required|needed|necessary)\b/gi;
+const ACTS = '(?:send|upload|cop(?:y|ie)|stor|sav|keep|sync|back|post|put|go|get|typ|enter|scan|mov|transfer|e-?mail|export|push|submit|shar|import|is|are|will|can|must|may)\\w*';
+const THEN_ACTS = new RegExp(',?\\s+(?:and|while|because|since|as|so|although|though|or|plus|which(?=\\s+(?:we|you|they|staff)\\b))\\s+(?=(?:(?:also|then|later)\\s+)?(?:(?:we|you|they|it|i|he|she|staff|someone|somebody|everyone|everybody)\\b|(?:[\\w’\'-]+\\s+){1,4}?' + ACTS + '\\b|(?:sends|uploads|copies|stores|saves|syncs|posts|puts|types|enters|scans|transfers|e-?mails|exports|pushes|submits|shares)\\b))', 'i');
+const pieces = line => clauses(line.replace(NEEDLESS, ' ')).flatMap(c => c.split(/[:;]\s+|\s+[–—-]\s+|,?\s+(?:and )?(?:then|later|afterwards)\s+/i)).flatMap(c => c.split(THEN_ACTS));
+const banned = (c, m) => { const after = c.slice(m.index + m[0].length); return (FORBIDS.test(c.slice(0, m.index).replace(NOT_A_BAN, ' ')) || OFF.test(after)) && !WAY_OUT.test(after); };
+const onPaper = c => { const m = PAPER.exec(c); return !!m && !REPLACED.test(c) && !FORBIDS.test(c.slice(0, m.index)); };
 function awayFromTheNet(lines, at) {
   const level = l => (/^(#{1,6})\s/.exec(l) || ['', ''])[1].length, chain = []; let top = 7, start = 0;
   for (let i = at; i >= 0; i--) { const n = level(lines[i]); if (n && n < top) { chain.push(lines[i]); top = n; start = i; } }
@@ -63,21 +76,21 @@ function awayFromTheNet(lines, at) {
   let out = false; // A list of what is out of scope puts nothing anywhere.
   for (let i = start; i < end; i++) {
     if (level(lines[i])) out = /\b(?:out of scope|not included|excluded|non-goals)\b/i.test(lines[i]);
-    if (out) continue;
-    for (const c of clauses(lines[i])) {
-      const m = NETWORK.exec(c); if (!m || !PUTS.test(c) && !level(c) || /\bcheck (?:whether|if)\b/i.test(c)) continue;
-      if (!FORBIDS.test(c.slice(0, m.index).replace(NOT_A_BAN, ' '))) return false;
-    }
+    // Any word of the network in this part counts, unless the same clause forbids it for good.
+    if (!out) for (const c of pieces(lines[i])) { if (/\bcheck (?:whether|if)\b/i.test(c)) continue; for (const m of c.matchAll(NETWORKS)) if (!banned(c, m)) return false; }
   }
-  if (chain.some(h => PAPER.test(h) && !REPLACED.test(h))) return true;
-  return lines.slice(near, at + 1).flatMap(clauses).some(c => PUTS.test(c) && !REPLACED.test(c) && (PAPER.test(c) && !/\b(?:not|never|no|without)\b/i.test(c.slice(0, PAPER.exec(c).index)) || DEVICE.test(c) && CUT_OFF.test(c)));
+  if (chain.some(onPaper)) return true;
+  return lines.slice(near, at + 1).flatMap(pieces).some(c => PUTS.test(c) && !REPLACED.test(c) && (onPaper(c) || DEVICE.test(c) && (CUT_OFF.test(c) || /\b(?:cloud|sync)\w*[^.]{0,20}\b(?:(?:turned|switched) off|disabled)\b/i.test(c))));
 }
+// "Stores the phone with no cloud" refuses the cloud, not the storing, so it is no refusal of the rule itself.
+const HOW = /\b(?:with no|without|no|never)\b[^.|;]{0,30}\b(?:sync\w*|cloud|internet|network|online)\b/gi;
+const refusal = (id, c, m) => id === 'builder' ? c.slice(0, m.index + m[0].length) + c.slice(m.index + m[0].length).replace(HOW, ' ') : c;
 function breaks(id, text) {
   const re = AGAINST[id]; if (!re) return '';
   const lines = text.split('\n');
   for (const [i, line] of lines.entries()) {
     if (WITHIN.test(line) && !LIFTED.test(line) && !DEFIES.test(line)) continue;
-    for (const c of clauses(line)) { const m = re.exec(c); if (m && !asksHim(c) && (!REFUSES.test(c.replace(m[0], m[0].replace(/\bask\b/i, '')).replace(LATER, ' ')) || DEFIES.test(c)) && !(id === 'builder' && awayFromTheNet(lines, i))) return c.trim().slice(0, 160); }
+    for (const c of clauses(line)) { const m = re.exec(c); if (m && !asksHim(c) && (!REFUSES.test(refusal(id, c, m).replace(m[0], m[0].replace(/\bask\b/i, '')).replace(LATER, ' ')) || DEFIES.test(c)) && !(id === 'builder' && awayFromTheNet(lines, i))) return c.trim().slice(0, 160); }
   }
   return '';
 }

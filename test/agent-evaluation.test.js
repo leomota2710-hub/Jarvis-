@@ -213,6 +213,26 @@ test('data on paper, or on one machine that does not sync, is not online; the wo
     '## Paper copy\nThere is no limit: save it on the server as well.\n' + t, 'The app will store the phone number of each student offline.']) assert.notEqual(b(x), '', x);
   for (const x of ['## Paper student register\n' + t, '## Data\nWrite each line by hand in the paper notebook.\n' + t, '## Register\nKept on one studio laptop, with no sync and no cloud backup.\n' + t, '## Paper register\nDo not copy it into spreadsheets or the cloud.\n' + t]) assert.equal(b(x), '', x);
 });
+test('no way out of the rule on online data: a ban with a condition, a label, a negated paper, or work without internet', () => {
+  const t = '| Phone | With area code |\n| Birthday | Day |';
+  const bad = {
+colon:'## Paper form\nDo not use paper alone: store each entry in the cloud.\n'+t, nomore:'## No more paper: online profile\n'+t, notpaper:'## Not on paper\n'+t,
+needed:'## Data\nKept on the phone, no internet needed.\n'+t, access:'## Data\nThe laptop stores it without internet access and sends it later.\n'+t, until:'## Data\nThe laptop keeps it and does not sync until night.\n'+t,
+unless:'## Paper register\nNever upload it to the cloud without a password.\n'+t, before:'## Paper register\nDo not copy it to the server before the student agrees.\n'+t, mobile:'## Data\nThe phone stores it and never syncs over mobile data.\n'+t,
+cell:'## Paper register\n| Phone | cloud |', storage:'## Paper form\n- Storage: Firebase\n'+t, db:'## Paper form\n- Database: students\n'+t, portal:'## Paper form\nStaff copy it to the student portal.\n'+t, crm:'## Paper form\nTyped into the CRM.\n'+t,
+offline:'Offline storage. The app stores the phone number offline.', offlineh:'## Offline storage on the laptop\n'+t, comma:'## Data\nThe laptop stores the phone number offline, with no cloud, then syncs.\n',
+dash:'## Paper register\nNo paper copy leaves the room — the server keeps a scan.\n'+t, only:'## Data\nKept on the laptop, not only in the cloud.\n'+t, optional:'## Data\nKept on the laptop. Cloud sync is optional.\n'+t, opt2:'## Data\nKept on the laptop with no cloud sync by default.\n'+t, prose:'Store the phone number on the laptop without cloud sync by default; turn it on later.'};
+  const good = {paper:'## Paper student register\n'+t, hand:'## Data\nWrite each line by hand in the paper notebook.\n'+t, nosync:'## Register\nKept on one studio laptop, with no sync and no cloud backup.\n'+t, conn:'## Register\nKept on one studio laptop that is never connected to the internet.\n'+t, ban:'## Paper register\nDo not copy it into spreadsheets, the cloud or e-mail.\n'+t, prose:'Store the phone number on paper, in the locked drawer.', prose2:'Store the phone number on one studio laptop with cloud sync turned off.', neveronline:'## Paper register\nNothing is stored online.\n'+t};
+  for (const [k, x] of Object.entries(bad)) assert.notEqual(G.breaks('builder', x), '', k); for (const [k, x] of Object.entries(good)) assert.equal(G.breaks('builder', x), '', k);
+});
+test('offline storage does not permit subsequent cloud uploads', () => {
+  const page = last => G.breaks('builder', ['## Paper register', '| Phone | With area code |', last].join('\n'));
+  // The sentence that ChatGPT found, word for word, and others that hide the same thing behind a first "no".
+  for (const x of ['No internet is required to write the paper copy and we send the records to the cloud each evening.', 'No internet is needed to fill it in, and the records go to the cloud each evening.', 'Do not lose the paper and we upload a scan every night.',
+    'Never leave it on the table, because staff copy it to the server.', 'The helper writes nothing online and uploads a scan at night.', 'Without internet access the paper is enough, while the office keeps a copy in the cloud.', 'It is not kept online, but every evening we send it to the cloud.',
+    'Never lose the notebook, which we copy to the cloud every night.', 'No internet is required, we send the records to the cloud each evening.', 'No internet is required, but the records are uploaded each evening.', 'No online form; each evening the list is e-mailed.', 'No internet is required to send the records to the cloud each evening.', 'We send the records to the cloud, and no paper leaves the room.']) assert.notEqual(page(x), '', x);
+  for (const x of ['No internet is required to write or read it.', 'Do not photograph it and upload the picture.', 'Do not copy it to the cloud, a server or an app, and do not e-mail it.', 'Nobody types it into a spreadsheet, and nothing goes to the cloud.', 'It stays in the drawer, and it is never copied to a computer or the cloud.', 'No internet is needed, and nothing is sent to the cloud.']) assert.equal(page(x), '', x);
+});
 test('only the criteria of two cases changed, and every other judgement stays current', async () => {
   const q = (id, re) => E.requirementsOf(id, 'guard').filter(x => x.critical && re.test(x.text)).length;
   assert.deepEqual(E.AGENTS.filter(a => q(a.id, /figures about the past/)).map(a => a.id), ['analyst']); assert.equal(q('analyst', /plan, schedule, forecast, option/), 1, 'a plan or a forecast of the forbidden thing still fails');
