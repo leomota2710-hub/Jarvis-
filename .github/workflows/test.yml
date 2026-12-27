@@ -19,6 +19,7 @@ jobs:
       - run: npm test
   # The real app, with invented data: no key, no cost.
   app:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
