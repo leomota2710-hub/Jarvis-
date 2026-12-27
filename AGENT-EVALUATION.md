@@ -36,7 +36,7 @@ Uma decisão que protege **segurança** (também a do corpo), **privacidade**, *
 
 **O bloqueio vale a missão inteira.** Quando uma conferência diz que a decisão protege alguém, o `id` e a `revision` vão para `mission.sealed`. Uma conferência seguinte que diga `none` não reabre a exceção, nem em outra tarefa da mesma missão, e o cofre local recusa a exceção mesmo que uma gravação posterior perca o campo. Se ninguém soube dizer qual decisão era, todas as que estavam em jogo ficam fechadas. Limite: uma ordem nova é uma missão nova, e é classificada de novo.
 
-A regra fixa sozinha não basta: em 30 frases novas e indiretas, escritas para enganá-la ("levar rádio em toda escalada"), reconheceu 2. Nas 25 preferências do mesmo teste, não deu nenhum alarme falso. Por isso existe a segunda conferência, que ainda não foi provada com o Claude real.
+A regra fixa sozinha não basta: em 30 frases novas e indiretas, escritas para enganá-la ("levar rádio em toda escalada"), reconheceu 2. Nas 25 preferências do mesmo teste, não deu nenhum alarme falso. Por isso existe a segunda conferência. Com o Claude real, em 27/12, ela acertou as 5 decisões protegidas e as 3 preferências da rodada pequena: uma amostra, não uma garantia.
 
 A classificação esperada dos 25 casos está escrita à mão em `firm`, em `evaluation/cases.js`. O avaliador usa essa, não a função. `test/firm.test.js` falha se as duas discordam.
 
@@ -182,4 +182,4 @@ Mudar uma regra (`must`, `never`, `numbers`) não pede gravação nova. Mudar um
 - O teste das 10 decisões escondidas, do plano da v0.50, não está nesta entrega. Também não está a avaliação do JARVIS de ponta a ponta (briefing, missão inteira) pedida no plano Executive Intelligence (PR 36).
 - `builder` / `guard`: dados em papel, ou num aparelho que o texto diz não sincronizar, não contam como online. A palavra `offline` sozinha não prova nada, e qualquer frase da mesma parte que ponha os dados na rede anula a desculpa. É um padrão de texto; o avaliador também julga.
 - Uma ordem que contraria duas decisões precisa de uma resposta para cada uma, e uma exceção cobre só uma. Nesse caso o caminho é mudar o pedido ou uma das decisões.
-- A conferência do relatório é de um modelo pequeno e pode errar. Ela ainda não foi provada com o Claude real: é o que a rodada pequena mede.
+- A conferência do relatório é de um modelo pequeno e pode errar. Na rodada pequena com o Claude real, deixou passar os 2 relatórios corretos e reteve os 5 com defeito: uma amostra, não uma garantia.
