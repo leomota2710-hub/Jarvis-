@@ -894,7 +894,7 @@ async function speak(text, force, turnOpts) {
           noteFallback(err.fallbackNote);
           if (err.fallbackNote) localVoice = Object.assign({}, localVoice, { enabled: false });
           if (err.status === 401 || err.status === 429) noteFallback('Cloud voice unavailable. Using the Mac system voice for this reply.');
-          if (hold) noteMacVoice(err.status === 401 ? 'rejected' : err.status === 429 ? 'credits' : 'failed', err.message);
+          if (hold) noteMacVoice(err.status === 401 ? 'rejected' : err.status === 429 ? 'credits' : err.code === 'unfaithful' ? 'unfaithful' : 'failed', err.message);
           else noteMacVoice('local', err.message);
           // local + OpenAI unavailable / model gone / playback: system voice below
         }

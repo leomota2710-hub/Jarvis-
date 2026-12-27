@@ -2,7 +2,7 @@
 // Why JARVIS changed voice, kept on this Mac only: when, the cause and what the service
 // said. No keys and nothing of what was spoken. npm run voice shows it.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
-const NAME='voice-log.txt',KEEP=60,CAUSES=['openai','retry','keychain','nokey','rejected','credits','failed','declined','local','ceiling'];
+const NAME='voice-log.txt',KEEP=60,CAUSES=['openai','retry','keychain','nokey','rejected','credits','failed','unfaithful','declined','local','ceiling'];
 const clean=s=>String(s||'').replace(/\b(?:sk|ek)[-_][\w-]+/g,'…').replace(/\s+/g,' ').slice(0,240);
 function add(folder,{cause,detail,version}={},now=new Date()){
  if(!CAUSES.includes(cause))return {ok:false};

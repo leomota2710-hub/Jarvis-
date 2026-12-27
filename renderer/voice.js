@@ -122,14 +122,16 @@
       credits: ['a OpenAI respondeu que faltam créditos ou que o limite foi atingido. Confira em platform.openai.com.', 'OpenAI says there are no credits left or a limit was reached. Check platform.openai.com.'],
       declined: ['a voz paga não foi autorizada nesta resposta. Com um teto mensal na Ficha (Agentes), eu deixo de perguntar.', 'the paid voice was not allowed for this reply. With a monthly ceiling on the Card (Agents), I stop asking.'],
       local: ['a voz local ligada em Settings não respondeu. Abra o programa dela ou desligue essa opção para voltar à voz da OpenAI. Detalhe: ' + more, 'the local voice switched on in Settings did not answer. Open its program, or switch that option off to go back to the OpenAI voice. Detail: ' + more],
+      unfaithful: ['a leitura da OpenAI não pôde ser confirmada palavra por palavra com o texto, por isso não a toquei. O texto na tela está certo.', 'the OpenAI reading could not be confirmed word for word against the text, so I did not play it. The text on screen is right.'],
       failed: ['a voz da OpenAI falhou nesta resposta. Detalhe: ' + more, 'the OpenAI voice failed on this reply. Detail: ' + more]
     }[cause] || [];
     return a ? (pt ? 'Usei a voz do Mac: ' + a : 'I used the voice of the Mac: ' + b) : '';
   }
-  // Worth one more try: a dropped connection or a bad reading, soon after it began. Not
-  // a refusal, which would only be refused again, nor a reply he stopped.
+  // Worth one more try: a dropped connection, soon after it began. Not a refusal, which
+  // would only be refused again, nor a reply he stopped, nor a reading that did not match
+  // the text: that one was already paid for, and the Mac voice reads it free.
   function worthRetry(err, ms) {
-    return !!err && err.name !== 'AbortError' && !(err.status >= 400 && err.status < 500) && ms < 12000;
+    return !!err && err.name !== 'AbortError' && err.code !== 'unfaithful' && !(err.status >= 400 && err.status < 500) && ms < 12000;
   }
   function speechCost(chars) { return 0.001 + Math.max(0, Number(chars) || 0) * 0.00005; }
   const TTS_VOICE = 'cedar'; // Sovereign voice for classic replies
@@ -168,13 +170,17 @@
   const TTS_INSTRUCTIONS = ttsInstructions();
 
   // Make brain text speakable: drop markdown, links, code, emoji noise.
+  // Signs that change the meaning stay: "> 40", "~5 km", "5 * 3", "#5".
   function cleanForSpeech(text) {
     return String(text || '')
       .replace(/```[\s\S]*?```/g, ' ')
       .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
       .replace(/https?:\/\/\S+/g, ' ')
-      .replace(/[*_#>`~]/g, '')
+      .replace(/(\d)\s*\*\s*(?=\d)/g, '$1 × ')
+      .replace(/^[ \t]*(?:>[ \t]*)+/gm, '').replace(/~~/g, '').replace(/~(?!\s*[\d€$£R])/g, '')
+      .replace(/#(?!\d)/g, '').replace(/(?<=[\p{L}\d])_(?=[\p{L}\d])/gu, ' ')
+      .replace(/[*_`]/g, '')
       .replace(/^\s*[-+]\s+/gm, '')
       .replace(/\s+/g, ' ')
       .trim();
@@ -219,6 +225,7 @@
     for (let i = 0; ; i++) {
       try {
         const r = await reader.readAloud({ text, apiKey: opts.apiKey, model: models[i],
+          lang: opts.replyLanguage,
           voice: normalizeVoiceProfile(opts.voice || TTS_VOICE), instructions, signal: opts.signal,
           timeoutMs: opts.timeoutMs, WebSocketImpl: opts.WebSocketImpl,
           fetchImpl: (url, init, ms) => fetchWithTimeout(fetchImpl, url, init, ms) });
