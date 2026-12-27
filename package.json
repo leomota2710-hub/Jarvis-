@@ -14,6 +14,7 @@
     "agents:record": "node scripts/test-agents.js record",
     "agents:validate": "node scripts/test-agents.js validate",
     "agents:try": "electron test/e2e/try-exception.js",
+    "memory:try": "electron test/e2e/try-memory.js",
     "test": "node --test test/*.test.js"
   },
   "version": "0.51.1",
