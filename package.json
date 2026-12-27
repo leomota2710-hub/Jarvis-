@@ -16,7 +16,8 @@
     "agents:try": "electron test/e2e/try-exception.js",
     "memory:try": "electron test/e2e/try-memory.js",
     "notes:try": "electron test/e2e/try-notes.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --import=./test/helpers/something-checked.mjs --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./test/helpers/nothing-skipped.mjs --test-reporter-destination=stderr test/*.test.js",
+    "test:app": "node test/e2e/run.js"
   },
   "version": "0.51.2.1",
   "engines": {

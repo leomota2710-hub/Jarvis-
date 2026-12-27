@@ -17,3 +17,33 @@ jobs:
       # Checks the lock file; the tests need neither Electron nor any key.
       - run: npm ci --ignore-scripts
       - run: npm test
+  # The real app, with invented data: no key, no cost.
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts && node node_modules/electron/install.js
+      - run: xvfb-run -a npm run test:app
+        env:
+          APP_LOGS: ${{ runner.temp }}/app-logs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: app-logs
+          path: ${{ runner.temp }}/app-logs
+          retention-days: 5
+  # Green only when both really ran and passed. It says nothing about the founder's OK.
+  resultado:
+    needs: [test, app]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/ci-verdict.js test app
+        env:
+          NEEDS: ${{ toJSON(needs) }}

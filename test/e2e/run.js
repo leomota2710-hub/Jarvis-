@@ -1,0 +1,56 @@
+'use strict';
+// The free scripts of this folder in the real app, all at once, with invented data: npm run test:app
+// On Linux without a screen: xvfb-run -a npm run test:app
+// A script passes only if it ends by itself, without an error, after writing its own last line. Anything else is a failure.
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { spawn } = require('node:child_process');
+
+// name of the file: the line it writes when it reached its end
+const SCRIPTS = {
+  'agent-tests-approval': 'APPROVAL OK', 'agent-tests': 'AGENT TESTS OK', cortex: 'CORTEX OK', decisions: 'DECISIONS OK', exception: 'EXCEPTION OK',
+  'memory-review': 'MEMORY REVIEW OK', 'personal-notes': 'PERSONAL NOTES OK', sentinel: 'SENTINEL OK', voice: 'VOICE OK'
+};
+// Not run here, and why. A new file must be in one of the two lists: test/app-run.test.js checks it.
+const MANUAL = {
+  engine: 'needs two engines and the macOS keychain: engine-mac.yml', 'video-mac': 'needs a Mac: video-mac.yml',
+  'try-exception': 'opened by a person: npm run agents:try', 'try-memory': 'opened by a person: npm run memory:try', 'try-notes': 'opened by a person, and paid with "voice": npm run notes:try'
+};
+
+function verdict({ code, signal, late, log, line }) {
+  if (late) return 'did not end in time';
+  if (signal) return `interrupted (${signal})`;
+  if (code !== 0) return `ended with error ${code}`;
+  return log.split(/\r?\n/).includes(line) ? '' : `ended without "${line}"`;
+}
+
+function runOne(engine, args, line, { minutes = 4, folder }) {
+  return new Promise(done => {
+    let log = '', late = false, ended = false; const start = Date.now();
+    const end = (code, signal) => { if (ended) return; ended = true; clearTimeout(clock); done({ fault: verdict({ code, signal, late, log, line }), log, seconds: Math.round((Date.now() - start) / 1000) }); };
+    // A group of its own, so that a late script takes its helpers with it.
+    const child = spawn(engine, [...args, folder], { stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+    const clock = setTimeout(() => { late = true; try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); } }, minutes * 60000);
+    for (const out of [child.stdout, child.stderr]) out.on('data', d => { log += d; });
+    child.on('error', e => { log += e.message; end(1); });
+    child.on('close', end);
+  });
+}
+
+async function main(scripts = SCRIPTS) {
+  if (!Object.keys(scripts).length) throw new Error('no script to run: nothing was tested');
+  const engine = require('electron'), logs = process.env.APP_LOGS || fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-app-logs-'));
+  fs.mkdirSync(logs, { recursive: true });
+  const results = await Promise.all(Object.entries(scripts).map(async ([name, line]) => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), `jarvis-${name}-`));
+    const r = await runOne(engine, [...(process.platform === 'linux' ? ['--no-sandbox'] : []), path.join(__dirname, name + '.js')], line, { folder });
+    fs.writeFileSync(path.join(logs, name + '.log'), r.log); fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+    console.log(`${r.fault ? 'FAIL' : 'ok  '} ${name} (${r.seconds} s)${r.fault ? ': ' + r.fault : ''}`);
+    return { name, ...r };
+  }));
+  const failed = results.filter(r => r.fault);
+  for (const r of failed) console.log(`\n---- ${r.name}: ${r.fault}\n${r.log.split('\n').slice(-40).join('\n')}`);
+  console.log(`\n${results.length - failed.length} of ${results.length} scripts passed. Logs: ${logs}`);
+  if (failed.length) process.exitCode = 1;
+}
+
+module.exports = { SCRIPTS, MANUAL, verdict, runOne, main };
+if (require.main === module) main().catch(e => { console.error(e); process.exitCode = 1; });
