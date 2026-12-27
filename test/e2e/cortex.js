@@ -1,3 +1,4 @@
+throw new Error('ensaio: roteiro quebrado de proposito');
 'use strict';
 // The door to his memory inside the real app, with invented notes and a home folder
 // of its own. Nothing goes to the network: the technical vault has no reachable remote.
