@@ -264,8 +264,8 @@
       this._ownsAudio = false; this._voiceEffect = null; this._trackGeneration=0;
     }
 
-    // He is speaking, or was just heard and has not been answered.
-    get userBusy() { return this._turnOpen || this._userSpeaking; }
+    // He is speaking right now.
+    get userBusy() { return this._turnOpen; }
     get connected() { return !!this._dc && this._dc.readyState === 'open'; }
 
     // UI callbacks must never break the voice state machine.
