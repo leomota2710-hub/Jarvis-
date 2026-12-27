@@ -1447,6 +1447,7 @@ async function startRealtime(called) {
           if (spoken && spoken.sure !== false) {
             addMsg('user', clean); remember('user', clean); pendingRealtimeUser = clean;
             void (spoken.type === 'order' ? voiceOrders.spoken(turn, spoken) : orderForVoice(spoken)).then(res => {
+              if (spoken.type === 'order' && !spoken.to) addMsg('assistant', lastLang === 'pt' ? 'Pela voz ao vivo ainda não dou ordens à empresa inteira' + sirWord() + '. Diga o nome de um agente ou escreva a ordem no chat.' : 'By live voice I do not take orders for the whole company yet' + sirWord() + '. Name an agent, or write the order in the chat.');
               if (realtimeActive && realtimeClient) realtimeClient.injectContext('App result for the order to the agents: ' + JSON.stringify(res));
             });
             return;

@@ -170,3 +170,12 @@ test('part of a delivery is never handed on as the whole', () => {
   const got = C.latestWork([m], 'team:content', now); assert.match(got, /Only part of that delivery[\s\S]*SCRIPT/); assert.ok(!got.includes('LOOSE'));
   assert.ok(!C.latestWork([{ ...m, tasks: [m.tasks[0]] }], 'team:content', now).includes('Only part'));
 });
+test('by live voice no order reaches JARVIS himself, under any of his names; an agent still gets his', async () => {
+  const started = [], asked = [], o = V.createOrders({ waitMs: 5, heard: () => true, named: () => true, confirms: () => false, asking: () => false, start: async x => { started.push(x.to); return { ok: true }; }, ask: async x => { asked.push(x.to); return { ok: false }; } });
+  for (const t of ['Comandante: prepare um plano', 'empresa: prepare um plano', 'Reel: a disciplina vence']) {
+    const order = P.parseOrder(t, agents); assert.equal(order.to, '', t);
+    const turn = o.transcript(t, t); o.replying(); assert.match((await o.spoken(turn, order)).error, /not taken by live voice/); assert.match((await o.tool(order)).error, /not taken by live voice/);
+  }
+  assert.deepEqual([started, asked], [[], []]);
+  await o.spoken(o.transcript('z', 'Scout: tênis'), P.parseOrder('Scout: tênis', agents)); assert.deepEqual(started, ['scout']);
+});
