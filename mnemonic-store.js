@@ -123,7 +123,9 @@ function createStore(dir,now=()=>new Date(),secureStorage=null){
   if(action==='reflection-remove'){return db.prepare('DELETE FROM reflections WHERE date=?').run(String(payload?.date||'')).changes?{ok:true}:fail('not-found');}
   if(action==='list')return {ok:true,rows:list(),prefs:prefs()};
   if(action==='preferences'){if(typeof payload?.learn!=='boolean'||typeof payload?.context!=='boolean')return fail('invalid');db.prepare('UPDATE preferences SET learn=?,context=? WHERE id=1').run(+payload.learn,+payload.context);return {ok:true};}
-  if(action==='suggest'){if(!prefs().learn)return {ok:true,skipped:true};const r=candidate(payload?.text);return r&&!ledger.turnedDown(r.text)?put(r,'pending','user statement'):{ok:true,skipped:true};}
+  // asked: he said "lembra que eu prefiro ...". The preference is about guessing from what he
+  // says; what he asks to keep waits for his approval like the rest.
+  if(action==='suggest'){if(!prefs().learn&&payload?.asked!==true)return {ok:true,skipped:true};const r=candidate(payload?.text);return r&&!ledger.turnedDown(r.text)?put(r,'pending','user statement'):{ok:true,skipped:true};}
   // Adding, correcting, approving and removing are in executive/index.js, which asks for a person.
   if(action==='retrieve')return {ok:true,notes:retrieve(payload?.query,payload?.maxChars)};
   return fail('invalid');

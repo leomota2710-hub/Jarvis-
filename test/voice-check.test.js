@@ -150,7 +150,7 @@ test('the reader hands over no audio that was not confirmed', async () => {
 });
 // A socket that plays the events it is given.
 const events = list => class { constructor() { setTimeout(() => this.onopen(), 0); } close() {} send() { for (const e of list) this.onmessage({ data: JSON.stringify(e) }); } };
-const audio = { type: 'response.output_audio.delta', delta: 'AAEC' }, end = (...said) => ({ type: 'response.done', response: { status: 'completed', output: said.length ? output(...said) : undefined } });
+const audio = { type: 'response.output_audio.delta', item_id: 'item_1', delta: 'AAEC' }, end = (...said) => ({ type: 'response.done', response: { status: 'completed', output: said.length ? output(...said) : undefined } });
 const part = (transcript, content_index = 0) => ({ type: 'response.output_audio_transcript.done', item_id: 'item_1', output_index: 0, content_index, transcript });
 const play = list => RA.readAloud({ text: 'O valor não foi confirmado.', apiKey: 'k', model: 'm', voice: 'cedar', instructions: '', WebSocketImpl: events(list), fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ value: 'ek' }) }) });
 test('a repeated event is not said twice, parts are joined, and the end of the reply can carry the text', async () => {

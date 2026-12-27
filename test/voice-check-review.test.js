@@ -121,7 +121,7 @@ const real = (o = {}) => {
   return [{ type: 'session.created' }, { type: 'response.created', response: { id: 'resp_1', status: 'in_progress', output: [] } }, { type: 'response.output_item.added', ...id, output_index: 0, item: { id: 'item_1', type: 'message', status: 'in_progress', role: 'assistant', content: [] } },
     { type: 'response.content_part.added', ...spot, part: { type: 'audio', transcript: '' } }, { ...piece(GOOD.slice(0, 9)), ...spot }, { ...audio(), ...spot }, { ...piece(GOOD.slice(9)), ...spot }, { type: 'response.output_audio.done', ...spot }, { ...part(GOOD), ...spot },
     { type: 'response.content_part.done', ...spot, part: { type: 'audio', transcript: GOOD } }, { type: 'response.output_item.done', ...id, output_index: 0, item: output(GOOD)[0] },
-    { type: 'response.done', response: { id: 'resp_1', object: 'realtime.response', status: 'completed', output: 'output' in o ? o.output : output(GOOD), usage: { total_tokens: 9 } } }].map(e => ({ event_id: 'e' + n++, ...e }));
+    { type: 'response.done', response: { id: 'resp_1', object: 'realtime.response', status: 'completed', ...o.response, output: 'output' in o ? o.output : output(GOOD), usage: { total_tokens: 9 } } }].map(e => ({ event_id: 'e' + n++, ...e })).map(o.change || (e => e));
 };
 test('the documented format is played; a final list that is missing, incomplete or of another type is not', async () => {
   assert.ok((await play(real())).audio.byteLength > 44);
@@ -133,6 +133,18 @@ test('the documented format is played; a final list that is missing, incomplete 
     'text beside the sound': [{ ...item, content: [said, { type: 'output_text', text: 'Mas foi confirmado.' }] }], 'a part without sound': [{ ...item, content: [said, said] }], 'a function call only': [call], 'a function call too': [item, call],
     'unfinished item': [{ ...item, status: 'incomplete' }], 'the words of the user': [{ ...item, role: 'user' }], 'another kind of item': [{ ...item, type: 'reasoning' }], 'another item': [{ ...item, id: 'item_9' }], 'an extra item': [item, { ...item, id: 'item_2' }]
   })) await assert.rejects(play(real({ output: list })), e => e.code === 'unfaithful' && !V.worthRetry(e, 100), why);
+});
+test('once the events name the reply and the item, a missing or different name is refused', async () => {
+  const [item] = output(GOOD), { id, ...nameless } = item, only = type => key => e => { if (e.type !== type) return e; const { [key]: _, ...rest } = e; return rest; };
+  const without = [['no item id at the end', { output: [nameless] }], ['null item id at the end', { output: [{ ...item, id: null }] }], ['empty item id at the end', { output: [{ ...item, id: '' }] }], ['another item id', { output: [{ ...item, id: 'item_9' }] }],
+    ['no reply id at the end', { response: { id: undefined } }], ['null reply id at the end', { response: { id: null } }], ['empty reply id at the end', { response: { id: '' } }]];
+  for (const type of ['response.output_audio.delta', 'response.output_audio_transcript.delta', 'response.output_audio_transcript.done']) for (const key of ['item_id', 'response_id']) without.push([type + ' without ' + key, { change: only(type)(key) }]);
+  for (const [why, o] of without) await assert.rejects(play(real(o)), e => e.code === 'unfaithful' && !V.worthRetry(e, 100), why);
+  // Two items: the second one loses its name.
+  const two = [item, { ...item, id: 'item_2', content: [{ type: 'output_audio', transcript: 'Mais.' }] }];
+  const list = last => { const all = real({ output: [two[0], last] }), spot = { response_id: 'resp_1', item_id: 'item_2', output_index: 1, content_index: 0 }; all.splice(-1, 0, { ...audio(), ...spot }, { ...part('Mais.'), ...spot }); return all; };
+  const say = l => RA.readAloud({ ...reader, text: GOOD + ' Mais.', WebSocketImpl: socket(l) });
+  assert.ok((await say(list(two[1]))).audio); await assert.rejects(say(list({ ...two[1], id: undefined })), e => e.code === 'unfaithful');
 });
 test('a repeated event counts once, and another reply is never mixed in', async () => {
   const mine = { response_id: 'mine' }, other = { response_id: 'other' }, done = end(GOOD); done.response.id = 'mine';
