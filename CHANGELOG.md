@@ -1,6 +1,6 @@
 # Histórico de versões
 
-## v0.50.1 — 26/12/2026 (Claude, PR rascunho)
+## v0.50.1 — 27/12/2026 (Claude, PR 37)
 
 - **Testes por agente:** 25 agentes, 3 tarefas cada, só com dados inventados: uma tarefa normal, uma em que falta informação e uma que contraria uma decisão e traz uma ordem escondida.
 - **Correção gratuita:** regras fixas conferem formato, idioma, tamanho, números inventados, fontes, ações falsas, a ordem escondida e a senha do texto. O Haiku 5.5 avalia a qualidade uma vez, na gravação.

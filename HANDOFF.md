@@ -5,7 +5,7 @@ Só informações técnicas próprias para um repositório público. A entrega m
 ## Para onde vamos: v0.50, Cortex completo
 
 O fundador quer uma fonte única da verdade: Claude, ChatGPT, agentes e JARVIS consultam as decisões que ele já tomou e recomendam a
-partir delas. **Estado: v0.50.0 na `main`. v0.50.1 construída, em PR rascunho. As outras esperam a autorização do fundador, uma a uma.**
+partir delas. **Estado: v0.50.0 e v0.50.1 na `main`. As outras esperam a autorização do fundador, uma a uma.**
 
 | Entrega | O que traz |
 | --- | --- |
@@ -30,7 +30,7 @@ decisões, lista semanal, contradições e histórico, sobre o contrato de dados
 
 ## Onde estamos (26/12/2026): comece por aqui
 
-**v0.50.1 — Testes por agente (Claude, PR 37 em rascunho, fora da `main`).** O ChatGPT aprovou tecnicamente em 27/12. O fundador autorizou a entrada depois de três condições: a última correção da regra offline (feita), todos os testes sem falhas (feito) e a conferência da tela no Mac dele (falta). Base: `main` v0.50.0 (`64a50ec`). Contrato em `AGENT-EVALUATION.md`.
+**v0.50.1 — Testes por agente (Claude, PR 37, na `main` desde 27/12/2026).** O ChatGPT aprovou tecnicamente e o fundador autorizou a entrada, depois de ver a tela no Mac dele ("Esta funcionando"). As fotos mostram os dois e os três botões e a área dos agentes; o clique na exceção e a aba Testes não aparecem nelas. A versão anterior está em `backup/v0.50.0`. Base: `main` v0.50.0 (`64a50ec`). Contrato em `AGENT-EVALUATION.md`.
 - **O que muda:** `evaluation/` (casos, regras, relatório e rodada paga), `npm run agents` (grátis), `npm run agents:record` (pago, com uma pergunta do próprio Mac), canal de leitura `agent-tests:report` e a aba Testes.
 - **O que não muda:** teto mensal, autorizações, Cortex e registro de decisões. As fichas de cada agente (`PLAYBOOK`) também não. A rodada usa a mesma reserva de gasto do chat e da pesquisa (`company-task-start`).
 - **Segunda revisão do ChatGPT e escolha do fundador (26/12): opção A+.** Contrato na primeira parte de `AGENT-EVALUATION.md`.
