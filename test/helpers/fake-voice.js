@@ -1,5 +1,7 @@
 'use strict';
 // Fakes both ends of an OpenAI read-aloud request: the session mint and the socket.
+// The end of a reply, as OpenAI documents it (ResponseDoneEvent in its Node library).
+const output = (...said) => [{ id: 'item_1', object: 'realtime.item', type: 'message', status: 'completed', role: 'assistant', content: said.map(transcript => ({ type: 'output_audio', transcript })) }];
 const fakeVoice = (o = {}) => {
   const seen = { fetches: 0, sockets: 0, closed: 0 };
   class Socket {
@@ -11,7 +13,7 @@ const fakeVoice = (o = {}) => {
       if (o.silent) return;
       for (const part of ['AAEC', 'AwQF']) say({ type: 'response.output_audio.delta', delta: part });
       say({ type: 'response.output_audio_transcript.done', transcript: o.transcript ?? script });
-      say({ type: 'response.done', response: o.response || { status: 'completed', usage: { total_tokens: 9 } } });
+      say({ type: 'response.done', response: o.response || { status: 'completed', output: output(o.transcript ?? script), usage: { total_tokens: 9 } } });
     }
     close() { seen.closed++; }
   }
@@ -21,4 +23,4 @@ const fakeVoice = (o = {}) => {
       : { ok: true, status: 200, json: async () => ({ value: 'ek_test' }) };
   } };
 };
-module.exports = { fakeVoice };
+module.exports = { fakeVoice, output };

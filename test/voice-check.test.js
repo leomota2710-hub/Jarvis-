@@ -3,7 +3,7 @@
 // All texts are invented. Nothing goes to the network.
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const { check, languageOf } = require('../renderer/voice-check.js'), V = require('../renderer/voice.js'), RA = require('../renderer/readaloud.js');
-const { fakeVoice } = require('./helpers/fake-voice');
+const { fakeVoice, output } = require('./helpers/fake-voice');
 const ok = (a, b, o) => check(a, b, o).ok;
 
 // The same thing, written and said in two ways.
@@ -48,7 +48,7 @@ const SAME = [
   ['Tens 1 mensagem', 'Tens uma mensagem'],
   ['São 2 mil e 5 euros', 'São 2.005 euros'],
   ['vinte e cinco por cento', '25%'],
-  ['At 12:00 you rest', 'At noon you rest'],
+  ['At 12:00 pm you rest', 'At twelve pm you rest'],
   ['Saldo: -R$ 5', 'Saldo: menos cinco reais'],
   ['05 Oct · 08:15 for you', 'five October, eight fifteen for you'],
   ['Ganhou €1,50 hoje, senhor', 'Ganhou um euro e cinquenta hoje, senhor'],
@@ -150,16 +150,16 @@ test('the reader hands over no audio that was not confirmed', async () => {
 });
 // A socket that plays the events it is given.
 const events = list => class { constructor() { setTimeout(() => this.onopen(), 0); } close() {} send() { for (const e of list) this.onmessage({ data: JSON.stringify(e) }); } };
-const audio = { type: 'response.output_audio.delta', delta: 'AAEC' }, end = output => ({ type: 'response.done', response: { status: 'completed', output } });
-const part = (transcript, content_index = 0) => ({ type: 'response.output_audio_transcript.done', item_id: 'a', output_index: 0, content_index, transcript });
+const audio = { type: 'response.output_audio.delta', delta: 'AAEC' }, end = (...said) => ({ type: 'response.done', response: { status: 'completed', output: said.length ? output(...said) : undefined } });
+const part = (transcript, content_index = 0) => ({ type: 'response.output_audio_transcript.done', item_id: 'item_1', output_index: 0, content_index, transcript });
 const play = list => RA.readAloud({ text: 'O valor não foi confirmado.', apiKey: 'k', model: 'm', voice: 'cedar', instructions: '', WebSocketImpl: events(list), fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ value: 'ek' }) }) });
 test('a repeated event is not said twice, parts are joined, and the end of the reply can carry the text', async () => {
   const good = 'O valor não foi confirmado.';
-  assert.ok((await play([audio, part(good), part(good), end()])).audio);
-  assert.ok((await play([audio, { ...audio, content_index: 1 }, part('O valor não'), part('foi confirmado.', 1), end()])).audio);
-  assert.ok((await play([audio, end([{ content: [{ type: 'output_audio', transcript: good }] }])])).audio);
+  assert.ok((await play([audio, part(good), part(good), end(good)])).audio);
+  assert.ok((await play([audio, { ...audio, content_index: 1 }, part('O valor não'), part('foi confirmado.', 1), end('O valor não', 'foi confirmado.')])).audio);
+  assert.ok((await play([audio, end(good)])).audio);
   await refused(play([audio, end()]));
-  await refused(play([audio, end([{ content: [{ type: 'output_audio', transcript: 'O valor foi confirmado.' }] }])]));
+  await refused(play([audio, end('O valor foi confirmado.')]));
   await refused(play([audio, part('O valor'), end()]));
 });
 test('a refused reading is not paid a second time, and he is told why in both languages', () => {
