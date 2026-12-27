@@ -12,6 +12,7 @@
     "voice": "node voice-log.js",
     "agents": "node scripts/test-agents.js",
     "agents:record": "node scripts/test-agents.js record",
+    "agents:validate": "node scripts/test-agents.js validate",
     "test": "node --test test/*.test.js"
   },
   "version": "0.50.1",

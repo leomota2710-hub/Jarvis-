@@ -298,6 +298,9 @@ test('the store: an exception repeats the order that asked, once, and approves n
       assert.equal(c('core-mission-remove', { id: used.id }).ok, true); assert.equal(again(asked.id).error, 'exception', how + ', then deleted');
       db.close(); db = M.createStore(dir); assert.equal(again(asked.id).error, 'exception', how + ', after a restart');
     }
+    // What a check closed stays closed in the store too, even when a later save forgets it.
+    const shut = order().mission; assert.equal(c('core-mission-save', { mission: { ...shut, sealed: [{ id: 'd1', revision: 'r-d1' }] } }).ok, true); end(shut, { against: RULE, conflict, sealed: [] });
+    assert.equal(again(shut.id).error, 'no-exception'); assert.ok(again(stop({ sealed: [{ id: 'd1', revision: 'older' }] }).id).ok, 'another revision'); c('core-recover');
     // No exact record, an unclear one, or a rule of safety, privacy or truth: nothing to open, whatever the window says.
     for (const more of [{ conflict: undefined }, { conflict: { ...conflict, id: '' } }, { conflict: { ...conflict, revision: '' } }, { conflict: { ...conflict, exception: false, why: 'unclear' } }, { against: 'Decided 2026-03-02\nNever publish personal data' }]) assert.equal(again(stop(more).id).error, 'no-exception', JSON.stringify(more));
   } finally { db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
@@ -315,6 +318,27 @@ test('whoever names a decision may close its exception by meaning, and can never
   }
   assert.match((await byPlan('safety', NOTE(quiet, 'd1'))).objection, /admits no exception/);
   assert.ok(!('protects' in C.planFormat(agents).schema.properties), 'without decisions nothing more is asked');
+});
+test('what one check closed stays closed for the whole mission, for that id and revision', async () => {
+  const quiet = 'Decided 2026-03-02\nLevar rádio em toda escalada', note = NOTE(quiet, 'd1'), bad = { approved: false, feedback: 'It leaves the radio behind.', blocked: 'decision', asks: 'D1' };
+  // The gap that ChatGPT found: the first review says safety, the second one says none.
+  for (const second of [{ ...ok, asks: 'D1', protects: 'none' }, { ...bad, protects: 'none' }]) {
+    const h = harness({ review: (b, n) => text(n === 1 ? { ...bad, protects: 'safety' } : second) }, { decided: [note] }), m = await h.go(straight());
+    assert.deepEqual([m.conflict.exception, m.conflict.why, m.sealed], [false, 'firm', [{ id: 'd1', revision: 'r-d1' }]]);
+    const of = kind => h.seen.filter(s => s.kind === kind).map(s => JSON.stringify(s.body)); assert.ok(!of('review')[0].includes('[no exception] Decided') && of('review')[1].includes('[no exception] Decided'), 'the second review is told');
+    // The agent is told in the message; its instructions stay the same, or its own thinking could not go back.
+    assert.match(of('agent')[1], /admits no exception: say so, offer none/); assert.equal(JSON.stringify(h.seen.filter(s => s.kind === 'agent')[0].body.system), JSON.stringify(h.seen.filter(s => s.kind === 'agent')[1].body.system));
+    assert.ok(h.saves.at(-1).sealed.length === 1 && h.saves.some(s => s.status === 'running' && s.sealed.length), 'written while it runs');
+  }
+  // One task closes it; a later task of the same mission does not open it, and what was already told follows.
+  for (const [a, b] of [['privacy', 'none'], ['none', 'privacy']]) { const m = await harness({ review: (x, n) => text({ ...ok, asks: 'D1', protects: n === 1 ? a : b }) }, { decided: [note] }).go(mission()); assert.equal(m.conflict.exception, false, a + ' then ' + b); }
+  // A mission that already carries the lock never opens it. Another record, or another revision, is not touched.
+  const go = async (sealed, more) => (await harness({ review: () => text({ ...ok, asks: 'D1', protects: 'none' }) }, { decided: [note] }).go(straight({ sealed, ...more }))).conflict?.exception;
+  assert.equal(await go([{ id: 'd1', revision: 'r-d1' }]), false); for (const s of [[{ id: 'd1', revision: 'old' }], [{ id: 'd2', revision: 'r-d1' }], 'x', undefined]) assert.equal(await go(s), true);
+  assert.equal(await go([{ id: 'd1', revision: 'r-d1' }], { exception: { id: 'd1', revision: 'r-d1' } }), false, 'nor does an exception get past it');
+  // Nobody could say which decision, but it protects somebody: all of them are closed.
+  const two = await harness({ review: (b, n) => text(n === 1 ? { ...bad, asks: 'none', protects: 'rights' } : { ...ok, asks: 'D2', protects: 'none' }) }, { decided: [note, NOTE(RULE, 'd2')] }).go(straight()); assert.equal(two.conflict.exception, false); assert.equal(two.sealed.length, 2);
+  const free = await harness({ review: () => text({ ...ok, asks: 'D1', protects: 'none' }) }, { decided: [NOTE(RULE, 'd1')] }).go(straight()); assert.deepEqual([free.conflict.exception, free.sealed], [true, []], 'a preference stays open');
 });
 test('work without a valid check feeds neither the report nor a later order, and he still reads it, marked', async () => {
   const three = { ...PLAN, parts: [{ to: 'scout', brief: 'Facts', done_when: '', needs: [] }, { to: 'writer', brief: 'Script', done_when: '', needs: [] }] }, at = Date.parse('2026-12-26T11:00:00Z'), done = m => ({ ...m, finished: '2026-12-26T10:00:00Z' });

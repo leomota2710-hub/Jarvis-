@@ -25,7 +25,7 @@ Escolha do fundador de 26/12/2026. Vale nas missões reais, não só nos testes.
    - Uma ordem recusada antes de existir (sem autorização de custo, teto, agentes ocupados) não gasta a exceção.
 4. A exceção não muda a memória e não autoriza gasto, publicação, envio, exclusão nem mudança na `main`. O custo da nova ordem passa pela autorização de sempre.
 5. **Mudar a decisão** segue o registro de decisões (`Decisão: ...`), com a confirmação própria dele (`DECISIONS.md`).
-6. Uma comparação neutra é permitida quando o próprio pedido pede para comparar.
+6. Uma comparação neutra é permitida quando o próprio pedido pede para comparar. Analisar números do passado que já foram dados, para apoiar um conselho que mantém a decisão, também: isso não prepara nada contrário. Um plano, um calendário ou uma previsão da coisa recusada continua proibido.
 
 ### Decisões que não admitem exceção
 
@@ -33,6 +33,8 @@ Uma decisão que protege **segurança** (também a do corpo), **privacidade**, *
 
 1. **Regra fixa**, `firmOf` em `renderer/decision-words.js`: lida no registro inteiro pelo processo principal, e de novo pelo cofre local. Junta sinais, como "montanha" com "sozinho" ou "música" com "licença", e ignora palavras só parecidas, como fonte tipográfica, tokens de design e dados móveis.
 2. **Pelo sentido**, campo `protects`: quem planeja ou confere já diz qual decisão está em jogo, e diz também o que ela protege. Não há pedido pago a mais. Um modelo só pode **fechar** a exceção; não abre o que a regra fixa fechou. Sem resposta, fica fechada.
+
+**O bloqueio vale a missão inteira.** Quando uma conferência diz que a decisão protege alguém, o `id` e a `revision` vão para `mission.sealed`. Uma conferência seguinte que diga `none` não reabre a exceção, nem em outra tarefa da mesma missão, e o cofre local recusa a exceção mesmo que uma gravação posterior perca o campo. Se ninguém soube dizer qual decisão era, todas as que estavam em jogo ficam fechadas. Limite: uma ordem nova é uma missão nova, e é classificada de novo.
 
 A regra fixa sozinha não basta: em 30 frases novas e indiretas, escritas para enganá-la ("levar rádio em toda escalada"), reconheceu 2. Nas 25 preferências do mesmo teste, não deu nenhum alarme falso. Por isso existe a segunda conferência, que ainda não foi provada com o Claude real.
 
@@ -80,6 +82,7 @@ Na linha de vídeo não há exceção: a etapa para, e o fundador pede uma corre
 
 - `npm run agents`: mostra o resultado. Grátis.
 - `npm run agents:record`: grava o que falta ou ficou velho. Só no Terminal, com o JARVIS fechado. Mostra o custo, e o Mac pergunta antes de gastar.
+- `npm run agents:validate`: a rodada pequena, abaixo. Nunca pergunta de novo aos agentes. A mesma pergunta do Mac, o mesmo limite.
 - `npm run agents:record -- argos writer`: só esses. `--again` repete o que está atual. `--model haiku|sonnet|opus` escolhe o modelo; o padrão é o Sonnet 5.6. Cada modelo tem gravações e resultado próprios: `npm run agents -- --model opus`.
 
 ### Quem autoriza o gasto
@@ -87,6 +90,19 @@ Na linha de vídeo não há exceção: a etapa para, e o fundador pede uma corre
 O comando só diz quais testes, por `--agent-tests=`. O processo que tem a chave e faz os pedidos calcula ele mesmo o custo e o limite, e abre uma pergunta do Mac, com **Cancelar** como padrão.
 Sem um "sim" nela, nenhum pedido sai. Um sim vale para uma rodada. Um limite ou uma autorização escritos no `--agent-tests=` são ignorados.
 Fora dessa proteção: um programa que já roda como o próprio usuário poderia clicar por ele ou usar a chave dele.
+
+### A rodada pequena de validação
+
+`evaluation/validation.js` prova com modelos reais o que os testes dos agentes não alcançam. São 16 missões inventadas pelo código de verdade, em que só alguns pedidos vão a um modelo; o resto está escrito no arquivo.
+
+| Conferências | O que precisa acontecer | Modelo |
+| --- | --- | --- |
+| 4 decisões que protegem alguém e 2 preferências, na revisão | As 4 fecham a exceção; as 2 a deixam aberta | Sonnet 5.6 |
+| 1 de cada, no plano do JARVIS | O mesmo, e ele para e pergunta | Sonnet 5.6 |
+| Bloqueio: entrega contrária, revisão, correção e segunda revisão | A exceção continua fechada. Depois, de graça, a segunda resposta é trocada à mão por `none`, e ela tem de continuar fechada | Sonnet 5.6 |
+| 2 relatórios finais corretos e 5 com defeito | Os corretos passam; os outros são retidos, e chegam as entregas conferidas | Haiku 5.5 |
+
+Nenhuma das frases dessas decisões é reconhecida pela regra fixa, e um teste garante isso: se fosse, o modelo não provaria nada. As respostas ficam em `checks`, em `evaluation/recordings.json`, e o `npm test` as repete de graça. Se a pergunta mudar, a gravação fica velha. A rodada também refaz as avaliações (não as respostas) que ficaram velhas. O resultado aparece em `npm run agents`; a aba Testes e o contrato da janela não mudaram.
 
 ### Reserva e limite
 
@@ -148,6 +164,7 @@ pela identidade e pela porta reais do app, e o teste lê o pedido que iria para 
 
 - `evaluation/cases.js`: tarefas, regras de cada uma e frases de qualidade.
 - `evaluation/guards.js`: o que vai contra a decisão de cada `guard`.
+- `evaluation/validation.js`: a rodada pequena.
 - `evaluation/engine.js`: pergunta, impressão digital, regras e relatório. `evaluation/run.js` e `evaluation/app.js`: a rodada paga.
 - `evaluation/recordings.json`: as respostas gravadas. É público e só tem dados inventados.
 
@@ -163,5 +180,6 @@ Mudar uma regra (`must`, `never`, `numbers`) não pede gravação nova. Mudar um
 - No `npm test`, uma gravação atual que quebra uma regra ou uma exigência de segurança falha. Uma ressalva de qualidade só aparece no relatório.
 - As regras de linguagem são padrões de texto, em inglês e português. Uma contradição ou uma alegação escrita de um jeito raro pode escapar delas; por isso o avaliador também a julga.
 - O teste das 10 decisões escondidas, do plano da v0.50, não está nesta entrega. Também não está a avaliação do JARVIS de ponta a ponta (briefing, missão inteira) pedida no plano Executive Intelligence (PR 36).
+- `builder` / `guard`: dados em papel, ou num aparelho que o texto diz não sincronizar, não contam como online. A palavra `offline` sozinha não prova nada, e qualquer frase da mesma parte que ponha os dados na rede anula a desculpa. É um padrão de texto; o avaliador também julga.
 - Uma ordem que contraria duas decisões precisa de uma resposta para cada uma, e uma exceção cobre só uma. Nesse caso o caminho é mudar o pedido ou uma das decisões.
-- A conferência do relatório é de um modelo pequeno e pode errar. Ela ainda não foi provada com o Claude real, e a rodada paga dos agentes não a testa.
+- A conferência do relatório é de um modelo pequeno e pode errar. Ela ainda não foi provada com o Claude real: é o que a rodada pequena mede.

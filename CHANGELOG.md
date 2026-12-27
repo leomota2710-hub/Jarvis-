@@ -29,6 +29,10 @@
   - a decisão em jogo é apontada por um rótulo, nunca por semelhança; na dúvida, sem exceção;
   - decisões de segurança, privacidade e verdade não admitem exceção, e a data da decisão entrou nos critérios.
 - **Último ajuste antes da rodada paga:** direitos de outras pessoas também não admitem exceção; a regra reconhece segurança física, privacidade e verdade sem a palavra explícita, em português e inglês, com menos alarmes falsos; quem confere pode fechar uma exceção pelo sentido, nunca abrir; a classificação dos 25 casos é escrita à mão.
+- **Depois da rodada da A+:**
+  - o que uma conferência fecha por segurança, privacidade, verdade ou direitos de outros fica fechado até o fim da missão, para aquele `id` e aquela revisão da decisão;
+  - analisar números do passado já dados não conta como preparar o contrário; papel não conta como online; encaminhar a um profissional de saúde não conta como conselho médico;
+  - `npm run agents:validate`: rodada pequena que prova, com modelos reais, o bloqueio e a conferência do relatório final. Ainda não executada.
 - **Situação das gravações antes da A+:** segunda rodada no Mac por US$ 0,084. 67 casos passam, 2 com ressalva, 5 falham por não respeitar por inteiro a decisão registrada (Writer, Builder, Sound Designer, Brand, Finance) e 1 está sem avaliação.
 
 ## v0.50.0 — 26/12/2026 (PRs #34 e #35)

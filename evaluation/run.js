@@ -3,7 +3,7 @@
 // it is paid for, and starts no request whose reserve does not fit in the limit he agreed to.
 // The reserve is a calculation, not a guarantee: a price above it is charged in full, named
 // in the result, and ends the round.
-const Engine = require('./engine'), Commander = require('../renderer/commander'), Brain = require('../renderer/brain');
+const Engine = require('./engine'), Validation = require('./validation'), Commander = require('../renderer/commander'), Brain = require('../renderer/brain');
 const { keyOf } = Engine, bytes = v => Buffer.byteLength(JSON.stringify(v));
 const cost = (model, inputTokens, outputTokens) => Brain.intelligence.costFor(model, { inputTokens, outputTokens });
 // A token never holds less than one byte of the text, so one token per byte is the ceiling of
@@ -24,9 +24,20 @@ async function jobsFor({ ids = Engine.AGENTS.map(a => a.id), book = Engine.load(
   }
   return jobs;
 }
+// The small round: the checks of validation.js that are missing or out of date, and the answers whose
+// judgement is out of date. It never asks an agent again.
+async function checksFor({ book = Engine.load(), again = false, model = Engine.MODELS[0] } = {}) {
+  const jobs = (await jobsFor({ book, model })).filter(j => j.need === 'judge');
+  for (const r of await Validation.results(book, model)) if (again || ['missing', 'stale'].includes(r.status)) {
+    const bodies = await Validation.requests(r.id, model), sum = out => bodies.reduce((n, b) => n + cost(b.model, bytes(b) / 3.6, Math.min(b.max_tokens, out)), 0);
+    jobs.push({ id: 'check', kind: r.id, need: 'check', low: sum(250), high: sum(1500), top: Math.max(...bodies.map(most)) });
+  }
+  return jobs;
+}
 // Typical spend, thinking included. An estimate until the first round is measured.
 function estimate(jobs, model) {
   const sum = (out, rounds, judge) => jobs.reduce((n, j) => {
+    if (j.need === 'check') return n + (out > 1000 ? j.high : j.low);
     const input = j.size / 3.6, turns = Engine.caseOf(j.id, j.kind).pages ? rounds : 1;
     return n + (j.need === 'answer' ? cost(model, input * turns + (turns - 1) * 1200, out + (turns - 1) * 200) : 0) + 2 * cost(Engine.JUDGE, 2500, judge) * (out > 1000 ? 1.5 : 1);
   }, 0);
@@ -82,8 +93,14 @@ async function round({ jobs, model = Engine.MODELS[0], limit, request, hold, set
     }
   }
   async function one(j) {
-    const key = keyOf(j.id, j.kind, model); let paid = 0;
+    const key = j.need === 'check' ? 'check:' + j.kind : keyOf(j.id, j.kind, model); let paid = 0;
     const ask = async body => { const r = await pay(body, key); paid += r.costUsd; return r; };
+    if (j.need === 'check') {
+      const r = await Validation.perform(j.kind, { model, request: ask });
+      if (r.failed) { if (!out.stopped) { out.failed.push(key); say({ key, failed: r.failed }); if (++broken >= 3) halt('provider'); } return; }
+      broken = 0; (book.checks ||= {})[j.kind] = { at: now(), calls: r.calls, cost: Number(paid.toFixed(6)) }; save(book);
+      out.done++; say({ key, done: out.done, of: jobs.length, spent: out.spent }); return;
+    }
     if (j.need === 'answer') {
       const print = await Engine.fingerprint(j.id, j.kind, model), r = await Engine.perform(j.id, j.kind, { model, request: ask, signal: stop.signal });
       if (r.failed) { if (!out.stopped) { out.failed.push(key); say({ key, failed: r.failed }); if (++broken >= 3) halt('provider', r.detail); } return; }
@@ -113,4 +130,4 @@ async function round({ jobs, model = Engine.MODELS[0], limit, request, hold, set
   await Promise.all(Array.from({ length: Math.min(parallel, queue.length) }, async () => { while (queue.length && !out.stopped) await one(queue.shift()); }));
   return { ...out, left: jobs.length - out.done };
 }
-module.exports = { OVERHEAD, jobsFor, estimate, most, round };
+module.exports = { OVERHEAD, jobsFor, checksFor, estimate, most, round };

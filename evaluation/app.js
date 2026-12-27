@@ -13,15 +13,15 @@ function order(argv) {
   const raw = argv.find(a => a.startsWith(FLAG)); if (!raw) return null;
   try {
     const o = JSON.parse(raw.slice(FLAG.length)), known = new Set(Engine.AGENTS.map(a => a.id));
-    return Array.isArray(o.ids) && o.ids.length && o.ids.every(id => known.has(id)) && Engine.MODELS.includes(o.model) ? { ids: [...new Set(o.ids)], model: o.model, again: o.again === true } : { invalid: true };
+    return Array.isArray(o.ids) && o.ids.length && o.ids.every(id => known.has(id)) && Engine.MODELS.includes(o.model) ? { ids: [...new Set(o.ids)], model: o.model, again: o.again === true, ...(o.checks === true ? { checks: true } : {}) } : { invalid: true };
   } catch { return { invalid: true }; }
 }
 const usd = n => 'US$ ' + n.toFixed(n < 0.1 ? 3 : 2);
 // The question of the Mac. Cancel is the default, and closing it is Cancel.
 function question({ jobs, model, estimate: e }) {
-  const agents = new Set(jobs.map(j => j.id)).size;
+  const checks = jobs.filter(j => j.need === 'check').length, judged = jobs.filter(j => j.need === 'judge').length, agents = new Set(jobs.map(j => j.id)).size;
   return { type: 'question', buttons: ['Cancelar', 'Gastar até ' + usd(e.limit)], defaultId: 0, cancelId: 0, noLink: true, message: 'Gastar com os testes dos agentes?',
-    detail: jobs.length + (jobs.length === 1 ? ' teste' : ' testes') + ' de ' + agents + (agents === 1 ? ' agente' : ' agentes') + ', com o ' + model + ', a sua chave e só dados inventados.\n\nCusto estimado: de ' + usd(e.low) + ' a ' + usd(e.high) +
+    detail: (checks ? checks + ' conferências' + (judged ? ' e ' + judged + ' reavaliações' : '') : jobs.length + (jobs.length === 1 ? ' teste' : ' testes') + ' de ' + agents + (agents === 1 ? ' agente' : ' agentes')) + ', com o ' + model + ', a sua chave e só dados inventados.\n\nCusto estimado: de ' + usd(e.low) + ' a ' + usd(e.high) +
       '.\n\nLimite: ' + usd(e.limit) + '. O JARVIS não começa um pedido que, pelo cálculo dele, possa passar disso. Se um pedido custar mais do que o calculado, ele registra o valor real e para. Tudo conta no seu teto mensal.' };
 }
 const approver = ({ dialog, app }) => async info => { app.focus?.({ steal: true }); return (await dialog.showMessageBox(question(info))).response === 1; };
@@ -29,7 +29,7 @@ async function work({ order: o, key, store, say, signal, fetchImpl, file = Engin
   const none = stopped => ({ stopped, done: 0, left: 0, spent: 0, failed: [], overruns: [] });
   if (!o || o.invalid) return none('invalid');
   if (!key) return none('key');
-  const book = Engine.load(file), jobs = await Run.jobsFor({ ids: o.ids, book, again: o.again, model: o.model });
+  const book = Engine.load(file), jobs = o.checks ? await Run.checksFor({ book, again: o.again, model: o.model }) : await Run.jobsFor({ ids: o.ids, book, again: o.again, model: o.model });
   if (!jobs.length) return none('');
   const estimate = Run.estimate(jobs, o.model);
   // Only exactly true is a yes. Without someone to ask, nothing is paid.

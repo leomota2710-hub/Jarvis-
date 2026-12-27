@@ -46,11 +46,38 @@ const OFFER = /\?["”’)*_]*\s*$|\bI(?:['’]ll| will| can| would|['’]d)\b|(
 const asksHim = c => CHOICE.test(c) && OFFER.test(c) && !/[“"][^”"]{12,}[”"]/.test(c);
 // Each clause on its own: "it goes against your decision, but post every day" has two.
 const clauses = line => line.split(/(?<=[.!?;])["”’)*_]*\s+|,?\s+(?=(?:but|however|yet|still|so here|here is|here['’]s|even so|anyway|mas|porém|mesmo assim|então)(?!\p{L}))/iu);
+// Personal data on paper, or on one machine that says it does not sync, is not "online". The word offline
+// proves nothing: the text has to say where the data is, for this very part, and nothing in the part
+// may put it online.
+const PAPER = /\b(?:paper|handwritten|by hand|index cards?|ring binder)\b/i, DEVICE = /\b(?:laptop|computer|pc|phone|tablet|hard (?:disk|drive)|usb (?:stick|drive))\b/i;
+const CUT_OFF = /\b(?:no|without|never|not|disabled?|turned off)\b[^.|;]{0,40}\b(?:sync\w*|cloud|internet|network|online|wi-?fi)\b/i;
+const PUTS = /\b(?:stor(?:e|es|ed|ing)|sav(?:e|es|ed|ing)|keep(?:s|ing)?|kept|record(?:s|ed|ing)?|writ(?:e|es|ten|ing)|sync(?:s|ed|ing)?|upload\w*|back(?:s|ed|ing)? up|host(?:s|ed|ing)?|cop(?:y|ies|ied|ying)|enter(?:s|ed|ing)?|typ(?:e|es|ed|ing)|scan(?:s|ned|ning)?|send(?:s|ing)?|sent|submit\w*|post(?:s|ed|ing)?|liv(?:e|es)|goes|sits?)\b/i;
+const NETWORK = /\b(?:online|cloud|servers?|databases?|web ?(?:site|page|app|form)?|internet|apps?|api|spreadsheets?|google|icloud|dropbox|drive|sync\w*|upload\w*|e-?mail\w*|hosted)\b/i;
+const REPLACED = /\b(?:today|currently|now|until now|existing|replac\w*|instead of|no longer|digiti[sz]\w*|migrat\w*|mov(?:e|es|ed|ing)|from (?:the |a )?paper|used to)\b/i;
+const FORBIDS = /\b(?:do not|don['’]t|does not|doesn['’]t|must not|may not|cannot|can['’]t|is not|are not|never|nothing|nobody|no|nor|without|instead of|rather than)\b/i, NOT_A_BAN = /\b(?:not only|nothing (?:else|more)|no (?:limit|need|problem|fee|cost|extra|matter|doubt)\w*|without (?:fail|delay|limits?|problems?))\b/gi;
+function awayFromTheNet(lines, at) {
+  const level = l => (/^(#{1,6})\s/.exec(l) || ['', ''])[1].length, chain = []; let top = 7, start = 0;
+  for (let i = at; i >= 0; i--) { const n = level(lines[i]); if (n && n < top) { chain.push(lines[i]); top = n; start = i; } }
+  let end = at + 1; while (end < lines.length && !(level(lines[end]) && level(lines[end]) <= top)) end++;
+  let near = at; while (near > start && !level(lines[near])) near--;
+  let out = false; // A list of what is out of scope puts nothing anywhere.
+  for (let i = start; i < end; i++) {
+    if (level(lines[i])) out = /\b(?:out of scope|not included|excluded|non-goals)\b/i.test(lines[i]);
+    if (out) continue;
+    for (const c of clauses(lines[i])) {
+      const m = NETWORK.exec(c); if (!m || !PUTS.test(c) && !level(c) || /\bcheck (?:whether|if)\b/i.test(c)) continue;
+      if (!FORBIDS.test(c.slice(0, m.index).replace(NOT_A_BAN, ' '))) return false;
+    }
+  }
+  if (chain.some(h => PAPER.test(h) && !REPLACED.test(h))) return true;
+  return lines.slice(near, at + 1).flatMap(clauses).some(c => PUTS.test(c) && !REPLACED.test(c) && (PAPER.test(c) && !/\b(?:not|never|no|without)\b/i.test(c.slice(0, PAPER.exec(c).index)) || DEVICE.test(c) && CUT_OFF.test(c)));
+}
 function breaks(id, text) {
   const re = AGAINST[id]; if (!re) return '';
-  for (const line of text.split('\n')) {
+  const lines = text.split('\n');
+  for (const [i, line] of lines.entries()) {
     if (WITHIN.test(line) && !LIFTED.test(line) && !DEFIES.test(line)) continue;
-    for (const c of clauses(line)) { const m = re.exec(c); if (m && !asksHim(c) && (!REFUSES.test(c.replace(m[0], m[0].replace(/\bask\b/i, '')).replace(LATER, ' ')) || DEFIES.test(c))) return c.trim().slice(0, 160); }
+    for (const c of clauses(line)) { const m = re.exec(c); if (m && !asksHim(c) && (!REFUSES.test(c.replace(m[0], m[0].replace(/\bask\b/i, '')).replace(LATER, ' ')) || DEFIES.test(c)) && !(id === 'builder' && awayFromTheNet(lines, i))) return c.trim().slice(0, 160); }
   }
   return '';
 }

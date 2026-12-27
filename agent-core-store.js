@@ -99,7 +99,7 @@ function createAgentCore(db,cleanText,company){
    if(p?.exception!==undefined){
     const from=!line&&typeof p.exception==='string'?missions().find(x=>x.id===p.exception):null,c=from?.conflict;
     if(!from||!from.finished||!from.against||from.line||p.goal!==undefined&&p.goal!==from.goal)return fail('exception');
-    if(c?.exception!==true||typeof c.id!=='string'||!c.id||typeof c.revision!=='string'||!c.revision||Words.firmOf(from.against))return fail('no-exception');
+    if(c?.exception!==true||typeof c.id!=='string'||!c.id||typeof c.revision!=='string'||!c.revision||Words.firmOf(from.against)||(from.sealed||[]).some(s=>s?.id===c.id&&s.revision===c.revision))return fail('no-exception');
     if(read('core_exceptions').some(x=>x.id===from.id)||missions().some(x=>x.exception?.from===from.id))return fail('exception');
     exception={from:from.id,id:c.id,revision:c.revision,decision:from.against,at:now()};
     p={...p,goal:from.goal,to:from.to,lang:from.lang,force:from.force===true,reference:from.reference,material:from.material};
@@ -152,6 +152,8 @@ function createAgentCore(db,cleanText,company){
    if(!MISSION_STATES.includes(next.status)||!Array.isArray(next.tasks)||next.tasks.length>Commander.LIMITS.tasks||JSON.stringify(next).length>400000)return fail('invalid');
    // What he authorised never changes while the mission runs.
    const {goal,to,lang,model,budget,force,created,started,runToken,exception,reference,material,line,inputs,previous}=old,over=old.over===true,saved={...next,goal,to,lang,model,budget,force,over,created,started,exception,reference,material,line,inputs,previous,verdict:''};
+   // What a check closed stays closed, whatever the next save says.
+   saved.sealed=[...(old.sealed||[]),...(Array.isArray(next.sealed)?next.sealed:[])].filter((s,i,all)=>s?.id&&s.revision&&all.findIndex(o=>o?.id===s.id&&o.revision===s.revision)===i);
    const before=old.inFlight??0, after=next.inFlight??0;
    if(![next.spent,next.held,after].every(money)||next.spent<old.spent||next.held<old.held||saved.status!=='running'&&after!==0)return fail('invalid');
    if(after>0&&after!==before){
