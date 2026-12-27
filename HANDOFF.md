@@ -5,14 +5,13 @@ Só informações técnicas próprias para um repositório público. A entrega m
 ## Para onde vamos: v0.50, Cortex completo
 
 O fundador quer uma fonte única da verdade: Claude, ChatGPT, agentes e JARVIS consultam as decisões que ele já tomou e recomendam a
-partir delas. **Estado: v0.50.0 e v0.50.1 na `main`. As outras esperam a autorização do fundador, uma a uma.**
+partir delas. **Estado: v0.50.0 e v0.50.1 na `main`. As entregas da v0.51 esperam a autorização do fundador, uma a uma.**
 
 | Entrega | O que traz |
 | --- | --- |
 | v0.50.0 | Registro de decisões: `Decisão: ...` no chat ou na voz, e um primeiro lote para o fundador conferir |
 | v0.50.1 | Testes por agente, com respostas gravadas. Só há rodada paga quando a instrução daquele agente muda |
-| v0.50.2 | Agente Memória, que só propõe; lista semanal com "aprovar todas"; histórico de versões e lixeira |
-| v0.50.3 | Notas inteiras fora da janela. `memory-atlas.js` e `dashboard-ui.js` passam a pedir lista e detalhe |
+| v0.51.1 a v0.51.10 | Executive Intelligence, abaixo. As antigas v0.50.2 e v0.50.3 viraram as entregas 1, 2 e 6 |
 
 Regras do desenho:
 
@@ -27,6 +26,24 @@ Regras do desenho:
 decisões, lista semanal, contradições e histórico, sobre o contrato de dados publicado em cada entrega.
 
 **Antes de começar uma tarefa, as duas IAs** leem esta seção e os registros atuais em `decisions/` do `jarvis-cortex`. O ChatGPT já tem acesso a ele.
+
+## Planejamento da v0.51, Executive Intelligence (27/12/2026)
+
+**Estado: v0.51.1 construída no PR #39, em rascunho, fora da `main`; o contrato dela está em `EXECUTIVE-REVIEW.md`, nesse PR.** As outras esperam. O ChatGPT revisou o plano duas vezes, e a terceira versão incorpora as dez observações dele. O plano, os critérios de aceitação,
+os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das dez entregas está no `ROADMAP.md`.
+
+- **Ordem:** a proteção de chaves e autorizações (v0.51.3) vem antes de qualquer função paga nova. As missões agendadas são a última entrega.
+- **Sem contabilização, sem gasto (v0.51.3):** `allow()` em `renderer/app.js` ainda deixa um pedido pago seguir quando o livro de gastos não abre, e a voz segue sem perguntar. Isso será bloqueado.
+- **Acima do teto (v0.51.3):** o fundador autoriza um valor determinado, nunca o resto do dia. No chat, um extra de US$ 1, sem renovação automática, que vence à meia-noite de Dublin.
+- **Modelo sem preço verificado (v0.51.3):** bloqueado, e nunca em automação. Hoje atinge os dois modelos da Meta.
+- **Limites, dentro do teto global:** US$ 0,30 por mês para o agente Memória, US$ 1 para recomendações, US$ 5 para missões agendadas e US$ 0,50 por execução.
+- **`budgetsFor` com US$ 0,50 (simulação, sem gasto):** um especialista cabe, com pesquisa e uma correção. Uma equipe que pesquisa para no meio. Por isso só especialistas serão agendados, começando com um agendamento.
+- **Supervisão:** contradição real com uma decisão aplica a regra A+ na hora, sem pedido de correção; outra falha material bloqueia em toda missão; estilo segue com ressalva; o que não foi conferido vai só ao fundador.
+- **Para o ChatGPT:** desenhar uma tela única com Requires Your Decision, Memory, Objectives e Strategic Recommendations, sobre os contratos propostos.
+- **Objetivos:** atividade, evidência nova e progresso comprovado são três sinais separados.
+- **Fuso padrão:** `Europe/Dublin`.
+- **Memórias apagadas:** backups não são reescritos; o texto some quando 14 cópias novas (não 14 dias) os substituem, e não pode voltar ao recuperar uma cópia.
+- **Pasta oficial no Mac:** `~/Downloads/jarvis-main`.
 
 ## Onde estamos (26/12/2026): comece por aqui
 
@@ -242,7 +259,7 @@ O PR #22 (`chatgpt/cinematic-design-v048`) inclui o PR #18 na v0.48.0, integrado
 | Correções da v0.48.1 | Claude | Na `main` pelo PR #23. Falta o fundador abrir no Mac e o ChatGPT conferir |
 | Revisão da v0.41.0 e da v0.39.0, com correções | ChatGPT | PR #12, rascunho. O ChatGPT assumiu a atualização. Os achados 1 e 2 já estão corrigidos na `main` |
 | v0.50, Cortex completo: decisões, testes por agente e agente Memória | Claude; telas do ChatGPT | Plano entregue; espera a autorização do fundador |
-| Missões agendadas dentro do teto (v0.51) | Claude | Não começou; vem depois da v0.50 |
+| Missões agendadas dentro do teto (v0.51.10) | Claude | Não começou; é a última entrega da v0.51 |
 | Revisão da v0.43.0 e da v0.45.0 à v0.47.0 | ChatGPT, se o fundador pedir | Pontos a conferir no fim de cada seção abaixo |
 
 O PR #14 (Cinematic e Lock In) foi substituído pela v0.43.0: ele só tinha o escopo, já aproveitado. Não
