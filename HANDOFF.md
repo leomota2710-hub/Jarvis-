@@ -30,6 +30,14 @@ decisões, lista semanal, contradições e histórico, sobre o contrato de dados
 
 ## Onde estamos (26/12/2026): comece por aqui
 
+**v0.51.1 — Histórico, lixeira e revisão semanal (Claude, PR em rascunho, fora da `main`).** Autorizada pelo fundador em 27/12/2026, só ela. Base: `main` v0.50.1 (`264c69d`). Contrato definitivo em `EXECUTIVE-REVIEW.md`.
+- **O que muda:** pasta `executive/`, canais `executive:review` e `executive:memory`, tabelas novas no banco local e uma tela simples no painel Memória. `memories` não mudou.
+- **O que não muda:** teto, autorizações de gasto, registro de decisões, porta do Cortex e agentes. Nenhuma IA.
+- **Mudança de comportamento:** `mnemosyne:action` perdeu `edit` e `remove`, e `add` exige um toque. A confirmação da janela ao guardar uma reflexão saiu, porque o próprio clique já é o sim.
+- **Testes:** `test/memory-review.test.js` (15) e `test/e2e/memory-review.js` no app real em Linux, com dados inventados. Ida e volta conferida com o código verdadeiro da v0.50.1. **Não provado:** no Mac do fundador, o aviso real do Mac e as cópias cifradas pelo chaveiro real.
+- **ChatGPT, desenhar:** a tela única sobre o contrato, trocando `renderer/mnemosyne-ui.js`.
+- **ChatGPT, conferir:** `settle` e `settleBulk` em `executive/ledger.js`; se `replace` deve mesmo reaproveitar a memória antiga; e a política das cópias antigas.
+
 **v0.50.1 — Testes por agente (Claude, PR 37, na `main` desde 27/12/2026).** O ChatGPT aprovou tecnicamente e o fundador autorizou a entrada, depois de ver a tela no Mac dele ("Esta funcionando"). As fotos mostram os dois e os três botões e a área dos agentes; o clique na exceção e a aba Testes não aparecem nelas. A versão anterior está em `backup/v0.50.0`. Base: `main` v0.50.0 (`64a50ec`). Contrato em `AGENT-EVALUATION.md`.
 - **O que muda:** `evaluation/` (casos, regras, relatório e rodada paga), `npm run agents` (grátis), `npm run agents:record` (pago, com uma pergunta do próprio Mac), canal de leitura `agent-tests:report` e a aba Testes.
 - **O que não muda:** teto mensal, autorizações, Cortex e registro de decisões. As fichas de cada agente (`PLAYBOOK`) também não. A rodada usa a mesma reserva de gasto do chat e da pesquisa (`company-task-start`).

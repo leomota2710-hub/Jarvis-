@@ -1,0 +1,139 @@
+# Revisão semanal, versões e lixeira: contrato definitivo da v0.51.1
+
+Para quem desenha a tela ou mexe no código. Só informações técnicas: este repositório é público, e todos os exemplos são inventados.
+Este contrato vale mais que a proposta do PR 1 do `jarvis-cortex`. Mudanças futuras só acrescentam campos.
+
+```js
+await jarvisAPI.executive.review({ vaultPath, lang })            // leitura da tela inteira
+await jarvisAPI.executive.memory(action, { vaultPath, lang, ...payload })
+```
+
+- `lang`: `'pt'` ou `'en'` (padrão). Muda só os `label` e a pergunta do Mac.
+- `vaultPath`: o cofre pessoal, como em `DECISIONS.md`. Sem ele, as decisões pessoais não são comparadas.
+- Toda resposta é `{ ok: true, ... }` ou `{ ok: false, error, why? }`. Os textos são dados: use `textContent`, nunca HTML.
+- A tela manda intenções. `confirmed`, `over`, `approve`, `by` e qualquer campo que não esteja aqui são ignorados.
+- Durante a gravação, tudo responde `recording`, sem conteúdo.
+
+## Leitura: `executive:review`
+
+```json
+{
+  "ok": true, "contract": "executive.review", "version": 1, "at": "2027-01-10T18:00:00.000Z",
+  "week": { "from": "2027-01-04", "to": "2027-01-10", "zone": "Europe/Dublin" },
+  "schedule": { "notice": true, "weekday": 0, "time": "18:00", "zone": "Europe/Dublin", "next": "2027-01-17T18:00:00.000Z" },
+  "writing": true,
+  "checked": { "memories": true, "decisions": true },
+  "decide": { "state": "ok", "rows": [
+    { "id": "m9", "revision": "r9", "from": "memory", "op": "add", "kind": "contradiction", "type": "personal",
+      "text": "Prefiro treinar à noite",
+      "before": { "kind": "memory", "id": "m7", "revision": "r7", "text": "Prefiro treinar de manhã", "type": "personal", "sensitive": false,
+        "source": { "kind": "leonardo", "id": null, "label": "Escrita à mão", "date": "2026-12-02" } },
+      "after": { "id": "m9", "revision": "r9", "text": "Prefiro treinar à noite",
+        "source": { "kind": "conversation", "id": null, "label": "Conversa", "date": "2027-01-08" } },
+      "against": ["todas as que ela contradiz, no formato de before"],
+      "sensitive": false, "private": [], "why": "contradiction", "reasons": ["contradiction"],
+      "source": { "kind": "conversation", "id": null, "label": "Conversa", "date": "2027-01-08" },
+      "actions": ["replace", "both", "keep", "later"] } ] },
+  "memory": { "state": "ok", "limit": 12, "waiting": 0, "postponed": 1, "bulk": ["m3"], "rows": [
+    { "id": "m3", "revision": "r3", "from": "memory", "op": "add", "type": "personal", "text": "Prefiro reuniões curtas",
+      "before": null, "after": { "id": "m3", "revision": "r3", "text": "Prefiro reuniões curtas", "source": {} }, "against": [],
+      "sensitive": false, "private": [], "why": "said", "reasons": [], "source": {}, "actions": ["approve", "reject", "later"] } ] },
+  "objectives": { "state": "not-built", "rows": [] },
+  "recommendations": { "state": "not-built", "rows": [], "limit": 3 }
+}
+```
+
+- **Um item aparece em uma área só.** `decide` pede uma resposta por item; `memory` traz as comuns. As duas somadas têm no máximo 12, das mais antigas para as novas. `waiting` são as que vêm depois destas, e `postponed` as adiadas para a próxima semana.
+- `state`: `ok`, `empty` ou `not-built`.
+- `kind` só existe em `decide`: `contradiction`, `health` ou `money`. Um item pode ter mais de um motivo: use `reasons`.
+- `why`: o motivo principal, ou `said` (dito por ele no chat) e `proposed` (proposto pelo agente Memória, a partir da v0.51.6).
+- `type`: `personal`, `episodic`, `strategic`, `operational` ou `reflective`.
+- `against[].kind`: `memory`, `proposal` (outra proposta, mais antiga) ou `decision`. Contra uma decisão, `replace` não existe: uma decisão só muda no registro dela.
+- `source.kind`: `conversation`, `leonardo`, `memory` ou `decision`. `source.id` é `null` quando não há registro para abrir. As conversas ainda não têm identificador guardado, por isso `null`.
+- `checked.decisions: false`: as decisões não puderam ser lidas. A tela deve dizer isso. `bulk` vem vazio, e aprovar fica indisponível.
+- `writing: false`: a gravação de memória está desligada em Settings. Só remover, apagar e mudar o aviso funcionam.
+- `op` é sempre `add` nesta versão. `edit` e `delete` virão com o agente Memória. A tela deve ignorar um `op` ou `kind` que não conheça, sem quebrar.
+
+## Ações: `executive:memory`
+
+| Ação | Envia | Devolve |
+| --- | --- | --- |
+| `settle` | `{ id, revision, choice, text?, type? }` | `{ choice, row }`. `row` é a memória que ficou, ou `null` |
+| `settle-bulk` | `{ items: [{ id, revision }] }`, até 12 | `{ done: [id] }`, ou a recusa inteira com `refused: [{ id, error, why }]` |
+| `list` | `{}` | `{ rows: [memória] }` |
+| `history` | `{ id }` | `{ id, revision, binned, rows: [{ version, text, type, at, by, source, current }] }`, da mais nova para a mais antiga |
+| `restore` | `{ id, version, revision }` | `{ row }`. Voltar a uma versão cria outra; nada se perde |
+| `edit` | `{ id, revision, text, type? }` | `{ row }`. Só para memória aprovada |
+| `remove` | `{ id, revision }` | `{}`. Vai para a lixeira |
+| `bin` | `{}` | `{ rows: [memória + { deletedAt, goneAt }] }` |
+| `unbin` | `{ id, revision }` | `{ row }`. Volta com as versões e a situação que tinha |
+| `erase` | `{ id, revision }` | `{ copies: { encrypted, legacy } }`. Vale para a lixeira e para uma memória em uso |
+| `schedule` | `{ notice?, weekday?, time? }` | `{ schedule }`. `weekday` 0 é domingo |
+
+Uma memória: `{ id, revision, text, type, status, created, updated, versions, sensitive, private, source }`. `status`: `approved` ou `pending`. `by`: `leonardo` ou `memory-agent`.
+
+**`choice`** é uma das `actions` da linha:
+
+| `choice` | O que acontece |
+| --- | --- |
+| `approve` | Vale. `text` corrige a redação antes |
+| `both` | A nova vale, e as outras continuam |
+| `replace` | A memória antiga recebe o texto novo e guarda o antigo como versão. Outras contrariadas vão para a lixeira |
+| `keep`, `reject` | A proposta vai para a lixeira, e o mesmo texto não é proposto de novo enquanto estiver lá |
+| `later` | Volta na próxima revisão semanal |
+
+**Texto corrigido que passa a contradizer algo:** nada é gravado, e a resposta é `{ ok: false, error: 'stale', why: 'contradiction', row }`. Mostre `row` e repita `settle` com o mesmo `text`, a `revision` de `row` e a escolha dele.
+
+## Erros
+
+| `error` | Quando |
+| --- | --- |
+| `stale` | O que ele viu mudou. `why`: `changed`, `contradiction`, `already-settled`, `in-bin`, `expired`. Leia a tela de novo |
+| `refused` | No lote, um item precisa de resposta própria. `why`: `contradiction`, `sensitive`, `not-shown` (adiado ou depois dos 12) |
+| `invalid` | Pedido malformado. Com `why`: `duplicate` ou `limit` (600 memórias) |
+| `person` | Faltou um toque ou uma tecla real |
+| `declined` | Ele cancelou a pergunta do Mac |
+| `off`, `recording`, `vault`, `not-found`, `unavailable` | Gravação de memória desligada, câmera, cofre não autorizado, não existe, falha |
+
+## Regras que a tela não muda
+
+1. **Uma aprovação vale para o texto mostrado.** `revision` cobre a proposta e todos os textos que ela contradiz. Se qualquer um mudar, é recusada.
+2. **O lote é tudo ou nada.** Uma transação confere de novo cada item (existe, espera resposta, mesma revisão, está nos 12, sem contradição, sem saúde nem dinheiro) e grava todos ou nenhum. Isso acontece antes da pergunta do Mac e outra vez depois dela.
+3. **Cada mudança gasta um toque ou uma tecla reais**, vistos pelo processo principal nos últimos 15 segundos.
+4. **O Mac pergunta**, com os textos e Cancelar como padrão, em: lote, `erase`, e aprovação que envolva saúde ou dinheiro. A tela não precisa de confirmação própria.
+5. Não existe ação que atravesse áreas, nem exclusão em lote.
+6. O canal antigo `mnemosyne:action` não corrige, aprova nem apaga mais. `add` exige um toque ou uma tecla.
+7. Versões antigas, lixeira e propostas nunca chegam a uma IA, a um agente ou a uma missão.
+
+## Memórias apagadas e cópias antigas
+
+| Situação | Regra |
+| --- | --- |
+| `remove` | Lixeira por 30 dias |
+| `erase`, ou fim dos 30 dias | O texto e as versões saem do banco na hora |
+| Cópias diárias cifradas | Nunca são reescritas. O texto some quando 14 cópias mais novas as substituem. Só há cópia nos dias em que o JARVIS abre |
+| Recuperar uma cópia | Tudo que foi apagado para sempre é retirado do arquivo recuperado, com as versões |
+| Banco reposto à mão a partir de uma cópia | Ao abrir, o que foi apagado para sempre sai de novo |
+| Cópias antigas sem cifra | Contadas em `copies.legacy`. O JARVIS não as apaga: a decisão é do fundador |
+| Exportações, Time Machine, conversas e notas do cofre | Fora do alcance, e a pergunta do Mac diz isso |
+
+A lista do que foi apagado tem só o identificador e a data. Fica no banco e em `erased.json`, ao lado dele. `copies` conta as cópias feitas desde o dia em que a memória nasceu: elas *podem* ter o texto.
+
+## Aviso semanal
+
+Domingo às 18:00 em `Europe/Dublin`, com o horário de verão, pelo relógio único do app. Uma vez por semana, só se houver algo para revisar, e diz só a quantidade. Se o Mac estava desligado, vem uma vez quando o JARVIS abre. Durante a gravação e o Lock In, espera.
+
+## Código, testes e volta
+
+- `executive/ledger.js` (versões, lixeira, lote), `executive/weekly.js` (horário), `executive/index.js` (canais e regras), `describeMemory` em `cortex/confirm.js`. Cinco tabelas novas; a tabela `memories` não mudou.
+- `test/memory-review.test.js` roda no `npm test`. No app real, à mão: `electron test/e2e/memory-review.js <pasta nova>`.
+- **Voltar para a v0.50.1** é seguro: ela lê as memórias normalmente e não mostra a lixeira. O que ela apagar é apagado para sempre, com as versões, quando a v0.51.1 abrir de novo.
+- **Tela atual:** `renderer/mnemosyne-ui.js`, simples, no painel Memória. O ChatGPT faz a definitiva.
+
+## Limites
+
+- Contradição, saúde e dinheiro são achados por regras fixas de palavras, sem IA. Podem escapar alguns, e haver alarme falso.
+- Só propostas são comparadas. Duas memórias já aprovadas que se contradizem não aparecem.
+- Hoje as propostas vêm só da opção "sugerir memórias" do chat, desligada por padrão. O agente Memória é a v0.51.6.
+- Os 12 são por vez: ao responder, as seguintes aparecem.
+- Um código malicioso na janela poderia usar um toque real para mudar uma memória comum. Lote, exclusão definitiva, saúde e dinheiro dependem da pergunta do Mac, e o resto pode ser desfeito.

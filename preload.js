@@ -6,6 +6,10 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   loadCredentials: () => ipcRenderer.invoke('credentials:load'),
   saveCredentials: (values) => ipcRenderer.invoke('credentials:save', values),
   mnemonic: (action, payload) => ipcRenderer.invoke('mnemosyne:action', action, payload),
+  executive: {
+    review: (payload) => ipcRenderer.invoke('executive:review', payload),
+    memory: (action, payload) => ipcRenderer.invoke('executive:memory', action, payload)
+  },
   mail: {
     status: () => ipcRenderer.invoke('mail:status'),
     connect: (values) => ipcRenderer.invoke('mail:connect', values),

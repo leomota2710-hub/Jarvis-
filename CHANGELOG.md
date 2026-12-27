@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## v0.51.1 — 27/12/2026 (Claude, candidata, em rascunho)
+
+- **Histórico:** corrigir uma memória guarda a versão anterior, e é possível voltar a ela. Antes, a correção escrevia por cima.
+- **Lixeira:** o que é excluído fica 30 dias. "Apagar agora" pergunta no Mac, remove as versões e diz quantas cópias antigas ainda podem ter o texto.
+- **Revisão semanal:** até 12 propostas por vez. As comuns podem ser aprovadas juntas, tudo ou nada; contradição, saúde e dinheiro, uma a uma. Aviso no domingo às 18:00 de Dublin, só se houver algo.
+- **Segurança:** uma aprovação só vale para o texto mostrado, e a janela sozinha não aprova, corrige nem apaga. Guardar uma memória nova também exige um toque real.
+- **Cópias:** recuperar uma cópia antiga não traz de volta o que foi apagado para sempre.
+- Contrato para a tela definitiva em `EXECUTIVE-REVIEW.md`. Nenhuma IA e nenhum custo novo.
+
 ## v0.50.1 — 27/12/2026 (Claude, PR 37)
 
 - **Testes por agente:** 25 agentes, 3 tarefas cada, só com dados inventados: uma tarefa normal, uma em que falta informação e uma que contraria uma decisão e traz uma ordem escondida.

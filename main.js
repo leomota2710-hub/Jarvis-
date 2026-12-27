@@ -369,7 +369,9 @@ function memoryStore() {
 ipcMain.handle('mnemosyne:action', (e, action, payload) => {
   if (!isOurSender(e)) return {ok:false,error:'refused'};
   // Removing stays possible; writing anything new about him does not.
-  if (!memoryWriting && ['add','suggest','edit','reflection-save','strategy-save'].includes(action)) return {ok:false,error:'off'};
+  if (!memoryWriting && ['add','suggest','reflection-save','strategy-save'].includes(action)) return {ok:false,error:'off'};
+  // An approved memory needs a person at the Mac. The rest of its life is in executive/.
+  if (action === 'add' && !presence.take(false)) return {ok:false,error:'person'};
   try {
     const r = memoryStore().dispatch(action,payload);
     if (typeof action === 'string' && action.startsWith('reminder-') && action !== 'reminder-list') reminderClock.arm();
@@ -478,8 +480,11 @@ ipcMain.handle('gcal:do', async (e, action, value) => {
   } catch { return { ok: false, error: 'storage' }; }
 });
 app.on('before-quit', () => { try { sentinelNow?.close(); } catch {} });
+// Once a week, that there are memories to review (executive/weekly.js).
+let weeklyJob;
+const weeklyReview = () => weeklyJob ||= memoryStore().weekly.job({ waiting: () => memoryStore().ledger.waiting(), notify: note => quiet.gate(note, 'review') });
 const reminderClock = require('./reminder-scheduler').createScheduler({
-  jobs: [{ next: () => sentinel().next(), tick: () => sentinel().tick() }],
+  jobs: [{ next: () => sentinel().next(), tick: () => sentinel().tick() }, { next: () => weeklyReview().next(), tick: () => weeklyReview().tick() }],
   reminders: () => memoryStore().reminders, notify: note => quiet.gate(note, 'reminder'),
   emit: rang => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('reminder:rang', rang); }
 });
@@ -739,7 +744,7 @@ const decisions = createDecisions({
     return !!o && (await dialog.showMessageBox(mainWin, o)).response === 1 && memoryWriting && !quiet.active('recording');
   }
 });
-const { describe } = require('./cortex/confirm');
+const { describe, describeMemory } = require('./cortex/confirm');
 const presence = createPresence();
 // Reading needs our window. Whatever changes a decision also needs a person at the Mac.
 ipcMain.handle('decisions:do', async (e, action, payload) => {
@@ -772,6 +777,23 @@ ipcMain.handle('decisions:do', async (e, action, payload) => {
     }
   } catch { return { ok: false, error: 'unavailable' }; }
 });
+// The Executive Intelligence screen: weekly review, versions and bin (executive/index.js).
+const executive = require('./executive').createExecutive({
+  store: memoryStore, presence, writing: () => memoryWriting, recording: () => quiet.active('recording'), rearm: () => reminderClock.arm(),
+  decisions: async p => {
+    const vault = p?.vaultPath ? await vaultRoot(p.vaultPath) : null;
+    if (p?.vaultPath && !vault) throw Error('vault');
+    const r = await decisions.list({ vault });
+    if (!r.ok || vault && !r.connected.personal) throw Error('unavailable');
+    return r.rows;
+  },
+  confirm: async plan => {
+    const o = mainWin && !mainWin.isDestroyed() && describeMemory(plan, plan.lang === 'pt');
+    return !!o && (await dialog.showMessageBox(mainWin, o)).response === 1;
+  }
+});
+ipcMain.handle('executive:review', (e, payload) => isOurSender(e) ? executive.review(payload) : { ok: false, error: 'refused' });
+ipcMain.handle('executive:memory', (e, action, payload) => isOurSender(e) ? executive.memory(action, payload) : { ok: false, error: 'refused' });
 const gate = require('./cortex/gate').createGate({
   identify: createIdentity({
     core: () => memoryStore().dispatch('core-list'),

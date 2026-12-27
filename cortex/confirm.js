@@ -28,4 +28,22 @@ function describe(plan,pt){
  if(!many&&plan.space==='technical')lines.push(l('Vai para o cofre técnico, que o Claude e o ChatGPT leem.','It goes to the technical vault, which Claude and ChatGPT read.'));
  return {type:'question',buttons:[l('Cancelar','Cancel'),q[pt?2:3]],defaultId:0,cancelId:0,noLink:true,message:q[pt?0:1]+(many?' ('+plan.items.length+')':''),detail:lines.join('\n\n')};
 }
-module.exports={describe};
+// The same question for a memory (executive/index.js).
+const MEMORY={approve:['Aprovar esta memória?','Approve this memory?','Aprovar','Approve'],replace:['Trocar o que está na memória por isto?','Replace what is in memory with this?','Trocar','Replace'],
+ 'approve-many':['Aprovar estas memórias?','Approve these memories?','Aprovar todas','Approve all'],erase:['Apagar esta memória para sempre?','Erase this memory for good?','Apagar para sempre','Erase for good']};
+function describeMemory(plan,pt){
+ const l=(a,b)=>pt?a:b,q=MEMORY[plan?.kind];if(!q||!plan.items?.length)return null;
+ const many=plan.items.length>1,lines=many?plan.items.map(m=>'• “'+cut(m.text,200)+'”'):['“'+cut(plan.items[0].text,600)+'”'],hidden=many?[]:plan.items[0].private;
+ if(hidden.length)lines.push(l('Trata de: ','It touches: ')+hidden.map(a=>a==='health'?l('saúde','health'):l('dinheiro','money')).join(l(' e ',' and '))+'.');
+ for(const r of plan.replaces)lines.push(l('Sai: ','It takes the place of: ')+'“'+cut(r.text,300)+'”');
+ for(const r of plan.keeps)lines.push(l('Continua valendo: ','Still holds: ')+'“'+cut(r.text,300)+'”');
+ if(plan.kind==='erase'){
+  const {encrypted,legacy}=plan.copies;
+  lines.push(l('O texto e todas as versões saem do JARVIS agora. Não dá para desfazer.','The text and all its versions leave JARVIS now. It cannot be undone.'));
+  if(encrypted)lines.push(l('Cópias de segurança cifradas que ainda podem ter o texto: ','Encrypted safety copies that may still hold the text: ')+encrypted+l('. Elas somem quando 14 cópias mais novas as substituem.','. They go when 14 newer copies take their place.'));
+  if(legacy)lines.push(l('Cópias antigas sem cifra que ainda podem ter o texto: ','Old unencrypted copies that may still hold the text: ')+legacy+l('. O JARVIS não as apaga.','. JARVIS does not delete them.'));
+  lines.push(l('Arquivos exportados, o Time Machine, conversas e notas do cofre não são alterados.','Exported files, Time Machine, chats and vault notes are not changed.'));
+ }
+ return {type:plan.kind==='erase'?'warning':'question',buttons:[l('Cancelar','Cancel'),q[pt?2:3]],defaultId:0,cancelId:0,noLink:true,message:q[pt?0:1]+(many?' ('+plan.items.length+')':''),detail:lines.join('\n\n')};
+}
+module.exports={describe,describeMemory};

@@ -43,6 +43,7 @@ app.whenReady().then(async () => {
   const report = { keys: vault ? 'checked' : 'NOT CHECKED: no key store here', phase, electron: process.versions.electron, node: process.versions.node, os: process.getSystemVersion(), arch: process.arch };
   if (phase === 'write') {
     if (vault) assert.deepEqual(await page(`jarvisAPI.saveCredentials(${JSON.stringify(FAKE)})`), { ok: true }, 'keys saved');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Shift' }); await new Promise(r => setTimeout(r, 100)); // an approved memory needs a person
     assert.equal((await page(`jarvisAPI.mnemonic('add',{kind:'personal',text:${JSON.stringify(NOTE)}})`)).ok, true, 'memory saved');
     await page(`localStorage.setItem('jarvis.engineTest', JSON.stringify({event:'invented'}))`);
   }

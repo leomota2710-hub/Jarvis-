@@ -4149,7 +4149,9 @@ async function renderMemoryPanel(lang) {
     const mnemonic=hudEl('section','dashCard mnemonicCard');
     const hero=body.querySelector('.memoryHero');
     if(hero) hero.after(mnemonic);else body.prepend(mnemonic);
-    JarvisMnemosyneUI.mount(mnemonic,{lang,call:mnemonicCall,exportMemory:()=>window.jarvisAPI?.exportMemory(lang),recoverCopy:name=>window.jarvisAPI?.recoverMemoryCopy(name,lang)});
+    JarvisMnemosyneUI.mount(mnemonic,{lang,call:mnemonicCall,
+      review:p=>window.jarvisAPI?.executive?.review({...p,vaultPath:settings.vaultPath||''}),act:(action,p)=>window.jarvisAPI?.executive?.memory(action,{...p,vaultPath:settings.vaultPath||''}),
+      exportMemory:()=>window.jarvisAPI?.exportMemory(lang),recoverCopy:name=>window.jarvisAPI?.recoverMemoryCopy(name,lang)});
     const decided=hudEl('section','dashCard mnemonicCard');mnemonic.before(decided);
     JarvisDecisionsUI.mount(decided,{lang,call:decisionCall,canWrite:()=>settings.writeMemory!==false});
   }

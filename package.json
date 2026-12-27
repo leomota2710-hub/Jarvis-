@@ -16,7 +16,7 @@
     "agents:try": "electron test/e2e/try-exception.js",
     "test": "node --test test/*.test.js"
   },
-  "version": "0.50.1",
+  "version": "0.51.1",
   "engines": {
     "node": ">=20"
   },
