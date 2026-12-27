@@ -134,7 +134,7 @@ Domingo às 18:00 em `Europe/Dublin`, com o horário de verão, pelo relógio ú
 - `executive/ledger.js` (versões, lixeira, lote), `executive/weekly.js` (horário), `executive/index.js` (canais e regras), `executive/scope.js` (quais cofres são conferidos), `describeMemory` em `cortex/confirm.js`. Seis tabelas novas; a tabela `memories` não mudou.
 - `test/memory-review.test.js` roda no `npm test`. No app real, à mão: `electron test/e2e/memory-review.js <pasta nova>`.
 - **Voltar para a v0.50.1** é seguro: ela lê as memórias normalmente e não mostra a lixeira. O que ela apagar é apagado para sempre, com as versões, quando a v0.51.1 abrir de novo. Isso vale para toda memória que a v0.51.1 já viu, com ou sem versões. Uma memória criada **e** apagada durante a volta à v0.50.1 nunca é vista pela v0.51.1, e pode reaparecer ao recuperar uma cópia feita naquele intervalo.
-- **Tela atual:** `renderer/mnemosyne-ui.js`, simples, no painel Memória. O ChatGPT faz a definitiva.
+- **Tela:** `renderer/mnemosyne-ui.js`, desenhada pelo ChatGPT, no painel Memória.
 
 ## Limites
 
