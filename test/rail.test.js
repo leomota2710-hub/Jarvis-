@@ -280,7 +280,7 @@ assert.strictEqual(pkg.version, '0.51.2');
 assert.ok(pkg.scripts.test.includes('test/*.test.js'));
 const changelog = require('../renderer/changelog.js').CHANGELOG;
 assert.ok(/v0\.51\.2/.test(changelog[0].title));
-assert.ok(/v0\.50\.1/.test(changelog[1].title));
+assert.ok(/v0\.51\.1/.test(changelog[1].title));
 assert.ok(/v0\.50\.0/.test(changelog[2].title));
 assert.ok(/v0\.49\.6/.test(changelog[3].title));
 assert.ok(/v0\.49\.5/.test(changelog[4].title));
