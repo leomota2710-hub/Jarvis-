@@ -1,0 +1,56 @@
+'use strict';
+// Questions about his day in the real app, with invented data: they are answered without an AI, and
+// what stays in the conversation, which goes to the AI later, holds none of his data. Nothing is spent.
+//   electron test/e2e/day-answers.js <new empty folder>
+const { app, BrowserWindow } = require('electron');
+const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
+const base = path.resolve(process.argv[process.argv.findIndex(a => a.endsWith('day-answers.js')) + 1] || '');
+if (!base || fs.existsSync(base) && fs.readdirSync(base).length) { console.error('usage: day-answers.js <new empty folder>'); process.exit(2); }
+fs.mkdirSync(path.join(base, 'data'), { recursive: true }); require('node:os').homedir = () => base; app.setPath('userData', path.join(base, 'data'));
+process.env.HTTPS_PROXY = process.env.https_proxy = 'http://127.0.0.1:9';
+setTimeout(() => { console.error('TIMEOUT'); app.exit(1); }, 90000);
+const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-message', d => { if (d.level === 'error' && !/ERR_|Failed to load|net::/.test(d.message)) problems.push(d.message); }));
+(async () => {
+  require('../../main.js'); await app.whenReady();
+  while (!BrowserWindow.getAllWindows()[0]) await new Promise(x => setTimeout(x, 100));
+  const win = BrowserWindow.getAllWindows()[0], page = js => win.webContents.executeJavaScript(js, true), wait = ms => new Promise(x => setTimeout(x, ms));
+  if (win.webContents.isLoading()) await new Promise(x => win.webContents.once('did-finish-load', x)); await wait(1500);
+  await page(`(async()=>{
+    await mnemonicCall('company-settings',{ceiling:50});
+    window.calls=[];window.spoken=[];lastLang='pt';settings.keys={...settings.keys,anthropic:'sk-ant-invented-invented-invented'};settings.garminKey='invented';settings.writeMemory=true;
+    JarvisBrain.claudeMessage=async({body})=>{calls.push(JSON.stringify(body));return {data:{stop_reason:'end_turn',content:[{type:'text',text:body.system===JarvisUnderstand.SYSTEM?'{"actions":[]}':'Invented answer.'}]},usage:{inputTokens:10,outputTokens:10},costUsd:0.001};};
+    window.fetch=async()=>{throw Error('no network in this test')};
+    speak=async t=>{spoken.push(t)};
+    const key=n=>{const d=new Date();d.setDate(d.getDate()+n);return JarvisDashboard.dateKey(d)};
+    store.set('calendarEvents',[{id:'a',date:key(1),time:'09:30',title:'Reunião Aurora'},{id:'b',date:key(1),time:'15:00',title:'Dentista inventado'}]);
+    JarvisGarmin.fetchHealth=async()=>({summary:{bodyBattery:42,restingHr:51},series:{daily:[],hrv:[],sleep:[4,3,2].map(n=>({date:key(-n),seconds:27000,score:80})).concat({date:key(0),seconds:19800,score:61,awake:2400})},performance:null});
+    dayMail=async()=>({ok:true,connected:true,importantCount:1,unread:1,important:[{from:'Banco Inventado',subject:'Contrato'}]});
+  })()`);
+  const last = () => page(`[...document.querySelectorAll('#messages .msg.jarvis')].at(-1).textContent`), say = (t, voice) => page(`ask(${JSON.stringify(t)},{voice:${!!voice}}).then(()=>true)`);
+  await say('O que eu tenho amanhã?', true); assert.match(await last(), /2 compromissos[\s\S]*09:30 · Reunião Aurora[\s\S]*Dentista inventado/);
+  assert.match(await page('spoken.at(-1)'), /2 compromissos.*O primeiro é às 09:30/); assert.ok(!/Aurora|Dentista/.test(await page('spoken.join()')));
+  await say('como eu dormi?', true); assert.match(await last(), /5h30, nota 61/);
+  await say('e por que isso?'); assert.match(await last(), /2h00 a menos.*40 minutos acordado/);
+  await say('tenho algum email importante?', true); assert.match(await last(), /Banco Inventado: Contrato/); assert.ok(!/Banco|Contrato/.test(await page('spoken.join()')));
+  assert.equal(await page('calls.length'), 0, 'no AI was called');
+  await page(`renderCalendarPanel('pt')`); await say('o que eu tenho amanhã?'); assert.equal(await page(`document.body.classList.contains('panel-open')`), false, 'the answer is in sight');
+  console.log('ok: his day is answered from his data, without an AI, and no title or sender is said aloud');
+
+  await say('me conta uma curiosidade sobre montanhas'); assert.ok(await page('calls.length') > 0);
+  const sent = await page(`calls.join()+JSON.stringify(history)+JSON.stringify(store.get('history',[]))`);
+  for (const secret of ['Aurora', 'Dentista', '5h30', 'Banco Inventado', 'Contrato', '09:30']) assert.ok(!sent.includes(secret), 'kept or sent: ' + secret);
+  console.log('ok: the next question to the AI carries none of those figures, titles or senders');
+
+  let calls = await page('calls.length');
+  await say('qual o preço do bitcoin hoje?'); assert.equal(await page('pendingConfirm && pendingConfirm.intent.type'), 'research'); assert.equal(await page('calls.length'), calls);
+  await say('não'); assert.equal(await page('!!pendingConfirm'), false); assert.equal(await page('calls.length'), calls); console.log('ok: a price is offered as a search, and a no spends nothing');
+
+  await say('lembra que eu prefiro treinar de manhã'); assert.match(await last(), /Anotei como preferência.*aprovar em Memória/);
+  const rows = await page(`mnemonicCall('list').then(r=>r.rows.map(x=>[x.text,x.status]))`); assert.deepEqual(rows, [['Eu prefiro treinar de manhã', 'pending']]);
+  console.log('ok: a preference waits for his approval in Memory');
+
+  await page('showcaseState.active=true'); const before = await page('spoken.length'); await say('o que eu tenho amanhã?', true);
+  assert.ok(!/Aurora|Dentista/.test(await page(`[...document.querySelectorAll('#messages .msg')].slice(-2).map(x=>x.textContent).join()`) + await page(`spoken.slice(${before}).join()`))); await page('showcaseState.active=false');
+  console.log('ok: while he records, nothing of his day is shown or said');
+  assert.deepEqual(problems, []); console.log('DAY ANSWERS OK'); app.exit(0);
+})().catch(e => { console.error('DAY ANSWERS FAILED', e && e.stack || e, problems); app.exit(1); });

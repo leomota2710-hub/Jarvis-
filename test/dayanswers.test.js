@@ -1,0 +1,99 @@
+'use strict';
+// Questions about his own day, with invented data.
+const test = require('node:test'), assert = require('node:assert/strict');
+const A = require('../renderer/dayanswers.js'), I = require('../renderer/intents.js');
+const now = new Date(2026, 11, 27, 10, 0).getTime(); // a Sunday
+const ask = (text, input, after) => { const q = A.read(text, now, after); assert.ok(q, 'not read: ' + text); return A.answer(q, { now, lang: 'pt', sir: ', senhor', ...input }); };
+const type = (text, after) => (A.read(text, now, after) || {}).type || null;
+
+test('everyday questions are read, in Portuguese and English', () => {
+  for (const [want, list] of Object.entries({
+    agenda: ['O que eu tenho amanhã?', 'o que tenho hoje', 'Jarvis, o que eu tenho na sexta-feira?', 'e o que eu tenho amanhã?', 'tenho reunião hoje?', 'tenho algo marcado para amanhã?', 'qual é a minha agenda de hoje?', 'como está minha agenda amanhã?', 'o que tem na agenda hoje?', 'o que eu tenho essa semana?', 'What do I have tomorrow?', "what's on my calendar today?"],
+    next: ['qual é o meu próximo compromisso?', 'que horas é minha próxima reunião?', "what's my next meeting?"],
+    sleep: ['como eu dormi?', 'Como dormi essa noite?', 'como foi meu sono hoje?', 'dormi bem?', 'quantas horas eu dormi?', 'how did I sleep last night?'],
+    recovery: ['como está minha recuperação?', 'qual meu body battery?', 'estou recuperado?'],
+    why: ['por que eu dormi mal?', 'por que estou tão cansado hoje?', 'why am I so tired?'],
+    weather: ['vai chover hoje?', 'será que vai chover amanhã?', 'preciso de guarda-chuva?', 'como vai estar o tempo no sábado?', 'will it rain tomorrow?'],
+    mail: ['tenho algum e-mail importante?', 'chegou email novo?', 'tenho emails pendentes', 'do I have any important emails?']
+  })) for (const said of list) assert.equal(type(said), want, said);
+});
+test('a sentence that says anything more is left to whoever answered it before', () => {
+  for (const said of ['', 'o que eu tenho que fazer para melhorar?', 'o que eu tenho amanhã de importante para o projeto do canal?', 'como dormi mal vou treinar leve', 'tenho reunião hoje e preciso de um resumo', 'não vai chover hoje', 'marca uma reunião amanhã', 'manda um email', 'como dormir melhor?', 'por que o céu é azul?', 'e por que isso?', 'vai chover dinheiro hoje', 'Scout: o que eu tenho amanhã?', 'x'.repeat(200)]) assert.equal(type(said), null, said);
+  assert.equal(type('e por que isso?', 'sleep'), 'why'); assert.equal(type('e por que isso?', 'agenda'), null);
+});
+test('days are counted from today', () => {
+  const day = t => { const d = A.read(t, now).day; return [d.from, d.to]; };
+  assert.deepEqual(day('o que eu tenho hoje?'), ['2026-12-27', '2026-12-27']); assert.deepEqual(day('o que eu tenho depois de amanhã?'), ['2026-12-29', '2026-12-29']);
+  assert.deepEqual(day('o que eu tenho na sexta?'), ['2027-01-01', '2027-01-01']); assert.deepEqual(day('o que eu tenho essa semana?'), ['2026-12-27', '2026-12-27']);
+  const monday = new Date(2026, 11, 28, 9).getTime(); assert.equal(A.read('o que eu tenho essa semana?', monday).day.to, '2027-01-03');
+});
+const sources = [[{ date: '2026-12-28', time: '15:00', title: 'Dentista inventado' }, { date: '2026-12-28', time: '09:30', title: 'Reunião Aurora' }, { date: '2026-12-27', time: '08:00', title: 'Corrida' }],
+  [{ date: '2026-12-28', time: '09:30', title: '2026-12-28 09:30 Reunião Aurora' }], [{ date: '2026-12-28', time: '18:00', title: 'Comprar gel', reminder: true }]];
+test('the agenda shows the titles and says only counts and times', () => {
+  const a = ask('o que eu tenho amanhã?', { sources, google: { state: 'ok' } });
+  assert.match(a.show, /^Amanhã você tem 2 compromissos e 1 lembrete, senhor\.\n• 09:30 · Reunião Aurora\n• 15:00 · Dentista inventado\n• 18:00 · Comprar gel \(lembrete\)$/);
+  assert.equal(a.say, 'Amanhã você tem 2 compromissos e 1 lembrete, senhor. O primeiro é às 09:30. Os detalhes estão na tela.');
+  for (const secret of ['Aurora', 'Dentista', 'gel', '09:30']) assert.ok(!a.keep.includes(secret));
+  const n = ask('qual é o meu próximo compromisso?', { sources, google: { state: 'ok' } });
+  assert.match(n.show, /amanhã às 09:30: Reunião Aurora/); assert.ok(!/Aurora/.test(n.say + n.keep));
+});
+test('an empty or unread calendar is said as it is', () => {
+  assert.equal(ask('o que eu tenho amanhã?', { sources: [], google: { state: 'ok' } }).show, 'Nada registrado amanhã, senhor.');
+  assert.match(ask('o que eu tenho amanhã?', { sources: [], google: { state: 'off' } }).say, /Google Calendar não está conectado/);
+  assert.match(ask('o que eu tenho amanhã?', { sources, google: { state: 'error' } }).say, /pode faltar algo/);
+  assert.match(ask('o que eu tenho amanhã?', { sources: [] }).say, /pode faltar algo/);
+  assert.match(ask('o que eu tenho hoje?', { sources, google: { state: 'ok' } }).say, /já passou/);
+});
+const night = (date, seconds, more) => ({ date, seconds, score: 61, ...more });
+const health = { connected: true, verdict: 'Hoje, alivie a sessão', summary: { bodyBattery: 42, restingHr: 51 }, series: { sleep: [night('2026-12-23', 27000), night('2026-12-24', 27000), night('2026-12-25', 27000),
+  night('2026-12-27', 19800, { deep: 1800, ideal: { deep: [3600, 7200] }, awake: 2400 })], hrv: [{ date: '2026-12-27', hrv: 38, balancedLow: 45, balancedUpper: 60 }] } };
+test('sleep is answered with the figures of that night, against the nights before', () => {
+  const a = ask('como eu dormi?', { health });
+  assert.equal(a.show, 'Na última noite você dormiu 5h30, nota 61 de 100. 2h00 a menos que a média das últimas 3 noites.');
+  assert.match(a.say, /5 horas e 30 minutos.* 2 horas a menos/); assert.ok(!/\d/.test(a.keep));
+  const why = ask('e por que isso?', { health }, 'sleep').show;
+  for (const part of [/2h00 a menos/, /sono profundo de 30 minutos, abaixo dos 60/, /40 minutos acordado/, /HRV de 38 ms, abaixo/, /não um diagnóstico/]) assert.match(why, part);
+  assert.match(ask('como está minha recuperação?', { health }).show, /^Body Battery 42; HRV 38 ms, abaixo da sua faixa; FC em repouso 51\. Hoje, alivie a sessão\.$/);
+});
+test('an old night is never called last night, and a missing one is never filled in', () => {
+  const old = { ...health, series: { sleep: [night('2026-12-25', 27000)], hrv: [] } };
+  assert.match(ask('como eu dormi?', { health: old }).show, /ainda não chegou do Garmin\. A mais recente é de sex 25\/12: 7h30/);
+  assert.match(ask('como eu dormi?', { health: { connected: true, summary: {}, series: { sleep: [] } } }).show, /ainda não tem registro/);
+  assert.match(ask('como eu dormi?', { health: { connected: false } }).show, /não está conectado/); assert.match(ask('como eu dormi?', { health: { connected: true, error: 'x' } }).show, /não respondeu/);
+});
+test('rain comes from the forecast of that day, or not at all', () => {
+  const weather = { configured: true, fetchedAt: now, daily: [{ date: '2026-12-27', rainProb: 80, minC: 4, maxC: 9 }, { date: '2026-12-28', rainProb: 10 }], hourly: [{ time: '2026-12-27T11:00', rainProb: 20 }, { time: '2026-12-27T15:00', rainProb: 75 }] };
+  assert.equal(ask('vai chover hoje?', { weather }).show, 'Sim, deve chover hoje, senhor: chance de 80%, mais provável a partir das 15:00. De 4 a 9 graus.');
+  assert.match(ask('vai chover amanhã?', { weather }).show, /^Não deve chover amanhã, senhor: chance de 10%\.$/);
+  assert.match(ask('vai chover na sexta?', { weather }).show, /Não tenho a previsão/); assert.match(ask('vai chover hoje?', { weather: null }).show, /não está configurado/);
+  assert.match(ask('vai chover hoje?', { weather: { ...weather, fetchedAt: now - 5 * 3600000 } }).show, /previsão antiga/);
+});
+test('email: senders and subjects on the screen only, and a failure is not an empty inbox', () => {
+  const mail = { ok: true, connected: true, importantCount: 1, unread: 4, important: [{ from: 'Banco Inventado', subject: 'Contrato' }] };
+  const a = ask('tenho algum email importante?', { mail });
+  assert.match(a.show, /Banco Inventado: Contrato/); assert.ok(!/Banco|Contrato/.test(a.say + a.keep)); assert.match(a.say, /^1 e-mail importante não lido, senhor\. Os detalhes estão na tela\. Há mais 3 não lidos/);
+  assert.match(ask('tenho algum email importante?', { mail: { ok: false, connected: true, error: 'offline' } }).show, /não sei se há/); assert.match(ask('tenho algum email importante?', { mail: { connected: false } }).show, /não está conectado/);
+});
+test('"na internet" asks for an answer; a plain search and a first result stay as they were', () => {
+  for (const [said, query] of [['procura na internet o melhor tênis para trilha', 'o melhor tênis para trilha'], ['pesquisa na internet sobre o Mont Blanc', 'o Mont Blanc'], ['procure tênis de trilha na internet', 'tênis de trilha'], ['busca online: tênis', 'tênis'], ['search online for trail shoes', 'trail shoes']]) {
+    const r = I.parseIntent(said); assert.equal(r.type, 'research', said); assert.equal(r.query, query); }
+  assert.equal(I.parseIntent('procura tênis').type, 'search'); assert.equal(I.parseIntent('procura tênis no google').type, 'search');
+  assert.equal(I.parseIntent('procura tênis na internet e abre o primeiro resultado').type, 'search-open-first');
+});
+test('what changes by the hour is offered as a search, and nothing else is', () => {
+  for (const said of ['qual o preço do bitcoin hoje?', 'quanto está o dólar?', 'qual a cotação do euro agora?', 'quem ganhou o jogo do time inventado ontem?', 'what is the price of gold today?']) assert.equal((A.current(said) || {}).type, 'research', said);
+  for (const said of ['quanto está o meu treino?', 'qual o preço da minha hora?', 'o que é bitcoin?', 'quem ganhou a Copa de 1970?', 'quanto é dois mais dois?']) assert.equal(A.current(said), null, said);
+});
+test('a preference is a memory to approve; a task and a reminder stay what they were', () => {
+  for (const [said, text] of [['lembra que eu prefiro treinar de manhã', 'Eu prefiro treinar de manhã'], ['Jarvis, lembre que não gosto de reunião cedo.', 'Não gosto de reunião cedo'], ['remember that I like short answers', 'I like short answers']]) assert.deepEqual([I.parseIntent(said).type, I.parseIntent(said).text], ['remember-preference', text], said);
+  assert.equal(I.parseIntent('lembra que eu preciso comprar gel').type, 'remember-task'); assert.equal(I.parseIntent('lembra que eu gosto de quê?')?.type === 'remember-preference', false);
+  assert.equal(I.tierFor(I.parseIntent('lembra que eu prefiro treinar de manhã')), 'auto');
+  assert.equal(I.parseIntent('lembra que eu tenho que pagar a conta amanhã').due, 'amanhã');
+});
+test('what he asks to keep waits for his approval, even with guessing off', t => {
+  const fs = require('node:fs'), folder = fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'jarvis-asked-')), store = require('../mnemonic-store.js').createStore(folder);
+  t.after(() => { store.close(); fs.rmSync(folder, { recursive: true, force: true }); });
+  assert.equal(store.dispatch('list').prefs.learn, false); assert.equal(store.dispatch('suggest', { text: 'Prefiro voz calma' }).skipped, true);
+  assert.equal(store.dispatch('suggest', { text: 'Prefiro voz calma', asked: true }).ok, true);
+  assert.deepEqual(store.dispatch('list').rows.map(r => r.status), ['pending']); assert.deepEqual(store.dispatch('retrieve', { query: 'voz calma' }).notes, []);
+});

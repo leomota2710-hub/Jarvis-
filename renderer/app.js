@@ -2567,6 +2567,11 @@ async function executeIntent(intent) {
           speakText: safeSummary.slice(0, 900) };
       }
       case 'research': {
+        // No AI connected to read the pages: "na internet" still opens the search, as before.
+        if (intent.web && hands && !JarvisBrain.connectedBrains(settings).length) {
+          const r = await hands.searchWeb(intent.query);
+          return { ok: !!(r && r.ok), detail: (r && r.error) || (pt ? 'busca aberta no Google; sem uma IA conectada eu não leio as páginas' : 'Google search opened; without an AI connected I cannot read the pages') };
+        }
         if (!window.jarvisAPI || !window.jarvisAPI.researchFetch)
           return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
         const safeQuery = JarvisBrain.redactSecrets
@@ -2659,6 +2664,15 @@ async function executeIntent(intent) {
         const r = await hands.openContainedPath({ scope: 'home', rel: f.rel });
         return { ok: !!(r && r.ok), privateResult: true,
           detail: (r && r.error) || f.rel };
+      }
+      case 'remember-preference': {
+        if (settings.writeMemory === false)
+          return { ok: false, detail: pt ? 'a gravação de memória está desligada em Settings' : 'memory writing is off in Settings' };
+        const r = await mnemonicCall('suggest', { text: JarvisBrain.redactSecrets(intent.text), asked: true });
+        if (r.ok && !r.skipped) return { ok: true, long: true, detail: (pt ? 'Anotei como preferência sua' : 'Noted as a preference of yours') + sirWord() + ': "' + intent.text + '". ' +
+          (pt ? 'Passa a valer quando você aprovar em Memória.' : 'It counts once you approve it in Memory.') };
+        return { ok: false, detail: r.skipped ? (pt ? 'você já recusou esta em Memória' : 'you already turned this one down in Memory')
+          : r.error === 'duplicate' ? (pt ? 'isso já está na sua memória' : 'this is already in your memory') : (pt ? 'a memória não respondeu' : 'the memory did not answer') };
       }
       case 'remember-task': {
         if (!window.jarvisAPI || !window.jarvisAPI.appendBriefingTask)
@@ -3336,6 +3350,50 @@ async function understandTurn(text, opts, found = {}) {
   if (!speakingNow && orbBusy && !(voiceLoop && voiceLoop.active)) setOrb('idle', 'Systems online');
   return true;
 }
+// ---------- Questions about his own day (dayanswers.js) ----------
+// Answered here, from his own data, without an AI. The figures and titles stay on the
+// screen: the conversation keeps a neutral line, because it goes to the AI later.
+let lastDayAnswer = null; // {kind, keep, at}: what a bare "e por que isso?" is about
+async function dayData(q, lang) {
+  const input = { now: Date.now(), lang, sir: sirWord() };
+  if (q.type === 'agenda' || q.type === 'next') {
+    const [events, saved, reminders] = await Promise.all([allEvents(), settings.useVault === false ? null : briefingNote(), mnemonicCall('reminder-list')]);
+    const note = saved && vaultVerified ? saved.note : null, soon = reminders.ok ? [...(reminders.ringing || []), ...(reminders.upcoming || [])] : [];
+    input.sources = [events.rows, note ? JarvisDashboard.agendaRecords(note, JarvisWatchtower, new Date()).records : [],
+      soon.filter(r => Number.isFinite(r.due)).map(r => ({ date: JarvisDashboard.dateKey(new Date(r.due)), time: JarvisReminders.clock(r.due), title: r.text, reminder: true }))];
+    input.google = events.status;
+  } else if (q.type === 'weather') {
+    const w = await within(14000, dayWeather()), full = (store.get('railCache', {}) || {}).weatherFull;
+    input.weather = w && { ...w, hourly: w.daily?.length ? full?.hourly : [], fetchedAt: full?.fetchedAt };
+  } else if (q.type === 'mail') input.mail = await within(18000, dayMail()) || { ok: false };
+  else input.health = await within(20000, dayHealth(lang)) || { connected: true };
+  return input;
+}
+// Returns true when it was one of these questions and it was dealt with.
+async function dayTurn(text, opts) {
+  if (showcaseState.active) return false; // while he records, nothing of his is shown or said
+  const after = lastDayAnswer && Date.now() - lastDayAnswer.at < 300000 && history.at(-1)?.content === lastDayAnswer.keep ? lastDayAnswer.kind : '';
+  const q = JarvisDayAnswers.read(text, Date.now(), after), look = q ? null : JarvisDayAnswers.current(text);
+  if (look && JarvisBrain.connectedBrains(settings).length) {
+    addMsg('user', text); remember('user', text);
+    const intent = { ...look, lang: lang2() }, pt = intent.lang === 'pt';
+    showConfirmCard(intent, opts);
+    if (opts && opts.voice && !opts.quiet) await speak(pt ? 'Isso muda a toda hora. Posso pesquisar na internet?' : 'That changes by the hour. Shall I look it up on the internet?', true);
+    return true;
+  }
+  if (!q) return false;
+  addMsg('user', text); remember('user', text); setOrb('thinking', 'Thinking');
+  const a = JarvisDayAnswers.answer(q, await dayData(q, lang2()));
+  if (showcaseState.active) { setOrb('idle', 'Systems online'); return true; } // he began to record meanwhile
+  // The spoken line says the details are on the screen: the chat has to be in sight.
+  if (document.body.classList.contains('panel-open')) { document.body.dataset.view = 'chat'; closePanel(); }
+  const redact = s => JarvisBrain.redactSecrets(s);
+  addMsg('assistant', redact(a.show)); remember('assistant', a.keep);
+  lastDayAnswer = { kind: a.kind, keep: history.at(-1).content, at: Date.now() };
+  setOrb('idle', 'Systems online');
+  if (opts && opts.voice && !opts.quiet) await speak(redact(a.say), true);
+  return true;
+}
 let lateNightSaid = false;
 const origAsk = ask;
 ask = async function (text, opts) {
@@ -3397,6 +3455,7 @@ ask = async function (text, opts) {
     if(realtimeActive)stopRealtime(true);
     await speak(reply,true,{identity:true,serious:true});return;
   }
+  if (await dayTurn(text, opts)) return;
   await refreshCompanyAgents();
   const order = claudeReady() || !(JarvisDispatch.parseDispatch(text)) ? readOrder(text) : null;
   if (order && order.sure === false) {
