@@ -29,7 +29,7 @@ decisões, lista semanal, contradições e histórico, sobre o contrato de dados
 
 ## Planejamento da v0.51, Executive Intelligence (27/12/2026)
 
-**Estado: v0.51.1 na `main` desde 27/12/2026 (PR #40, com o backend do PR #39 e a tela do ChatGPT); contrato em `EXECUTIVE-REVIEW.md`.** As outras esperam. O ChatGPT revisou o plano duas vezes, e a terceira versão incorpora as dez observações dele. O plano, os critérios de aceitação,
+**Estado: v0.51.1 (PR #40, contrato em `EXECUTIVE-REVIEW.md`) e v0.51.2 (PR #42, contrato em `PERSONAL-NOTES.md`) na `main` desde 27/12/2026.** As outras esperam. O ChatGPT revisou o plano duas vezes, e a terceira versão incorpora as dez observações dele. O plano, os critérios de aceitação,
 os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das dez entregas está no `ROADMAP.md`.
 
 - **Ordem:** a proteção de chaves e autorizações (v0.51.3) vem antes de qualquer função paga nova. As missões agendadas são a última entrega.
@@ -47,7 +47,7 @@ os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das
 
 ## Onde estamos (27/12/2026): comece por aqui
 
-**v0.51.2.1 — O microfone não autoriza decisões (Claude, PR em rascunho).** Correção de segurança pedida pelo fundador em 27/12. Preparada sobre o PR 42 (`97cb23d`), que ainda não está na `main`: o PR 42 entra primeiro. Contrato em `DECISIONS.md`, "Confirmação ligada à ação". Aprovada tecnicamente pelo ChatGPT no commit `4c8996f` (27/12); depois dele só mudaram o teste manual e este documento. Espera a autorização do fundador.
+**v0.51.2.1 — O microfone não autoriza decisões (Claude, PR em rascunho).** Correção de segurança pedida pelo fundador em 27/12. Base: `main` v0.51.2 (`ba6c5b5`). Contrato em `DECISIONS.md`, "Confirmação ligada à ação". Aprovada tecnicamente pelo ChatGPT no commit `4c8996f` (27/12); depois dele só mudaram o teste manual e documentos. Espera a autorização do fundador.
 - **A falha, reproduzida no Electron real:** a permissão do microfone chamava `presence.microphone()`, que valia 2 horas em `take(true)` e não se gastava. A janela abriu o microfone sozinha, sem nenhum toque, e gravou quatro decisões seguidas.
 - **O que muda:** `createPresence` em `cortex/identity.js` não conhece mais o microfone. `presence` em `main.js` usa `talk: 120000`: por voz, um toque de até 2 minutos vale uma mudança e se gasta. `isPress` conta uma tecla uma vez só, sem a letra (`char`) nem a repetição de uma tecla segurada. Em `renderer/decisions-ui.js`, só as frases ditas quando falta o toque.
 - **O que não muda:** 15 segundos para o que é digitado ou clicado, as perguntas do Mac, a revisão semanal, as buscas nas notas, o protocolo A+, os gastos e os arquivos.
@@ -55,8 +55,8 @@ os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das
 - **ChatGPT, conferir:** `createPresence` e `isPress` em `cortex/identity.js`; o evento `input-event`, `configureMediaPermissions` e `decisions:do` em `main.js`; e se 2 minutos é um prazo aceitável. O limite que sobra: um código malicioso na janela pode dizer que foi por voz e gastar um toque verdadeiro de até 2 minutos em outra decisão não sensível, uma vez por toque.
 - **Voz de verdade no Mac do fundador (27/12, commit `e7fa09d`, dados inventados):** os quatro passos deram o esperado, conferidos na transcrição da conversa que ele enviou: busca nas notas atendida com o toque e recusada sem ele; decisão gravada com o toque e recusada sem ele. Vale também para as notas da v0.51.2. **Não provado:** a conversa ao vivo (realtime), a resposta a uma contradição por voz e o cofre verdadeiro.
 
-**v0.51.2 — Notas pessoais isoladas (Claude, PR em rascunho).** Base: `main` v0.51.1 (`0da50b1`). Contrato definitivo em `PERSONAL-NOTES.md`. Aprovada tecnicamente pelo ChatGPT no commit `dadb907` (27/12). O Neural Atlas e a voz passaram no Mac do fundador em 27/12. Espera a autorização dele. Depois de `dadb907` só mudaram o teste manual e estes documentos.
-- **Teste de voz de verdade, para a v0.51.2 e a v0.51.2.1 juntas:** `npm run notes:try -- voice` no branch do PR 43, com notas e decisões inventadas. Usa a voz clássica; ao fechar, o Terminal mostra o que foi atendido e recusado. É pago (OpenAI), com teto de US$ 0,20, e só alcança a transcrição e a leitura em voz alta.
+**v0.51.2 — Notas pessoais isoladas (Claude, PR 42, na `main` desde 27/12/2026).** Base: `main` v0.51.1 (`0da50b1`). Contrato definitivo em `PERSONAL-NOTES.md`. Aprovada tecnicamente pelo ChatGPT no commit `dadb907` (27/12). Testada pelo fundador no Mac com notas inventadas e autorizada por ele. Depois de `dadb907` só mudaram o teste manual e estes documentos.
+- **Teste de voz de verdade, para a v0.51.2 e a v0.51.2.1 juntas:** `npm run notes:try -- voice`, com notas e decisões inventadas. Usa a voz clássica; ao fechar, o Terminal mostra o que foi atendido e recusado. É pago (OpenAI), com teto de US$ 0,20, e só alcança a transcrição e a leitura em voz alta.
 - **Primeira revisão do ChatGPT (27/12), três correções,** cada uma com um teste `review N` que falha no commit `658ded4`:
   1. `serve` em `notes/index.js`: a gravação é conferida por último, sem nenhuma espera entre a conferência e a resposta.
   2. O microfone não autoriza mais buscas. Uma tecla ou um clique vale uma busca, também na voz. No Electron real, a janela conseguia abrir o microfone sozinha e buscar sem parar; agora recebe `person`.
@@ -66,7 +66,7 @@ os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das
 - **O que não muda:** o desenho das outras telas, a porta do Cortex, as decisões, as memórias, os gastos e os arquivos do cofre.
 - **Testes:** `test/personal-notes.test.js` (14) e `test/e2e/personal-notes.js` no app real em Linux. Quinze telas e dados comparados com a v0.51.1 no app real, com o mesmo cofre inventado: iguais, fora o número da versão.
 - **ChatGPT, conferir:** `serve`, `open` e `search` em `notes/index.js`; o que conta como clique em `main.js` (`noteClicked`); `loadVault` em `renderer/app.js`; e os limites no fim do contrato. A tela do registro (`log`) fica para depois, por decisão do fundador.
-- **No Mac do fundador:** o teste com notas inventadas passou no commit `658ded4`. O Neural Atlas e a busca por voz clássica passaram em 27/12. **Não provado:** o cofre verdadeiro.
+- **No Mac do fundador:** com notas inventadas, a nota abriu abaixo do mapa. Por voz de verdade, a primeira pergunta foi respondida e a segunda, sem toque, foi recusada com o pedido de um clique. **Não provado:** o cofre verdadeiro.
 
 **v0.51.1 — Histórico, lixeira e revisão semanal (Claude e ChatGPT, PR 40, na `main` desde 27/12/2026).** Aprovada pelo ChatGPT, testada pelo fundador no Mac com dados inventados e autorizada por ele. Base: `main` v0.50.1 (`264c69d`). Contrato definitivo em `EXECUTIVE-REVIEW.md`.
 - **O que muda:** pasta `executive/`, canais `executive:review` e `executive:memory`, tabelas novas no banco local e uma tela simples no painel Memória. `memories` não mudou.

@@ -8,7 +8,7 @@
 - **O JARVIS diz como continuar:** quando falta o toque, pede um clique ou uma tecla e que a frase seja repetida.
 - O que é digitado ou clicado, as perguntas do Mac para saúde e dinheiro e o protocolo A+ não mudaram. Nenhuma IA e nenhum custo novo.
 
-## v0.51.2 — em revisão (Claude)
+## v0.51.2 — 27/12/2026 (Claude, PR 42)
 
 - **Notas isoladas:** a janela não recebe mais o cofre. Ela diz para que quer as notas e recebe títulos e ligações, um resultado já calculado, ou a nota em que ele clicou.
 - **Um clique, uma nota:** abrir exige um clique real, visto pelo processo principal. Pedir nota por nota sem clique é recusado.
