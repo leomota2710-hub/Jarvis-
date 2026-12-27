@@ -66,6 +66,14 @@
   });
   const PT_HINTS = new Set(list('de da dos das não que é uma os para com em na às ao pelo pela está foi são você senhor hoje seu sua mais e'));
   const EN_HINTS = new Set(list('the of and is are to in you your for with at was has today sir it this that not on'));
+  // "10-12" is read as "10 a 12" only where the text shows a range: a unit, a month or one of
+  // these words beside it, going up, and nothing in the text that speaks of a calculation.
+  const COUNTED = new Set(list('semana semanas mês meses ano anos pessoa pessoas página páginas repetição repetições reps week weeks month months year years people page pages'));
+  const RANGED = new Set(list('página páginas capítulo capítulos linha linhas semana semanas page pages chapter chapters line lines week weeks'));
+  const ARITHMETIC = new Set(list('conta contas cálculo cálculos calcule calcular calcula calculando resultado resultados soma somas somar some subtração subtrai subtrair subtraia subtraindo diferença saldo balanço equação expressão fórmula operação '
+    + 'menos vezes dividido multiplicado igual equivale result results sum sums calculate calculates calculated calculation compute computes computed subtract subtracts subtraction difference balance equation expression formula operation minus plus equals equal multiplied divided math matemática quanto qual valor what much value'));
+  // Words that say the part of the day of an hour.
+  const PERIOD = new Set(list('manhã tarde noite madrugada morning afternoon evening night tonight'));
   const MEANS = /[©®™↔↕↖↗↘↙↩↪➡⬅⬆⬇✔✖✅❌❎☑⚠⛔🚫🔴🟢🟡🟠🔵👍👎📈📉🔺🔻➕➖❗❓⭕]/u;
   const SILENT = /^[.,;:!()[\]{}"“”„«»‘’'•·…*_`|–—-]$/; // written, not said
 
@@ -86,12 +94,12 @@
   function pieces(text) {
     const s = String(text || '').normalize('NFC')
       .replace(/[\u200b-\u200d\u2060\ufeff\ufe0e\ufe0f]/g, '').replace(/’/g, "'").replace(/−/g, '-').replace(/[₀-₉]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x2080 + 48))
-      .replace(/(\d(?:h|km|%|kg|min)?)\s*[–—]\s*(?=\d)/g, '$1-').replace(/(?<![\d\p{L}])([.,])(?=\d)/gu, '0$1').replace(/\be-mail/gi, 'email')
+      .replace(/(\d(?:\p{L}+|%)?)[–—](?=\d|[€$£]|r\$|us\$)/giu, '$1-').replace(/(?<![\d\p{L}])([.,])(?=\d)/gu, '0$1').replace(/\be-mail/gi, 'email')
       .replace(/(\p{L})#/gu, '$1♯')
       // Letters said or written one by one: "H R V" and "H.R.V." are "HRV".
       .replace(/(?<![\p{L}\d])\p{Lu}(?:(?:\.\s?|[ -])\p{Lu})+(?![\p{L}\d])\.?/gu, m => m.replace(/[.\s-]/g, ''))
       .replace(/(?<=[\d\s])([ap])\.\s?m\.?(?!\p{L})/giu, '$1m')
-      .replace(/(?<!\d)(\p{L})[-\u2010\u2011](?=[\p{L}\d])/gu, '$1 '); // "segunda-feira", "twenty-seven"
+      .replace(/(?<!\d)(\p{L})[-\u2010\u2011](?=\p{L})/gu, '$1 ').replace(/(?<!\d\p{L}*)(\p{L}{2}|(?<!\p{L})\p{Lu})[-\u2010\u2011](?=\d)/gu, '$1 '); // "segunda-feira", "twenty-seven"
     const out = []; let gap = true;
     for (const m of s.matchAll(PIECE)) {
       const type = Object.keys(m.groups).find(k => m.groups[k] !== undefined), v = m[0].toLowerCase(), written = m[0];
@@ -217,7 +225,7 @@
     return x;
   }
   // "5:30" is an hour only where the text says so: after "às", before "pm", or with an "h".
-  function timed([h, m, s], { clock, bare }) {
+  function timed([h, m, s], { clock, bare, zero, lang }) {
     const x = item('t:' + [h, m, s].filter(v => v !== undefined).join(':')), add = (...seq) => x.also.push({ seq });
     const H = 'n:' + h, M = 'n:' + m, w = v => 'w:' + v, u = v => 'u:' + v;
     if (s !== undefined) {
@@ -227,26 +235,64 @@
     }
     const late = h >= 13 ? 'n:' + (h - 12) : '', part = (h >= 19 ? ['da noite', 'in the evening', 'at night'] : h === 18 ? ['da tarde', 'da noite', 'in the evening'] : h >= 12 ? ['da tarde', 'in the afternoon'] : h >= 6 ? ['da manhã', 'in the morning'] : ['da madrugada', 'da manhã', 'in the morning']).map(say);
     const twelve = 'n:' + (h % 12 || 12), minutes = m > 9 ? [[M]] : [['n:0', M], [w('oh'), M]];
+    // The part of the day is added only where the figures already say it: 14:00, 08:00. "8:00"
+    // may be the evening. "daytime" marks those ways, so that they go when the text says its own.
+    const known = h >= 13 || zero, noon = h === 12 && (zero || lang === 'pt');
+    const day = (...seq) => { if (known || noon) x.also.push({ seq, daytime: true }); };
+    const day0 = (...seq) => x.also.push({ seq, daytime: true });
+    x.hour = h;
     if (!clock) { if (m > 9) { add(H, M); add(H, w('e'), M); } else add(H, 'n:0', M); }
     else if (!m) {
       if (bare) add(H);
       add(H, u('h')); add(H, w('em'), w('ponto')); add(H, w("o'clock"));
-      if (h === 0) add(w('meia'), w('noite')); if (h === 12) { add(w('meio'), w('dia')); add(w('noon')); add(w('midday')); }
-      if (h === 0) add(w('midnight'));
+      if (h === 0) { day0(w('meia'), w('noite')); day0(w('midnight')); } if (h === 12) { day(w('meio'), w('dia')); day(w('noon')); day(w('midday')); }
       if (h > 9) add('n:' + h * 100);
-      if (late) add(late, w('pm'));
-      if (h) for (const p of part) { add(twelve, ...p); add(twelve, u('h'), ...p); }
-      x.also.push({ seq: [H], before: ['w:am', 'w:pm'] });
+      if (late) day(late, w('pm'));
+      if (h) for (const p of part) { day(twelve, ...p); day(twelve, u('h'), ...p); }
+      if (h && h < 13) x.also.push({ seq: [H], before: ['w:am', 'w:pm'] });
     } else {
     add(H, u('h'), M, u('min')); add(H, u('h'), M); add(H, u('h'), w('e'), M); add(H, w('e'), M);
     if (m > 9) add(H, M); else { add(H, 'n:0', M); add(H, w('oh'), M); }
     if (m === 30) { add(H, w('e'), w('meia')); add(H, u('h'), w('e'), w('meia')); if (h && h < 13) add(w('half'), w('past'), H); }
-    if (late) for (const q of minutes) add(late, ...q, w('pm'));
-    if (h) for (const p of part) { for (const q of minutes) add(twelve, ...q, ...p); add(twelve, w('e'), M, ...p); if (m === 30) add(twelve, w('e'), w('meia'), ...p); }
+    if (late) for (const q of minutes) day(late, ...q, w('pm'));
+    if (h) for (const p of part) { for (const q of minutes) day(twelve, ...q, ...p); day(twelve, w('e'), M, ...p); if (m === 30) day(twelve, w('e'), w('meia'), ...p); }
     }
     // Minutes and seconds only where that is what it is: a pace.
     x.also.push({ seq: ['n:' + h, u('min'), M, u('s')], before: ['per'] }); x.also.push({ seq: ['n:' + h, u('min'), M], before: ['per'] });
     return x;
+  }
+
+  // Is the dash at "at" (a sign between two figures) that of a range? In doubt, no.
+  const plainNumber = t => t?.type === 'num' && /^\d+(?:[.,]\d+)?$/.test(t.v) ? Number(t.v.replace(',', '.')) : NaN;
+  function isRange(ts, at) {
+    if (ts.some((t, i) => t.gap && /^[-–]$/.test(t.v) && ts[i + 1]?.type === 'num')) return false; // a negative number
+    if (ts.some(t => t.type === 'word' ? ARITHMETIC.has(t.v) : t.type === 'sign' && /[=+×÷*^±≈≠<>≤≥]/.test(t.v))) return false;
+    const unit = i => isWord(ts[i]) && ts[i].v in MEASURES || /^[%°]$/.test(ts[i]?.v || '');
+    let a = at - 1, b = at + 1, sure = false;
+    if (/^(time|hour)$/.test(ts[a]?.type || '') && /^(time|hour)$/.test(ts[b]?.type || '')) {
+      const [x, y] = [ts[a], ts[b]].map(t => t.v.split(/[:h]/).reduce((n, v) => n * 60 + Number(v), 0));
+      return ts[a].v.split(/[:h]/).length === ts[b].v.split(/[:h]/).length && x < y;
+    }
+    const left = unit(a) ? ts[a--].v : '', money = ts[b]?.type === 'cur' ? ts[b++].v : '';
+    if (!(plainNumber(ts[a]) < plainNumber(ts[b]))) return false;
+    if (money) return !left && ts[a - 1]?.type === 'cur' && CURRENCIES[ts[a - 1].v] === CURRENCIES[money] && !/^[-–]$/.test(ts[a - 2]?.v || '') && ts[b + 1]?.v !== '-';
+    const before = ts[a - 1], after = ts[b + 1], right = unit(b + 1) ? after.v : '';
+    if (/^(x|-|–)$/.test(before?.v || '') || /^(x|-|–)$/.test(right ? ts[b + 2]?.v : after?.v || '')) return false; // "10-12-15", "3x5-7"
+    if (left) sure = right && (left === right || MEASURES[left] !== undefined && MEASURES[left] === MEASURES[right]);
+    else sure = !!right || isWord(after) && COUNTED.has(after.v) || isWord(before) && (RANGED.has(before.v) || before.v in MONTHS && /^\p{Lu}/u.test(before.written))
+      || after?.v === 'de' && isWord(ts[b + 2]) && ts[b + 2].v in MONTHS || isWord(after) && after.v in MONTHS && /^\p{Lu}/u.test(after.written);
+    return sure;
+  }
+  // "14:00 pm", "8 h da noite": the text says the part of the day, so none is added to it. A
+  // part said elsewhere ("hoje à noite") also counts for an hour that could be of either half.
+  function dayparts(a) {
+    const says = x => !!x && x.k.startsWith('w:') && (/^w:[ap]m$/.test(x.k) || PERIOD.has(x.k.slice(2)));
+    a.forEach((x, i) => {
+      if (x.hour === undefined) return;
+      const own = says(a[i + 1]) || /^w:(da|à|na|de|pela|at|this|in|of)$/.test(a[i + 1]?.k || '') && (says(a[i + 2]) || a[i + 2]?.k === 'w:the' && says(a[i + 3]));
+      if (own || x.hour < 13 && a.some(says)) x.also = x.also.filter(w => !w.daytime);
+    });
+    return a;
   }
 
   function items(text, lang) {
@@ -261,7 +307,7 @@
       if (t.type === 'word' && t.v in TENS && isWord(ts[i + 1]) && ORDINALS[ts[i + 1].v] < 10 && !/nta$|^vinte$/.test(t.v)) { push(item('o:' + (TENS[t.v] + ORDINALS[ts[i + 1].v]))); i += 2; continue; }
       if (t.type === 'word' && /^(menos|minus|negative)$/.test(t.v) && (ts[i + 1]?.type === 'num' || number(ts, i + 1, lang))) { push(item('neg')); i++; continue; }
       const percent = t.v === 'cento' && isWordItem(before, 'por'); // not a hundred
-      if (t.type === 'num' && /^\d\d?$/.test(t.v) && Number(t.v) < 25 && ts[i + 1]?.v === 'h' && !ts[i + 1].gap && (/^0\d$/.test(t.v) || before?.k.startsWith('w:') && CLOCK.has(before.k.slice(2)))) { push(timed([Number(t.v), 0], { clock: true, bare: before?.k.startsWith('w:') && CLOCK.has(before.k.slice(2)) })); i += 2; continue; }
+      if (t.type === 'num' && /^\d\d?$/.test(t.v) && Number(t.v) < 25 && ts[i + 1]?.v === 'h' && !ts[i + 1].gap && (/^0\d$/.test(t.v) || before?.k.startsWith('w:') && CLOCK.has(before.k.slice(2)))) { push(timed([Number(t.v), 0], { clock: true, lang, zero: /^0/.test(t.v), bare: before?.k.startsWith('w:') && CLOCK.has(before.k.slice(2)) })); i += 2; continue; }
       const n = !percent && (t.type === 'word' || t.type === 'num') && number(ts, i, lang, keep);
       if (n) { if (!n.version && shortScale(ts, n.i, before)) { n.n = times(n.n, shortScale(ts, n.i, before)); n.i++; }
         const said = t.type === 'word', x = n.version ? item('v:' + n.version) : numbered(n.n, lang, said); if (said) { x.tongue = tongue(t.v === 'a' ? 'one' : t.v); if (/^(um|uma|dois|duas)$/.test(t.v) && n.i === i + 1) x.word = t.v; } push(x); i = n.i; continue; }
@@ -288,7 +334,7 @@
       else if (t.type === 'time' || t.type === 'hour') {
         const p = t.v.split(/[:h]/).map(Number);
         const pace = ts[i]?.v === '/' || ts[i]?.v === 'por' || ts[i]?.v === 'per', at = before?.k.startsWith('w:') && CLOCK.has(before.k.slice(2));
-        push(p[0] < 25 && p[1] < 60 && !(p[2] > 59) ? timed(p, { clock: t.type === 'hour' || !pace && (at || /^0\d/.test(t.v) || /^[ap]m$/.test(ts[i]?.v || '')) }) : item('raw:' + t.v));
+        push(p[0] < 25 && p[1] < 60 && !(p[2] > 59) ? timed(p, { lang, zero: /^0/.test(t.v), clock: t.type === 'hour' || !pace && (at || /^0\d/.test(t.v) || /^[ap]m$/.test(ts[i]?.v || '')) }) : item('raw:' + t.v));
       } else if (t.type === 'iso' || t.type === 'slash') {
         let [d, m, y] = t.type === 'iso' ? t.v.split('-').reverse().map(Number) : t.v.split('/').map(Number), clear = true;
         if (t.type === 'slash') { if (lang !== 'pt' && d <= 12 && m <= 12) clear = d === m; else if (lang !== 'pt' && m > 12) [d, m] = [m, d]; }
@@ -301,9 +347,9 @@
       } else if (t.type === 'sign') {
         const next = ts[i], last = ts[i - 2], tight = next && !next.gap, digit = next?.type === 'num' || next?.type === 'cur' || next?.type === 'time';
         const sign = (k, how) => push(item('s:' + k, { also: (SPOKEN[how || k] || []).map(p => ({ seq: say(p) })) }));
-        if (t.v === '-' && digit && tight && !t.gap && /^(num|time|hour|word)$/.test(last?.type || '')) {
-          // "10-12" goes up: a range. "10-5" could be a sum: only the same sign is equal.
-          if (last.type === 'num' && next.type === 'num' && !(Number(last.v.replace(',', '.')) < Number(next.v.replace(',', '.')))) push(item('s:-')); else sign('range');
+        if (t.v === '-' && digit && tight && !t.gap && (/^(num|time|hour|word)$/.test(last?.type || '') || last?.v === '%')) {
+          // A sum and a range are written alike: unless it is surely a range, only the same sign is equal.
+          if (isRange(ts, i - 1)) sign('-', 'range'); else push(item('s:-'));
         } else if (/^[-–]$/.test(t.v) && digit && !tight) push(item('s:-')); // "é - 5": a minus or a dash? Not known, so not dropped
         else if (/^[-–]$/.test(t.v) && digit) push(item('neg'));
         else if (t.v === '/' && /^(e|and)$/.test(last?.v || '') && /^(ou|or)$/.test(next?.v || '')) push(item('s:/', { also: [{ seq: [] }] }));
@@ -319,7 +365,7 @@
         else sign(t.v);
       }
     }
-    return units(dates(money(out), lang));
+    return dayparts(units(dates(money(out), lang)));
   }
 
   // Second pass: what several items mean together.

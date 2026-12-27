@@ -42,11 +42,15 @@
     return !!c && c.check(script, transcript, { lang }).ok; // no checker, no reading
   }
   // What the service sent, by part of its reply. The transcript of a part comes up to three
-  // times (piece by piece, at its end and at the end of the reply): they must agree, every
-  // part with sound needs one, and a part with words needs its sound.
+  // times (piece by piece, at its end and at the end of the reply): they must agree. By the
+  // API's contract, response.done "will include all output Items" and the transcript "will
+  // always be present if the output type is audio", so without that list nothing is proven.
   function received() {
-    const parts = new Map(), seen = new Set(), clean = s => String(s || '').replace(/\s+/g, ' ').trim(); let id = '', broken = false;
-    const at = (o, c) => { const k = (o || 0) * 1000 + (c || 0); if (!parts.has(k)) parts.set(k, { sound: [], pieces: '', words: null }); return parts.get(k); };
+    const parts = new Map(), seen = new Set(), clean = s => String(s || '').replace(/\s+/g, ' ').trim(); const items = new Map(); let id = '', broken = false;
+    // Each event names its item, which must be the one the final list has in that place.
+    const at = (o, c, item) => {
+      if (item) { if (items.has(o || 0) && items.get(o || 0) !== item) broken = true; items.set(o || 0, item); }
+      const k = (o || 0) * 1000 + (c || 0); if (!parts.has(k)) parts.set(k, { sound: [], pieces: '', words: null }); return parts.get(k); };
     const settled = (p, text) => { if (p.words !== null && p.words !== clean(text)) broken = true; p.words = clean(text); };
     return {
       // False for an event that came twice or belongs to another reply.
@@ -55,15 +59,23 @@
         const from = ev.response_id || (ev.response && ev.response.id); if (!from) return true;
         id = id || from; return from === id;
       },
-      sound(ev, bytes) { at(ev.output_index, ev.content_index).sound.push(bytes); },
-      piece(ev) { at(ev.output_index, ev.content_index).pieces += ev.delta || ''; },
-      words(ev) { settled(at(ev.output_index, ev.content_index), ev.transcript); },
-      // The end of the reply is the full account: it may not differ from the events, nor
-      // miss or add a part. When it brings no words, the events must be complete.
+      sound(ev, bytes) { at(ev.output_index, ev.content_index, ev.item_id).sound.push(bytes); },
+      piece(ev) { at(ev.output_index, ev.content_index, ev.item_id).pieces += ev.delta || ''; },
+      words(ev) { settled(at(ev.output_index, ev.content_index, ev.item_id), ev.transcript); },
+      // Anything else in the reply (text, a function call, an unfinished item) or anything
+      // missing means that it was not only a reading.
       finish(output) {
-        const told = new Set();
-        (output || []).forEach((x, o) => (x.content || []).forEach((c, i) => { if (c.transcript != null) { const p = at(o, i); told.add(p); settled(p, c.transcript); } }));
-        if (told.size && told.size !== parts.size) broken = true;
+        const told = new Set(), all = Array.isArray(output) ? output : [];
+        if (!all.length) broken = true;
+        all.forEach((x, o) => {
+          const right = x && x.type === 'message' && x.role === 'assistant' && (x.status === undefined || x.status === 'completed') && Array.isArray(x.content) && x.content.length > 0;
+          if (!right || (items.has(o) && x.id && items.get(o) !== x.id)) { broken = true; return; }
+          x.content.forEach((c, i) => {
+            if (!c || c.type !== 'output_audio' || typeof c.transcript !== 'string' || !c.transcript.trim()) { broken = true; return; }
+            const p = at(o, i); told.add(p); settled(p, c.transcript);
+          });
+        });
+        if (told.size !== parts.size) broken = true;
         const list = [...parts].sort((a, b) => a[0] - b[0]).map(x => x[1]);
         const whole = !broken && list.every(p => p.sound.length && p.words && (!p.pieces || clean(p.pieces) === p.words));
         return { chunks: list.flatMap(p => p.sound), transcript: whole ? list.map(p => p.words).join(' ') : '' };

@@ -172,10 +172,10 @@
   // Make brain text speakable: the marks of the page go, and nothing it says is lost. What
   // cannot be read aloud (code, an address) is said to be on screen; signs, a crossed-out
   // passage and the state of a task are said; each block keeps its pause.
+  const FIGURE = /^[*_`~(]*(?:[-+–−]\s*)?[*_`~(]*(?:[.,]?\d|[€$£½¼¾∞]|r\$|us\$)/i;
   function cleanForSpeech(text, lang) { // lang: only for a text that does not show its own
     const checker = global.JarvisVoiceCheck || (typeof require === 'function' ? require('./voice-check.js') : null);
     const raw = String(text || ''), pt = checker ? checker.languageOf(raw, lang) === 'pt' : false, word = (a, b) => pt ? a : b;
-    const bullets = (raw.match(/^[ \t]*[-+*•][ \t]+/gm) || []).length;
     return raw.replace(/\r\n?/g, '\n')
       .replace(/```[\s\S]*?(?:```|$)/g, '\n\n' + word('código na tela', 'code on screen') + '\n\n')
       .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -185,19 +185,21 @@
       // Tables: the ruler goes, and the cells are told apart.
       .replace(/^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(?:\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*$/gm, '')
       .replace(/^[ \t]*\|(.+)\|[ \t]*$/gm, (_, row) => '\n' + row.split('|').map(c => c.trim()).join(', ') + '\n')
-      // A dash before a number stays as written unless the text has a list; before degrees,
-      // money or a percentage it stays always. The check then decides, or refuses.
-      .replace(/^[ \t]*[-+*•][ \t]+/gm, (m, at, all) => { const rest = all.slice(at + m.length); return /[-+]/.test(m) && /^(?:[\d.,]|[€$£]|r\$|us\$)/i.test(rest) && (bullets < 2 || /^(?:[^\d\n]|[\d.,]+\s*(?:[°%€$£]|graus|degrees))/i.test(rest)) ? m.trimStart() : '\n'; })
+      // "- 5" may be an item of a list or a negative number, and one line does not explain
+      // another: a sign before a figure always stays, and the check decides, or refuses.
+      .replace(/^[ \t]*[-+*•][ \t]+/gm, (m, at, all) => { const rest = all.slice(at + m.length); return /[-+]/.test(m) && FIGURE.test(rest) ? '\n' + m.trimStart() : '\n'; })
       .replace(/^\n?\[ \][ \t]+/gm, '\n' + word('por fazer: ', 'to do: ')).replace(/^\n?\[x\][ \t]+/gim, '\n' + word('feito: ', 'done: '))
-      .replace(/^[ \t]*(?:#[ \t]+(?!\d)|#{2,6}[ \t]+)(.*)$/gm, '\n$1\n').replace(/(?<![\p{L}\p{N}])#(?=\p{L})/gu, '')
-      .replace(/>=/g, '≥').replace(/<=/g, '≤').replace(/^[ \t]*(?:>[ \t]*)+(?![\s\d€$£-])/gm, '')
+      .replace(/^[ \t]*(?:#[ \t]+(?![*_`~(]*[-+.,]?[\d€$£])|#{2,6}[ \t]+)(.*)$/gm, '\n$1\n').replace(/(?<![\p{L}\p{N}])#(?=\p{L})/gu, '')
+      .replace(/>=/g, '≥').replace(/<=/g, '≤').replace(/^[ \t]*(?:>[ \t]*)+(?![\s>*_`~(]*(?:[-+.,]\s*)*[\d€$£]|[\s>-])/gm, '')
       .replace(/~~([\s\S]+?)~~/g, word('(riscado: $1)', '(crossed out: $1)')).replace(/~(?=\p{L})([^~\n]+?)~/gu, '$1')
       .replace(/`/g, '').replace(/\*{2,}/g, '')
-      .replace(/(?<=[\p{L}\d)])\s*\*\s*(?=[\p{L}\d(])/gu, (m, at, all) => /^\*$/.test(m) || /\d$/.test(all.slice(0, at)) && /^\d/.test(all.slice(at + m.length)) ? ' × ' : m)
+      // *emphasis*, but not the times sign of "2 *3* 4" or "2*3*4".
+      .replace(/(?<![\p{L}\d)*]|[\d)][ \t]+)\*(?=[^\s*])([^*\n]*?[^\s*]|)\*(?![\p{L}\d(*]|[ \t]+[\d(])/gu, '$1')
+      .replace(/(?<=[\p{L}\d)])[ \t]*\*[ \t]*(?=[\p{L}\d(])/gu, (m, at, all) => /^\*$/.test(m) || /\d$/.test(all.slice(0, at)) && /^\d/.test(all.slice(at + m.length)) ? ' × ' : m)
       .replace(/\*/g, '')
       .replace(/(?<=\d)_(?=\d)/g, '').replace(/(?<=[\p{L}\d])_+(?=[\p{L}\d])/gu, ' ').replace(/_/g, '')
       .replace(/([^\s.,;:!?…])[ \t]*\n\s*\n\s*(?=\S)/g, '$1. ')
-      .replace(/([^\s.,;:!?…])[ \t]*\n\s*(?=[\p{Lu}\d])/gu, '$1. ').replace(/(?<![\p{L}])(não|no|not|never|nunca|nem)[ \t]*\n\s*/giu, '$1, ')
+      .replace(/([^\s.,;:!?…])[ \t]*\n\s*(?=[\p{Lu}\d]|[-+–−#<>≥≤~]?[ \t]*[-+–−]?[.,(]?(?:\d|[€$£]|r\$|us\$))/giu, (m, end, at, all) => /\p{Ll}/u.test(all[at + m.length] || '') && !/^r\$|^us\$/i.test(all.slice(at + m.length)) ? m : end + '. ').replace(/(?<![\p{L}])(não|no|not|never|nunca|nem)[ \t]*\n\s*/giu, '$1, ')
       .replace(/\s+/g, ' ')
       .trim();
   }
