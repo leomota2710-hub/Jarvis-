@@ -167,7 +167,10 @@
     new RegExp('(?<!\\b(?:que|quem|porque|why|who|that|which)\\s)\\b(?:so|somente|apenas|unicamente|only)\\s+(?:(?:comec|inici|faz|fac|execut|start|do)[a-z]*\\s+(?:isso |isto |it |this )?)?' + MOMENT + '\\b'),
     new RegExp('\\b(?:nao antes d[eao]s?|not (?:before|until|till))\\b'),
     new RegExp('(?:^|[,;.(:-]\\s*)(?:(?:mas|but|e|and)\\s+)?(?:(?:comec|inici|deix|start|begin|leave|faz|fac|do)[a-z]*\\s+(?:isso |isto |it |this )?)?(?:a partir d[eao]s?|starting|from|para|pra|for|until)?\\s*' + '(?:amanha|tomorrow|mais tarde|later|semana que vem|mes que vem|next (?:week|month)|daqui a|(?:na |no |on )?(?:proxim[ao] |next )?' + DAY + ')\\b'),
-    /^(?!.*\b(?:que|como|quem|what|how|who|why|e|and|antes|before)\b).*(?<!\b(?:de|do|da|para|pra|for|of|ate|by|until)\s)\b(?:amanha|tomorrow|depois)$/,
+    // The sentence ends on the moment, with or without an hour, and nothing before it makes it the subject.
+    new RegExp('^(?:(?!\\b(?:que|como|quem|what|how|who|why|e|and|antes|before|(?:de|for|para|pra|of) (?:amanha|tomorrow|' + DAY + '))\\b).)*(?<!\\b(?:de|do|da|para|pra|for|of|ate|by|until)\\s)\\b(?:amanha|tomorrow|depois|tonight|hoje a (?:noite|tarde)|semana que vem|mes que vem|next (?:week|month|' + DAY + ')|(?:na|no|on) ' + DAY + '|(?=(?:as|at) \\d))' +
+      '(?: (?:cedo|early|(?:de|a|pela|in the) (?:manha|tarde|noite|morning|afternoon|evening)|(?:morning|afternoon|evening|night)))?(?: ?(?:(?:la )?pelas|as|at|around|depois das|after) \\d[\\dh:.]*(?: ?(?:horas?|am|pm|(?:da|de) (?:manha|tarde|noite)))?)?$'),
+    /^[a-z]+ (?:amanha|tomorrow)\b/,
     new RegExp('\\b' + PAUSE + '$'), new RegExp('(?:^|[,;.(]\\s*|\\b(?:mas|but|porem|so|only|isso|isto|it|this|that)\\s+)(?:so |only )?' + PAUSE + '\\b'),
     /(?:[,;.(]\s*|\b(?:mas|but|porem|isso|isto|it|this)\s+)(?:so |only )?(?:amanha|tomorrow|depois|semana que vem|next week)(?=$|\s*[,;.])/,
     /[,;(]\s*(?:(?:mas|but|so|only|e|and)\s+)*(?:se|if|caso|quando|when|talvez|maybe|perhaps|quem sabe|sera|unless)\b/,

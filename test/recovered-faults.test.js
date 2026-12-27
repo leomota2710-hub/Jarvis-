@@ -226,9 +226,9 @@ test('Garmin: a known day with an impossible hour counts for the week, but is ne
 
 // ---- After ChatGPT's review of 518b735 ----
 test('an order for a later moment waits for his yes; a moment that belongs to the subject is fine', () => {
-  for (const t of ['Scout: pesquise tênis só amanhã', 'Scout: research shoes, only on Monday', 'Scout: pesquise tênis, a partir de segunda', 'Scout: do the shoe research, not before 6', 'Scout: amanhã pesquise tênis']) {
+  for (const t of ['Scout: pesquise tênis só amanhã', 'Scout: research shoes, only on Monday', 'Scout: pesquise tênis, a partir de segunda', 'Scout: do the shoe research, not before 6', 'Scout: amanhã pesquise tênis', 'Scout: pesquise tênis amanhã às 10', 'Scout: research shoes tomorrow', 'Scout: pesquise isso, mas não faça ainda']) {
     assert.notEqual(sure(t), true, t); assert.equal(P.doubted(t, agents), true, t);
   }
-  for (const t of ['Scout: pesquise o que só abre na segunda', 'Scout: monte um plano de treino para amanhã', 'Scout: monte um plano a partir de segunda', 'Scout: pesquise só tênis de corrida', 'Scout: research only running shoes', 'Scout: pesquise o que comer antes e depois da prova', 'Roteirista: escreva sobre o que muda depois dos 30', 'Scout: find out what opens tomorrow', 'Scout: plan my week from Monday to Friday'])
+  for (const t of ['Scout: pesquise o clima de amanhã', 'Scout: pesquise os jogos de amanhã às 10', 'Scout: pesquise o que só abre na segunda', 'Scout: monte um plano de treino para amanhã', 'Scout: monte um plano a partir de segunda', 'Scout: pesquise só tênis de corrida', 'Scout: research only running shoes', 'Scout: pesquise o que comer antes e depois da prova', 'Roteirista: escreva sobre o que muda depois dos 30', 'Scout: find out what opens tomorrow', 'Scout: plan my week from Monday to Friday'])
     assert.equal(sure(t), true, t);
 });
