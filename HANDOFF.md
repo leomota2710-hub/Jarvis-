@@ -47,13 +47,21 @@ os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das
 
 ## Onde estamos (27/12/2026): comece por aqui
 
+**v0.51.2.1 — O microfone não autoriza decisões (Claude, PR em rascunho).** Correção de segurança pedida pelo fundador em 27/12. Base: `main` v0.51.2 (`ba6c5b5`). Contrato em `DECISIONS.md`, "Confirmação ligada à ação". Aprovada tecnicamente pelo ChatGPT no commit `4c8996f` (27/12); depois dele só mudaram o teste manual e documentos. Espera a autorização do fundador.
+- **A falha, reproduzida no Electron real:** a permissão do microfone chamava `presence.microphone()`, que valia 2 horas em `take(true)` e não se gastava. A janela abriu o microfone sozinha, sem nenhum toque, e gravou quatro decisões seguidas.
+- **O que muda:** `createPresence` em `cortex/identity.js` não conhece mais o microfone. `presence` em `main.js` usa `talk: 120000`: por voz, um toque de até 2 minutos vale uma mudança e se gasta. `isPress` conta uma tecla uma vez só, sem a letra (`char`) nem a repetição de uma tecla segurada. Em `renderer/decisions-ui.js`, só as frases ditas quando falta o toque.
+- **O que não muda:** 15 segundos para o que é digitado ou clicado, as perguntas do Mac, a revisão semanal, as buscas nas notas, o protocolo A+, os gastos e os arquivos.
+- **Testes:** `test/decisions.test.js`, cinco testes novos `v0.51.2.1`; quatro falham no commit `dadb907`, e o quinto guarda o que já valia (saúde e dinheiro). `test/e2e/decisions.js` no app real em Linux, com um microfone inventado; também falha no `dadb907`.
+- **ChatGPT, conferir:** `createPresence` e `isPress` em `cortex/identity.js`; o evento `input-event`, `configureMediaPermissions` e `decisions:do` em `main.js`; e se 2 minutos é um prazo aceitável. O limite que sobra: um código malicioso na janela pode dizer que foi por voz e gastar um toque verdadeiro de até 2 minutos em outra decisão não sensível, uma vez por toque.
+- **Voz de verdade no Mac do fundador (27/12, commit `e7fa09d`, dados inventados):** os quatro passos deram o esperado, conferidos na transcrição da conversa que ele enviou: busca nas notas atendida com o toque e recusada sem ele; decisão gravada com o toque e recusada sem ele. Vale também para as notas da v0.51.2. **Não provado:** a conversa ao vivo (realtime), a resposta a uma contradição por voz e o cofre verdadeiro.
+
 **v0.51.2 — Notas pessoais isoladas (Claude, PR 42, na `main` desde 27/12/2026).** Base: `main` v0.51.1 (`0da50b1`). Contrato definitivo em `PERSONAL-NOTES.md`. Aprovada tecnicamente pelo ChatGPT no commit `dadb907` (27/12). Testada pelo fundador no Mac com notas inventadas e autorizada por ele. Depois de `dadb907` só mudaram o teste manual e estes documentos.
-- **Teste de voz de verdade:** `npm run notes:try -- voice`, com notas inventadas. É pago (OpenAI), com teto de US$ 0,20, e só alcança a transcrição e a leitura em voz alta.
+- **Teste de voz de verdade, para a v0.51.2 e a v0.51.2.1 juntas:** `npm run notes:try -- voice`, com notas e decisões inventadas. Usa a voz clássica; ao fechar, o Terminal mostra o que foi atendido e recusado. É pago (OpenAI), com teto de US$ 0,20, e só alcança a transcrição e a leitura em voz alta.
 - **Primeira revisão do ChatGPT (27/12), três correções,** cada uma com um teste `review N` que falha no commit `658ded4`:
   1. `serve` em `notes/index.js`: a gravação é conferida por último, sem nenhuma espera entre a conferência e a resposta.
   2. O microfone não autoriza mais buscas. Uma tecla ou um clique vale uma busca, também na voz. No Electron real, a janela conseguia abrir o microfone sozinha e buscar sem parar; agora recebe `person`.
   3. A nota abre logo abaixo do mapa, em `renderer/memory-atlas.js`.
-- **Achado fora do escopo, sem mudança aqui:** em `cortex/identity.js`, o registro de decisões por voz (`say` e `settle` em `decisions:do`) ainda aceita o microfone aberto por até 2 horas. É a mesma falha da correção 2 e espera a decisão do fundador.
+- **Achado fora do escopo, sem mudança aqui:** em `cortex/identity.js`, o registro de decisões por voz (`say` e `settle` em `decisions:do`) ainda aceita o microfone aberto por até 2 horas. É a mesma falha da correção 2. Corrigido na v0.51.2.1, acima.
 - **O que muda:** pasta `notes/`, canais `notes:map`, `open`, `search`, `view` e `log`. `vault:read` e `readVault` saíram. Na janela, `vaultNotes` virou `vaultNow`, sem o texto das notas.
 - **O que não muda:** o desenho das outras telas, a porta do Cortex, as decisões, as memórias, os gastos e os arquivos do cofre.
 - **Testes:** `test/personal-notes.test.js` (14) e `test/e2e/personal-notes.js` no app real em Linux. Quinze telas e dados comparados com a v0.51.1 no app real, com o mesmo cofre inventado: iguais, fora o número da versão.

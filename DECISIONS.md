@@ -74,13 +74,14 @@ nas duas línguas estão em `JarvisDecisionsUI.error(r, pt)`.
 ## Confirmação ligada à ação
 
 1. Toda mudança gasta um toque ou uma tecla reais, vistos pelo processo principal nos últimos 15 segundos. Um toque vale uma mudança só.
-2. Por voz, o microfone aberto nas últimas 2 horas vale para decisões não sensíveis. Ele nunca basta para as sensíveis.
+2. **Por voz (desde a v0.51.2.1), a regra é a mesma:** um toque ou uma tecla por mudança. O microfone aberto não autoriza nada, porque a janela consegue abri-lo sozinha. Em `say` e `settle` com `voice: true`, o toque vale por até 2 minutos (tempo de apertar Talk, falar e transcrever), e some no primeiro uso. A resposta a uma contradição é outra mudança e pede outro toque. Sem ele, a resposta é `person`, nada é escrito, e o JARVIS pede um clique ou uma tecla e que a frase seja repetida.
+   Segurar uma tecla, ou a letra que ela escreve, não é outro toque. Vários toques seguidos não se somam.
 3. Estas operações abrem uma pergunta do próprio Mac, com o texto exato que será gravado e o que deixa de valer: registrar, aprovar, recusar ou substituir algo de saúde ou dinheiro; aprovar uma proposta marcada com `confirm`; "não vale mais"; e "aprovar todas" (uma pergunta só, com a lista).
 4. A janela do app não desenha essa pergunta nem a responde. O botão padrão é Cancelar. Se os registros mudarem enquanto ela está aberta, nada é escrito.
 
 A tela não precisa de confirmação própria nesses casos: seria pedir duas vezes.
 
-**Tela atual:** `renderer/decisions-ui.js`, simples, no painel Memória. O ChatGPT faz a definitiva. Mantenha `said`, `settled`, `listed` e `error`, que o chat e a voz usam.
+**Tela atual:** `renderer/decisions-ui.js`, simples, no painel Memória. O ChatGPT faz a definitiva. Mantenha `said`, `settled`, `listed` e `error`, que o chat e a voz usam. `said`, `settled` e `error` aceitam um terceiro argumento, `voice`, que troca só a frase.
 
 ## Regras que a tela não muda
 
@@ -114,8 +115,8 @@ entram no cálculo do limite da missão, e uma busca na web que repita um trecho
 - Uma pasta só é lida ou escrita como cofre se foi escolhida na janela do Mac, se é o clone verificado do repositório privado ou se o fundador permitiu uma vez. Cada operação usa o caminho real, conferido na hora. Nenhum cofre fica guardado entre operações.
 - `memory:writing`: a janela informa a configuração ao abrir e a cada mudança. Até lá, nada é escrito.
 
-**Limites honestos:** a janela não guarda mais as outras notas pessoais desde a v0.51.2, mas ainda faz as chamadas às IAs, até a v0.51.3. Um código malicioso dentro dela poderia, logo depois de um
-toque real ou com o microfone já aberto, gravar uma decisão não sensível, se passar pelo chat ou religar a gravação de memória. As sensíveis dependem da pergunta do Mac. Sensibilidade, contradição e
+**Limites honestos:** a janela não guarda mais as outras notas pessoais desde a v0.51.2, mas ainda faz as chamadas às IAs, até a v0.51.3. Um código malicioso dentro dela poderia aproveitar um
+toque real, uma vez e em até 2 minutos (dizendo que foi por voz), para gravar uma decisão não sensível diferente: o processo principal vê o toque, mas não ouve o que foi dito. Poderia também se passar pelo chat ou religar a gravação de memória. As sensíveis dependem da pergunta do Mac. Sensibilidade, contradição e
 área são achadas por listas de palavras, em português e inglês: podem escapar algumas e haver alarme falso. A lista de sensíveis é larga de propósito.
 
 ## Testes

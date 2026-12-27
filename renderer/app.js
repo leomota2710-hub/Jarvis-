@@ -967,14 +967,14 @@ function decisionTurn(text, voice) {
   if (pick) return async () => {
     const r = await decisionCall('settle', { id: open.id, choice: pick, against: open.against, voice });
     // Something else may be contradicted by now: he is asked again, with all of it.
-    if (r.error === 'conflict' && r.question) { askWhich(r.question); return JarvisDecisionsUI.said(r, pt); }
+    if (r.error === 'conflict' && r.question) { askWhich(r.question); return JarvisDecisionsUI.said(r, pt, voice); }
     if (r.ok || r.error === 'settled') openDecision = null;
-    return JarvisDecisionsUI.settled(r, pt);
+    return JarvisDecisionsUI.settled(r, pt, voice);
   };
   if (W.parse(text, { voice })) return async () => {
     const r = await decisionCall('say', { text, voice });
     if (r.question) askWhich(r.question);
-    return JarvisDecisionsUI.said(r, pt);
+    return JarvisDecisionsUI.said(r, pt, voice);
   };
   const asked = W.asked(text);
   if (asked) return async () => {

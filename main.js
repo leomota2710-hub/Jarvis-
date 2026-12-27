@@ -91,7 +91,8 @@ function createWindow() {
   });
   mainWin = win;
   // Real keys and clicks, seen by this process: whatever changes a decision needs one.
-  win.webContents.on('input-event', (_e, input) => { if (['mouseDown', 'rawKeyDown', 'keyDown', 'char', 'touchStart'].includes(input.type)) { presence.touch(); noteTyped.touch(); }
+  win.webContents.on('input-event', (_e, input) => { if (isPress(input)) presence.touch();
+    if (['mouseDown', 'rawKeyDown', 'keyDown', 'char', 'touchStart'].includes(input.type)) noteTyped.touch();
     if (['mouseDown', 'touchStart'].includes(input.type) || ['rawKeyDown', 'keyDown'].includes(input.type) && ['Enter', ' '].includes(input.key)) noteClicked.touch(); });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html')); miniMode = false; fullBounds = null;
   fullWasMaximized = false; fullWasFullScreen = false;
@@ -156,9 +157,8 @@ function configureMediaPermissions() {
     return !Array.isArray(types) || (types.includes('audio') && !types.includes('video'));
   };
   ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
-    const ok = permission === 'media' && audioOnly(details) && isOurRenderer(details && details.requestingUrl);
-    if (ok) presence.microphone();
-    callback(ok);
+    // This lets JARVIS hear, and authorises nothing else: the window can ask for it by itself.
+    callback(permission === 'media' && audioOnly(details) && isOurRenderer(details && details.requestingUrl));
   });
   ses.setPermissionCheckHandler((_wc, permission, requestingOrigin, details) =>
     permission === 'media' && audioOnly(details) && isOurRenderer(requestingOrigin));
@@ -308,7 +308,7 @@ ipcMain.handle('vault:pick', async (e) => {
 // Every markdown note, read here and never handed over whole (see notes/index.js below).
 const { readVault } = require('./vault-read');
 // Which folder may be read or written as his vault (cortex/identity.js).
-const { createIdentity, createPresence, createVaultAccess } = require('./cortex/identity');
+const { createIdentity, createPresence, isPress, createVaultAccess } = require('./cortex/identity');
 const { createDecisions, looksLike } = require('./cortex/decisions');
 let vaultGate;
 function vaultAccess() {
@@ -737,10 +737,11 @@ const decisions = createDecisions({
   }
 });
 const { describe, describeMemory } = require('./cortex/confirm');
-const presence = createPresence();
+// Each change spends its own key or click. For a decision said aloud it may be up to two minutes
+// old: time to press Talk, speak and be transcribed. The microphone never stands for one.
+const presence = createPresence({ talk: 120000 });
 // The same for his notes: a click on something opens one note, a key or a click makes one search.
-// By voice it is still one search for each, up to two minutes later: time to press Talk, speak and
-// be transcribed. These two never hear of the microphone.
+// By voice it is still one search for each, up to two minutes later.
 const noteClicked = createPresence({ typed: 5000 }), noteTyped = createPresence({ talk: 120000 });
 // Reading needs our window. Whatever changes a decision also needs a person at the Mac.
 ipcMain.handle('decisions:do', async (e, action, payload) => {
