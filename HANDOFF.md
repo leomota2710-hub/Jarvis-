@@ -3,9 +3,16 @@
 Só o que vale hoje, em até 150 linhas. Regras em [AGENTS.md](AGENTS.md), ordem em [ROADMAP.md](ROADMAP.md), detalhes de cada
 entrega em [notas/](notas/README.md) e [CHANGELOG.md](CHANGELOG.md). O HANDOFF antigo está em [docs/historico/](docs/historico/HANDOFF-2026-12-27.md).
 
-Atualizado em 27/12/2026, sobre a `main` `242c4a3`.
+Atualizado em 27/12/2026, sobre a `main` `8d20597`, no último commit do PR 47.
 
 ## Na `main`
+
+**v0.51.2.2**, PR 47. Este texto entra na `main` junto com ela; antes do merge, vale a v0.51.2.1.
+
+- Oito correções recuperadas do PR 12, cada uma com teste de regressão: ordens duvidosas ou adiadas, destinatário confuso, relatórios por equipe, voz ao vivo, espera do microfone, Garmin e a virada do dia. [Nota](notas/v0.51.2.2.md).
+- **Até a v0.51.3,** nenhuma ordem ao próprio JARVIS sai pela voz ao vivo, por decisão do Leonardo. No chat e na voz clássica, sim.
+- O JARVIS não agenda ordens: "só amanhã" espera um sim e, depois dele, começa na hora.
+- **Pendente:** `edit` e `update` no Mac Intel, por falta de máquina no GitHub, e a conversa ao vivo no Mac do Leonardo.
 
 **v0.51.2.1**, PR 43, merge `8e2190528ce1dbf07d4d51146fd3a09931caba81`, do commit `78fd20d`.
 
@@ -25,15 +32,14 @@ Atualizado em 27/12/2026, sobre a `main` `242c4a3`.
 | Trabalho | Quem | Situação |
 | --- | --- | --- |
 | Proteção da `main` e dos backups | Leonardo configura, Claude confere só lendo | Instruções enviadas em 27/12/2026 |
-| `edit` e `update` no Mac Intel | Claude | Pendentes para a v0.51.2.1 e a Engineering Foundation. Esperam uma máquina do GitHub |
+| `edit` e `update` no Mac Intel | Claude | Pendentes para a v0.51.2.1, a Engineering Foundation e a v0.51.2.2. Esperam uma máquina do GitHub |
 
 ## A seguir, nesta ordem
 
 1. **Proteção da `main` e dos backups.** O Leonardo configura. Passo a passo no `jarvis-cortex`, em `playbooks/`. A chave extra da `main` só depois de um ensaio que prove que nenhuma IA consegue desligá-la.
-2. **v0.51.2.2.** Oito correções recuperadas do PR 12, cada uma com teste de regressão. A lista está no `jarvis-cortex`, em `incidents/`. O eco é investigado à parte. Uma atividade só com horário GMT nunca ganha uma hora local inventada.
-3. **v0.51.3.** Chat, chaves de API e autorizações de gasto no processo principal, em três entregas: 3A autorizações, 3B texto, 3C voz e chaves.
-4. **Refinamento do briefing e do uso diário.** Desenho com o ChatGPT, código com o Claude. O que muda ainda será definido com o Leonardo.
-5. **Development Studio,** com o design já preparado pelo ChatGPT, só se as etapas anteriores estiverem concluídas e validadas.
+2. **v0.51.3.** Chat, chaves de API e autorizações de gasto no processo principal, em três entregas: 3A autorizações, 3B texto, 3C voz e chaves. O contrato da 3A está no PR 1 do `jarvis-cortex`, aprovado tecnicamente no `4ef6e81`. O Leonardo autorizou começar quando a v0.51.2.2 estiver na `main` e a proteção, confirmada.
+3. **Refinamento do briefing e do uso diário.** Desenho com o ChatGPT, código com o Claude. O que muda ainda será definido com o Leonardo.
+4. **Development Studio,** com o design já preparado pelo ChatGPT, só se as etapas anteriores estiverem concluídas e validadas.
 
 **Calendário decidido pelo Leonardo em 27/12/2026:** construção em 28 e 29/12; Operational Readiness, cinco dias de uso real, de 30/12 a 03/01, com uma versão estável e as melhorias em branches separadas; relatório dele e novas prioridades em 03/01. Nenhum critério de segurança, teste ou autorização diminui por causa das datas. Detalhe no [ROADMAP](ROADMAP.md).
 
@@ -41,7 +47,7 @@ Atualizado em 27/12/2026, sobre a `main` `242c4a3`.
 
 | PR | O que fazer |
 | --- | --- |
-| 12 | Não integrar a branch. Fecha depois da v0.51.2.2, com cada achado respondido e o OK do Leonardo |
+| 12 | Não integrar a branch. Cada achado está respondido na [nota da v0.51.2.2](notas/v0.51.2.2.md). Fecha com o OK do Leonardo |
 | 14 | Texto guardado em [docs/historico/](docs/historico/PR-14-CINEMATIC-LOCK-IN.md). Pode ser fechado com o OK do Leonardo |
 | 36 | Plano guardado em [docs/historico/](docs/historico/PR-36-EXECUTIVE-INTELLIGENCE.md). Pode ser fechado com o OK do Leonardo |
 | 41 | Prioridade do Development Studio, resumida no ROADMAP. Continua aberto |
@@ -59,6 +65,8 @@ v0.33.1 a v0.38.1, v0.40.x, v0.42.0, v0.42.1, v0.43.0 e v0.45.0 a v0.47.0, feita
 v0.48.1; e o Sentinel (v0.49.3). O que conferir em cada uma está no HANDOFF arquivado. As v0.39.0 e v0.41.0 foram revistas no PR 12.
 
 ## Manutenção futura
+
+**Eco da voz**, em PR próprio, depois de medir com os alto-falantes do Mac. A investigação está na [nota da v0.51.2.2](notas/v0.51.2.2.md).
 
 Ressalvas não bloqueantes da [revisão do PR 43](https://github.com/leomota2710-hub/Jarvis-/pull/43#pullrequestreview-6520955483), sem mudança agora:
 
@@ -78,6 +86,7 @@ Outras:
 
 ## Para voltar atrás
 
+- Antes da v0.51.2.2, a `main` era `8d20597` (v0.51.2.1).
 - Antes da v0.51.2.1, a `main` era `ba6c5b5` (v0.51.2).
 - Branches guardadas, que nunca devem ser apagadas: `backup/v0.33.0`, `v0.33.1`, `v0.38.1`, `v0.47.0-before-neural-20261226`, `v0.48.1`, `v0.49.1-before-briefing-20261226`, `v0.49.2`, `v0.49.3-before-atlas-20261226`, `v0.49.5-before-briefing-20261226` e `v0.50.0`.
 - Pasta oficial no Mac: `~/Downloads/jarvis-main`. As mais antigas são histórico.

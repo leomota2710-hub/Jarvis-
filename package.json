@@ -19,7 +19,7 @@
     "test": "node --import=./test/helpers/something-checked.mjs --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./test/helpers/nothing-skipped.mjs --test-reporter-destination=stderr test/*.test.js",
     "test:app": "node test/e2e/run.js"
   },
-  "version": "0.51.2.1",
+  "version": "0.51.2.2",
   "engines": {
     "node": ">=20"
   },

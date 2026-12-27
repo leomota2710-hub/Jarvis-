@@ -7,7 +7,7 @@
       detail: 'Brains (Muse, Claude, ChatGPT), voice, shared memory bridge, agent roster — shipped through v0.16.' },
     { id: 'clean-front-end', status: 'current',
       title: 'Decision record',
-      detail: 'v0.51.2.1: A decision said aloud needs its own click or key; an open microphone authorises nothing. Verify on the Mac.' },
+      detail: 'v0.51.2.2: Eight recovered fixes for orders, live voice, listening and Garmin.' },
     { id: 'packaged-app', status: 'next',
       title: 'Packaged app + auto-open',
       detail: 'A proper Mac app that opens itself when the Mac starts — no Terminal, keys stored safely.' },

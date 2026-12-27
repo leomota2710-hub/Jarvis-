@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## v0.51.2.2 — 27/12/2026 (Claude, PR 47)
+
+- **Ordens:** comentário, dúvida, recusa, adiamento ou destinatário confuso não começa trabalho pago sem um sim. "Só amanhã" também espera: o JARVIS não agenda.
+- **Voz ao vivo:** ordens à empresa inteira ficam só no chat e na voz clássica até a v0.51.3.
+- **Equipes:** cada equipe recebe só o próprio trabalho de um relatório conjunto.
+- **Voz:** uma ferramenta não roda duas vezes pela mesma resposta nem depois de uma interrupção, e a espera pelo microfone sempre termina.
+- **Garmin:** só colunas, zonas e datas corretas são usadas; total incompleto aparece como desconhecido; uma hora impossível nunca vira o último treino; corridas só com horário GMT aparecem, marcadas.
+- **Abertura:** o dia vira às 04:00 também na mudança de horário.
+
 ## v0.51.2.1 — 27/12/2026 (Claude, PR 43)
 
 - **Correção de segurança:** o microfone aberto não autoriza mais nenhuma decisão. Antes, a permissão dele valia por até 2 horas e para quantas decisões não sensíveis a janela pedisse, e a janela conseguia abri-lo sozinha.
