@@ -122,14 +122,16 @@
       credits: ['a OpenAI respondeu que faltam créditos ou que o limite foi atingido. Confira em platform.openai.com.', 'OpenAI says there are no credits left or a limit was reached. Check platform.openai.com.'],
       declined: ['a voz paga não foi autorizada nesta resposta. Com um teto mensal na Ficha (Agentes), eu deixo de perguntar.', 'the paid voice was not allowed for this reply. With a monthly ceiling on the Card (Agents), I stop asking.'],
       local: ['a voz local ligada em Settings não respondeu. Abra o programa dela ou desligue essa opção para voltar à voz da OpenAI. Detalhe: ' + more, 'the local voice switched on in Settings did not answer. Open its program, or switch that option off to go back to the OpenAI voice. Detail: ' + more],
+      unfaithful: ['a leitura da OpenAI não pôde ser confirmada palavra por palavra com o texto, por isso não a toquei. O texto original permanece na tela.', 'the OpenAI reading could not be confirmed word for word against the text, so I did not play it. The original text stays on screen.'],
       failed: ['a voz da OpenAI falhou nesta resposta. Detalhe: ' + more, 'the OpenAI voice failed on this reply. Detail: ' + more]
     }[cause] || [];
     return a ? (pt ? 'Usei a voz do Mac: ' + a : 'I used the voice of the Mac: ' + b) : '';
   }
-  // Worth one more try: a dropped connection or a bad reading, soon after it began. Not
-  // a refusal, which would only be refused again, nor a reply he stopped.
+  // Worth one more try: a dropped connection, soon after it began. Not a refusal, which
+  // would only be refused again, nor a reply he stopped, nor a reading that did not match
+  // the text: that one was already paid for, and the Mac voice reads it free.
   function worthRetry(err, ms) {
-    return !!err && err.name !== 'AbortError' && !(err.status >= 400 && err.status < 500) && ms < 12000;
+    return !!err && err.name !== 'AbortError' && err.code !== 'unfaithful' && !(err.status >= 400 && err.status < 500) && ms < 12000;
   }
   function speechCost(chars) { return 0.001 + Math.max(0, Number(chars) || 0) * 0.00005; }
   const TTS_VOICE = 'cedar'; // Sovereign voice for classic replies
@@ -167,20 +169,42 @@
   }
   const TTS_INSTRUCTIONS = ttsInstructions();
 
-  // Make brain text speakable: drop markdown, links, code, emoji noise.
-  function cleanForSpeech(text) {
-    return String(text || '')
-      .replace(/```[\s\S]*?```/g, ' ')
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(/https?:\/\/\S+/g, ' ')
-      .replace(/[*_#>`~]/g, '')
-      .replace(/^\s*[-+]\s+/gm, '')
+  // Make brain text speakable: the marks of the page go, and nothing it says is lost. What
+  // cannot be read aloud (code, an address) is said to be on screen; signs, a crossed-out
+  // passage and the state of a task are said; each block keeps its pause.
+  const FIGURE = /^[*_`~(]*(?:[-+–−]\s*)?[*_`~(]*(?:[.,]?\d|[€$£½¼¾∞]|r\$|us\$)/i;
+  function cleanForSpeech(text, lang) { // lang: only for a text that does not show its own
+    const checker = global.JarvisVoiceCheck || (typeof require === 'function' ? require('./voice-check.js') : null);
+    const raw = String(text || ''), pt = checker ? checker.languageOf(raw, lang) === 'pt' : false, word = (a, b) => pt ? a : b;
+    return raw.replace(/\r\n?/g, '\n')
+      .replace(/```[\s\S]*?(?:```|$)/g, '\n\n' + word('código na tela', 'code on screen') + '\n\n')
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
+      .replace(/<?https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?]\/?>?/g, word('link na tela', 'link on screen'))
+      .replace(/<br\s*\/?>/gi, '\n').replace(/<\/?(?:b|i|u|em|strong|p|span|div|code)>/gi, '')
+      // Tables: the ruler goes, and the cells are told apart.
+      .replace(/^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(?:\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*$/gm, '')
+      .replace(/^[ \t]*\|(.+)\|[ \t]*$/gm, (_, row) => '\n' + row.split('|').map(c => c.trim()).join(', ') + '\n')
+      // "- 5" may be an item of a list or a negative number, and one line does not explain
+      // another: a sign before a figure always stays, and the check decides, or refuses.
+      .replace(/^[ \t]*[-+*•][ \t]+/gm, (m, at, all) => { const rest = all.slice(at + m.length); return /[-+]/.test(m) && FIGURE.test(rest) ? '\n' + m.trimStart() : '\n'; })
+      .replace(/^\n?\[ \][ \t]+/gm, '\n' + word('por fazer: ', 'to do: ')).replace(/^\n?\[x\][ \t]+/gim, '\n' + word('feito: ', 'done: '))
+      .replace(/^[ \t]*(?:#[ \t]+(?![*_`~(]*[-+.,]?[\d€$£])|#{2,6}[ \t]+)(.*)$/gm, '\n$1\n').replace(/(?<![\p{L}\p{N}])#(?=\p{L})/gu, '')
+      .replace(/>=/g, '≥').replace(/<=/g, '≤').replace(/^[ \t]*(?:>[ \t]*)+(?![\s>*_`~(]*(?:[-+.,]\s*)*[\d€$£]|[\s>-])/gm, '')
+      .replace(/~~([\s\S]+?)~~/g, word('(riscado: $1)', '(crossed out: $1)')).replace(/~(?=\p{L})([^~\n]+?)~/gu, '$1')
+      .replace(/`/g, '').replace(/\*{2,}/g, '')
+      // *emphasis*, but not the times sign of "2 *3* 4" or "2*3*4".
+      .replace(/(?<![\p{L}\d)*]|[\d)][ \t]+)\*(?=[^\s*])([^*\n]*?[^\s*]|)\*(?![\p{L}\d(*]|[ \t]+[\d(])/gu, '$1')
+      .replace(/(?<=[\p{L}\d)])[ \t]*\*[ \t]*(?=[\p{L}\d(])/gu, (m, at, all) => /^\*$/.test(m) || /\d$/.test(all.slice(0, at)) && /^\d/.test(all.slice(at + m.length)) ? ' × ' : m)
+      .replace(/\*/g, '')
+      .replace(/(?<=\d)_(?=\d)/g, '').replace(/(?<=[\p{L}\d])_+(?=[\p{L}\d])/gu, ' ').replace(/_/g, '')
+      .replace(/([^\s.,;:!?…])[ \t]*\n\s*\n\s*(?=\S)/g, '$1. ')
+      .replace(/([^\s.,;:!?…])[ \t]*\n\s*(?=[\p{Lu}\d]|[-+–−#<>≥≤~]?[ \t]*[-+–−]?[.,(]?(?:\d|[€$£]|r\$|us\$))/giu, (m, end, at, all) => /\p{Ll}/u.test(all[at + m.length] || '') && !/^r\$|^us\$/i.test(all.slice(at + m.length)) ? m : end + '. ').replace(/(?<![\p{L}])(não|no|not|never|nunca|nem)[ \t]*\n\s*/giu, '$1, ')
       .replace(/\s+/g, ' ')
       .trim();
   }
-  function chunkForSpeech(text, max) {
-    const limit = Math.max(50, max || 900), clean = cleanForSpeech(text), chunks = [];
+  function chunkForSpeech(text, max, lang) {
+    const limit = Math.max(50, max || 900), clean = cleanForSpeech(text, lang), chunks = [];
     let rest = clean;
     while (rest.length > limit) {
       let cut = rest.lastIndexOf('. ', limit);
@@ -219,6 +243,7 @@
     for (let i = 0; ; i++) {
       try {
         const r = await reader.readAloud({ text, apiKey: opts.apiKey, model: models[i],
+          lang: opts.lang || opts.replyLanguage,
           voice: normalizeVoiceProfile(opts.voice || TTS_VOICE), instructions, signal: opts.signal,
           timeoutMs: opts.timeoutMs, WebSocketImpl: opts.WebSocketImpl,
           fetchImpl: (url, init, ms) => fetchWithTimeout(fetchImpl, url, init, ms) });
