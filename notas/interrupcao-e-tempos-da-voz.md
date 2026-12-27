@@ -31,6 +31,7 @@ Teto, preços, autorizações, design, voz escolhida, a conferência de fidelida
 - O trecho audível é uma estimativa pela posição do áudio, não um alinhamento.
 - Na voz ao vivo, falar por cima dele custa a espera da transcrição antes da resposta. Falar em silêncio não muda.
 - Uma ação que já começou quando ele para vai até o fim: só não é lida, e a próxima não começa.
+- As respostas sobre o dia (PR 49) passaram à voz de sempre, por decisão do Leonardo, e por isso também podem ser interrompidas pela fala. Se a gravação começa, a leitura pausada é descartada.
 - A pausa entre trechos de uma resposta longa continua. A voz do Mac não pode ser interrompida pela fala, como antes.
 - Um toque no botão de voz também conta como parar o que estava sendo pensado.
 

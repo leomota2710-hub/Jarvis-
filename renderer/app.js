@@ -814,7 +814,7 @@ async function answerThenReturn(turn, words, mine) {
   heldTurns.splice(heldTurns.indexOf(turn), 1);
   haltVoice();
   if (back) {
-    turn.gen = speakGen; speakAbort = abort; speakingNow = true;
+    turn.gen = speakGen; speakAbort = abort; speakingNow = true; readingHis = turn.his;
     if (turn.el) { currentAudio = turn.el; currentAudioSettle = turn.settle; currentAudioUrl = url; turn.settle = null; }
     if (voiceLoop) voiceLoop.setPhase('speaking');
     letGo(turn, 2);
@@ -835,13 +835,13 @@ async function speak(text, force, turnOpts) {
   if (chunks.length > 1) longReports++;
   if (voiceClock && !voiceClock.answered) voiceClock.answered = Date.now();
   const abort = speakAbort = new AbortController();
-  const turn = { local: turnOpts?.local === true, gen: ++speakGen, left: chunks.length, now: '', label: (turnOpts && turnOpts.label) || 'Speaking' }; // only the latest speak() unducks/resets
+  const turn = { his: turnOpts?.his === true, gen: ++speakGen, left: chunks.length, now: '', label: (turnOpts && turnOpts.label) || 'Speaking' }; // only the latest speak() unducks/resets
   // unasked: he speaks first (a reminder, the end of Lock In). His usual voice inside the
   // ceiling; otherwise the Mac's, because a question about money would come from nowhere.
   const unasked = turnOpts?.unasked === true;
-  let interruptible = !unasked && !turnOpts?.local && (String(text).length > 80 || heldTurns.length > 0);
+  let interruptible = !unasked && (String(text).length > 80 || heldTurns.length > 0);
   if (wakeMusicPlayer) wakeMusicPlayer.duck(true); // music beds under the voice
-  speakingNow = true; readingHis = turn.local;
+  speakingNow = true; readingHis = turn.his;
   let speakFailed = false;
   if (voiceLoop) voiceLoop.setPhase('speaking');
   setOrb('speaking', (turnOpts && turnOpts.label) || 'Speaking');
@@ -852,7 +852,7 @@ async function speak(text, force, turnOpts) {
     const freeVoice=localVoiceSettings().enabled;
     // Inside his monthly ceiling the paid voice simply speaks. Above it, the free Mac
     // voice takes over instead of a question, unless he already agreed to go on.
-    const room=cloudKey&&!turnOpts?.local?await paidRoom(JarvisVoice.speechCost(String(text).length)):'';
+    const room=cloudKey?await paidRoom(JarvisVoice.speechCost(String(text).length)):'';
     if (!await stillMine(turn)) return;
     let paidOff=room==='ceiling'&&!overApproved();
     if(paidOff&&!freeVoice)noteCeilingVoice();
@@ -865,11 +865,10 @@ async function speak(text, force, turnOpts) {
     // The local voice is free and goes first. If it does not answer, his usual voice
     // reads inside the monthly ceiling or an approved session; with neither, the Mac
     // voice takes over instead of a question.
-    // local: something of his. It is read on this Mac and no service receives it.
-    const key=turnOpts?.local||paidOff||(freeVoice&&!inVoiceSession&&room!=='ok')?'':cloudKey;
-    let localVoice=turnOpts?.local?{...localVoiceSettings(),enabled:false}:localVoiceSettings();
+    const key=paidOff||(freeVoice&&!inVoiceSession&&room!=='ok')?'':cloudKey;
+    let localVoice=localVoiceSettings();
     turn.paid=!!key;
-    if(!cloudKey&&!freeVoice&&!turnOpts?.local)noteMacVoice(await credentialsReady?'nokey':'keychain');
+    if(!cloudKey&&!freeVoice)noteMacVoice(await credentialsReady?'nokey':'keychain');
     // Being spoken over costs a transcription: only inside the ceiling or where he approved one.
     interruptible=interruptible&&(!!key||room==='ok'||inVoiceSession||chatApproved===chatScope());
     const voiceInstructions = turnOpts?.identity ? JarvisVoice.ttsInstructions({personality:settings.personality,formalPersona:settings.formalPersona,replyLanguage:settings.replyLanguage,feminine:feminineVoice(),serious:true}) + ' This is the ceremonial introduction. Read every sentence to the end. Use deliberate dramatic pauses between sentences, ' + (feminineVoice() ? 'a warm mezzo' : 'a dark warm bass-baritone') + ', restrained power and gravity, not a growl or robotic effect.' : undefined;
@@ -3523,7 +3522,7 @@ async function dayTurn(text, opts) {
   addMsg('assistant', redact(a.show), null, a.private ? { captionText: a.keep } : null); remember('assistant', a.keep);
   lastDayAnswer = { kind: a.kind, keep: history.at(-1).content, night: a.night, at: Date.now() };
   setOrb('idle', 'Systems online');
-  if (opts && opts.voice && !opts.quiet) await speak(redact(a.say), true, { local: a.private, ...from(opts) });
+  if (opts && opts.voice && !opts.quiet) await speak(redact(a.say), true, { his: a.private, ...from(opts) });
   return true;
 }
 let lateNightSaid = false;
@@ -5844,7 +5843,7 @@ let materialiseGen = 0;
 function dispatchShowcase(action) {
   const wasActive = showcaseState.active;
   showcaseState = JarvisShowcase.reduce(showcaseState, action);
-  if (!wasActive && showcaseState.active && readingHis) stopSpeaking();
+  if (!wasActive && showcaseState.active && (readingHis || heldTurns.some(t => t.his))) stopSpeaking();
   // Scenes are exclusive both ways: entering showcase from the
   // floating mini window expands first (captions/HUD need the
   // full window; mini CSS would hide the showcase bar/demo).
