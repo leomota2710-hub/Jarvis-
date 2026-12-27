@@ -664,10 +664,10 @@ const heldTurns = []; // replies waiting while he is being answered
 // Times of a spoken answer, in numbers only (voicetimes.js). "Tempos da voz" shows them.
 let voiceClock = null;
 const noteTimes = entry => { try { JarvisVoiceTimes.add(store, { net: navigator.connection?.effectiveType, ...entry }); } catch {} };
-function firstWord() {
+function firstWord(mac) {
   const c = voiceClock; if (!c || !c.heard) return;
   voiceClock = null; const now = Date.now(), ready = c.answered || now;
-  noteTimes({ mode: 'classic', hear: c.heard - c.ended, think: ready - c.heard, voice: now - ready, total: now - c.ended });
+  noteTimes({ mode: 'classic', hear: c.heard - c.ended, think: ready - c.heard, voice: now - ready, total: now - c.ended, mac });
 }
 // What the speakers were giving out at this moment: only that can come back as echo.
 function audibleNow(turn) {
@@ -721,12 +721,14 @@ async function stillMine(turn) {
   return turn.gen === speakGen;
 }
 async function clipWords(frames) {
+  const stops = voiceStops;
   setOrb('thinking', lastLang === 'pt' ? 'Entendendo…' : 'Transcribing…');
   try {
     const blob = new Blob([JarvisReadAloud.pcmToWav(frames)], { type: 'audio/wav' });
     const seconds = (blob.size - 44) / 2 / JarvisBargeIn.RATE;
     const hold = await allow({ use: true, usd: JarvisVoice.transcribeCost('', seconds) }, over => !over || overApproved());
     if (!hold) return '';
+    if (stops !== voiceStops) { await settle(hold, 0); return ''; }
     const r = await metered(hold, () => JarvisVoice.transcribeAudio({ blob, apiKey: JarvisBrain.normalizeKeys(settings.keys).keys.openai, timeoutMs: 15000 }), x => JarvisVoice.transcribeCost(x.modelUsed, seconds));
     recordUsage('transcription', r.modelUsed, r.usage ? JarvisIntelligence.parseUsage('openai', { usage: r.usage }) : null, JarvisVoice.transcribeCost(r.modelUsed, seconds));
     return r.text;
@@ -740,10 +742,20 @@ async function hearDuring(turn) {
     while (mine && !turn.done && ear === mine && turn.gen === speakGen && falseAlarms < 3) {
       const clip = await mine.listen({ playing: true, owner: turn, onStart: () => holdTurn(turn) });
       if (!clip || turn.gen !== speakGen) return;
-      const words = await clipWords(clip);
+      let words = await clipWords(clip);
       if (turn.gen !== speakGen) return;
-      const verdict = JarvisBargeIn.judge(words, { spoken: turn.audible, after: clip.after });
+      let verdict = JarvisBargeIn.judge(words, { spoken: turn.audible, after: clip.after });
       noteTimes({ heard: verdict, after: clip.after });
+      if (verdict === 'unsure') {
+        // His voice or a person's: the reply is still paused, so whatever is heard now is a person.
+        setOrb('listening', lastLang === 'pt' ? 'Era você? Repita, ou diga “continua”' : 'Was that you? Say it again, or “go on”');
+        const again = await mine.listen({ timeoutMs: 4000, owner: turn });
+        if (turn.gen !== speakGen) return;
+        words = again ? await clipWords(again) : '';
+        if (turn.gen !== speakGen) return;
+        verdict = JarvisBargeIn.resumes(words) ? 'continue' : JarvisBargeIn.judge(words);
+        if (words) noteTimes({ heard: verdict, after: again.after });
+      }
       if (verdict === 'request' || verdict === 'stop' || verdict === 'continue') mine.heardHim();
       if (verdict === 'request') {
         // Interrupting the answer itself: the new words go to the reply that is being given.
@@ -755,7 +767,11 @@ async function hearDuring(turn) {
         if (!(voiceLoop && voiceLoop.active)) { setOrb('idle', 'Systems online'); setTalk('🎙 Talk'); }
         return;
       }
-      if (verdict !== 'continue') { falseAlarms++; mine.stricter(); }
+      if (verdict !== 'continue') {
+        mine.stricter();
+        if (++falseAlarms === 3) addMsg('assistant', lastLang === 'pt' ? 'Os alto-falantes estão me confundindo' + sirWord() + '. Até o fim desta resposta não ouço interrupções: para me parar, use o botão de voz.'
+          : 'The speakers are confusing me' + sirWord() + '. Until this reply ends I cannot hear you cut in: to stop me, use the voice button.', null, { background: true });
+      }
       letGo(turn, 0.6);
     }
   } finally {
@@ -809,6 +825,7 @@ async function answerThenReturn(turn, words, mine) {
   if (!(voiceLoop && voiceLoop.active)) { setOrb('idle', 'Systems online'); setTalk('🎙 Talk'); }
 }
 async function speak(text, force, turnOpts) {
+  if (!alive(turnOpts?.from)) return; // the answer to something he stopped or left behind
   if (realtimeActive) return; // realtime is the voice; classic TTS would echo into its mic
   if (!settings.speakReplies && !force) return;
   const chunks = JarvisVoice.chunkForSpeech(text,turnOpts?.identity?2400:undefined,lastLang);
@@ -922,7 +939,7 @@ async function speak(text, force, turnOpts) {
       if (!await stillMine(turn)) return;
       ear?.cancel(turn); // the Mac voice cannot be told apart from him
       setOrb('speaking', turn.label + (lastLang === 'pt' ? ' · voz do Mac' : ' · Mac voice'));
-      firstWord();
+      firstWord(true);
       await speakSystem(chunk);
       if(turn.gen===speakGen && fallbackNoted){voiceFallbackNotice='Last reply: Mac system voice (configured voice unavailable).';if($('#localVoiceStatus'))$('#localVoiceStatus').textContent=voiceFallbackNotice;}
       if (!await stillMine(turn)) return;
@@ -1017,7 +1034,7 @@ async function ask(text, opts) {
   mnemonicSuggest(text);
   addMsg('user', text);
   const userTurn={role:'user',content:text};history.push(userTurn);
-  const spoken=!!(opts&&opts.voice),stops=voiceStops;
+  const spoken=!!(opts&&opts.voice);
   setOrb('thinking', 'Thinking');
   try {
     const notes = await cortexNotes('chat', text);
@@ -1051,6 +1068,10 @@ async function ask(text, opts) {
     if(!selected.demo&&!hold){
       history=history.filter(m=>m!==userTurn);addMsg('assistant','Request cancelled before sending.');setOrb('idle','Systems online');return;
     }
+    // Stopped before anything was sent: nothing is asked or paid.
+    if(stopped(opts)){
+      if(hold)await settle(hold,0);history=history.filter(m=>m!==userTurn);addMsg('assistant',stoppedLine());setOrb('idle','Systems online');return;
+    }
     voidFlow('Context prepared · requesting response');
     const r = await metered(hold, () => JarvisBrain.callBrainRouted({ text, settings, history: brainHistory(),
       vaultNotes: notes, serious, systemExtra: spoken ? SPOKEN_REPLY : undefined }), x => x.costUsd);
@@ -1059,6 +1080,15 @@ async function ask(text, opts) {
       r.text += '\n\n(Model ' + r.fellBackFrom + ' unavailable; this reply used ' + r.modelUsed + '. Saved model unchanged.)';
     }
     if (!r.demo) recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
+    // Late. Overtaken by a recording, or spoken and replaced by a newer question: not shown.
+    // Stopped, or typed before a newer one: shown under its own name, never read aloud.
+    if (!alive(opts?.turn)) {
+      const pt = lastLang === 'pt', hide = (showcaseState.active && !opts.turn.filming) || (spoken && opts.turn.n !== turnNo);
+      history = history.filter(m => m !== userTurn);
+      if (!hide) addMsg('assistant', (stopped(opts) ? (pt ? 'Resposta que você interrompeu' : 'The answer you stopped') : (pt ? 'Resposta à pergunta anterior' : 'Answer to the earlier question')) + ' ("' + text.slice(0, 80) + '"):\n' + r.text, r.brain.label);
+      if (opts.turn.n === turnNo) setOrb('idle', 'Systems online');
+      return;
+    }
     addMsg('assistant', r.text, r.brain.label + ' ' + (r.brain.model || '') +
       ' — ' + r.brain.reason +
       (settings.useVault ? ' · context: ' + (notes.length - approvedCount) + ' notes' : '') + (approvedCount ? ' · ' + approvedCount + ' approved local memories' : '') +
@@ -1067,8 +1097,7 @@ async function ask(text, opts) {
     history = history.slice(-60); store.set('history', history);
     maybeSummariseHistory();
     setOrb('idle', r.demo ? 'Demo mode' : 'Systems online');
-    // Stopped while he was thinking: the answer stays on screen and is not read aloud.
-    if (!spoken || stops === voiceStops) await speak(r.text, spoken, { serious, chat: true }); // voice in -> voice out, awaited
+    await speak(r.text, spoken, { serious, chat: true, ...from(opts) }); // voice in -> voice out, awaited
     // Shared memory write: journal this exchange so every brain reads it next time
     if (settings.writeMemory && settings.vaultPath && window.jarvisAPI && window.jarvisAPI.appendJournal) {
       const now = new Date();
@@ -1086,7 +1115,7 @@ async function ask(text, opts) {
     const msg = 'Brain error: ' + err.message + '\nCheck Settings (provider, model, key). Nothing was sent anywhere else.';
     addMsg('assistant', msg);
     setOrb('idle', 'Error — check Settings');
-    if (opts && opts.voice) await speak('Sorry' + JarvisUser.you() + ', brain error. Check Settings for the key and model.', true);
+    if (opts && opts.voice) await speak('Sorry' + JarvisUser.you() + ', brain error. Check Settings for the key and model.', true, from(opts));
   }
 }
 
@@ -1217,7 +1246,7 @@ function stopTracks() {
   if (vadCtx) { vadCtx.close().catch(() => {}); vadCtx = null; }
   if (recStream) { recStream.getTracks().forEach(t => t.stop()); recStream = null; }
 }
-// End utterance after speech + 1.3 s of silence, as when he speaks over a reply (bargein.js); give up after 20s no speech.
+// End utterance after speech + 1.8 s of silence, as when he speaks over a reply (bargein.js); give up after 20s no speech.
 function watchSilence(stream) {
   try {
     vadCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -1234,7 +1263,7 @@ function watchSilence(stream) {
       if (rms > 6) { heardSpeech = true; silentSince = null; }
       else if (heardSpeech) {
         if (!silentSince) silentSince = Date.now();
-        else if (Date.now() - silentSince > 1300) { quietSince = silentSince; recorder.stop(); }
+        else if (Date.now() - silentSince > JarvisBargeIn.SILENCE_MS) { quietSince = silentSince; recorder.stop(); }
       } else if (Date.now() - startedAt > 20000) {
         voiceLoop.fail(); recorder.onstop = () => stopTracks(); recorder.stop(); recorder = null;
         setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
@@ -1259,6 +1288,7 @@ async function finishRecording() {
     const key = JarvisBrain.normalizeKeys(settings.keys).keys.openai;
     const hold=await allow({use:true,usd:JarvisVoice.transcribeCost('',seconds)},over=>!over||overApproved()||approveChat('',true));
     if(!hold)throw new Error(JarvisHQ.errorText('ceiling',lastLang));
+    if(stops!==voiceStops){await settle(hold,0);transcribing=false;if(voiceLoop.active)void startRecording();return;}
     let r;try {r = await metered(hold,()=>JarvisVoice.transcribeAudio({ blob, apiKey: key }),x=>JarvisVoice.transcribeCost(x.modelUsed,seconds));} catch(err){recordUsage('transcription','unknown',null,null);throw err;}
     recordUsage('transcription',r.modelUsed,r.usage?JarvisIntelligence.parseUsage('openai',{usage:r.usage}):null,JarvisVoice.transcribeCost(r.modelUsed,seconds));
     // Stopped while this was being transcribed: nothing is asked or answered late.
@@ -1440,6 +1470,20 @@ async function startRealtime(called) {
         const rest = JarvisBargeIn.unheard(said, playedMs);
         return rest.length >= 40 ? JarvisBargeIn.resumeNote(rest) : '';
       },
+      // Said while he was speaking, or just after. The voice service answers only what is let
+      // through here, so nothing is generated in reply to his own voice from the speakers.
+      onSpokenOver: text => {
+        const asking = !!(pendingPrompt || (pendingConfirm && !pendingConfirm.talkedOver));
+        const was = JarvisBargeIn.judge(text, { spoken: spokenOver, asking }); spokenOver = '';
+        if (!realtimeActive || realtimeClient !== client) return 'empty';
+        noteTimes({ mode: 'live', heard: was });
+        if (was === 'request' || was === 'continue') { liveEchoes = 0; return was; }
+        if (was === 'stop') { addMsg('user', text, null, showcaseState.active ? { captionText: '…' } : null); if (!showcaseState.active) remember('user', text); return was; }
+        setOrb('listening', lastLang === 'pt' ? 'Parei. Repita, ou diga “continua”' : 'I stopped. Say it again, or “go on”');
+        if (++liveEchoes === 3) addMsg('assistant', lastLang === 'pt' ? 'Estou ouvindo a minha própria voz pelos alto-falantes' + sirWord() + '. Abaixe um pouco o volume ou use fones.'
+          : 'I keep hearing my own voice from the speakers' + sirWord() + '. Lower the volume a little or use headphones.');
+        return was;
+      },
       onState: (state) => {
         if (!realtimeActive || realtimeClient !== client) return;
         window.JarvisCalling?.state(client, state);
@@ -1452,17 +1496,6 @@ async function startRealtime(called) {
         if (!realtimeActive || realtimeClient !== client) return;
         if (meta && meta.done && text && text.trim()) {
           const clean = text.trim();
-          // His own voice from the speakers is not a request.
-          const was = spokenOver ? JarvisBargeIn.judge(clean, { spoken: spokenOver }) : '';
-          if (was) noteTimes({ mode: 'live', heard: was });
-          if (was === 'echo') {
-            spokenOver = '';
-            if (++liveEchoes <= 3) client.carryOn(JarvisBargeIn.ECHO_NOTE); else client.interrupt();
-            if (liveEchoes === 3) addMsg('assistant', lastLang === 'pt' ? 'Estou ouvindo a minha própria voz pelos alto-falantes' + sirWord() + '. Abaixe um pouco o volume ou use fones.'
-              : 'I keep hearing my own voice from the speakers' + sirWord() + '. Lower the volume a little or use headphones.');
-            return;
-          }
-          spokenOver = ''; liveEchoes = 0;
           window.JarvisCalling?.said(client, clean);
           applyLanguageRequest(clean);
           const turn = voiceOrders.transcript(meta.itemId, clean), decide = JarvisScenes.read(clean) ? null : decisionTurn(clean, true);
@@ -2982,7 +3015,7 @@ async function runIntent(intent, opts) {
       return { ok: false, status: 'waiting_for_confirmation', action: 'an internet search; the exact words are on the screen' };
     }
     if (!quiet && opts && opts.voice && pendingConfirm && pendingConfirm.intent === intent) await speak((showcaseState.active ? '' : JarvisBrain.redactSecrets(JarvisIntents.describeIntent(intent)) + '. ') +
-      (intent.lang === 'pt' ? 'Posso fazer?' : 'Shall I go ahead?'), true);
+      (intent.lang === 'pt' ? 'Posso fazer?' : 'Shall I go ahead?'), true, from(opts));
     return { ok: false, status: 'waiting_for_confirmation', action: showcaseState.active
       ? 'details off camera' : JarvisBrain.redactSecrets(JarvisIntents.describeIntent(intent)) };
   }
@@ -3004,7 +3037,7 @@ async function runIntent(intent, opts) {
       ? JarvisBrain.redactSecrets(JarvisIntents.describeIntent(intent))
       : JarvisIntents.describeIntent(intent)) +
     ' -> ' + (r.ok ? 'ok' : 'failed'));
-  if (!quiet && opts && opts.voice) await speak(r.speakText || line, true);
+  if (!quiet && opts && opts.voice) await speak(r.speakText || line, true, from(opts));
   return voiceResult(intent, r, line);
 }
 // What the live voice may hear of a result: screen, clipboard, page and file
@@ -3083,11 +3116,12 @@ function confirmAnswer(text) {
 
 async function settleConfirm(confirmed, replaced) {
   if (!pendingConfirm) return;
-  const { intent, card, yes, no, field, opts } = pendingConfirm, web = intent.type === 'research' && !!intent.web;
+  const { intent, card, yes, no, field } = pendingConfirm, web = intent.type === 'research' && !!intent.web;
   // His yes is for the words on the card, once. Off camera he cannot see them, so nothing is sent.
   if (web && confirmed) { intent.query = field ? field.value.trim() : ''; if (intent.query.length < 2 || showcaseState.active) confirmed = false; }
   if (field) field.disabled = true;
-  const turn = turnNo, stops = voiceStops, wanted = intent.wanted = () => stops === voiceStops && !showcaseState.active;
+  // The answer belongs to his yes, not to the question that opened the card.
+  const turn = thisTurn(), opts = { ...pendingConfirm.opts, turn }, wanted = intent.wanted = () => turn.stops === voiceStops && !showcaseState.active;
   pendingConfirm = null;
   if (replaced) confirmQueue = [];
   yes.disabled = true; no.disabled = true;
@@ -3119,9 +3153,8 @@ async function settleConfirm(confirmed, replaced) {
     // Stopped, or recording by now: the late answer is neither shown nor read.
     if (!wanted()) { line = speakLine = historyLine = pt ? 'A pesquisa foi interrompida e o resultado não foi mostrado.' : 'The search was interrupted and its result was not shown.'; }
     // He has gone on to something else: it is shown under its own name, and not read over that.
-    else if (turn !== turnNo) line = (pt ? 'Resultado da pesquisa "' : 'Result of the search "') + intent.query + '":\n' + line;
+    else if (turn.n !== turnNo) line = (pt ? 'Resultado da pesquisa "' : 'Result of the search "') + intent.query + '":\n' + line;
   }
-  const late = web && (turn !== turnNo || !wanted());
   addMsg('assistant', line, null, historyLine && historyLine !== line
     ? { captionText: pt ? 'Resultado mostrado só no ecrã, senhor.'
                         : 'Result shown on screen only, Sir.' } : null);
@@ -3129,8 +3162,8 @@ async function settleConfirm(confirmed, replaced) {
   history = history.slice(-60); store.set('history', history);
   const next = replaced ? null : confirmQueue.shift();
   if (next) showConfirmCard(next.intent, next.opts);
-  if (opts && opts.voice && !opts.quiet && !late) await speak((speakLine || line) + (next && pendingConfirm && !showcaseState.active
-    ? ' ' + JarvisBrain.redactSecrets(JarvisIntents.describeIntent(next.intent)) + '. ' + (pt ? 'Posso fazer?' : 'Shall I go ahead?') : ''), true);
+  if (opts && opts.voice && !opts.quiet) await speak((speakLine || line) + (next && pendingConfirm && !showcaseState.active
+    ? ' ' + JarvisBrain.redactSecrets(JarvisIntents.describeIntent(next.intent)) + '. ' + (pt ? 'Posso fazer?' : 'Shall I go ahead?') : ''), true, from(opts));
 }
 
 // ----- on-screen timer overlay (only while a timer exists) -----
@@ -3296,7 +3329,7 @@ async function readRequest(text, hold) {
 }
 async function tell(line, opts, spoken) {
   addMsg('assistant', line); remember('assistant', line);
-  if (opts && opts.voice && !opts.quiet) await speak(spoken || line, true);
+  if (opts && opts.voice && !opts.quiet) await speak(spoken || line, true, from(opts));
 }
 async function showNews(topic, opts) {
   const pt = lastLang === 'pt', r = await JarvisStage.go('news', { topic }, { by: opts && opts.voice ? 'voice' : 'text' });
@@ -3309,7 +3342,7 @@ async function showNews(topic, opts) {
       r.stories.slice(0, 3).map(n => n.title + ' (' + n.source + ')').join('; ') +
       (pt ? '. Escolha uma para eu explicar.' : '. Choose one and I will explain it.');
   addMsg('assistant', line); remember('assistant', line);
-  if (!(opts && opts.quiet)) await speak(line, !!(opts && opts.voice));
+  if (!(opts && opts.quiet)) await speak(line, !!(opts && opts.voice), from(opts));
 }
 async function showHealth(opts, compare) {
   if (showcaseState.active) { // the panel opens covered, so its figures stay unsaid too
@@ -3414,7 +3447,10 @@ async function understandTurn(text, opts, found = {}) {
     addMsg('user', text); addMsg('assistant', 'Request cancelled before sending.');
     setOrb('idle', 'Systems online'); return true;
   }
+  if (stopped(opts) && hold) { await settle(hold, 0); addMsg('user', text); addMsg('assistant', stoppedLine()); setOrb('idle', 'Systems online'); return true; }
   const actions = refused ? null : await readRequest(text, hold);
+  // Read, but stopped meanwhile: nothing he had asked for begins now.
+  if (stopped(opts)) { addMsg('user', text); addMsg('assistant', stoppedLine()); setOrb('idle', 'Systems online'); return true; }
   const list = actions && actions.length ? actions
     : !actions && found.order ? [{ type: 'unsure', order: found.order }]
     : found.guess && (!actions || found.guess.type === 'denied') ? [{ type: 'intent', intent: found.guess }] : [];
@@ -3423,14 +3459,25 @@ async function understandTurn(text, opts, found = {}) {
   // The reading says what he may want. A doubt in his own words still waits for his yes.
   const doubt = !!found.order || JarvisCompany.doubted(text, companyAgents);
   const shared = Object.assign({}, opts, { batch: { carded: false }, doubt });
-  for (const a of list) await (a.type === 'unsure' ? placeOrder(a.order, shared) : doAction(a, shared));
+  for (const a of list) {
+    if (stopped(opts)) { addMsg('assistant', stoppedLine()); break; }
+    await (a.type === 'unsure' ? placeOrder(a.order, shared) : doAction(a, shared));
+  }
   if (!speakingNow && orbBusy && !(voiceLoop && voiceLoop.active)) setOrb('idle', 'Systems online');
   return true;
 }
 // ---------- Questions about his own day (dayanswers.js) ----------
 // Answered here, from his own data, without an AI. The figures and titles stay on the
 // screen: the conversation keeps a neutral line, because it goes to the AI later.
-let turnNo = 0; // each thing he says: a late answer to an earlier one is not shown
+// Each thing he says is a turn, and whoever answers it carries the turn along (opts.turn).
+// stopped: he pressed or said stop since. No new work starts for it and nothing is read.
+// alive: also not replaced by something newer, nor overtaken by a recording.
+let turnNo = 0;
+const thisTurn = () => ({ n: turnNo, stops: voiceStops, filming: showcaseState.active });
+const stopped = opts => !!opts?.turn && opts.turn.stops !== voiceStops;
+const alive = turn => !turn || (turn.stops === voiceStops && turn.n === turnNo && (turn.filming || !showcaseState.active));
+const from = opts => ({ from: opts?.turn });
+const stoppedLine = () => lastLang === 'pt' ? 'Interrompido. Nada mais foi feito.' : 'Stopped. Nothing else was done.';
 let lastDayAnswer = null; // {kind, keep, night, at}: what a bare "e por que isso?" is about
 async function dayData(q, lang) {
   const input = { now: Date.now(), lang, sir: sirWord() };
@@ -3466,9 +3513,9 @@ async function dayTurn(text, opts) {
   }
   if (!q) return false;
   addMsg('user', text); remember('user', text); setOrb('thinking', 'Thinking');
-  const mine = turnNo, stops = voiceStops, a = JarvisDayAnswers.answer(q, await dayData(q, lang2()));
+  const a = JarvisDayAnswers.answer(q, await dayData(q, lang2()));
   // Recording, stopped, or on to something else by now: the late answer is dropped.
-  if (showcaseState.active || stops !== voiceStops || mine !== turnNo) { if (mine === turnNo) setOrb('idle', 'Systems online'); return true; }
+  if (!alive(opts.turn)) { if (opts.turn.n === turnNo) setOrb('idle', 'Systems online'); return true; }
   // The spoken line says the details are on the screen: the chat has to be in sight.
   if (document.body.classList.contains('panel-open')) { document.body.dataset.view = 'chat'; closePanel(); }
   const redact = s => JarvisBrain.redactSecrets(s);
@@ -3476,13 +3523,14 @@ async function dayTurn(text, opts) {
   addMsg('assistant', redact(a.show), null, a.private ? { captionText: a.keep } : null); remember('assistant', a.keep);
   lastDayAnswer = { kind: a.kind, keep: history.at(-1).content, night: a.night, at: Date.now() };
   setOrb('idle', 'Systems online');
-  if (opts && opts.voice && !opts.quiet) await speak(redact(a.say), true, a.private ? { local: true } : undefined);
+  if (opts && opts.voice && !opts.quiet) await speak(redact(a.say), true, { local: a.private, ...from(opts) });
   return true;
 }
 let lateNightSaid = false;
 const origAsk = ask;
 ask = async function (text, opts) {
-  turnNo++;
+  if (stopped(opts)) return; // asked on behalf of a turn he has stopped
+  if (!opts?.turn) { turnNo++; opts = { ...opts, turn: thisTurn() }; }
   // A pending question ("How long?" / "Search for what?") owns the
   // next reply if it answers it; otherwise it lapses, never traps.
   if (pendingPrompt && Date.now() - (pendingPrompt.at || 0) > 120000) pendingPrompt = null;
@@ -3508,7 +3556,7 @@ ask = async function (text, opts) {
       return;
     }
   }
-  if (JarvisVoiceTimes.asked(text)) { addMsg('user', text); return tell(JarvisVoiceTimes.report(store.get(JarvisVoiceTimes.KEY, []), lang2() === 'pt'), opts, lang2() === 'pt' ? 'Os tempos estão na tela' + sirWord() + '.' : 'The times are on the screen' + sirWord() + '.'); }
+  if (JarvisVoiceTimes.asked(text)) { addMsg('user', text); addMsg('assistant', JarvisVoiceTimes.report(store.get(JarvisVoiceTimes.KEY, []), lang2() === 'pt')); if (opts.voice) await speak(lang2() === 'pt' ? 'Os tempos estão na tela' + sirWord() + '.' : 'The times are on the screen' + sirWord() + '.', true, from(opts)); return; }
   const decide = decisionTurn(text, !!(opts && opts.voice));
   if (decide) {
     addMsg('user', text); remember('user', text);
@@ -3530,7 +3578,7 @@ ask = async function (text, opts) {
     addMsg('user', text); addMsg('assistant', reply);
     history.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
     history = history.slice(-60); store.set('history', history);
-    await speak(reply, !!(opts && opts.voice));
+    await speak(reply, !!(opts && opts.voice), from(opts));
     return;
   }
   const identityLang=JarvisIdentity.detect(text)&&lastLang;
@@ -3540,10 +3588,11 @@ ask = async function (text, opts) {
     history.push({role:'user',content:text},{role:'assistant',content:reply});
     history=history.slice(-60);store.set('history',history);
     if(realtimeActive)stopRealtime(true);
-    await speak(reply,true,{identity:true,serious:true});return;
+    await speak(reply,true,{identity:true,serious:true,...from(opts)});return;
   }
   if (await dayTurn(text, opts)) return;
   await refreshCompanyAgents();
+  if (stopped(opts)) { addMsg('user', text); addMsg('assistant', stoppedLine()); return; }
   const order = claudeReady() || !(JarvisDispatch.parseDispatch(text)) ? readOrder(text) : null;
   if (order && order.sure === false) {
     // He named an agent, but it may be a remark: nothing paid starts from a guess.
@@ -3556,7 +3605,7 @@ ask = async function (text, opts) {
     addMsg('user', text); remember('user', text);
     const said = await runOrder(order, lang);
     if (said.line) { addMsg('assistant', said.line); remember('assistant', said.line); }
-    if (said.line && opts && opts.voice) await speak(said.line, true);
+    if (said.line && opts && opts.voice) await speak(said.line, true, from(opts));
     return;
   }
   const plain = JarvisIntents.parseIntent(text);
@@ -3671,7 +3720,7 @@ ask = async function (text, opts) {
     addMsg('assistant', reply);
     history.push({ role: 'assistant', content: reply });
     history = history.slice(-60); store.set('history', history);
-    if (opts && opts.voice) await speak(reply, true);
+    if (opts && opts.voice) await speak(reply, true, from(opts));
   } else {
   const cmd = (typeof JarvisRituals !== 'undefined') ? inReplyLanguage(JarvisRituals.detectCommand(text)) : null;
   if (cmd) {
@@ -3689,7 +3738,7 @@ ask = async function (text, opts) {
   const turn = (typeof JarvisParticles !== 'undefined') ? JarvisParticles.headTurnDirection(text) : null;
   if (turn !== null && particleFace) { addMsg('user', text); particleFace.turnHead(turn);
     const reply = turn === 1 ? 'Right.' : turn === -1 ? 'Left.' : 'Centre.';
-    addMsg('assistant', reply); await speak(reply, !!(opts && opts.voice)); return; }
+    addMsg('assistant', reply); await speak(reply, !!(opts && opts.voice), from(opts)); return; }
   const s = String(text).trim().match(/^search (?:the web )?for (.+)$/i);
   if (s && window.jarvisAPI?.hands) { addMsg('user', text);
     await window.jarvisAPI.hands.searchWeb(s[1]); await logAction('Web search: ' + s[1]);
@@ -4440,7 +4489,7 @@ async function runBriefing(lang, opts) {
   addMsg('assistant', spokenBriefing);
   if (realtimeActive) return; // the live voice speaks from its own tool
   setOrb('speaking', ident.labelSpeaking);
-  const speechOk = await speak(spokenBriefing, true, { label: ident.labelSpeaking, endLabel: ident.labelStandby, unasked: opts?.auto === true }); // spoken, typed or voice
+  const speechOk = await speak(spokenBriefing, true, { label: ident.labelSpeaking, endLabel: ident.labelStandby, unasked: opts?.auto === true, ...from(opts) }); // spoken, typed or voice
   if (speechOk !== false) setOrb('idle', ident.labelStandby); // keep voice-failure label visible
 }
 
@@ -4546,7 +4595,7 @@ async function runConnections(lang, opts) {
   const summary = JarvisFloating.connectionsSummary(model, lang, settings.formalPersona);
   if (miniMode) await setMiniMode(false); // panel needs the full window
   if (miniMode) { // expand failed: HUD would be hidden by mini CSS
-    if (!(opts && opts.quiet)) { addMsg('assistant', summary); await speak(summary, !!(opts && opts.voice)); }
+    if (!(opts && opts.quiet)) { addMsg('assistant', summary); await speak(summary, !!(opts && opts.voice), from(opts)); }
     return;
   }
   const body = showHud(pt ? 'Ligações' : 'Connections');
@@ -4566,7 +4615,7 @@ async function runConnections(lang, opts) {
       ? '“Configurada” significa apenas que a chave/pasta existe em Settings — não é um teste ao vivo. WhatsApp, Gmail, Calendar, Notion, Zapier e Spotify vivem no chat do Muse, não nesta app.'
       : '“Configured” only means the key/folder exists in Settings — not a live test. WhatsApp, Gmail, Calendar, Notion, Zapier and Spotify live in Muse chat, not in this app.'));
   }
-  if (!(opts && opts.quiet)) { addMsg('assistant', summary); await speak(summary, !!(opts && opts.voice)); }
+  if (!(opts && opts.quiet)) { addMsg('assistant', summary); await speak(summary, !!(opts && opts.voice), from(opts)); }
   setOrb('idle', pt ? 'Ligações' : 'Connections');
 }
 async function runFloatingCommand(cmd, opts) {
@@ -4593,7 +4642,7 @@ async function runFloatingCommand(cmd, opts) {
       : (pt ? 'Layout mini ligado, ' + who + ' — flutuar por cima das outras janelas precisa da app Electron (npm start).'
             : 'Mini layout on, ' + who + ' — always-on-top floating needs the Electron app (npm start).'))
     : (pt ? 'Modo completo, ' + who + '.' : 'Full mode, ' + who + '.');
-  if (!(opts && opts.quiet)) { addMsg('assistant', reply); await speak(reply, !!(opts && opts.voice)); }
+  if (!(opts && opts.quiet)) { addMsg('assistant', reply); await speak(reply, !!(opts && opts.voice), from(opts)); }
   setOrb('idle', miniMode ? 'Mini' : 'Systems online');
 }
 
@@ -4687,7 +4736,7 @@ async function runSystemCheck(lang, opts) {
     body.append(row);
   }
   body.append(hudEl('p', 'hudNote', result.summary));
-  if (!(opts && opts.quiet)) { addMsg('assistant', result.summary); await speak(result.summary, true); }
+  if (!(opts && opts.quiet)) { addMsg('assistant', result.summary); await speak(result.summary, true, from(opts)); }
   setOrb('idle', result.allClear ? 'All clear' : 'Systems online');
 }
 
@@ -5300,7 +5349,7 @@ async function runAgents(lang, opts) {
     : (pt
       ? 'Divididos, ' + who + '. ' + roster.length + ' agentes no roster; ' + needsOk + ' esperam sempre pelo teu OK. '
       : 'Split up, ' + who + '. ' + roster.length + ' agents on the roster; ' + needsOk + ' always wait for your OK. ')) + nextText;
-  if (!(opts && opts.quiet)) { addMsg('assistant', summary); await speak(summary, true); }
+  if (!(opts && opts.quiet)) { addMsg('assistant', summary); await speak(summary, true, from(opts)); }
   setOrb('idle', 'Systems online');
 }
 
@@ -5378,7 +5427,7 @@ async function runWatchtower(lang, opts) {
   renderWatchtower(view, lang);
   if (opts && opts.quiet) return; // realtime voice speaks the reply itself
   addMsg('assistant', view.summary);
-  await speak(view.summary, true);
+  await speak(view.summary, true, from(opts));
   setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
 }
 
@@ -5415,7 +5464,7 @@ async function runHandsMode(lang, opts) {
   renderHandsMode(view, lang);
   if (opts && opts.quiet) return; // realtime voice speaks the reply itself
   addMsg('assistant', view.summary);
-  await speak(view.summary, true);
+  await speak(view.summary, true, from(opts));
   setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
 }
 
@@ -5428,7 +5477,7 @@ async function runResearch(topic, lang, opts) {
       : 'Research needs a connected brain, ' + who + ' — add an API key in Settings and ask again. I will not fake a report in demo mode.';
     showHud(pt ? 'Pesquisa' : 'Research').append(hudEl('p', 'hudNote', msg));
     addMsg('assistant', msg);
-    await speak(msg, !!(opts && opts.voice));
+    await speak(msg, !!(opts && opts.voice), from(opts));
     return;
   }
   setOrb('thinking', pt ? 'A pesquisar…' : 'Researching…');
@@ -5445,7 +5494,7 @@ async function runResearch(topic, lang, opts) {
       const msg = pt ? 'Pesquisa incompleta: limite de tokens atingido. Nenhuma nova consulta automática.' : 'Research incomplete: token limit reached. No automatic retry.';
       showHud(pt ? 'Pesquisa incompleta' : 'Incomplete research').append(hudEl('p','hudNote',msg));
       addMsg('assistant', r.text, r.brain.label + ' · ' + JarvisIntelligence.formatCost(r.costUsd));
-      if (opts && opts.voice) await speak(msg, true);
+      if (opts && opts.voice) await speak(msg, true, from(opts));
       setOrb('idle', 'Systems online');
       return;
     }
@@ -5470,10 +5519,10 @@ async function runResearch(topic, lang, opts) {
           user: (pt ? 'Pesquisa: ' : 'Research: ') + topic, assistant: r.text,
           brainLabel: r.brain.label + ' — research', facts: [] }) }).catch(() => {});
     }
-    await speak(JarvisRituals.researchSpokenSummary(report, lang, settings.formalPersona), true);
+    await speak(JarvisRituals.researchSpokenSummary(report, lang, settings.formalPersona), true, from(opts));
   } catch (err) {
     addMsg('assistant', (pt ? 'A pesquisa falhou: ' : 'Research failed: ') + err.message);
-    if (opts && opts.voice) await speak(pt ? 'Desculpa, a pesquisa falhou.' : 'Sorry, the research failed.', true);
+    if (opts && opts.voice) await speak(pt ? 'Desculpa, a pesquisa falhou.' : 'Sorry, the research failed.', true, from(opts));
   }
   setOrb('idle', 'Systems online');
 }
@@ -5492,7 +5541,7 @@ async function runCouncil(cmd, opts) {
   if (!cmd.idea) {
     const msg = JarvisCouncil.askIdeaLine(cmd.lang, settings.formalPersona);
     addMsg('assistant', msg);
-    if (canSpeak()) await speak(msg, !!(opts && opts.voice) || quiet);
+    if (canSpeak()) await speak(msg, !!(opts && opts.voice) || quiet, from(opts));
     return;
   }
   if (!JarvisBrain.connectedBrains(settings).length) {
@@ -5500,7 +5549,7 @@ async function runCouncil(cmd, opts) {
     showHud(JarvisCouncil.hudTitle(cmd.idea, cmd.lang, showcaseState.active))
       .append(hudEl('p', 'hudNote', msg));
     addMsg('assistant', msg);
-    if (canSpeak()) await speak(msg, !!(opts && opts.voice) || quiet);
+    if (canSpeak()) await speak(msg, !!(opts && opts.voice) || quiet, from(opts));
     return;
   }
   setOrb('thinking', pt ? 'A reunir o conselho…' : 'Convening the council…');
@@ -5521,7 +5570,7 @@ async function runCouncil(cmd, opts) {
       showHud(JarvisCouncil.hudTitle(cmd.idea, cmd.lang, showcaseState.active))
         .append(hudEl('p', 'hudNote', msg));
       addMsg('assistant', msg);
-      if (canSpeak()) await speak(msg, !!(opts && opts.voice) || quiet);
+      if (canSpeak()) await speak(msg, !!(opts && opts.voice) || quiet, from(opts));
       setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
       return;
     }
@@ -5529,7 +5578,7 @@ async function runCouncil(cmd, opts) {
       const msg = pt ? 'Conselho incompleto: limite de tokens atingido. Nenhuma nova consulta automática.' : 'Council incomplete: token limit reached. No automatic retry.';
       showHud(pt ? 'Conselho incompleto' : 'Incomplete council').append(hudEl('p','hudNote',msg));
       addMsg('assistant', showcaseState.active ? msg : r.text, r.brain.label + ' · ' + JarvisIntelligence.formatCost(r.costUsd));
-      if (canSpeak()) await speak(msg, !!(opts && opts.voice) || quiet);
+      if (canSpeak()) await speak(msg, !!(opts && opts.voice) || quiet, from(opts));
       setOrb('idle', 'Systems online');
       return;
     }
@@ -5564,7 +5613,7 @@ async function runCouncil(cmd, opts) {
           brainLabel: r.brain.label + ' — council', facts: [] }) }).catch(() => {});
     }
     if (canSpeak()) await speak(JarvisCouncil.spokenSummary(
-      report, cmd.lang, settings.formalPersona, { showcase: showcaseState.active }), true);
+      report, cmd.lang, settings.formalPersona, { showcase: showcaseState.active }), true, from(opts));
   } catch (err) {
     // Honest failure, no fake council; error detail stays off camera.
     addMsg('assistant', (pt ? 'O conselho falhou: ' : 'The council failed: ') + err.message,
@@ -5572,7 +5621,7 @@ async function runCouncil(cmd, opts) {
         ? { captionText: pt ? 'O conselho falhou — detalhes fora de câmara'
                             : 'The council failed — details off camera' } : null);
     if (canSpeak() && ((opts && opts.voice) || quiet))
-      await speak(pt ? 'Desculpa, o conselho falhou.' : 'Sorry, the council failed.', true);
+      await speak(pt ? 'Desculpa, o conselho falhou.' : 'Sorry, the council failed.', true, from(opts));
     setOrb('idle', pt ? 'Conselho falhou' : 'Council failed');
     return;
   }
@@ -5594,7 +5643,7 @@ async function runOffice(cmd, opts) {
     // ack must never be the only word when nothing was saved.
     if ((quiet && realtimeActive && !alwaysShow) || (opts && opts.panel)) return;
     addMsg('assistant', msg);
-    await speak(msg, forceSpeak);
+    await speak(msg, forceSpeak, from(opts));
   };
   const connected = JarvisBrain.connectedBrains(settings);
   const brains = {
@@ -5692,7 +5741,7 @@ async function runSecondBrain(cmd, opts) {
   const deliver = async (msg, forceSpeak) => {
     if ((quiet && realtimeActive) || (opts && opts.panel)) return;
     addMsg('assistant', msg);
-    await speak(msg, forceSpeak);
+    await speak(msg, forceSpeak, from(opts));
   };
   if (cmd.type === 'capture') {
     if (!cmd.thought) {
@@ -5852,6 +5901,8 @@ function applyShowcaseCommandUi(cmd) {
     stepCount: JarvisShowcase.DEMO_SCRIPT[showcaseState.demoLang].length });
 }
 async function runShowcaseCommand(cmd, opts) {
+  // This turn is the one that starts the recording: its answer is not late because of it.
+  if (opts?.turn) opts = { ...opts, turn: { ...opts.turn, filming: true } };
   const pt = cmd.lang === 'pt';
   const formal = settings.formalPersona;
   const voice = !!(opts && opts.voice);
@@ -5877,7 +5928,7 @@ async function runShowcaseCommand(cmd, opts) {
     if (!formal) reply = reply.replace(/, senhor/g, JarvisUser.you()).replace(/, Sir/g, JarvisUser.you());
     addMsg('assistant', reply);
     const ritual = cmd.type === 'wake' || cmd.type === 'goodnight' || cmd.type === 'lore';
-    await speak(reply, ritual || voice);
+    await speak(reply, ritual || voice, from(opts));
   }
   setOrb('idle', showcaseState.active ? 'Showcase' : 'Systems online');
 }

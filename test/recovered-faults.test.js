@@ -142,10 +142,41 @@ test('a reply he interrupted never runs its tool, whenever its end arrives, and 
   for (let i = 0; i < 500; i++) { start('n' + i); d.emit(d.done('n' + i)); } d.emit(d.done('a', 'c1')); d.emit(d.done('b', 'c2')); await after(5); assert.equal(d.tools.length, 0, 'however late');
   d.emit(d.done('c', 'c3')); await after(5); assert.equal(d.tools.length, 1);
 });
-test('after his own echo, the reply that was dropped still gives way to a new one', async () => {
-  const d = live(); d.client._pc = {}; Object.defineProperty(d.client, 'connected', { value: true });
-  d.emit({ type: 'response.created', response: { id: 'a' } }); d.client.carryOn('go on'); d.emit(d.done('a', 'c1')); await after(5);
-  assert.equal(d.tools.length, 0); assert.equal(d.sent.filter(x => x.type === 'response.create').length, 1);
+// ---- Live voice: what is heard while he speaks is judged before anything is answered ----
+function over(verdict, more = {}) {
+  const d = live(), heard = []; let t = 0; d.client._pc = {}; Object.defineProperty(d.client, 'connected', { value: true }); d.client._now = () => t;
+  Object.assign(d.client.opts, { onSpokenOver: text => { heard.push(text); return typeof verdict === 'function' ? verdict(text) : verdict; }, onUserTranscript: text => (d.words = [...(d.words || []), text]) }, more);
+  const auto = () => d.sent.filter(x => x.type === 'session.update').map(x => x.session.audio.input.turn_detection.create_response), made = () => d.sent.filter(x => x.type === 'response.create').length;
+  return Object.assign(d, { heard, auto, made, at: v => { t = v; },
+    speak: () => { d.emit({ type: 'response.created', response: { id: 'r' } }); d.emit({ type: 'response.output_audio_transcript.delta', delta: 'Dentista às três da tarde.', item_id: 'a', response_id: 'r' }); d.emit({ type: 'output_audio_buffer.started', response_id: 'r' }); },
+    start: id => d.emit({ type: 'input_audio_buffer.speech_started', item_id: id }), stop: id => d.emit({ type: 'input_audio_buffer.speech_stopped', item_id: id }),
+    text: (id, transcript) => d.emit({ type: 'conversation.item.input_audio_transcription.completed', item_id: id, transcript }) });
+}
+test('live: his own voice from the speakers is never answered, and leaves the conversation', () => {
+  for (const was of ['echo', 'unsure', 'empty']) {
+    const d = over(was); d.speak(); d.start('u'); d.stop('u'); assert.deepEqual(d.auto(), [false], 'no reply by itself');
+    // A reply that was already on its way is cancelled too.
+    d.emit({ type: 'response.created', response: { id: 'x' } }); assert.ok(d.sent.some(s => s.type === 'response.cancel' && s.response_id === 'x'));
+    d.text('u', 'às três da tarde'); assert.deepEqual(d.auto(), [false, true]); assert.equal(d.made(), 0, was); assert.equal(d.words, undefined); assert.ok(d.sent.some(s => s.type === 'conversation.item.delete' && s.item_id === 'u'));
+  }
+  const d = over('stop'); d.speak(); d.start('u'); d.stop('u'); d.text('u', 'para'); assert.equal(d.made(), 0, 'told to stop: silence'); assert.ok(!d.sent.some(s => s.type === 'conversation.item.delete'));
+});
+test('live: a person who speaks over him is answered once', () => {
+  const d = over('request'); d.speak(); d.start('u'); d.stop('u'); d.text('u', 'que horas são?'); assert.equal(d.made(), 1); assert.deepEqual(d.words, ['que horas são?']); assert.deepEqual(d.auto(), [false, true]);
+  const input = d.sent.find(s => s.type === 'session.update').session.audio.input; assert.ok(input.transcription && input.noise_reduction, 'the rest of the microphone settings stay');
+  // Nothing was playing: the service answers by itself, as always.
+  const q = over('request'); q.start('u'); q.stop('u'); q.text('u', 'oi'); assert.deepEqual([q.auto().length, q.made(), q.heard.length], [0, 0, 0]); assert.deepEqual(q.words, ['oi']);
+});
+test('live: the tail of his voice just after he ends is judged too, and later speech is not', () => {
+  const end = d => { d.speak(); d.emit({ type: 'response.done', response: { id: 'r', status: 'completed' } }); d.emit({ type: 'output_audio_buffer.stopped', response_id: 'r' }); };
+  const d = over('echo'); end(d); d.at(500); d.start('u'); d.stop('u'); d.text('u', 'da tarde'); assert.equal(d.heard.length, 1); assert.equal(d.made(), 0);
+  const later = over('echo'); end(later); later.at(5000); later.start('u'); later.stop('u'); later.text('u', 'da tarde'); assert.equal(later.heard.length, 0);
+});
+test('live: words that never come do not leave him deaf, and what he says next is answered', async () => {
+  const d = over(t => t ? 'request' : 'empty', { overMs: 30 }); d.speak(); d.start('u'); d.stop('u'); await after(60); assert.deepEqual(d.heard, ['']); assert.deepEqual(d.auto(), [false, true]); assert.equal(d.made(), 0);
+  const f = over('empty'); f.speak(); f.start('u'); f.stop('u'); f.emit({ type: 'conversation.item.input_audio_transcription.failed', item_id: 'u', error: { message: 'x' } }); assert.deepEqual(f.auto(), [false, true]);
+  const two = over('echo'); two.speak(); two.start('u'); two.stop('u'); two.start('v'); two.stop('v'); two.text('u', 'da tarde'); assert.equal(two.made(), 1, 'the second sentence was said in silence'); two.text('v', 'e amanhã?'); assert.deepEqual(two.words, ['e amanhã?']);
+  const typed = over('echo'); typed.speak(); typed.start('u'); typed.stop('u'); typed.client.sendText('oi'); assert.deepEqual(typed.auto(), [false, true]); assert.equal(typed.made(), 1);
 });
 const act = (typeKey, o) => ({ activityId: 9, activityType: { typeKey }, distance: 5000, duration: 1500, averageHR: 150, ...o });
 test('Garmin: a date no calendar has is unknown, and an uncertain order is said', () => {

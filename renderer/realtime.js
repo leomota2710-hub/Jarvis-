@@ -62,6 +62,9 @@
     return !!err && (err.fatal === true || [400, 401, 403, 429].includes(err.status));
   }
 
+  // His last words can still come back from the speakers for this long after they end.
+  const ECHO_TAIL_MS = 1200;
+
   // Append the British-accent steer unless instructions already cover it.
   function withAccentSteer(instructions, steer) {
     const base = String(instructions || '').trim();
@@ -249,7 +252,7 @@
       this._pc = null; this._dc = null; this._mic = null; this._audio = null;
       this._closed = true; this._connecting = false; this._fallbackSent = false; this._greetSent = false;
       this._activeResponseId = null; this._assistantItemId = null;
-      this._speakingSince = null; this._playing = null; this._said = ''; this._speakingOver = false; this._userPartial = ''; this._asstPartial = '';
+      this._speakingSince = null; this._playing = null; this._said = ''; this._speakingOver = false; this._over = null; this._lastSaid = ''; this._quietAt = -Infinity; this._userPartial = ''; this._asstPartial = '';
       this._attempt = 0;
       this._seenUserDone = new Set(); this._seenAsstDone = new Set();
       // By reply, for as long as this client lives: a late event may come at any time,
@@ -557,18 +560,39 @@
       return true;
     }
 
-    // The last input was not him: drop the reply to it and go on speaking.
-    carryOn(note) {
-      if (!this.connected) return;
-      const busy = !!this._activeResponseId;
-      this.interrupt();
-      this._send(buildHistoryItems([{ role: 'system', content: note }])[0]);
-      if (busy) this._replyQueued = true; else this._replyAfterTools();
+    // Something was heard while he was speaking, or just after: it may be his own voice. The
+    // service stops answering by itself until the words are known and the app says who it was.
+    _holdReply(itemId) {
+      if (typeof this.opts.onSpokenOver !== 'function') return;
+      if (this._over) { this._over.more = true; return; }
+      this._over = { itemId, more: false, timer: null };
+      this._autoReply(false);
+    }
+    _autoReply(on) {
+      const input = buildSessionConfig(this.opts).audio.input;
+      this._send({ type: 'session.update', session: { type: 'realtime', audio: { input: { ...input, turn_detection: { ...input.turn_detection, create_response: on } } } } });
+    }
+    _freeReply() {
+      const over = this._over; if (!over) return null;
+      this._over = null; clearTimeout(over.timer); this._autoReply(true);
+      return over;
+    }
+    // True when it was a person and the words go on as usual. No words in time count as none.
+    _judgeOver(text) {
+      const over = this._freeReply(); let was = 'empty';
+      if (!this._turnOpen) this._setState('listening');
+      try { was = this.opts.onSpokenOver(text) || 'empty'; } catch {}
+      const his = was === 'request' || was === 'continue';
+      // His own voice does not stay in the conversation as something he was asked.
+      if (!his && was !== 'stop' && over.itemId) this._send({ type: 'conversation.item.delete', item_id: over.itemId });
+      if (!this._turnOpen) { this._userSpeaking = false; if (his || over.more) this._replyAfterTools(); }
+      return his;
     }
 
     sendText(text, opts) {
       const clean = String(text || '').trim().slice(0, 4000);
       if (!clean || !this.connected) return false;
+      this._freeReply();
       this._send({ type: 'conversation.item.create', item: {
         type: 'message', role: 'user',
         content: [{ type: 'input_text', text: clean }] } });
@@ -674,16 +698,21 @@
         case 'session':
           if (p.phase === 'created') this._setState('listening');
           break;
-        case 'speech_started':
+        case 'speech_started': {
+          const audible = this.state === 'speaking' || !!this._playing, justNow = !audible && this._now() - this._quietAt < ECHO_TAIL_MS;
           this._speakingOver = true; this.interrupt(); this._speakingOver = false; // no-op unless Jarvis was speaking
+          if (justNow) this._call(this.opts.onInterrupted, this._lastSaid, 600000);
+          if (audible || justNow || this._over) this._holdReply(p.itemId);
           this._userPartial = '';
           this._turnOpen = true;
           this._userSpeaking = true; this._toolRounds = 0; this._replyQueued = false;
           this._setState('listening');
           break;
+        }
         case 'speech_stopped':
         case 'committed':
           this._turnOpen = false;
+          if (this._over && !this._over.timer) this._over.timer = setTimeout(() => { if (this._over) this._judgeOver(''); }, this.opts.overMs || 8000);
           this._setState('thinking');
           break;
         case 'user_transcript': {
@@ -694,6 +723,7 @@
             if (p.itemId) this._seenUserDone.add(p.itemId);
             const text = (p.text || this._userPartial).trim();
             this._userPartial = '';
+            if (this._over && (!p.itemId || !this._over.itemId || p.itemId === this._over.itemId) && !this._judgeOver(text)) break;
             if (text) {
               this._pushHistory({ role: 'user', content: text });
               this._call(this.opts.onUserTranscript, text,
@@ -709,8 +739,8 @@
         }
         case 'response_created':
           if (p.responseId && (this._interrupted.has(p.responseId) || this._ended.has(p.responseId) || this._open.has(p.responseId))) break;
-          if (p.responseId && this._turnOpen) {
-            // Asked for before he started to speak: it cannot be the answer to what he is saying.
+          if (p.responseId && (this._turnOpen || this._over)) {
+            // Asked for before he started to speak, or before it is known who spoke.
             this._open.add(p.responseId); this._interrupted.add(p.responseId);
             this._send({ type: 'response.cancel', response_id: p.responseId });
             break;
@@ -783,10 +813,12 @@
         case 'audio_ended':
           if (p.responseId && this._playing && this._playing !== true && this._playing !== p.responseId) break;
           if (!this._playing) break;
-          this._playing = null;
+          this._playing = null; this._quietAt = this._now(); this._lastSaid = this._said;
           if (!this._activeResponseId) { this._speakingSince = null; this._said = ''; if (this.state === 'speaking') this._setState('listening'); }
           break;
         case 'error': {
+          // The words could not be had: nobody is answered, and he may say it again.
+          if (p.nonFatal && this._over && p.itemId === this._over.itemId) this._judgeOver('');
           if (isBenignCancelError(p.error)) break;
           const e = new Error((p.error && p.error.message) || 'Realtime error.');
           e.code = p.error && p.error.code;
@@ -805,6 +837,7 @@
       this._dc = null; this._pc = null;
       this._activeResponseId = null; this._speakingSince = null; this._playing = null; this._said = '';
       this._userSpeaking = false; this._replyQueued = false; this._turnOpen = false;
+      clearTimeout(this._over?.timer); this._over = null; this._quietAt = -Infinity;
       for (const id of this._open) this._interrupted.add(id);
       this._open.clear();
       if (this._audio) {

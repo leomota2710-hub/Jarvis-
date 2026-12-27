@@ -15,6 +15,7 @@ test('median, slow end and sample by mode', () => {
   const s = T.summary(list);
   assert.deepEqual(s.classic.total, { median: 3000, tail: 10000, n: 5 }); assert.equal(s.live.total.median, 700); assert.equal(s.classic.heard.echo, 1);
   const pt = T.report(list, true); assert.match(pt, /metade em até 3,0 s, quase todas em até 10,0 s \(5 respostas\)/); assert.match(pt, /minha própria voz 1/); assert.match(pt, /a espera antes disso não aparece/);
+  assert.match(T.report([{ total: 900, mac: true }], true), /Em 1, a voz foi a do Mac: o tempo é uma estimativa/);
   assert.match(T.report([], false), /not measured/); assert.doesNotThrow(() => T.report('broken', true));
 });
 test('asked for by name, and nothing else', () => {

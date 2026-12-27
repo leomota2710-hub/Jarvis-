@@ -2,7 +2,7 @@
 // be. Numbers only: never what was said. Kept on this Mac, in the last LIMIT entries.
 (function (global) {
   'use strict';
-  const LIMIT = 300, KEY = 'voiceTimes', STEPS = ['hear', 'think', 'voice', 'total'], HEARD = ['request', 'stop', 'continue', 'echo', 'empty'];
+  const LIMIT = 300, KEY = 'voiceTimes', STEPS = ['hear', 'think', 'voice', 'total'], HEARD = ['request', 'stop', 'continue', 'echo', 'unsure', 'empty'];
   const ms = v => Number.isFinite(v) && v >= 0 && v < 600000 ? Math.round(v) : null;
   function clean(e) {
     if (!e || typeof e !== 'object') return null;
@@ -11,6 +11,7 @@
     if (HEARD.includes(e.heard)) { out.heard = e.heard; out.after = ms(e.after); return out; }
     for (const s of STEPS) out[s] = ms(e[s]);
     if (out.total === null) return null;
+    if (e.mac === true) out.mac = true;
     if (typeof e.net === 'string' && /^[a-z0-9-]{1,10}$/.test(e.net)) out.net = e.net;
     return out;
   }
@@ -23,7 +24,7 @@
       const mine = list.filter(e => e.mode === mode), timed = mine.filter(e => !e.heard), part = {};
       for (const s of STEPS) { const v = timed.map(e => e[s]).filter(x => x !== null); part[s] = { median: middle(v), tail: tail(v), n: v.length }; }
       const heard = Object.fromEntries(HEARD.map(h => [h, mine.filter(e => e.heard === h).length]));
-      out[mode] = { n: timed.length, ...part, heard, nets: [...new Set(timed.map(e => e.net).filter(Boolean))] };
+      out[mode] = { n: timed.length, mac: timed.filter(e => e.mac).length, ...part, heard, nets: [...new Set(timed.map(e => e.net).filter(Boolean))] };
     }
     return out;
   }
@@ -38,10 +39,11 @@
           : `From the end of your sentence to my first word: half within ${sec(m.total.median)}, nearly all within ${sec(m.total.tail)} (${m.n} ${m.n === 1 ? 'reply' : 'replies'}).`));
         if (mode === 'classic') lines.push(pt ? `Ouvir ${sec(m.hear.median)}, pensar ${sec(m.think.median)}, preparar a voz ${sec(m.voice.median)}.` : `Hearing ${sec(m.hear.median)}, thinking ${sec(m.think.median)}, preparing the voice ${sec(m.voice.median)}.`);
         else lines.push(pt ? 'Contado de quando a OpenAI percebe o fim da frase: a espera antes disso não aparece aqui.' : 'Counted from when OpenAI notices the end of your sentence: the wait before that is not in it.');
+        if (m.mac) lines.push(pt ? `Em ${m.mac}, a voz foi a do Mac: o tempo é uma estimativa, contada até eu pedir a leitura.` : `In ${m.mac} the Mac voice was used: the time is an estimate, up to when I asked for the reading.`);
         if (m.nets.length) lines.push((pt ? 'Rede: ' : 'Network: ') + m.nets.join(', ') + '.');
       }
-      if (cuts) lines.push(pt ? `Interrupções: ${cuts}. Pedidos ${h.request}, parar ${h.stop}, "aham" ${h.continue}, minha própria voz ${h.echo}, ruído ${h.empty}.`
-        : `Interruptions: ${cuts}. Requests ${h.request}, stop ${h.stop}, "uh-huh" ${h.continue}, my own voice ${h.echo}, noise ${h.empty}.`);
+      if (cuts) lines.push(pt ? `Interrupções: ${cuts}. Pedidos ${h.request}, parar ${h.stop}, "aham" ${h.continue}, minha própria voz ${h.echo}, sem certeza ${h.unsure}, ruído ${h.empty}.`
+        : `Interruptions: ${cuts}. Requests ${h.request}, stop ${h.stop}, "uh-huh" ${h.continue}, my own voice ${h.echo}, not sure ${h.unsure}, noise ${h.empty}.`);
     }
     return lines.length ? lines.join('\n') : (pt ? 'Ainda não medi nenhuma conversa por voz.' : 'I have not measured any voice conversation yet.');
   }
