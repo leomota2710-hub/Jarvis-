@@ -30,6 +30,8 @@
   const BODY = /^(?:como (?:esta|ta) (?:a )?(?:minha )?recuperacao(?: hoje)?|(?:eu )?(?:estou|to) recuperado(?: hoje)?|qual (?:e )?(?:o )?(?:meu )?(?:body battery|hrv)(?: hoje| agora)?|how is my recovery(?: today)?|am i recovered(?: today)?|what(?: s| is) my (?:body battery|hrv)(?: today)?)$/;
   const WHY_NIGHT = /^(?:e )?(?:por que|porque|pq) (?:e que )?(?:eu )?(?:dormi (?:tao )?(?:mal|pouco)|(?:estou|to) (?:tao )?cansad[oa])(?: hoje| assim)?$|^why (?:did i sleep (?:so )?(?:badly|poorly|little)|am i (?:so )?tired)(?: today)?$/;
   const WHY = /^(?:e )?(?:por que|porque|pq)(?: (?:isso|sera|foi assim|assim))?$|^(?:and )?why(?: (?:is that|so))?$/;
+  // One of the two nights he was just told about, or a night by its weekday.
+  const WHICH = new RegExp(`^(?:e )?(?:(?:por que|porque|pq|why)(?: foi)? ?)?(?:(?:(?:n?a|da|the) )?(?:noite )?(anterior|outra|mais recente|ultima|de ontem para hoje|de ontem pra hoje|night before|before|other(?: one| night)?|latest|last(?: one| night)?)(?: noite)?|(?:n?a|da|on|the)(?: noite)? (?:de )?(${Object.keys(WEEK).filter(w => w).join('|')})(?: night)?)$`);
   const PART = '(?:(?:de|a|na|pela|in the|this) )?(manha|tarde|noite|morning|afternoon|evening|night|tonight)';
   const TRAIN = /^(?:sera que )?(?:eu )?(?:posso|devo|da (?:para|pra)|consigo) (?:treinar|correr)(?: (?:forte|pesado|leve|intenso|mais forte))+(?: hoje)?$|^(?:sera que )?(?:eu )?(?:posso|da (?:para|pra)) (?:treinar|correr) hoje$|^can i train(?: hard)?(?: today)?$/;
   const RAIN = new RegExp(`^(?:(?:sera que )?(?:vai|deve) chover|tem chuva|(?:eu )?preciso (?:de|levar)(?: um)?(?: o)? guarda chuva|(?:is it going to|will it) rain|do i need an umbrella)(?: ${DAY})?(?: ${PART})?$`);
@@ -61,7 +63,14 @@
     if (BODY.test(t)) return { type: 'recovery' };
     if (TRAIN.test(t)) return { type: 'train' };
     if (WHY_NIGHT.test(t)) return { type: 'why', night: D.dateKey(new Date(now)) };
-    if (after === 'sleep' && WHY.test(t)) return { type: 'why', night: night || D.dateKey(new Date(now)) };
+    if (after === 'sleep') {
+      // night: the one the last answer was about, or both of them. Without one, he is asked which.
+      const both = [].concat(night || []), back = n => { const d = new Date(now); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return D.dateKey(d); };
+      const before = k => { const d = D.parseKey(k); d.setDate(d.getDate() - 1); return D.dateKey(d); };
+      const m = WHICH.exec(t), one = !m ? '' : m[2] ? [...Array(7).keys()].map(back).find(k => D.parseKey(k).getDay() === WEEK[m[2].replace(/ feira$/, '')]) : /^(?:anterior|outra|before|other)/.test(m[1]) ? both[1] || (both[0] ? before(both[0]) : '') : both[0] || '';
+      if (m && (one || both.length < 2)) return { type: 'why', night: one };
+      if (WHY.test(t)) return { type: 'why', night: both.length > 1 ? both : both[0] || '' };
+    }
     const rain = RAIN.exec(t) || SKY.exec(t);
     if (rain) { const day = dayOf(rain[1], now); return day.week ? null : { type: 'weather', day, part: PARTS[rain[2]] || '' }; }
     return MAIL.test(t) ? { type: 'mail', about: /urgente|urgent/.test(t) ? 'urgent' : /pendente|pending|responder/.test(t) ? 'reply' : '' } : null;
@@ -77,7 +86,7 @@
   function current(text) {
     const raw = String(text || '').trim(); if (raw.length > 120) return null;
     const clean = raw.replace(/^(?:(?:hey|ei|oi|ol[aá]|ok)[, ]+)?jarvis[, ]+/i, '').replace(/[?.!\s]+$/, ''), t = plain(clean);
-    return CURRENT.some(r => r.test(t)) ? { type: 'research', query: clean, web: true } : null;
+    return CURRENT.some(r => r.test(t)) ? { type: 'research', query: clean } : null;
   }
 
   // ---------- the answers ----------
@@ -170,7 +179,7 @@
       const line = say => [[want, c.t('De ontem para hoje', 'From yesterday to today')], [D.dateKey(d), c.t('Na noite anterior', 'The night before')]].map(([key, name]) => {
         const r = rows.find(x => x.date === key), head = name + ' (' + shortDate(key, c) + '): ';
         return head + (r ? say(r.seconds) + (known(r.score) ? c.t(', nota ', ', score ') + r.score + c.t(' de 100', ' out of 100') : '') : c.t('sem registro no Garmin', 'no Garmin record')); }).join('. ') + '.';
-      return { ...result('sleep', c, line(hours), line(s => aloud(s, c))), night: want };
+      return { ...result('sleep', c, line(hours), line(s => aloud(s, c))), night: [want, D.dateKey(d)] };
     }
     const night = rows.filter(r => r.date <= want).pop();
     if (!night) return result('sleep', c, c.t('O Garmin ainda não tem registro de sono', 'Garmin has no sleep on record yet') + c.sir + '.');
@@ -184,18 +193,24 @@
   // Facts only: what in last night's record stands out. It is never a diagnosis.
   function why(q, input) {
     const c = ctx(input.lang, input.sir), stop = noHealth(input.health, c); if (stop) return stop;
-    const today = D.dateKey(new Date(input.now)), rows = nights(input.health), night = rows.find(r => r.date === q.night);
+    // Two nights were said: each is explained under its own date, and none is chosen for him.
+    if (Array.isArray(q.night)) {
+      const each = q.night.map(n => why({ ...q, night: n, dated: true }, { ...input, sir: '' }));
+      return { ...result('sleep', c, each.map(a => a.show).join('\n'), each.map(a => a.say).join(' ')), night: q.night };
+    }
+    if (!q.night) return result('sleep', c, c.t('De qual noite', 'Which night') + c.sir + c.t('? Pergunte “como eu dormi?” ou “como eu dormi ontem?” primeiro.', '? Ask “how did I sleep?” or “how did I sleep yesterday?” first.'));
+    const today = D.dateKey(new Date(input.now)), rows = nights(input.health), night = rows.find(r => r.date === q.night), kept = a => ({ ...a, night: q.night });
     // Never another night in place of the one he asks about.
-    if (!night) return result('sleep', c, c.t('O Garmin não tem o registro dessa noite', 'Garmin has no record of that night') + ' (' + shortDate(q.night, c) + ')' + c.sir + '.');
+    if (!night) return kept(result('sleep', c, c.t('O Garmin não tem o registro dessa noite', 'Garmin has no record of that night') + ' (' + shortDate(q.night, c) + ')' + c.sir + '.'));
     const found = [], base = usual(rows, night), short = (k, a, b) => { const ideal = night.ideal && night.ideal[k]; if (ideal && known(night[k]) && night[k] < ideal[0]) found.push(c.t(a, b) + Math.round(night[k] / 60) + c.t(' minutos, abaixo dos ', ' minutes, below the ') + Math.round(ideal[0] / 60) + c.t(' indicados', ' suggested')); };
     if (base && base.seconds - night.seconds >= 30 * 60) found.push(c.t('dormiu ', 'you slept ') + span(Math.round((base.seconds - night.seconds) / 60), c) + c.t(' a menos que o seu normal', ' less than usual'));
     short('deep', 'sono profundo de ', 'deep sleep of '); short('rem', 'sono REM de ', 'REM sleep of ');
     if (known(night.awake) && night.awake >= 30 * 60) found.push(c.t('ficou ', 'you were awake for ') + Math.round(night.awake / 60) + c.t(' minutos acordado', ' minutes'));
     const hrv = ((input.health.series && input.health.series.hrv) || []).filter(r => r && r.date === night.date && known(r.hrv) && known(r.balancedLow)).pop();
     if (hrv && hrv.hrv < hrv.balancedLow) found.push(c.t('HRV de ', 'HRV of ') + Math.round(hrv.hrv) + c.t(' ms, abaixo da sua faixa', ' ms, below your range'));
-    const day = night.date === today ? '' : c.t(' (noite de ', ' (night of ') + shortDate(night.date, c) + ')';
-    if (!found.length) return result('sleep', c, c.t('Nada fora do normal nos dados do sono', 'Nothing unusual in the sleep data') + day + c.sir + c.t('. O Garmin não mostra a causa.', '. Garmin does not show the cause.'));
-    return result('sleep', c, c.t('O que chama a atenção no Garmin', 'What stands out in Garmin') + day + ': ' + found.join('; ') + c.t('. São medidas do relógio, não um diagnóstico.', '. These are watch readings, not a diagnosis.'));
+    const day = night.date === today && !q.dated ? '' : c.t(' (noite de ', ' (night of ') + shortDate(night.date, c) + ')';
+    if (!found.length) return kept(result('sleep', c, c.t('Nada fora do normal nos dados do sono', 'Nothing unusual in the sleep data') + day + c.sir + c.t('. O Garmin não mostra a causa.', '. Garmin does not show the cause.')));
+    return kept(result('sleep', c, c.t('O que chama a atenção no Garmin', 'What stands out in Garmin') + day + ': ' + found.join('; ') + c.t('. São medidas do relógio, não um diagnóstico.', '. These are watch readings, not a diagnosis.')));
   }
   function recovery(input) {
     const c = ctx(input.lang, input.sir), h = input.health, stop = noHealth(h, c); if (stop) return stop;
@@ -287,7 +302,7 @@
   }
   function answer(q, input) {
     const a = pick(q, input), from = origin(q, input, ctx(input.lang));
-    // Only the forecast is public. The rest is his, and is read by the Mac's own voice.
+    // Only the forecast is public. The rest is his.
     return { ...a, private: q.type !== 'weather', show: a.show + (from ? '\n_' + from + '_' : '') };
   }
   function pick(q, input) {

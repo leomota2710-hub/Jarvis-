@@ -67,9 +67,33 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
   let r = await slow('stopSpeaking(); true'); assert.match(r.text, /interrompida/); assert.equal(r.calls, 0, 'no AI is paid after a stop'); assert.equal(r.said, 0);
   r = await slow('showcaseState.active=true', 'showcaseState.active=false'); assert.match(r.text, /interrompida/); assert.equal(r.calls, 0);
   r = await slow('turnNo++; true'); assert.match(r.text, /^Jarvis: Resultado da pesquisa "tema lento"/); assert.equal(r.said, 0, 'not read over what came after');
-  await say('procura na internet tema dois'); await page('showcaseState.active=true; settleConfirm(true); true'); await wait(300); assert.match(await last(), /Nada foi feito/); await page('showcaseState.active=false');
+  await say('procura na internet tema dois'); await page('showcaseState.active=true; settleConfirm(true); true'); await wait(300); assert.match(await last(), /gravação.*Nada saiu do Mac/); await page('showcaseState.active=false');
+  // The yes is for this question, now, and for who is named on the card.
+  await page('window.sent=0;true'); ipcMain.removeHandler('research:fetch'); ipcMain.handle('research:fetch', (_e, q) => { asked.push(q.query); return { ok: true, sources: [{ title: 'Loja nova', url: 'https://example.org/n', snippet: 'x', text: 'Um texto inventado.' }] }; });
+  const none = async (why, line) => { await wait(100); assert.equal(asked.length, sentBefore, why); assert.equal(await page('!!pendingConfirm'), false, why); assert.match(await page(`[...document.querySelectorAll('#messages .msg')].slice(-4).map(x=>x.textContent).join('|')`), line, why); };
+  let sentBefore = asked.length; const card = async t => { sentBefore = asked.length; await say(t); assert.equal(await page('webAsked()'), true, t); };
+  for (const t of ['pesquisa sobre barracas', 'pesquisa barracas', 'procura na internet barracas', 'research tents']) { await card(t); assert.match(await page('pendingConfirm.card.textContent'), /(IA que lê as páginas|AI that reads the pages), Claude \(claude-/); assert.equal(asked.length, sentBefore, t); await page('settleConfirm(false);lastLang="pt";true'); }
+  await card('pesquisa sobre barracas'); await say('me conta outra curiosidade'); await none('he changed the subject', /Pedido de pesquisa cancelado/); await say('sim'); await none('a yes that comes after that', /./);
+  await card('pesquisa sobre barracas'); await page('stopSpeaking();true'); await none('he stopped', /Pedido de pesquisa cancelado/);
+  await card('pesquisa sobre barracas'); await page('pendingConfirm.at-=WEB_LIVES+1;pendingConfirm.yes.click();true'); await none('an old yes', /expirou/);
+  await card('pesquisa sobre barracas'); await page('window.oldYes=pendingConfirm.yes;true'); await say('pesquisa sobre fogareiros'); await page('oldYes.disabled=false;oldYes.click();true'); await wait(100); assert.equal(asked.length, sentBefore, 'the button of an earlier card'); assert.equal(await page('webAsked()'), true); await say('não');
+  await card('pesquisa sobre barracas'); await page('dispatchShowcase({type:"enter"});dispatchShowcase({type:"exit"});true'); await none('he recorded meanwhile', /gravação/);
+  await card('pesquisa sobre barracas'); await page(`pendingConfirm.field.value='barracas sk-ant-api03-inventedinventedinvented';pendingConfirm.yes.click();true`); await wait(150);
+  assert.equal(asked.length, sentBefore, 'what looks like a key'); assert.equal(await page('webAsked()'), true, 'asked again'); assert.ok(!/sk-ant/.test(await page('pendingConfirm.field.value'))); assert.match(await page('pendingConfirm.card.textContent'), /chave ou senha/); await say('não');
+  await card('pesquisa sobre barracas'); await page(`window.keep=settings;settings={...settings,keys:{...settings.keys,openai:'sk-invented-invented-invented'},mode:'openai'};pendingConfirm.yes.click();true`); await wait(150);
+  assert.equal(asked.length, sentBefore, 'another AI'); assert.match(await page('pendingConfirm.card.textContent'), /Mudou quem recebe/); await say('não'); await page('settings=keep;true');
+  // The AI changes while the pages are being read: nothing is paid.
+  ipcMain.removeHandler('research:fetch'); ipcMain.handle('research:fetch', () => new Promise(x => { release = () => x({ ok: true, sources: [{ title: 'Loja', url: 'https://example.org/n', snippet: 'x', text: 'x' }] }); }));
+  await card('pesquisa sobre barracas'); calls = await page('calls.length'); await page('settleConfirm(true);true'); await wait(300); await page(`settings={...settings,keys:{...settings.keys,openai:'sk-invented-invented-invented'},mode:'openai'};true`); release(); await wait(300); assert.equal(await page('calls.length'), calls); assert.match(await last(), /a IA que leria as páginas mudou/); await page('settings=keep;true');
+  // The live voice is told the answer in his turn only.
+  await page(`window.told=[];window.live={userBusy:false,connected:true,reportResult:t=>told.push(['say',t]),injectContext:t=>told.push(['know',t])};realtimeActive=true;realtimeClient=live;true`);
+  const toldLive = async during => { await page(`told.length=0;showConfirmCard({type:'research',query:'tema vivo',lang:'pt'},{quiet:true});settleConfirm(true);true`); await wait(300); await page(during + ';true'); release(); await wait(400); return page('told'); };
+  let t = await toldLive('1'); assert.equal(t.length, 1); assert.equal(t[0][0], 'say'); assert.match(t[0][1], /Resposta inventada/); assert.equal(await page('voiceRead'), 'pages', 'what was read online gives no orders');
+  for (const during of ['liveTurn++', 'live.userBusy=true', 'realtimeClient={...live}', 'stopSpeaking()']) { t = await toldLive(during); assert.ok(t.every(x => x[0] === 'know' && !/Resposta inventada|tema vivo/.test(x[1])), during); await page('live.userBusy=false;realtimeClient=live;true'); }
+  await page('realtimeActive=false;realtimeClient=null;webAckLang=null;voiceRead="";true');
+  console.log('ok: a yes is for one question, one recipient and two minutes, and nothing late enters another turn');
   // Without an AI the card says Google, and only his yes opens it.
-  await page(`window.keysBefore=settings.keys;settings.keys={};window.opened=[];window.oldHands=JarvisBrain.connectedBrains;JarvisBrain.connectedBrains=()=>[];true`); await say('procura na internet tênis'); assert.match(await page('pendingConfirm.card.textContent'), /vai para o Google/); assert.equal(await page('pendingConfirm.intent.dest'), 'google'); await say('não');
+  await page(`window.keysBefore=settings.keys;settings.keys={};window.opened=[];window.oldHands=JarvisBrain.connectedBrains;JarvisBrain.connectedBrains=()=>[];true`); await say('procura na internet tênis'); assert.match(await page('pendingConfirm.card.textContent'), /vai para o Google/); assert.equal(await page('pendingConfirm.intent.to'), 'google'); await say('não');
   await page(`settings.keys=keysBefore;JarvisBrain.connectedBrains=oldHands;true`);
   console.log('ok: stopped, recording or on to something else, a late answer is not read, and Google opens only with his yes');
 

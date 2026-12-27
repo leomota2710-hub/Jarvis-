@@ -573,8 +573,9 @@ let readingHis = false; // what is being read is his: it stops when he starts re
 let speakAbort = null; // cancels a paid voice request still in flight
 // Silence for good: his Stop, another voice engine, a closed panel.
 let voiceStops = 0;
-function stopSpeaking() {
+function stopSpeaking(starting) {
   voiceStops++;
+  if (!starting) dropWeb('talk');
   closeEar();
   haltVoice();
   for (const turn of heldTurns.splice(0)) letGo(turn);
@@ -1362,7 +1363,7 @@ async function startRealtime(called) {
     let heardFrom = null, heardSeconds = 0;
     setTalk('Stop conversation');
     setOrb('thinking','Connecting voice…');
-    stopSpeaking(); // classic TTS must not echo into the realtime mic
+    stopSpeaking(true); // classic TTS must not echo into the realtime mic
     if (window.jarvisAPI && window.jarvisAPI.requestMic) {
       const perm = await window.jarvisAPI.requestMic().catch(() => null);
       if (gen !== realtimeGen) return true; // User stopped while we asked
@@ -1402,7 +1403,7 @@ async function startRealtime(called) {
         if (ev.type === 'input_audio_buffer.speech_started') heardFrom = ev.audio_start_ms;
         if (ev.type === 'input_audio_buffer.speech_stopped' && Number.isFinite(ev.audio_end_ms - heardFrom)) heardSeconds = (ev.audio_end_ms - heardFrom) / 1000;
         if (ev.type === 'conversation.item.input_audio_transcription.completed') void chargeLive(client, JarvisVoice.transcribeCost('', ev.usage?.seconds || heardSeconds), grant.over);
-        if (ev.type === 'input_audio_buffer.speech_started') { voiceRead = ''; voiceOrders.speech(ev.item_id); }
+        if (ev.type === 'input_audio_buffer.speech_started') { voiceRead = ''; voiceOrders.speech(ev.item_id); liveSaid.set(ev.item_id, Date.now()); }
         if (ev.type === 'response.created') voiceOrders.replying(); },
       onInterrupted: (said, playedMs) => {
         spokenOver = said;
@@ -1430,6 +1431,10 @@ async function startRealtime(called) {
             return;
           }
           spokenOver = ''; liveEchoes = 0;
+          liveTurn++; webAckLang = null;
+          // Words said before the card was on the screen neither answer nor cancel it.
+          const early = !!pendingConfirm && (liveSaid.get(meta.itemId) ?? Infinity) < pendingConfirm.at;
+          if (webAsked() && !early && !JarvisIntents.parseConfirmReply(clean, true)) dropWeb('talk');
           window.JarvisCalling?.said(client, clean);
           applyLanguageRequest(clean);
           const turn = voiceOrders.transcript(meta.itemId, clean), decide = JarvisScenes.read(clean) ? null : decisionTurn(clean, true);
@@ -1481,13 +1486,13 @@ async function startRealtime(called) {
           // A guess ("põe as notícias") is left to the voice's own tools.
           const heard = JarvisIntents.parseIntent(clean);
           const ni = JarvisUnderstand.isGuess(heard, clean) ? null : inReplyLanguage(heard);
-          history.push({ role: 'user', content:
+          history.push({ role: 'user', content: ni?.type === 'research' ? WEB_KEEP[ni.lang === 'pt' ? 0 : 1] :
             (((sb && sb.type === 'capture') || ni) &&
               JarvisBrain.redactSecrets)
               ? JarvisBrain.redactSecrets(clean) : clean });
           history = history.slice(-40); store.set('history', history);
           if(!sc&&!wt&&!hm&&!cc&&!oc&&!sb&&!fc&&!ni&&!bridgeLine) mnemonicSuggest(clean);
-          pendingRealtimeUser = clean; // journalled once, with the reply
+          pendingRealtimeUser = ni?.type === 'research' ? null : clean; // journalled once, with the reply
           if (sc) { lastLang = sc.lang; applyShowcaseCommandUi(sc); }
           // Watchtower HUD likewise: realtime speaks the reply itself,
           // so render the panel quietly (counts-only in showcase).
@@ -1520,7 +1525,7 @@ async function startRealtime(called) {
             typeof JarvisIntents !== 'undefined' && JarvisIntents.parsePendingReply)
             ? inReplyLanguage(JarvisIntents.parsePendingReply(clean, pendingPrompt)) : null;
           if (pendingPrompt) pendingPrompt = null;
-          const confirmReply = (!tc && !intent && !pendingAnswered && pendingConfirm)
+          const confirmReply = (!tc && !intent && !pendingAnswered && pendingConfirm && !early)
             ? confirmAnswer(clean) : null;
           if (tc) { const compare = tc.type === 'compare' ? 'week' : ''; voiceOnce(compare ? 'health-week' : 'health', 'transcript', () => healthForVoice(compare)); }
           else if (!sc && !wt && !hm && !cc && !oc && !sb && !fc && !intent && !pendingAnswered &&
@@ -1575,7 +1580,8 @@ async function startRealtime(called) {
               : null);
           const wasCaptureAck = !!captureAckLang;
           councilAckLang = null; officeAckLang = null; captureAckLang = null; bridgeAckLang = null;
-          history.push({ role: 'assistant', content:
+          if (webAckLang) pendingRealtimeUser = null;
+          history.push({ role: 'assistant', content: webAckLang ? WEB_DONE[webAckLang === 'pt' ? 0 : 1] :
             (wasCaptureAck && JarvisBrain.redactSecrets)
               ? JarvisBrain.redactSecrets(clean) : clean });
           history = history.slice(-40); store.set('history', history);
@@ -2162,6 +2168,7 @@ $('#checkMac')?.addEventListener('click', () => handsScan('mac'));
 document.querySelectorAll('[data-hands]').forEach(b =>
   b.addEventListener('click', () => handsScan(b.dataset.hands)));
 
+let liveTurn = 0, webAckLang = null; const liveSaid = new Map(); // live voice: his turns, an answer from the internet being told, and when each thing he said began
 let pendingConfirm = null; // {intent, card, buttons}
 let confirmQueue = []; // further cards of the same request, shown one at a time
 let pendingPrompt = null; // {kind:'timer'|'search', label, lang} — Jarvis just asked
@@ -2313,6 +2320,7 @@ async function approvedRoutedBrain(o) {
   if(selected.demo)return JarvisBrain.callBrainRouted(o);
   const use=textUse(selected,[o.history,o.vaultNotes],o.maxTokens),hold=await allow(use,over=>approveRequest(selected,use,over));
   if(!hold)throw notSent();
+  if(o.still&&!o.still()){await settle(hold,0);throw notSent();} // the approval took time
   return metered(hold,()=>JarvisBrain.callBrainRouted(o),r=>r.costUsd);
 }
 // An agent task from the chat, under the same pause and ceilings as the missions.
@@ -2341,7 +2349,7 @@ async function powerBrainText(prompt, maxTokens, opts) {
     history: (o.withHistory ? brainHistory().slice(-6) : [])
       .concat([{ role: 'user', content: prompt }]),
     vaultNotes: notes,
-    serious, task: 'reasoning', maxTokens: maxTokens || 1024, ...(o.fetchImpl ? { fetchImpl: o.fetchImpl } : {}) });
+    serious, task: 'reasoning', maxTokens: maxTokens || 1024, ...(o.still ? { still: o.still } : {}), ...(o.fetchImpl ? { fetchImpl: o.fetchImpl } : {}) });
   if (r && !r.demo && r.brain) recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
   return r;
 }
@@ -2569,24 +2577,24 @@ async function executeIntent(intent) {
       }
       case 'research': {
         // The card said where the words go (webCard); nothing else may receive them.
-        if (intent.web && !intent.approved) return { ok: false, detail: pt ? 'falta a sua confirmação' : 'your yes is missing' };
-        if (intent.web && intent.dest === 'google') {
+        if (!intent.approved) return { ok: false, detail: pt ? 'falta a sua confirmação' : 'your yes is missing' };
+        if (intent.to === 'google') {
           if (!hands) return { ok: false, detail: pt ? 'só no app do Mac' : 'Mac app only' };
           const r = await hands.searchWeb(intent.query);
           return { ok: !!(r && r.ok), detail: (r && r.error) || (pt ? 'busca aberta no Google; sem uma IA conectada eu não leio as páginas' : 'Google search opened; without an AI connected I cannot read the pages') };
         }
         if (!window.jarvisAPI || !window.jarvisAPI.researchFetch)
           return { ok: false, detail: pt ? 'só na app do Mac' : 'Mac app only' };
-        const safeQuery = JarvisBrain.redactSecrets
-          ? JarvisBrain.redactSecrets(intent.query) : intent.query;
+        const safeQuery = intent.query; // what the card showed, already without keys (settleConfirm)
+        const goOn = () => intent.wanted() && webReader().id === intent.to;
+        const off = () => ({ ok: false, detail: intent.wanted() ? (pt ? 'a IA que leria as páginas mudou; peça de novo' : 'the AI that would read the pages changed; ask again') : pt ? 'interrompida' : 'interrupted' });
         // The agents rail stays in sight while he records: his words are not on it.
-        scoutTask = { label: intent.web ? (pt ? 'Pesquisando na internet' : 'Searching the internet')
-          : (pt ? 'A pesquisar: ' : 'Researching: ') + safeQuery, at: Date.now() };
+        scoutTask = { label: pt ? 'Pesquisando na internet' : 'Searching the internet', at: Date.now() };
         renderRailAgents();
         setOrb('thinking', pt ? 'Scout a pesquisar' : 'Scout researching');
         try {
           const fetched = await window.jarvisAPI.researchFetch({ query: safeQuery });
-          if (intent.web && !intent.wanted()) return { ok: false, detail: pt ? 'interrompida' : 'interrupted' };
+          if (!goOn()) return off();
           if (!fetched || !fetched.ok || !fetched.sources || !fetched.sources.length)
             return { ok: false, detail: ((fetched && fetched.error) ||
               (pt ? 'sem fontes devolvidas' : 'no sources returned')) +
@@ -2598,8 +2606,9 @@ async function executeIntent(intent) {
             text: JarvisBrain.redactSecrets(src.text || '') }));
           const r = await powerBrainText(
             JarvisPower.researchPrompt(safeQuery, safeSources, intent.lang), 2048,
-            // "Na internet" goes with the question alone: no notes, memories or conversation.
-            intent.web ? { leoText: safeQuery } : { memoryQuery: safeQuery, leoText: safeQuery, withHistory: true });
+            // The question goes alone: no notes, memories or conversation.
+            { leoText: safeQuery, still: goOn }).catch(err => { if (goOn()) throw err; return null; });
+          if (!goOn()) return off();
           if (!r || r.demo)
             return { ok: false, detail: pt
               ? 'fontes encontradas mas sem cérebro ligado para sintetizar'
@@ -2607,8 +2616,8 @@ async function executeIntent(intent) {
           const answer = JarvisPower.ensureCitations(
             JarvisPower.cleanResearchAnswer(
               JarvisBrain.redactSecrets(r.text)), safeSources, intent.lang);
-          return { ok: true, long: true, sources: safeSources, privateResult: !!intent.web,
-            detail: answer + (intent.web ? (pt ? '\nConsultado em ' : '\nLooked up on ') + new Date().toLocaleString(pt ? 'pt-BR' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) : '') + (fetched.snippetOnly
+          return { ok: true, long: true, sources: safeSources, privateResult: true,
+            detail: answer + (pt ? '\nConsultado em ' : '\nLooked up on ') + new Date().toLocaleString(pt ? 'pt-BR' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) + (fetched.snippetOnly
               ? (pt ? '\n\n(Apenas excertos de pesquisa — as páginas não abriram.)'
                     : '\n\n(Search snippets only — the pages themselves would not open.)')
               : '') + powerCostSuffix(r, pt),
@@ -2915,19 +2924,28 @@ async function executeIntent(intent) {
 
 // The question for the internet is never said aloud, only shown on the card.
 const WEB_ASK = ['A pergunta está na tela. Posso pesquisar na internet?', 'The question is on the screen. Shall I search the internet?'];
+const WEB_DONE = ['Pesquisei na internet. A resposta ficou só na tela.', 'I searched the internet. The answer stayed on the screen only.'];
 const WEB_KEEP = ['Pedi uma pesquisa na internet. A pergunta ficou só na tela.', 'I asked for an internet search. The question stayed on the screen only.'];
+const WEB_LIVES = 120000; // a yes counts for two minutes
+// Who reads the pages, as things are now. The yes is for this one and no other.
+function webReader() {
+  const b = JarvisBrain.connectedBrains(settings).length ? JarvisBrain.chooseBrain('', { ...settings, __taskOverride: 'reasoning' }) : null;
+  return b && !b.demo ? { id: b.provider + ' ' + b.model, name: b.label + ' (' + b.model + ')' } : { id: 'google', name: 'Google' };
+}
+const webAsked = () => !!pendingConfirm && pendingConfirm.intent.type === 'research';
+// The question goes with the moment: he stopped, went on to something else, or let it wait.
+function dropWeb(why) { if (webAsked()) void settleConfirm(false, why); }
 // The words that would leave the Mac, ready to be changed, and who receives them.
 function webCard(intent, body) {
-  const pt = intent.lang === 'pt', ai = JarvisBrain.connectedBrains(settings).length > 0;
-  intent.dest = ai ? 'read' : 'google';
+  const pt = intent.lang === 'pt', to = webReader(), ai = to.id !== 'google';
+  intent.to = to.id;
   const line = document.createElement('div'), field = document.createElement('input');
-  line.textContent = ai ? (pt ? 'Só esta frase sai do Mac: para o buscador (DuckDuckGo ou, se ele falhar, Bing) e para a IA que lê as páginas. Se a resposta for lida em voz alta, o texto dela vai para a voz da OpenAI.'
-    : 'Only this sentence leaves the Mac: to the search engine (DuckDuckGo or, if it fails, Bing) and to the AI that reads the pages. If the answer is read aloud, its text goes to the OpenAI voice.')
+  line.textContent = ai ? (pt ? 'Só esta frase sai do Mac: para o buscador (DuckDuckGo ou, se ele falhar, Bing) e para a IA que lê as páginas, ' + to.name + '. Suas notas e a conversa não vão. Se a resposta for lida em voz alta, o texto dela vai para a OpenAI.'
+    : 'Only this sentence leaves the Mac: to the search engine (DuckDuckGo or, if it fails, Bing) and to the AI that reads the pages, ' + to.name + '. Your notes and the conversation do not go. If the answer is read aloud, its text goes to OpenAI.')
     : (pt ? 'Nenhuma IA está conectada para ler as páginas. Se confirmar, só esta frase vai para o Google, no navegador.' : 'No AI is connected to read the pages. If you confirm, only this sentence goes to Google, in the browser.');
   field.type = 'text'; field.maxLength = 300; field.value = JarvisBrain.redactSecrets(intent.query); field.className = 'webQuery';
   field.setAttribute('aria-label', pt ? 'Pergunta para a internet' : 'Question for the internet');
-  field.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); settleConfirm(true); } });
-  body.replaceChildren(line, field);
+  body.replaceChildren(...(intent.note ? [Object.assign(document.createElement('div'), { textContent: intent.note })] : []), line, field);
   return field;
 }
 async function runIntent(intent, opts) {
@@ -2944,7 +2962,7 @@ async function runIntent(intent, opts) {
   }
   if (JarvisIntents.requiresConfirmation(intent)) {
     showConfirmCard(intent, opts);
-    if (intent.type === 'research' && intent.web) {
+    if (intent.type === 'research') {
       if (!quiet && opts && opts.voice && pendingConfirm && pendingConfirm.intent === intent) await speak(WEB_ASK[intent.lang === 'pt' ? 0 : 1], true);
       return { ok: false, status: 'waiting_for_confirmation', action: 'an internet search; the exact words are on the screen' };
     }
@@ -2978,7 +2996,8 @@ async function runIntent(intent, opts) {
 // results stay on screen, as they do in history.
 function voiceResult(intent, r, line) {
   if (showcaseState.active) return { ok: r.ok, result: 'Showcase mode: do not say any details.' };
-  return { ok: r.ok, result: r.privateResult ? 'Shown on screen only.'
+  // An answer from the internet he approved is told by the live voice too, as the card said.
+  return { ok: r.ok, result: r.privateResult && !(intent.type === 'research' && r.ok) ? 'Shown on screen only.'
     : JarvisBrain.redactSecrets(String(r.speakText || line)).slice(0, 2500) };
 }
 
@@ -3020,7 +3039,7 @@ function showConfirmCard(intent, opts) {
         ? (pt ? ' — atenção: escrita no cofre desligada em Settings, isto vai falhar'
               : ' — warning: vault writing is off in Settings, this will fail')
         : '');
-  const field = intent.type === 'research' && intent.web && !showcaseState.active ? webCard(intent, body) : null;
+  const field = intent.type === 'research' && !showcaseState.active ? webCard(intent, body) : null;
   const row = document.createElement('div');
   row.className = 'confirmRow';
   const yes = document.createElement('button');
@@ -3029,13 +3048,17 @@ function showConfirmCard(intent, opts) {
   const no = document.createElement('button');
   no.type = 'button'; no.className = 'confirmNo';
   no.textContent = pt ? 'Cancelar' : 'Cancel';
-  yes.addEventListener('click', () => settleConfirm(true));
-  no.addEventListener('click', () => settleConfirm(false));
+  // A button answers its own card, never the one that came after it.
+  const press = ok => { if (pendingConfirm === mine) settleConfirm(ok); };
+  yes.addEventListener('click', () => press(true));
+  no.addEventListener('click', () => press(false));
+  field?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); press(true); } });
   row.append(yes, no);
   card.append(title, body, row);
   $('#messages').append(card);
   $('#messages').scrollTop = $('#messages').scrollHeight;
-  pendingConfirm = { intent, card, yes, no, field, opts: opts || {}, at: Date.now(), talkedOver: false };
+  const mine = pendingConfirm = { intent, card, yes, no, field, opts: opts || {}, at: Date.now(), talkedOver: false };
+  if (intent.type === 'research') mine.clock = setTimeout(() => { if (pendingConfirm === mine) dropWeb('old'); }, WEB_LIVES);
 }
 // A yes or no in his own words, while the card is the last thing said. After
 // other talk only the exact words count, and an old order needs its button.
@@ -3050,19 +3073,35 @@ function confirmAnswer(text) {
 
 async function settleConfirm(confirmed, replaced) {
   if (!pendingConfirm) return;
-  const { intent, card, yes, no, field, opts } = pendingConfirm, web = intent.type === 'research' && !!intent.web;
-  // His yes is for the words on the card, once. Off camera he cannot see them, so nothing is sent.
-  if (web && confirmed) { intent.query = field ? field.value.trim() : ''; if (intent.query.length < 2 || showcaseState.active) confirmed = false; }
+  const { intent, card, yes, no, field, opts, at, clock } = pendingConfirm, web = intent.type === 'research';
+  clearTimeout(clock);
+  // His yes is for the words and the recipient on the card, once and for a while. Off camera
+  // he cannot see them, so nothing is sent.
+  let again = null;
+  if (web && confirmed) {
+    const words = field ? field.value.trim() : '', clean = JarvisBrain.redactSecrets(words), pt = intent.lang === 'pt';
+    if (words.length < 2) confirmed = false;
+    else if (showcaseState.active) { confirmed = false; replaced = 'camera'; }
+    else if (Date.now() - at > WEB_LIVES) { confirmed = false; replaced = 'old'; }
+    // Not what he saw: it is shown as it would go, and asked again.
+    else if (clean !== words) again = pt ? 'Tirei da frase algo que parece uma chave ou senha. Confira antes de enviar.' : 'I took out something that looks like a key or password. Check it before it goes.';
+    else if (webReader().id !== intent.to) again = pt ? 'Mudou quem recebe a frase. Confira antes de enviar.' : 'Who receives the sentence has changed. Check it before it goes.';
+    if (again) { confirmed = false; replaced = 'again'; }
+    intent.query = clean;
+  }
   if (field) field.disabled = true;
+  const live = realtimeActive ? realtimeClient : null, said = liveTurn;
   const turn = turnNo, stops = voiceStops, wanted = intent.wanted = () => stops === voiceStops && !showcaseState.active;
   pendingConfirm = null;
-  if (replaced) confirmQueue = [];
+  if (replaced === true) confirmQueue = [];
   yes.disabled = true; no.disabled = true;
   card.classList.add(confirmed ? 'confirmed' : 'cancelled');
   const pt = intent.lang === 'pt';
   let line, speakLine = null, historyLine = null;
   if (!confirmed) {
-    line = replaced
+    const lost = { old: ['O pedido de pesquisa expirou. Nada saiu do Mac.', 'The search request expired. Nothing left the Mac.'], talk: ['Pedido de pesquisa cancelado. Nada saiu do Mac.', 'Search request cancelled. Nothing left the Mac.'],
+      camera: ['Durante a gravação eu não pesquiso na internet. Nada saiu do Mac.', 'I do not search the internet while you record. Nothing left the Mac.'], again: [again, again] }[replaced];
+    line = lost ? lost[pt ? 0 : 1] : replaced
       ? (pt ? 'Pedido anterior cancelado — chegou um novo, senhor.' : 'Previous request cancelled — a new one arrived, Sir.')
       : (pt ? 'Cancelado, senhor. Nada foi feito.' : 'Cancelled, Sir. Nothing was done.');
   } else {
@@ -3077,11 +3116,16 @@ async function settleConfirm(confirmed, replaced) {
       ? intentResultLine(intent, r.ok, r.ok ? 'result shown on screen only' : r.detail)
       : line;
     await logAction('intent-confirmed ' + intent.type + ' -> ' + (r.ok ? 'ok' : 'failed'));
-    if (realtimeActive && realtimeClient)
-      realtimeClient.reportResult('User confirmed the action. App result: ' + JSON.stringify(voiceResult(intent, r, line)));
+    // The live voice is told only while it is still his turn. Later it learns that it ended, without the result.
+    if (live && realtimeActive && realtimeClient === live) {
+      if (liveTurn === said && !live.userBusy && !showcaseState.active && (!web || wanted())) {
+        if (web) { voiceRead = 'pages'; webAckLang = intent.lang; }
+        live.reportResult('User confirmed the action. App result: ' + JSON.stringify(voiceResult(intent, r, line)));
+      } else live.injectContext('An action User confirmed earlier has ended' + (r.ok ? '' : ' without success') + '. The details are on the screen only. Do not mention it unless he asks.');
+    }
   }
   if (web && confirmed) {
-    historyLine = intent.found ? (pt ? 'Pesquisei na internet. A resposta ficou só na tela.' : 'I searched the internet. The answer stayed on the screen only.')
+    historyLine = intent.found ? WEB_DONE[pt ? 0 : 1]
       : pt ? 'A pesquisa na internet não trouxe resposta.' : 'The internet search brought no answer.';
     // Stopped, or recording by now: the late answer is neither shown nor read.
     if (!wanted()) { line = speakLine = historyLine = pt ? 'A pesquisa foi interrompida e o resultado não foi mostrado.' : 'The search was interrupted and its result was not shown.'; }
@@ -3094,9 +3138,10 @@ async function settleConfirm(confirmed, replaced) {
                         : 'Result shown on screen only, Sir.' } : null);
   history.push({ role: 'assistant', content: historyLine || line });
   history = history.slice(-60); store.set('history', history);
-  const next = replaced ? null : confirmQueue.shift();
+  if (again) { showConfirmCard(Object.assign(intent, { note: again }), opts); if (opts && opts.voice && !opts.quiet) await speak(again + ' ' + WEB_ASK[pt ? 0 : 1], true); return; }
+  const next = replaced === true ? null : confirmQueue.shift();
   if (next) showConfirmCard(next.intent, next.opts);
-  if (opts && opts.voice && !opts.quiet && !late) await speak((speakLine || line) + (next && pendingConfirm && !showcaseState.active
+  if (opts && opts.voice && !opts.quiet && !late && !(typeof replaced === 'string')) await speak((speakLine || line) + (next && pendingConfirm && !showcaseState.active
     ? ' ' + JarvisBrain.redactSecrets(JarvisIntents.describeIntent(next.intent)) + '. ' + (pt ? 'Posso fazer?' : 'Shall I go ahead?') : ''), true);
 }
 
@@ -3450,6 +3495,7 @@ let lateNightSaid = false;
 const origAsk = ask;
 ask = async function (text, opts) {
   turnNo++;
+  if (webAsked() && !JarvisIntents.parseConfirmReply(text, true)) dropWeb('talk'); // the yes is only for what is being asked now
   // A pending question ("How long?" / "Search for what?") owns the
   // next reply if it answers it; otherwise it lapses, never traps.
   if (pendingPrompt && Date.now() - (pendingPrompt.at || 0) > 120000) pendingPrompt = null;
@@ -3588,7 +3634,7 @@ ask = async function (text, opts) {
     const intent = inReplyLanguage(JarvisIntents.parseIntent(text));
     lastLang = intent.lang;
     addMsg('user', text);
-    history.push({ role: 'user', content: intent.type === 'research' && intent.web ? WEB_KEEP[intent.lang === 'pt' ? 0 : 1] :
+    history.push({ role: 'user', content: intent.type === 'research' ? WEB_KEEP[intent.lang === 'pt' ? 0 : 1] :
       JarvisBrain.redactSecrets
         ? JarvisBrain.redactSecrets(text) : text });
     await runIntent(intent, opts);
@@ -5762,6 +5808,7 @@ function dispatchShowcase(action) {
   const wasActive = showcaseState.active;
   showcaseState = JarvisShowcase.reduce(showcaseState, action);
   if (!wasActive && showcaseState.active && (readingHis || heldTurns.some(t => t.his))) stopSpeaking();
+  if (!wasActive && showcaseState.active) dropWeb('camera');
   // Scenes are exclusive both ways: entering showcase from the
   // floating mini window expands first (captions/HUD need the
   // full window; mini CSS would hide the showcase bar/demo).

@@ -9,8 +9,9 @@ Regras lidas em: `8d20597`
 Perguntas comuns iam para uma IA que não recebia a agenda nem o Garmin, ou terminavam em "Aberto, senhor".
 
 - **Agenda, próximo compromisso, sono, recuperação, treino de hoje, chuva (também por período) e e-mail** são respondidos na hora, com os dados do próprio Leonardo e sem chamar uma IA (`renderer/dayanswers.js`). Só valem perguntas inteiras e conhecidas: uma frase que diz algo a mais segue o caminho de antes. A tela mostra a fonte, e uma leitura antiga, parcial ou que falhou é dita como tal.
-- **"E por que isso?"**, logo depois de uma resposta sobre o sono, mostra o que foge do normal nos dados do Garmin. É medida do relógio, não diagnóstico.
-- **"Procura na internet ..."** pesquisa e responde com fontes. Antes só abria o Google. **Toda pesquisa nova espera o sim**, em um cartão com a frase exata, que ele pode editar, e com quem a recebe. Vai só essa frase: sem notas, memórias nem a conversa. Sem IA conectada, o cartão diz que a frase vai para o Google, e só o sim abre.
+- **"E por que isso?"**, logo depois de uma resposta sobre o sono, mostra o que foge do normal nos dados do Garmin. Se a resposta falou de duas noites, explica as duas, com as datas; "e a anterior?" ou "e a de sexta?" escolhe uma, que fica valendo. Sem noite definida, pergunta qual. É medida do relógio, não diagnóstico.
+- **"Procura na internet ..." e "pesquisa sobre ..."** agora fazem a mesma coisa: pesquisam e respondem com fontes. **Toda pesquisa espera o sim**, em um cartão com a frase exata, que ele pode editar, e com o nome de quem a recebe. Vai só essa frase. Sem IA conectada, o cartão diz que a frase vai para o Google, e só o sim abre.
+- **"Pesquisa sobre ..." perde duas coisas:** começava na hora e levava notas e conversa para a IA. Agora pede o sim e vai sem contexto. Vale também para a pesquisa que a voz ao vivo decide fazer.
 - **Preço, cotação e resultado de jogo** viram uma oferta de pesquisa, em um cartão. Nada é pesquisado nem gasto antes do sim.
 - **"Lembra que eu prefiro ..."** vira uma memória à espera de aprovação. Antes virava tarefa. Vale também com as sugestões automáticas desligadas, porque ele pediu.
 - **"Lembra que ... amanhã"** passa a guardar a data: o "ã" no fim da palavra impedia.
@@ -36,9 +37,19 @@ Atendidas aqui: data, origem, estado e fuso; pesquisa só pedida e sem contexto 
 4. **Pesquisa e privacidade:** como descrito acima. A voz destas respostas mudou depois da revisão, por decisão do Leonardo.
 5. **`asked`:** testados repetição, proposta pendente e recusa anterior.
 
+## Correções da revisão 6523489749
+
+1. **Sono:** as duas noites são explicadas, e a escolhida é mantida, como descrito acima.
+2. **Autorização:** o sim vale para aquele cartão, por dois minutos. Parar, mudar de assunto ou começar a gravar cancela o pedido, e o chat diz que nada saiu. Na voz ao vivo, uma fala que começou antes do cartão não o responde.
+3. **Privacidade e destino:** a frase editada passa pelo mesmo filtro. Se o filtro tira algo, ou se mudou a IA que lê as páginas, nada é enviado e um novo cartão mostra o que mudou. Tudo é conferido outra vez antes da síntese paga, também depois de uma aprovação de custo.
+4. **Voz ao vivo:** o resultado só é contado se ainda for a vez daquele pedido. Se ele já falou outra coisa, a voz só fica sabendo que acabou, sem o conteúdo. Uma resposta contada pela voz ao vivo não fica na conversa guardada nem no diário.
+5. **Um caminho só:** "pesquisa sobre" e "procura na internet", como descrito acima.
+
+Os casos estão em `test/dayanswers.test.js` e `test/e2e/day-answers.js`.
+
 ## O que não muda
 
-Visual, limites de gasto, aprovações, ordens aos agentes, painéis e a pesquisa com "pesquisa ...". A pesquisa automática na internet continua sem existir.
+Visual, limites de gasto, aprovações, ordens aos agentes, painéis e a busca "pesquisa por ..." no Google. A pesquisa automática na internet continua sem existir.
 
 ## Arquivos
 
@@ -55,7 +66,8 @@ Visual, limites de gasto, aprovações, ordens aos agentes, painéis e a pesquis
 - **Na conversa ao vivo estas respostas não existem.** Ela tem ferramentas próprias e não lê a agenda: nos testes, conta como indisponível, não como acerto. "Procura na internet" e "lembra que eu prefiro" valem nela também.
 - Um lembrete que se repete aparece só no próximo dia em que toca.
 - O dia é o do relógio do Mac, em qualquer fuso.
-- "Pesquisa sobre ...", sem "na internet", segue como antes desta entrega: começa na hora e leva o contexto das notas para a IA.
+- "Pesquisa por ..." e "pesquisa no Google ..." continuam abrindo o Google no navegador, na hora, com as palavras dele. Se foi a IA que escreveu a busca, ela também espera o sim.
+- Durante a gravação não há pesquisa na internet.
 - Na voz clássica, o que ele fala é transcrito pela OpenAI, como antes, também a frase da pesquisa.
 - Outra forma de perguntar, fora das conhecidas, continua indo para a IA sem os dados.
 
