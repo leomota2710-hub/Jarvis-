@@ -179,14 +179,14 @@
   const CONFIRM_TYPES = new Set(['screen-look', 'clipboard-summarise', 'cancel-reminder', 'order']);
   const leavesForMuse = i => i.type === 'agent-task' && !!(i.bridge || i.heavy || i.needsOk);
   // An address that a model wrote, not him, is shown before it is opened.
-  // He asked for the internet, but his sentence speaks of himself: he sees the exact words
-  // that would leave the Mac first.
-  const aboutHim = i => i.type === 'research' && !!i.web && /@|\d{6,}|(?:^|[^\wÀ-ÿ])(?:eu|mim|meus?|minhas?|i|my|me|mine)(?![\wÀ-ÿ])/i.test(i.query);
+  // Every question for the internet waits for his yes, with the exact words that would leave
+  // the Mac on a card where he can change them. No filter can tell what is private.
+  const toTheWeb = i => i.type === 'research' && !!i.web;
   const modelAddress = i => i.via === 'brain' && ['open-url', 'search-open-first', 'read-page'].includes(i.type);
   function tierFor(intent) {
     if (!intent) return null;
     if (intent.type === 'denied') return 'denied';
-    return CONFIRM_TYPES.has(intent.type) || leavesForMuse(intent) || modelAddress(intent) || aboutHim(intent) ? 'confirm' : 'auto';
+    return CONFIRM_TYPES.has(intent.type) || leavesForMuse(intent) || modelAddress(intent) || toTheWeb(intent) ? 'confirm' : 'auto';
   }
   function requiresConfirmation(intent) { return tierFor(intent) === 'confirm'; }
 
