@@ -3908,7 +3908,7 @@ function mountReflection(body,lang){
  JarvisReflectionUI.mount(section,{lang,build:reflectionModel,auto:autoReflectionEnabled,setAuto:on=>store.set('reflectionAuto',on),
    call:async(action,payload)=>{
      if(!reflectionAllowed()||(['reflection-save','reflection-remove','add'].includes(action)&&!reflectionWriteAllowed()))return {ok:false};
-     const r=await mnemonicCall(action,payload);
+     const r=await mnemonicCall(action,action==='add'?{...payload,lang,vaultPath:settings.vaultPath||''}:payload);
      if(r.ok&&action==='reflection-remove'&&payload?.date===JarvisReflection.yesterday())store.set('reflectionAutoLast',payload.date);
      return r;
    }});
@@ -4149,7 +4149,11 @@ async function renderMemoryPanel(lang) {
     const mnemonic=hudEl('section','dashCard mnemonicCard');
     const hero=body.querySelector('.memoryHero');
     if(hero) hero.after(mnemonic);else body.prepend(mnemonic);
-    JarvisMnemosyneUI.mount(mnemonic,{lang,call:mnemonicCall,exportMemory:()=>window.jarvisAPI?.exportMemory(lang),recoverCopy:name=>window.jarvisAPI?.recoverMemoryCopy(name,lang)});
+    JarvisMnemosyneUI.mount(mnemonic,{lang,call:(action,p)=>mnemonicCall(action,action==='add'?{...p,lang,vaultPath:settings.vaultPath||''}:p),
+      review:p=>window.jarvisAPI?.executive?.review({...p,vaultPath:settings.vaultPath||''}),act:(action,p)=>window.jarvisAPI?.executive?.memory(action,{...p,vaultPath:settings.vaultPath||''}),
+      // The vault in use was taken back: its notes leave the window too, and a live voice that heard them ends.
+      onForgotten:async r=>{if(!r.selected&&r.path!==settings.vaultPath)return;if(realtimeActive)stopRealtime(true);settings.vaultPath='';store.set('settings',settings);const input=$('#vaultPath');if(input)input.value='';await loadVault();},
+      exportMemory:()=>window.jarvisAPI?.exportMemory(lang),recoverCopy:name=>window.jarvisAPI?.recoverMemoryCopy(name,lang)});
     const decided=hudEl('section','dashCard mnemonicCard');mnemonic.before(decided);
     JarvisDecisionsUI.mount(decided,{lang,call:decisionCall,canWrite:()=>settings.writeMemory!==false});
   }

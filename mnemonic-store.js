@@ -2,6 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const B=require('./renderer/brain'),I=require('./renderer/intelligence'),R=require('./renderer/reflection');
 const Backup=require('./memory-backup'),Sealed=require('./memory-sealed');
+const {createLedger,cleanCopy}=require('./executive/ledger'),{createWeekly}=require('./executive/weekly');
 const TYPES=['personal','episodic','strategic','operational','reflective'];
 const MAX=600;
 function cleanText(value){
@@ -41,12 +42,13 @@ function createStore(dir,now=()=>new Date(),secureStorage=null){
  // Safety copy before any schema statement or write of this session, then one
  // per day while the app stays open. A failed copy never blocks the memory.
  const backupFolder=path.join(folder,'backups');
- let backupDay='',backupError=false,lastBackupAttempt=0;
+ let backupDay='',backupError=false,lastBackupAttempt=0,ledger=null;
  function safetyCopy(){
   const at=now(),day=Backup.dayKey(at);
   if(day===backupDay)return;
   if(backupError&&Date.now()-lastBackupAttempt<60000)return;
   lastBackupAttempt=Date.now();
+  try{ledger?.sweep();}catch{} // the bin first, so that the new copy holds nothing past its 30 days
   try{if(secureStorage)Sealed.backupDaily(db,backupFolder,secureStorage,at);else Backup.backupDaily(db,backupFolder,at);backupDay=day;backupError=false;}catch{backupError=true;}
  }
  function backupStatus(){
@@ -62,6 +64,10 @@ function createStore(dir,now=()=>new Date(),secureStorage=null){
  CREATE TABLE IF NOT EXISTS preferences(id INTEGER PRIMARY KEY CHECK(id=1), learn INTEGER NOT NULL, context INTEGER NOT NULL);
  INSERT OR IGNORE INTO preferences VALUES(1,0,1);
  CREATE TABLE IF NOT EXISTS reflections(date TEXT PRIMARY KEY, snapshot TEXT NOT NULL, learning TEXT NOT NULL DEFAULT '', nextStep TEXT NOT NULL DEFAULT '');`);
+ // How many old copies may still hold a memory created then. They are never rewritten.
+ const copies=created=>{const day=Backup.dayKey(new Date(created)),since=l=>l.filter(n=>n.slice(7,17)>=day).length;return {encrypted:since(Sealed.list(backupFolder)),legacy:since(Backup.listBackups(backupFolder))};};
+ ledger=createLedger(db,{cleanText,fingerprint,types:TYPES,max:MAX,folder,now,copies});
+ const weekly=createWeekly(db,()=>+now());
  const strategy=require('./strategy-store').createStrategy(db,cleanText);
  const reminders=require('./reminder-store').createReminders(db);
  const about=require('./about-store').createAbout(db,cleanText,strategy);
@@ -71,25 +77,7 @@ function createStore(dir,now=()=>new Date(),secureStorage=null){
  const core=require('./agent-core-store').createAgentCore(db,cleanText,company);
  const list=()=>db.prepare('SELECT id,kind,text,status,source,created,updated FROM memories ORDER BY updated DESC,id').all();
  const fail=(error)=>({ok:false,error});
- function put(payload,status,source){
-  const kind=payload?.kind,text=cleanText(payload?.text);
-  if(!TYPES.includes(kind)||!text)return fail('invalid');
-  const hash=fingerprint(text);
-  if(db.prepare('SELECT id FROM memories WHERE hash=?').get(hash))return fail('duplicate');
-  if(db.prepare('SELECT count(*) AS n FROM memories').get().n>=MAX)return fail('limit');
-  const now=new Date().toISOString(),id=crypto.randomUUID();
-  db.prepare('INSERT INTO memories(id,kind,text,hash,status,source,created,updated) VALUES(?,?,?,?,?,?,?,?)').run(id,kind,text,hash,status,source,now,now);
-  return {ok:true,id};
- }
- function edit(payload){
-  const old=db.prepare('SELECT id,status FROM memories WHERE id=?').get(String(payload?.id||''));
-  const text=cleanText(payload?.text),kind=payload?.kind;
-  if(!old||!text||!TYPES.includes(kind))return fail('invalid');
-  const hash=fingerprint(text);
-  if(db.prepare('SELECT id FROM memories WHERE hash=? AND id<>?').get(hash,old.id))return fail('duplicate');
-  db.prepare('UPDATE memories SET kind=?,text=?,hash=?,status=?,updated=? WHERE id=?').run(kind,text,hash,payload.approve===true?'approved':old.status,new Date().toISOString(),old.id);
-  return {ok:true};
- }
+ const put=(payload,status,source)=>ledger.insert(payload||{},status,source);
  function retrieve(query,maxChars){
   if(!prefs().context||typeof query!=='string')return [];
   const tokens=I.expandTokens([...new Set(I.tokenize(query.slice(0,2000)))].slice(0,24)).slice(0,40);
@@ -135,13 +123,11 @@ function createStore(dir,now=()=>new Date(),secureStorage=null){
   if(action==='reflection-remove'){return db.prepare('DELETE FROM reflections WHERE date=?').run(String(payload?.date||'')).changes?{ok:true}:fail('not-found');}
   if(action==='list')return {ok:true,rows:list(),prefs:prefs()};
   if(action==='preferences'){if(typeof payload?.learn!=='boolean'||typeof payload?.context!=='boolean')return fail('invalid');db.prepare('UPDATE preferences SET learn=?,context=? WHERE id=1').run(+payload.learn,+payload.context);return {ok:true};}
-  if(action==='add')return put(payload,'approved','manual');
-  if(action==='suggest'){if(!prefs().learn)return {ok:true,skipped:true};const r=candidate(payload?.text);return r?put(r,'pending','user statement'):{ok:true,skipped:true};}
-  if(action==='edit')return edit(payload);
-  if(action==='remove'){const r=db.prepare('DELETE FROM memories WHERE id=?').run(String(payload?.id||''));return r.changes?{ok:true}:fail('not-found');}
+  if(action==='suggest'){if(!prefs().learn)return {ok:true,skipped:true};const r=candidate(payload?.text);return r&&!ledger.turnedDown(r.text)?put(r,'pending','user statement'):{ok:true,skipped:true};}
+  // Adding, correcting, approving and removing are in executive/index.js, which asks for a person.
   if(action==='retrieve')return {ok:true,notes:retrieve(payload?.query,payload?.maxChars)};
   return fail('invalid');
  }
- return {dispatch,reminders,about,company,exportData:()=>Backup.exportData(db,now()),recoverCopy:(file,destination)=>Sealed.recoverCopy(backupFolder,file,destination,secureStorage),close:()=>db.close()};
+ return {dispatch,reminders,about,company,ledger,weekly,exportData:()=>Backup.exportData(db,now()),recoverCopy:(file,destination)=>Sealed.recoverCopy(backupFolder,file,destination,secureStorage,file=>cleanCopy(file,ledger.erasedIds())),close:()=>db.close()};
 }
 module.exports={createStore,candidate,cleanText,TYPES};

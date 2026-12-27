@@ -321,7 +321,7 @@ const { createDecisions, looksLike } = require('./cortex/decisions');
 let vaultGate;
 function vaultAccess() {
   return vaultGate ||= createVaultAccess({
-    file: path.join(app.getPath('userData'), 'vault-access.json'),
+    file: path.join(app.getPath('userData'), 'vault-access.json'), currentFile: path.join(app.getPath('userData'), 'vault-current.json'), forgottenFile: path.join(app.getPath('userData'), 'vault-forgotten.json'),
     verified: async p => (await inspectVault(p, undefined, localProfile.memoryRemote)).verifiedRemote,
     ask: async p => (await dialog.showMessageBox(mainWin, { type: 'question', buttons: ['Allow / Permitir', 'No / Não'], defaultId: 1, cancelId: 1,
       message: 'Use this folder as your memory vault?\nUsar esta pasta como o seu cofre de memória?',
@@ -368,8 +368,10 @@ function memoryStore() {
 }
 ipcMain.handle('mnemosyne:action', (e, action, payload) => {
   if (!isOurSender(e)) return {ok:false,error:'refused'};
+  // An approved memory has one door only, with a person, the Mac's question and the decisions.
+  if (action === 'add') return executive.memory('add', { text: payload?.text, type: payload?.kind, lang: payload?.lang, vaultPath: payload?.vaultPath });
   // Removing stays possible; writing anything new about him does not.
-  if (!memoryWriting && ['add','suggest','edit','reflection-save','strategy-save'].includes(action)) return {ok:false,error:'off'};
+  if (!memoryWriting && ['suggest','reflection-save','strategy-save'].includes(action)) return {ok:false,error:'off'};
   try {
     const r = memoryStore().dispatch(action,payload);
     if (typeof action === 'string' && action.startsWith('reminder-') && action !== 'reminder-list') reminderClock.arm();
@@ -478,8 +480,11 @@ ipcMain.handle('gcal:do', async (e, action, value) => {
   } catch { return { ok: false, error: 'storage' }; }
 });
 app.on('before-quit', () => { try { sentinelNow?.close(); } catch {} });
+// Once a week, that there are memories to review (executive/weekly.js).
+let weeklyJob;
+const weeklyReview = () => weeklyJob ||= memoryStore().weekly.job({ waiting: () => memoryStore().ledger.waiting(), notify: note => quiet.gate(note, 'review') });
 const reminderClock = require('./reminder-scheduler').createScheduler({
-  jobs: [{ next: () => sentinel().next(), tick: () => sentinel().tick() }],
+  jobs: [{ next: () => sentinel().next(), tick: () => sentinel().tick() }, { next: () => weeklyReview().next(), tick: () => weeklyReview().tick() }],
   reminders: () => memoryStore().reminders, notify: note => quiet.gate(note, 'reminder'),
   emit: rang => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('reminder:rang', rang); }
 });
@@ -739,7 +744,7 @@ const decisions = createDecisions({
     return !!o && (await dialog.showMessageBox(mainWin, o)).response === 1 && memoryWriting && !quiet.active('recording');
   }
 });
-const { describe } = require('./cortex/confirm');
+const { describe, describeMemory } = require('./cortex/confirm');
 const presence = createPresence();
 // Reading needs our window. Whatever changes a decision also needs a person at the Mac.
 ipcMain.handle('decisions:do', async (e, action, payload) => {
@@ -772,6 +777,22 @@ ipcMain.handle('decisions:do', async (e, action, payload) => {
     }
   } catch { return { ok: false, error: 'unavailable' }; }
 });
+// The Executive Intelligence screen: weekly review, versions and bin (executive/index.js).
+const executive = require('./executive').createExecutive({
+  store: memoryStore, presence, writing: () => memoryWriting, recording: () => quiet.active('recording'), rearm: () => reminderClock.arm(),
+  // Which vaults count is known here, not in the window (executive/scope.js).
+  decisions: require('./executive/scope').createReach({ resolve: vaultRoot, scope: () => vaultAccess().scope(), list: o => decisions.list(o), technical: () => !!localProfile.cortexPath, personal: () => !!localProfile.memoryRemote }),
+  vaults: { vaults: () => vaultAccess().vaults(), forget: (id, revision) => vaultAccess().forget(id, revision) },
+  confirm: async plan => {
+    const pages = describeMemory(plan, plan.lang === 'pt');
+    if (!pages) return false;
+    // Every page needs its own yes. A recording that starts meanwhile closes the question.
+    for (const page of pages) if (!mainWin || mainWin.isDestroyed() || quiet.active('recording') || (await dialog.showMessageBox(mainWin, page)).response !== 1) return false;
+    return true;
+  }
+});
+ipcMain.handle('executive:review', (e, payload) => isOurSender(e) ? executive.review(payload) : { ok: false, error: 'refused' });
+ipcMain.handle('executive:memory', (e, action, payload) => isOurSender(e) ? executive.memory(action, payload) : { ok: false, error: 'refused' });
 const gate = require('./cortex/gate').createGate({
   identify: createIdentity({
     core: () => memoryStore().dispatch('core-list'),

@@ -29,7 +29,7 @@ decisões, lista semanal, contradições e histórico, sobre o contrato de dados
 
 ## Planejamento da v0.51, Executive Intelligence (27/12/2026)
 
-**Estado: v0.51.1 construída no PR #39, em rascunho, fora da `main`; o contrato dela está em `EXECUTIVE-REVIEW.md`, nesse PR.** As outras esperam. O ChatGPT revisou o plano duas vezes, e a terceira versão incorpora as dez observações dele. O plano, os critérios de aceitação,
+**Estado: v0.51.1 na `main` desde 27/12/2026 (PR #40, com o backend do PR #39 e a tela do ChatGPT); contrato em `EXECUTIVE-REVIEW.md`.** As outras esperam. O ChatGPT revisou o plano duas vezes, e a terceira versão incorpora as dez observações dele. O plano, os critérios de aceitação,
 os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das dez entregas está no `ROADMAP.md`.
 
 - **Ordem:** a proteção de chaves e autorizações (v0.51.3) vem antes de qualquer função paga nova. As missões agendadas são a última entrega.
@@ -46,6 +46,19 @@ os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das
 - **Pasta oficial no Mac:** `~/Downloads/jarvis-main`.
 
 ## Onde estamos (26/12/2026): comece por aqui
+
+**v0.51.1 — Histórico, lixeira e revisão semanal (Claude e ChatGPT, PR 40, na `main` desde 27/12/2026).** Aprovada pelo ChatGPT, testada pelo fundador no Mac com dados inventados e autorizada por ele. Base: `main` v0.50.1 (`264c69d`). Contrato definitivo em `EXECUTIVE-REVIEW.md`.
+- **O que muda:** pasta `executive/`, canais `executive:review` e `executive:memory`, tabelas novas no banco local e uma tela simples no painel Memória. `memories` não mudou.
+- **O que não muda:** teto, autorizações de gasto, registro de decisões, porta do Cortex e agentes. Nenhuma IA.
+- **Mudança de comportamento:** `mnemosyne:action` perdeu `edit` e `remove`, e `add` exige um toque. A confirmação da janela ao guardar uma reflexão saiu, porque o próprio clique já é o sim.
+- **Revisão independente do ChatGPT (27/12), oito bloqueadores corrigidos,** cada um com um teste `review N` que falha no commit `9a3f09d`: revisão monotônica (`memory_ids`), pergunta do Mac em tudo que passa a valer, conferência logo antes de gravar, `erased.json` durável, vínculo da proposta com a memória, pergunta sem cortes, cofres resolvidos em `executive/scope.js` e registro de todos os identificadores.
+- **Segunda revisão do ChatGPT (27/12):** sete dos oito aprovados. O último, `scope()` em `cortex/identity.js`, agora acusa qualquer cofre autorizado que esteja fora, com teste de dois cofres.
+- **Para testar sem tocar nos dados reais:** `npm run memory:try` (perfil descartável, dados inventados) e `npm run memory:try -- vault-away` (um cofre fora).
+- **Esquecer um cofre (27/12):** `vaults` e `forget` em `cortex/identity.js`, ações `vaults` e `vault-forget`. A revogação é gravada antes de valer e não volta sozinha. **ChatGPT, conferir:** `check`, `resolve`, `grant` e `forget`.
+- **Gastos:** esta entrega não faz nenhum pedido pago. O extra de US$ 1 e o bloqueio de modelo sem preço são da v0.51.3.
+- **Testes:** `test/memory-review.test.js` (26) e `test/e2e/memory-review.js` no app real em Linux, com dados inventados. Ida e volta conferida com o código verdadeiro da v0.50.1. **No Mac do fundador:** revisão, arquivo, lixeira, bloqueio com um cofre fora, a pergunta do Forget Vault e a recuperação de uma cópia cifrada pelo chaveiro real. **Não provado:** o aviso semanal real e o uso com o perfil verdadeiro. A tela logo depois do sim do Forget Vault não foi fotografada; ela é conferida pelo teste automático no app real em Linux.
+- **Tela do ChatGPT integrada** no PR 40, junto com o backend do PR 39. Ajustes de compatibilidade: mensagens de `not-durable` e `decisions-unread`, aviso de `erasure`, e um "não" no Mac mantém o texto digitado. O desenho não mudou.
+- **ChatGPT, conferir:** `sweep`, `promise` e `takes` em `executive/ledger.js`; `change` em `executive/index.js`; e `executive/scope.js`.
 
 **v0.50.1 — Testes por agente (Claude, PR 37, na `main` desde 27/12/2026).** O ChatGPT aprovou tecnicamente e o fundador autorizou a entrada, depois de ver a tela no Mac dele ("Esta funcionando"). As fotos mostram os dois e os três botões e a área dos agentes; o clique na exceção e a aba Testes não aparecem nelas. A versão anterior está em `backup/v0.50.0`. Base: `main` v0.50.0 (`64a50ec`). Contrato em `AGENT-EVALUATION.md`.
 - **O que muda:** `evaluation/` (casos, regras, relatório e rodada paga), `npm run agents` (grátis), `npm run agents:record` (pago, com uma pergunta do próprio Mac), canal de leitura `agent-tests:report` e a aba Testes.

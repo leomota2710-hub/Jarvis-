@@ -9,7 +9,7 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'core-test-'));let db;
  assert.equal(c('core-agent-create',{...cfg,mission:'password: fake'}).ok,false);
  const custom=c('core-agent-create',cfg);assert.equal(custom.ok,true);
  assert.equal(c('core-agent-create',cfg).error,'duplicate');
- assert.equal(c('add',{kind:'personal',text:'Previous memory'}).ok,true);
+ assert.equal(db.ledger.add({type:'personal',text:'Previous memory'}).ok,true);
  const j=c('core-job-create',{agentId:custom.agent.id,task:'Create captions for a mountain video',lang:'en'}).job;
  const job2=c('core-job-create',{agentId:'editor',task:'Plan a second video',lang:'en'}).job;
  const provider='openai',model=B.PROVIDERS.openai.models[0];

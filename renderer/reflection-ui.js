@@ -35,7 +35,7 @@ function mount(root,opts){
   learning.placeholder=l('O que aprendi ou o que funcionou?','What did I learn or what worked?');nextStep.placeholder=l('Qual ação decidi priorizar?','What action did I decide to prioritise?');learning.setAttribute('aria-label',learning.placeholder);nextStep.setAttribute('aria-label',nextStep.placeholder);
   const submit=e('button','dashButton selected',l('Salvar revisão','Save review'));submit.type='submit';form.append(e('h3','',l('Minha reflexão (opcional)','My reflection (optional)')),learning,nextStep,submit);view.append(form);
   if(stored?.learning)view.append(button(l('Guardar aprendizado na memória','Save lesson to memory'),async()=>{
-    if(!confirm(l('Transformar este aprendizado salvo em memória reflexiva aprovada?','Turn this saved lesson into an approved reflective memory?')))return;
+    // One click is his yes: the main process wants a fresh one, and the memory can be sent to the bin.
     const r=await opts.call('add',{kind:'reflective',text:stored.learning});
     if(root.isConnected)status.textContent=r.ok?l('Aprendizado disponível na memória aprovada.','Lesson available in approved memory.'):r.error==='duplicate'?l('Este aprendizado já está na memória.','This lesson is already in memory.'):l('Não foi possível guardar.','Could not save.');
   }));

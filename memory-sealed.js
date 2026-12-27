@@ -81,7 +81,8 @@ function backupDaily(db,folder,s,now=new Date()){
 }
 // Export a verified recovery SQLite file to a fresh destination. Never
 // replace the running database; the owner can inspect it before manual restore.
-function recoverCopy(folder,name,destination,s){
+// `clean` takes out what he erased for good, so that an old copy never brings it back.
+function recoverCopy(folder,name,destination,s,clean=()=>{}){
  if(typeof name!=='string'||!NAME.test(name))throw Error('Invalid backup');
  const src=path.join(folder,name),st=fs.lstatSync(src);
  if(!st.isFile()||st.size>MAX*2)throw Error('Unsafe backup');
@@ -90,7 +91,7 @@ function recoverCopy(folder,name,destination,s){
  try {
   fd=fs.openSync(destination,'wx',0o600);wrote=true;
   fs.writeFileSync(fd,plain);fs.fsyncSync(fd);fs.closeSync(fd);fd=undefined;
-  verifySqlite(destination);
+  verifySqlite(destination);clean(destination);verifySqlite(destination);
  }catch(e){if(fd!==undefined)try{fs.closeSync(fd);}catch{}if(wrote)fs.unlinkSync(destination);throw e;}
  return {ok:true,file:path.basename(destination)};
 }

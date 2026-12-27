@@ -58,7 +58,7 @@ assert.equal(R.whenLabel({due:T(11,25,9),repeat:'none'},'pt',now),'amanhã às 0
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'reminders-'));let store;
 (async()=>{try{
  store=M.createStore(dir);
- store.dispatch('add',{kind:'personal',text:'Example memory'});
+ store.ledger.add({type:'personal',text:'Example memory'});
  let s=store.reminders;const base=Date.now(),MIN=60000;
  assert.equal(s.add({text:'  Call\nthe bank ',due:base+10*MIN},base).reminder.text,'Call the bank');
  assert.equal(s.add({text:'Call the bank',due:base+10*MIN},base).existing,true);

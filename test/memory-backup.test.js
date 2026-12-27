@@ -8,11 +8,11 @@ const open=()=>{store=M.createStore(temp,()=>clock);return store;};
 const count=f=>{const db=new sqlite.DatabaseSync(path.join(dir,f),{readOnly:true});try{return db.prepare('SELECT count(*) AS n FROM memories').get().n;}finally{db.close();}};
 try{
  open();assert.deepEqual(B.listBackups(dir),[],'a brand-new database has nothing to copy');
- store.dispatch('add',{kind:'personal',text:'Prefiro voz grave'});store.close();
+ store.ledger.add({type:'personal',text:'Prefiro voz grave'});store.close();
  clock=new Date(2026,11,2,9);open();
  assert.deepEqual(B.listBackups(dir),['memory-2026-12-02.sqlite']);assert.equal(count('memory-2026-12-02.sqlite'),1);
  assert.equal(fs.statSync(path.join(dir,'memory-2026-12-02.sqlite')).mode&0o777,0o600);
- store.dispatch('add',{kind:'personal',text:'Gosto de montanhas'});
+ store.ledger.add({type:'personal',text:'Gosto de montanhas'});
  assert.equal(count('memory-2026-12-02.sqlite'),1,'one copy per day, taken before the day’s changes');
  clock=new Date(2026,11,3,0,5);store.dispatch('list');
  assert.equal(count('memory-2026-12-03.sqlite'),2,'an app left open overnight still gets its daily copy');
