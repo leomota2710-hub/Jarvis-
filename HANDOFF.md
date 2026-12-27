@@ -34,14 +34,15 @@ os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das
 
 - **Ordem:** a proteção de chaves e autorizações (v0.51.3) vem antes de qualquer função paga nova. As missões agendadas são a última entrega.
 - **Sem contabilização, sem gasto (v0.51.3):** `allow()` em `renderer/app.js` ainda deixa um pedido pago seguir quando o livro de gastos não abre, e a voz segue sem perguntar. Isso será bloqueado.
-- **Acima do teto (v0.51.3):** o fundador autoriza um valor determinado, nunca o resto do dia.
+- **Acima do teto (v0.51.3):** o fundador autoriza um valor determinado, nunca o resto do dia. No chat, um extra de US$ 1, sem renovação automática, que vence à meia-noite de Dublin.
+- **Modelo sem preço verificado (v0.51.3):** bloqueado, e nunca em automação. Hoje atinge os dois modelos da Meta.
 - **Limites, dentro do teto global:** US$ 0,30 por mês para o agente Memória, US$ 1 para recomendações, US$ 5 para missões agendadas e US$ 0,50 por execução.
 - **`budgetsFor` com US$ 0,50 (simulação, sem gasto):** um especialista cabe, com pesquisa e uma correção. Uma equipe que pesquisa para no meio. Por isso só especialistas serão agendados, começando com um agendamento.
 - **Supervisão:** contradição real com uma decisão aplica a regra A+ na hora, sem pedido de correção; outra falha material bloqueia em toda missão; estilo segue com ressalva; o que não foi conferido vai só ao fundador.
 - **Para o ChatGPT:** desenhar uma tela única com Requires Your Decision, Memory, Objectives e Strategic Recommendations, sobre os contratos propostos.
 - **Objetivos:** atividade, evidência nova e progresso comprovado são três sinais separados.
 - **Fuso padrão:** `Europe/Dublin`.
-- **Memórias apagadas:** backups não são reescritos; o texto some quando 14 cópias novas os substituem, e não volta ao recuperar uma cópia.
+- **Memórias apagadas:** backups não são reescritos; o texto some quando 14 cópias novas (não 14 dias) os substituem, e não pode voltar ao recuperar uma cópia.
 - **Pasta oficial no Mac:** `~/Downloads/jarvis-main`.
 
 ## Onde estamos (26/12/2026): comece por aqui
