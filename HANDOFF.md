@@ -18,7 +18,7 @@ Atualizado em 27/12/2026, sobre a `main` `8e21905`.
 
 | Trabalho | Quem | Situação |
 | --- | --- | --- |
-| Engineering Foundation | Claude | PR em rascunho, nota em [notas/engineering-foundation.md](notas/engineering-foundation.md). Falta a revisão do ChatGPT e o OK do Leonardo |
+| Engineering Foundation | Claude | PR 44, em rascunho, nota em [notas/engineering-foundation.md](notas/engineering-foundation.md). Quatro bloqueadores corrigidos; falta a conferência do ChatGPT no commit final e o OK do Leonardo |
 | `edit` e `update` da v0.51.2.1 | Claude | Esperam uma máquina do GitHub |
 
 ## A seguir, nesta ordem
@@ -61,6 +61,8 @@ Ressalvas não bloqueantes da [revisão do PR 43](https://github.com/leomota2710
 
 Outras:
 
+- **`scripts/version.js`** grava seis arquivos um a um. Um erro de disco no meio pode deixar parte deles na versão nova; a recuperação está no procedimento de entrega.
+- **Editor de vídeo:** os testes no Mac chamam os módulos direto e não provam todo o caminho entre a janela e o processo principal.
 - **Electron 46** retira o `safeStorage` síncrono. Antes de trocar, migrar `credentials.js` e `memory-sealed.js`.
 - **Troca de motor no macOS:** o chaveiro pede a senha do Mac uma vez, inclusive na volta para o motor antigo.
 - **Desenho em WebGL no Mac Intel:** cor com opacidade zero pode não aparecer. As regras estão no HANDOFF arquivado, em "O problema de desenho no macOS".

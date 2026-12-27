@@ -46,15 +46,42 @@ No lugar, `test/version.test.js` guarda as 86 entradas do app e os 37 títulos d
 
 ## Provas
 
-- **Executado por mim, em Linux:** `npm test`, 557 de 557, sem nenhum pulado. São os 536 da base e 21 novos. `npm run test:app`, nove de nove, em 71 segundos.
+- **Executado por mim, em Linux:** `npm test`, 560 de 560, sem nenhum pulado. São os 536 da base, comparados pelo nome, e 24 novos. `npm run test:app`, nove de nove, em 62 segundos.
 - **Versão:** provada em arquivos fictícios. Uma dependência com o mesmo número não muda, rodar duas vezes dá o mesmo resultado, e 12 arquivos fora do formato param tudo sem gravar.
-- **Falha não vira aprovação:** roteiro quebrado, interrompido, preso, pulado e sem a linha final são recusados, com processos de verdade. Job com falha, cancelado, pulado ou sem resposta deixa `resultado` vermelho. Isso foi provado no script que decide, não derrubando jobs no GitHub.
-- **Sem conflito:** duas branches fictícias, criadas juntas, entraram uma depois da outra em uma cópia local, sem conflito.
+- **Falha não vira aprovação:** roteiro quebrado, interrompido, preso, pulado e sem a linha final são recusados, com processos de verdade. Job com falha, cancelado, pulado ou sem resposta deixa `resultado` vermelho. Provado no script que decide e no GitHub (tabela abaixo).
+- **Sem conflito em documentos:** duas branches fictícias, criadas juntas, entraram uma depois da outra em uma cópia local. Não garante ausência de conflito em código.
 - **Só o Mac prova:** nada novo, porque o app não mudou.
 - **Não rodou:** `edit` e `update` da v0.51.2.1 continuam pendentes. Este PR muda testes e workflows, então chama os dois; o resultado está nos testes do PR.
 
+## Primeira revisão do ChatGPT: quatro bloqueadores corrigidos
+
+[Revisão do `03d8933`](https://github.com/leomota2710-hub/Jarvis-/pull/44#pullrequestreview-6521191292). O Leonardo autorizou as correções e aprovou a mudança no `npm test`.
+
+| Bloqueador | Correção | Teste |
+| --- | --- | --- |
+| Arquivo de teste vazio ficava verde. Lista de roteiros vazia também | `test/helpers/something-checked.mjs`: arquivo que termina sem nenhuma conferência falha. O executor recusa a lista vazia, e os nove roteiros de referência não podem sair | `test/app-run.test.js` |
+| A versão podia estar em uma etapa antiga do painel. Tirar uma entrada antiga do changelog contava como "só a versão" | Exige uma única etapa atual, com a versão nela. "Só a versão" aceita apenas uma entrada mais nova no topo, ou outro texto na primeira | `test/version.test.js`, `test/ci-areas.test.js` |
+| `main.js`, `preload.js` e outros arquivos compartilhados chamavam só o motor | Permissões, IPC, processos e build chamam motor e vídeo | `test/ci-areas.test.js` |
+| Faltava a prova no próprio GitHub | Ensaio no [PR 45](https://github.com/leomota2710-hub/Jarvis-/pull/45), fechado sem integrar | Tabela abaixo |
+
+O `test.yml` é o deste PR, com um defeito de propósito por vez:
+
+| Ensaio | `test` | `app` | `resultado` |
+| --- | --- | --- | --- |
+| [Conferência que falha em um roteiro](https://github.com/leomota2710-hub/Jarvis-/actions/runs/52107677783) | passou | **falhou** | **vermelho** |
+| [Roteiro que nem começa e fica preso](https://github.com/leomota2710-hub/Jarvis-/actions/runs/52107370288) | passou | **falhou**, por tempo esgotado em 4 minutos | **vermelho** |
+| [Job `app` pulado](https://github.com/leomota2710-hub/Jarvis-/actions/runs/52107392161) | passou | **pulado** | **vermelho** |
+| [Teste pulado no `npm test`](https://github.com/leomota2710-hub/Jarvis-/actions/runs/52107409340) | **falhou** | passou | **vermelho** |
+| [Execução interrompida](https://github.com/leomota2710-hub/Jarvis-/actions/runs/52107428389) | **cancelado** | **cancelado** | **vermelho** |
+| [Sem defeito, `330b75d`](https://github.com/leomota2710-hub/Jarvis-/actions/runs/52107367420) | passou | passou | verde |
+
+Os testes do editor de vídeo no Mac chamam os módulos diretamente. Eles não provam todo o caminho entre a janela e o processo principal: isso continua com o teste real do Leonardo.
+
+Ressalvas da revisão: o texto das versões antigas do `CHANGELOG.md` agora também é conferido, e o script não reescreve uma versão que já está na `main`. A recuperação de um erro de disco está no procedimento de entrega. Continua sem ser uma gravação única, e isso está em "Manutenção futura", no `HANDOFF.md`.
+
 ## Riscos e como voltar atrás
 
+- Um arquivo de teste que não usa o `assert` do Node conta como vazio e falha.
 - `npm test` agora falha se a instrução de um agente mudar antes de gravar novas respostas. Antes, esse caso era pulado e ficava verde.
 - Qualquer mudança em `renderer/` fora da voz conta como desconhecida e chama o Mac. É conservador de propósito.
 - Para voltar, basta reverter o merge. Nenhum dado do usuário é tocado.
