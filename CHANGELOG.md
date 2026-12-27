@@ -1,6 +1,6 @@
 # Histórico de versões
 
-## v0.51.2.1 — em revisão (Claude)
+## v0.51.2.1 — 27/12/2026 (Claude, PR 43)
 
 - **Correção de segurança:** o microfone aberto não autoriza mais nenhuma decisão. Antes, a permissão dele valia por até 2 horas e para quantas decisões não sensíveis a janela pedisse, e a janela conseguia abri-lo sozinha.
 - **Por voz, um clique ou uma tecla por mudança:** vale por até 2 minutos e se gasta no uso. Registrar uma decisão é uma mudança; responder "a nova", "a antiga" ou "as duas" é outra.

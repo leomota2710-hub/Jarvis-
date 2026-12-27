@@ -1,75 +1,89 @@
 # Planejamento
 
-Prioridades definidas pelo fundador. Um item só é concluído depois do teste no Mac real.
+Prioridades definidas pelo Leonardo. Estar na `main` não é o mesmo que estar confirmado no Mac dele: a tabela separa os dois.
+Cada entrega tem PR próprio em rascunho, revisão independente e OK dele para entrar. O estado do dia está em [HANDOFF.md](HANDOFF.md).
 
-## Fase 1: estabilidade (atual)
+## Ordem atual (27/12/2026)
 
-- [ ] v0.38.2 (na `main`, dentro da v0.41.0; o fundador relatou que tudo funciona no Mac, sem detalhar cada item): autorizações, pausa, tetos de agentes, backups cifrados e diagnóstico local.
+1. Engineering Foundation, sem mudança no app
+2. Proteção da `main` e dos backups
+3. v0.51.2.2: correções recuperadas do PR 12
+4. v0.51.3: chat, chaves e autorizações de gasto no processo principal (3A, 3B e 3C)
+5. Development Studio, preservando o design já preparado pelo ChatGPT
 
-- [ ] v0.33.1: correções de memória, voz, custos e respostas (na `main`; o fundador relatou que tudo roda como esperado no Mac, sem detalhar cada item)
-- [ ] Atualizar o Electron 39, sem suporte desde maio de 2026, em pull request separado (v0.48.2, na `main`)
-- [ ] Validar Claude, ChatGPT, memória e War Room com contas reais
-- [ ] Medir o desempenho no MacBook Intel
-- [ ] Trocar os modelos de transcrição de reserva, que saem do ar em 26 de fevereiro de 2027 (v0.48.2, na `main`)
-- [ ] Restaurar cópias da memória pelo próprio app
-- [ ] v0.49.0: fundação do Cortex, com uma porta única para a memória (na `main`; contrato em `CORTEX.md`)
-- [ ] v0.49.3: Sentinel, com Google Calendar só leitura e avisos por regras fixas (na `main`; calendário e aviso confirmados no Mac; contrato em `SENTINEL.md`)
-- [ ] v0.49.4: Cortex Neural Atlas e painel Sentinel reais, hardening do calendário e teste de privacidade (PR #30; validar telas e comportamento no Mac).
+Os sete dias de uso real e as entregas v0.51.4 a v0.51.10 não foram cancelados. O lugar deles nesta ordem está em confirmação com o Leonardo.
 
-- [ ] v0.36.0: briefing do dia e lembretes (na `main`; falta confirmar cada item no Mac)
-- [ ] v0.37.0: briefing personalizado, Gmail, projetos e treinos (na `main`; falta confirmar cada item no Mac)
-
-- [ ] v0.42.0: menos pedidos de autorização (na `main`; o fundador aprovou, sem detalhar cada item)
-- [ ] v0.42.1: ordem por voz igual ao que o usuário disse (achado do PR #12; na `main`, dentro da v0.43.0)
-- [ ] Revisão independente das versões da `main` listadas em `HANDOFF.md` (ChatGPT; v0.39.0 e v0.41.0 no PR #12)
-
-## Direção: um registro das decisões do fundador (v0.50)
-
-O JARVIS, os agentes, o Claude e o ChatGPT consultam as mesmas decisões, cada um só no que pode ver. Regras e divisão do trabalho no topo do
-`HANDOFF.md`. Cada entrega espera a autorização do fundador.
-
-- [x] v0.50.0: registro de decisões (na `main`; contrato em `DECISIONS.md`)
-- [x] v0.50.1: testes por agente (na `main`; aprovada pelo ChatGPT e conferida pelo fundador no Mac; 25 agentes gravados; contrato em `AGENT-EVALUATION.md`)
-
-## Próxima versão: Executive Intelligence (v0.51)
+## Executive Intelligence (v0.51)
 
 Ciclo central: objetivo, recomendação, execução, evidência, resultado e aprendizado. O sucesso é medido por resultados comprovados, não pela
-quantidade de agentes ou missões. Plano na terceira versão, depois de duas revisões do ChatGPT. **A v0.51.1 e a v0.51.2 estão na `main`; as outras esperam.**
+quantidade de agentes ou missões. O plano está no PR 1 do `jarvis-cortex`. Os indicadores de sucesso e a lista "Não fazer agora" vêm do
+[plano do PR 36](docs/historico/PR-36-EXECUTIVE-INTELLIGENCE.md).
+
+| Versão | O que é | Na `main` | No Mac do Leonardo |
+| --- | --- | --- | --- |
+| v0.51.1 | Histórico de memórias, lixeira, revisão semanal e cofres autorizados (`EXECUTIVE-REVIEW.md`) | Sim | Testada com dados inventados; falta o perfil verdadeiro |
+| v0.51.2 | Notas pessoais fora da janela (`PERSONAL-NOTES.md`) | Sim | Testada com notas inventadas; falta o cofre verdadeiro |
+| v0.51.2.1 | O microfone não autoriza decisões por voz (`DECISIONS.md`) | Sim | Voz clássica testada com dados inventados; falta a conversa ao vivo |
+| v0.51.2.2 | Oito correções recuperadas do PR 12 | Não | - |
+| v0.51.3 | Chat, chaves de API e autorizações de gasto no processo principal; sem contabilização, nenhum pedido pago | Não | - |
+| v0.51.4 | Objetivos com evidências e resultados | Não | - |
+| v0.51.5 | Motor de missões independente da interface | Não | - |
+| v0.51.6 | Agente Memória, que só propõe | Não | - |
+| v0.51.7 | Recomendações estratégicas, só leitura | Não | - |
+| v0.51.8 | Supervisão efetiva, com os dois níveis atuais | Não | - |
+| v0.51.9 | Avaliação de ponta a ponta e painel de resultados | Não | - |
+| v0.51.10 | Missões agendadas dentro do teto, só com especialistas, começando com uma | Não | - |
+
 As antigas v0.50.2 e v0.50.3 viraram as entregas 1, 2 e 6.
 
-- [x] v0.51.1: histórico de memórias, lixeira, revisão semanal e cofres autorizados (na `main`; contrato em `EXECUTIVE-REVIEW.md`)
-- [x] v0.51.2: notas pessoais fora da janela (na `main`; contrato em `PERSONAL-NOTES.md`)
-- [ ] v0.51.2.1: correção de segurança, o microfone não autoriza decisões por voz (PR em rascunho; contrato em `DECISIONS.md`)
-- [ ] v0.51.3: chat, chaves de API e autorizações de gasto no processo principal (3A, 3B e 3C); sem contabilização, nenhum pedido pago
-- [ ] v0.51.4: objetivos com evidências e resultados
-- [ ] v0.51.5: motor de missões independente da interface
-- [ ] v0.51.6: agente Memória, que só propõe
-- [ ] v0.51.7: recomendações estratégicas, só leitura
-- [ ] v0.51.8: supervisão efetiva, com os dois níveis atuais
-- [ ] v0.51.9: avaliação de ponta a ponta e painel de resultados
-- [ ] v0.51.10: missões agendadas, só com especialistas, começando com uma
+## Development Studio
 
-Cada entrega tem PR próprio em rascunho, testes de segurança, revisão independente, teste no Mac e autorização do fundador para a `main`.
+Decisão do Leonardo em 27/12/2026, detalhada pelo ChatGPT no PR 41, que continua aberto. Não começa antes da sua vez. Cada fase tem plano e OK próprios.
 
-## Próximas fases
+1. **Terminals:** saída de processos existentes, só leitura, sem shell interativo.
+2. **Development Studio:** terminais dos programas oficiais Claude Code e Codex, com projeto, contexto técnico e plano para aprovação.
+3. **Autonomous Development:** plano, aprovação, construção, testes, revisão e entrega. Desligado por padrão. Se uma restrição não puder ser aplicada de verdade, não é liberado.
 
-2. **Experiência cinematográfica:** demonstração de 60 segundos com notícias por voz.
-   - [ ] v0.34.0: voz que age e notícias explicadas (na `main`; falta revisão e confirmar no Mac)
-   - [ ] v0.43.0: notícias em cena, relatório, Lock In com Spotify e modo de gravação (na `main`; o fundador disse que a lista de teste funcionou, sem detalhar cada item)
-   - [ ] v0.48.0: Neural Constellation, contração espacial, modo humanoide e cenas de corrida, metas e agentes (PR #22 inclui v0.44.0 a v0.44.2 do PR #18; integração autorizada, falta validação no Mac)
-   - [ ] Cenas para os outros painéis (saúde, agenda)
-   - [ ] v0.40.1: nova identidade visual, tela inicial no espaço, Health e Legacy redesenhadas (na `main`, dentro da v0.41.0; o fundador relatou que tudo funciona no Mac, sem detalhar cada item)
-3. **Voz e comunicação:** voz feminina britânica, conversa em tempo real e ativação por voz.
-   - [ ] v0.43.0: chamar pelo nome, vozes, conversa que termina sozinha e corridas da semana (na `main`; o fundador disse que a lista de teste funcionou, sem detalhar cada item)
-   - [ ] v0.39.0: pedidos em linguagem natural e interrupção da fala (na `main`, dentro da v0.41.0; o fundador relatou que tudo funciona no Mac, sem detalhar cada item)
-4. **Aplicativo nativo para Mac:** ícone, abertura sem Terminal e atualizações simples.
-5. **Estúdio de conteúdo:** agentes de pesquisa, roteiro, edição e análise.
-6. **Autonomia avançada:** agentes coordenados, com supervisão humana.
-   - [ ] v0.35.0: Claude no comando dos agentes (na `main`; falta revisão e confirmar no Mac)
-   - [ ] v0.38.0: empresa de agentes, com diretores, Ficha, teto e ordens pelo chat (na main desde o PR #7; o fundador testou no Mac)
-   - [ ] v0.38.1: página Entregas e aviso em toda tela (na main desde o PR #7)
-   - [ ] v0.46.0, Fase 1: contexto do negócio na Ficha, Argos e playbooks do canal (na `main`, dentro da v0.47.0; falta o teste completo no Mac)
-   - [ ] v0.47.0, Fase 2: linha de vídeos com uma aprovação só no fim, números reais, Community e Funnel (na `main`; no Mac, só a primeira etapa rodou com IA real)
-   - [ ] Fase 3: avaliação por agente (v0.50.1, na `main`), agente Memória (v0.51.6) e missões agendadas dentro do teto (v0.51.10)
-   - [ ] v0.45.0: Editor de vídeo no Mac (na `main`, dentro da v0.47.0; falta testar com uma gravação real)
-   - [ ] Dados reais para Performance e Operações
+O gasto desses programas não passa pelo teto do app e precisa ser validado antes.
+
+## Já entregue
+
+| Versão | O que é | Na `main` | No Mac do Leonardo |
+| --- | --- | --- | --- |
+| v0.33.1 | Correções de memória, voz, custos e respostas | Sim | Relatou que funciona, sem detalhar cada item |
+| v0.34.0 | Voz que age e notícias explicadas | Sim | Não confirmado |
+| v0.35.0 | Claude no comando dos agentes | Sim | Não confirmado |
+| v0.36.0 | Briefing do dia e lembretes | Sim | Não confirmado item a item |
+| v0.37.0 | Briefing personalizado, Gmail, projetos e treinos | Sim | Não confirmado item a item |
+| v0.38.0 | Empresa de agentes, com diretores, Ficha, teto e ordens pelo chat | Sim | Testada |
+| v0.38.1 | Página Entregas e aviso em toda tela | Sim | Não confirmado |
+| v0.38.2 | Autorizações, pausa, tetos, cópias cifradas e diagnóstico | Sim | Relatou que funciona, sem detalhar cada item |
+| v0.39.0 | Pedidos em linguagem natural e interrupção da fala | Sim | Relatou que funciona, sem detalhar cada item |
+| v0.40.1 | Identidade visual, tela inicial no espaço, Health e Legacy | Sim | Relatou que funciona, sem detalhar cada item |
+| v0.42.0 | Menos pedidos de autorização | Sim | Aprovada, sem detalhar cada item |
+| v0.42.1 | Ordem por voz igual ao que foi dito | Sim | Não confirmado |
+| v0.43.0 | Notícias em cena, Lock In, modo de gravação, chamar pelo nome e vozes | Sim | Disse que a lista de teste funcionou, sem detalhar cada item |
+| v0.45.0 | Editor de vídeo | Sim | Falta uma gravação real |
+| v0.46.0 | Contexto do negócio, Argos e playbooks | Sim | Falta o teste completo |
+| v0.47.0 | Linha de vídeos, números, Community e Funnel | Sim | Só a primeira etapa rodou com IA real |
+| v0.48.0 | Neural Constellation, humanoide e cenas | Sim | Testada e aprovada, sem resultado item a item |
+| v0.48.2 | Electron 45 e modelos de transcrição atuais | Sim | Relatou que funciona, sem detalhar cada item |
+| v0.49.0 | Fundação do Cortex (`CORTEX.md`) | Sim | O recado chegou ao repositório privado |
+| v0.49.3 | Sentinel, com Google Calendar só leitura (`SENTINEL.md`) | Sim | Calendário e aviso confirmados |
+| v0.49.4 | Cortex Neural Atlas e painel Sentinel | Sim | Falta validar as telas |
+| v0.50.0 | Registro de decisões (`DECISIONS.md`) | Sim | Testada e aprovada |
+| v0.50.1 | Testes por agente (`AGENT-EVALUATION.md`) | Sim | Conferida; a aba Testes não aparece nas fotos |
+
+## Falta fazer, sem data
+
+- Validar Claude, ChatGPT, memória e War Room com contas reais
+- Medir o desempenho no MacBook Intel
+- Restaurar cópias da memória pelo próprio app
+- Revisão independente das versões listadas em `HANDOFF.md`
+- Cenas para os outros painéis (saúde, agenda)
+- Dados reais para Performance e Operações
+- Aplicativo nativo para Mac: ícone, abertura sem Terminal e atualizações simples
+- Demonstração cinematográfica de 60 segundos com notícias por voz
+- Estúdio de conteúdo e autonomia avançada, com supervisão humana
+- Ideia guardada do PR 14: áudio próprio do Lock In, sem Spotify
+- Business Intelligence, depois da Executive Intelligence (PR 36)

@@ -27,6 +27,9 @@ ficam no Mac do fundador e em um repositório privado separado.
 | Agentes | `renderer/company.js`, `renderer/commander.js`, `renderer/agent-core.js`, `renderer/hq.js`, `company-store.js`, `renderer/reference.js` | Empresa de agentes, missões, ordens pelo chat, Ficha com o contexto do negócio, teto mensal e leitura de vídeos de referência |
 | Briefing e lembretes | `renderer/daybrief.js`, `renderer/reminders.js`, `reminder-store.js`, `reminder-scheduler.js`, `mac-notify.js` | Relatório do dia, pedidos com horário e avisos no Mac |
 | Voz | `renderer/realtime.js`, `renderer/voice.js`, `renderer/readaloud.js`, `renderer/bargein.js` | Conversa ao vivo, transcrição, leitura de respostas e interrupção |
+| Cortex e Sentinel | `cortex/`, `sentinel/` | Porta única da memória, decisões e avisos por regras fixas (`CORTEX.md`, `DECISIONS.md`, `SENTINEL.md`) |
+| Revisão executiva e notas | `executive/`, `notes/` | Histórico de memórias, lixeira, revisão semanal e notas fora da janela (`EXECUTIVE-REVIEW.md`, `PERSONAL-NOTES.md`) |
+| Testes por agente | `evaluation/` | Casos, regras e relatório (`AGENT-EVALUATION.md`) |
 | Memória local | `mnemonic-store.js`, `memory-backup.js`, `memory-sealed.js`, `strategy-store.js`, `agent-core-store.js` | SQLite: memórias aprovadas, objetivos, reflexões, tarefas e lembretes |
 | Cofre Obsidian | `vault-read.js`, `vaultappend.js`, `sync.js` | Leitura, escrita só por acréscimo e sincronização privada |
 | Credenciais | `credentials.js` | Chaves cifradas pelo sistema operacional |
@@ -40,6 +43,4 @@ Tarefas enviadas "para o Muse" no app não chegam ao Claude.
 
 ## Regras de trabalho
 
-- `main` é a única fonte de produção. Mudanças chegam por branch temporária e pull request.
-- Nada entra na `main` sem testes aprovados, revisão independente e autorização do fundador.
-- Antes de começar, leia "Onde estamos" em `HANDOFF.md` e os pull requests abertos. Ao terminar, atualize-o junto com `CHANGELOG.md`.
+Estão em [AGENTS.md](AGENTS.md), iguais para o Claude e o ChatGPT. O estado atual está em [HANDOFF.md](HANDOFF.md).
