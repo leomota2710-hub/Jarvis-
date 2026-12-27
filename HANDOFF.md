@@ -29,14 +29,19 @@ decisões, lista semanal, contradições e histórico, sobre o contrato de dados
 
 ## Planejamento da v0.51, Executive Intelligence (27/12/2026)
 
-**Estado: plano revisado, sem código.** O ChatGPT aprovou a direção com ajustes, e a segunda versão os incorpora. O plano, os critérios de aceitação,
+**Estado: v0.51.1 autorizada, em PR separado e em rascunho, sem merge e sem testes pagos.** As outras esperam. O ChatGPT revisou o plano duas vezes, e a terceira versão incorpora as dez observações dele. O plano, os critérios de aceitação,
 os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das dez entregas está no `ROADMAP.md`.
 
 - **Ordem:** a proteção de chaves e autorizações (v0.51.3) vem antes de qualquer função paga nova. As missões agendadas são a última entrega.
-- **Limites propostos, dentro do teto global:** US$ 0,30 por mês para o agente Memória, US$ 1 para recomendações, US$ 5 para missões agendadas e US$ 0,50 por execução.
-- **`budgetsFor` com US$ 0,50 (simulação, sem gasto):** um especialista cabe, com pesquisa e uma correção. Uma equipe que pesquisa para no meio. Por isso o plano agenda só especialistas.
-- **Supervisão:** falha material bloqueia em toda missão; estilo segue com ressalva; o que não foi conferido vai só ao fundador.
+- **Sem contabilização, sem gasto (v0.51.3):** `allow()` em `renderer/app.js` ainda deixa um pedido pago seguir quando o livro de gastos não abre, e a voz segue sem perguntar. Isso será bloqueado.
+- **Acima do teto (v0.51.3):** o fundador autoriza um valor determinado, nunca o resto do dia.
+- **Limites, dentro do teto global:** US$ 0,30 por mês para o agente Memória, US$ 1 para recomendações, US$ 5 para missões agendadas e US$ 0,50 por execução.
+- **`budgetsFor` com US$ 0,50 (simulação, sem gasto):** um especialista cabe, com pesquisa e uma correção. Uma equipe que pesquisa para no meio. Por isso só especialistas serão agendados, começando com um agendamento.
+- **Supervisão:** contradição real com uma decisão aplica a regra A+ na hora, sem pedido de correção; outra falha material bloqueia em toda missão; estilo segue com ressalva; o que não foi conferido vai só ao fundador.
 - **Para o ChatGPT:** desenhar uma tela única com Requires Your Decision, Memory, Objectives e Strategic Recommendations, sobre os contratos propostos.
+- **Objetivos:** atividade, evidência nova e progresso comprovado são três sinais separados.
+- **Fuso padrão:** `Europe/Dublin`.
+- **Memórias apagadas:** backups não são reescritos; o texto some quando 14 cópias novas os substituem, e não volta ao recuperar uma cópia.
 - **Pasta oficial no Mac:** `~/Downloads/jarvis-main`.
 
 ## Onde estamos (26/12/2026): comece por aqui
