@@ -7,7 +7,8 @@ Regras lidas em: `242c4a3`
 ## O que muda e por quê
 
 - `HANDOFF.md`: a Engineering Foundation está na `main`, com a exceção do Leonardo sobre os testes no Mac e o que continua pendente.
-- `ROADMAP.md`: Operational Readiness entra como **proposta**, pedida pelo Leonardo em 27/12/2026 e ainda não aprovada.
+- `ROADMAP.md` e `HANDOFF.md`: calendário e ordem decididos pelo Leonardo em 27/12/2026. A Operational Readiness passa de sete para cinco dias, de 30/12 a 03/01, e o refinamento do briefing entra antes do Development Studio.
+- **Leitura do Claude, a confirmar:** o que não estiver aprovado até 29/12 espera em branch, e o uso real começa com a última versão aprovada.
 
 ## Provas
 
@@ -16,5 +17,5 @@ Regras lidas em: `242c4a3`
 
 ## Para o revisor
 
-1. A proposta aparece como proposta, e não como decisão?
+1. A ordem e as datas estão iguais à decisão do Leonardo, sem prometer que tudo cabe em dois dias?
 2. O HANDOFF descreve a exceção sem transformá-la em regra?

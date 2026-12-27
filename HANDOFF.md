@@ -32,9 +32,10 @@ Atualizado em 27/12/2026, sobre a `main` `242c4a3`.
 1. **Proteção da `main` e dos backups.** O Leonardo configura. Passo a passo no `jarvis-cortex`, em `playbooks/`. A chave extra da `main` só depois de um ensaio que prove que nenhuma IA consegue desligá-la.
 2. **v0.51.2.2.** Oito correções recuperadas do PR 12, cada uma com teste de regressão. A lista está no `jarvis-cortex`, em `incidents/`. O eco é investigado à parte. Uma atividade só com horário GMT nunca ganha uma hora local inventada.
 3. **v0.51.3.** Chat, chaves de API e autorizações de gasto no processo principal, em três entregas: 3A autorizações, 3B texto, 3C voz e chaves.
-4. **Development Studio,** com o design já preparado pelo ChatGPT.
+4. **Refinamento do briefing e do uso diário.** Desenho com o ChatGPT, código com o Claude. O que muda ainda será definido com o Leonardo.
+5. **Development Studio,** com o design já preparado pelo ChatGPT, só se as etapas anteriores estiverem concluídas e validadas.
 
-**Proposta, à espera da aprovação do Leonardo:** Operational Readiness, sete dias de uso real depois da v0.51.3. Está no [ROADMAP](ROADMAP.md). O lugar das entregas v0.51.4 a v0.51.10 ainda está em confirmação.
+**Calendário decidido pelo Leonardo em 27/12/2026:** construção em 28 e 29/12; Operational Readiness, cinco dias de uso real, de 30/12 a 03/01, com uma versão estável e as melhorias em branches separadas; relatório dele e novas prioridades em 03/01. Nenhum critério de segurança, teste ou autorização diminui por causa das datas. Detalhe no [ROADMAP](ROADMAP.md).
 
 ## PRs antigos abertos
 
