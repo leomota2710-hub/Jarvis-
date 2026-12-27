@@ -22,8 +22,34 @@ test('what leaks from the speakers does not interrupt', () => {
 });
 test('a false alarm asks for a clearer voice next time', () => {
   const ear = new B.Ear(); let started = 0; for (let i = 0; i < 3; i++) ear.stricter();
-  ear.listen({ playing: true, onStart: () => started++ }); feed(ear, 0.002, 8); feed(ear, 0.06, 6);
-  assert.equal(started, 0);
+  ear.listen({ playing: true, onStart: () => started++ }); feed(ear, 0.002, 8); feed(ear, 0.045, 6);
+  assert.equal(started, 0); feed(ear, 0.002, 12); feed(ear, 0.06, 6); assert.equal(started, 1, 'he can always cut in');
+});
+test('the stricter level is about the speakers: not in silence, and gone once he spoke', () => {
+  const ear = new B.Ear(); let started = 0; const onStart = () => started++; ear.stricter(); ear.stricter();
+  ear.listen({ onStart }); feed(ear, 0.002, 4); feed(ear, 0.02, 4); assert.equal(started, 1, 'in silence a quiet voice is enough');
+  ear.heardHim(); ear.listen({ playing: true, onStart }); feed(ear, 0.002, 8); feed(ear, 0.03, 4); assert.equal(started, 2);
+});
+test('a clip says for how long the voice went on after JARVIS stopped', async () => {
+  const clip = async loud => { const ear = new B.Ear(), heard = ear.listen({ playing: true }); feed(ear, 0.004, 12); feed(ear, 0.12, 3 + loud); feed(ear, 0.001, 20); return (await heard).after; };
+  assert.ok(await clip(2) < 300, 'the tail of his own voice'); assert.ok(await clip(15) > B.PERSON_MS, 'someone speaking');
+});
+test('the same words are echo or a question by what was playing and for how long they lasted', () => {
+  const text = 'The markets fell two percent overnight. ' + 'Nothing else moved in the news of the day. '.repeat(8) + 'Your training is an easy run today.';
+  const at = text.indexOf('easy run');
+  const heard = B.around(text, at);
+  assert.match(heard, /training is an easy run/); assert.doesNotMatch(heard, /two percent/);
+  assert.equal(B.judge('your training is an easy run', { spoken: heard }), 'echo', 'a short leak of what was playing');
+  assert.equal(B.judge('the markets fell two percent?', { spoken: heard }), 'request', 'said long before: not echo');
+  assert.equal(B.judge('is my training an easy run today?', { spoken: heard, after: 1500 }), 'request', 'he went on speaking after JARVIS stopped');
+  assert.equal(B.judge('Is your training ready?', { spoken: 'Is your training ready? Tell me.' }), 'echo', 'a question of his own can leak too');
+  assert.equal(B.judge('para', { spoken: heard, after: 1500 }), 'stop');
+  assert.equal(B.around('', 5), ''); assert.equal(B.around('short text', 0), 'short text');
+});
+test('he goes back to what he was saying only when told to', () => {
+  for (const t of ['continua', 'Pode continuar, Jarvis.', 'volta', 'continua de onde parou', 'go on', 'carry on please']) assert.ok(B.resumes(t), t);
+  for (const t of ['ok', 'aham', 'obrigado', 'Jarvis', '', 'para', 'não continua', 'continua chovendo?', 'volta amanhã']) assert.ok(!B.resumes(t), t);
+  assert.match(B.resumeNote('rest'), /Do not go back to it by yourself/);
 });
 test('waiting for more ends by itself, and cancelling never hangs', async () => {
   const ear = new B.Ear(), owner = {};

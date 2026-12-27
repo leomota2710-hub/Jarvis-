@@ -6,6 +6,10 @@
   'use strict';
   const RATE = 24000, FRAME = 2048, MS = FRAME / RATE * 1000; // about 85 ms a frame
   const START = 3, SILENCE = Math.round(1300 / MS), LONGEST = Math.round(30000 / MS), KEEP = 8;
+  // The reply is paused the moment a voice is noticed, so what leaks from the speakers ends
+  // with it. A voice that goes on longer than this is a person, whatever the words are.
+  // First value, to be checked against the times measured on his Mac (voicetimes.js).
+  const PERSON_MS = 800, STRICTEST = 1.6 * 1.6;
 
   const loudness = f => { let s = 0; for (const v of f) s += v * v; return Math.sqrt(s / (f.length || 1)); };
   function toPcm(frame) {
@@ -26,7 +30,7 @@
       this.cancel();
       if (this.closed) return Promise.resolve(null);
       return new Promise(resolve => {
-        const job = this.job = { playing, onStart, owner, clock: null, done: clip => { clearTimeout(job.clock); resolve(clip); }, limit: timeoutMs ? Math.max(1, Math.round(timeoutMs / MS)) : 0, seen: 0, base: null, hot: 0, frames: null, quiet: 0, peak: 0 };
+        const job = this.job = { playing, onStart, owner, clock: null, done: clip => { clearTimeout(job.clock); resolve(clip); }, limit: timeoutMs ? Math.max(1, Math.round(timeoutMs / MS)) : 0, seen: 0, base: null, hot: 0, frames: null, quiet: 0, peak: 0, after: 0 };
         if (timeoutMs) this.watch(job, timeoutMs + MS);
       });
     }
@@ -40,8 +44,10 @@
       const j = this.job; this.job = null; j.done(null);
     }
     close() { this.closed = true; this.cancel(); }
-    // After a false alarm, ask for a clearer voice.
-    stricter() { this.strict *= 1.6; }
+    // After a false alarm, ask for a clearer voice, up to a point: he must always be able to
+    // cut in. It is about the speakers, so it does not apply in silence, and it ends when he speaks.
+    stricter() { this.strict = Math.min(STRICTEST, this.strict * 1.6); }
+    heardHim() { this.strict = 1; }
     push(frame) {
       const level = loudness(frame), j = this.job;
       this.recent.push(toPcm(frame)); if (this.recent.length > KEEP) this.recent.shift();
@@ -49,12 +55,14 @@
       if (j.frames) {
         j.frames.push(this.recent.at(-1)); j.peak = Math.max(j.peak, level);
         this.watch(j, this.stallMs);
+        if (level >= Math.max(0.01, j.peak * 0.15)) j.after++;
+        j.frames.after = Math.round(j.after * MS);
         j.quiet = level < Math.max(0.006, j.peak * 0.15) ? j.quiet + 1 : 0;
         if (j.quiet >= SILENCE || j.frames.length >= LONGEST) { this.job = null; j.done(j.frames); }
         return;
       }
       j.seen++;
-      const need = Math.max(j.playing ? 0.02 : 0.01, (j.base || 0) * 3) * this.strict;
+      const need = Math.max(j.playing ? 0.02 : 0.01, (j.base || 0) * 3) * (j.playing ? this.strict : 1);
       if (j.base === null) j.base = level;
       else if (level < need) j.base += (level - j.base) * (level < j.base ? 0.3 : 0.1);
       const settled = j.seen > (j.playing ? 5 : 1);
@@ -75,14 +83,26 @@
   // Said together with something else, these still mean: do not come back to it.
   const DROP = /\b(?:nao precisa (?:continuar|terminar|voltar)|nao (?:continua|continue|quero ouvir)|para (?:com )?(?:o|esse) (?:briefing|assunto)|muda(?:r)? de assunto|deixa (?:isso|esse|o briefing) (?:pra la|de lado)|don t (?:continue|go on)|change (?:the )?subject|forget (?:that|it|the briefing))\b/;
 
-  // spoken: what JARVIS was saying. asking: he is waiting for an answer, so
+  // After an interruption JARVIS goes back to what he was saying only when told to.
+  const RESUME = only('(?:pode |por favor )?(?:continua|continue|continuar|segue|seguir|prossiga|prosseguir|retoma|retome|retomar|termina|termine|terminar)|(?:pode )?volta(?:r)?|(?:volta|continua|continue|retoma) (?:de )?onde (?:voce )?(?:parou|estava)|(?:o )?que (?:voce )?(?:estava|tava) (?:dizendo|falando)|go on|carry on|keep going|resume|go back|continue where you (?:left off|stopped)|' + NAME);
+  const resumes = text => { const t = plain(text); return !ONLY_NAME.test(t) && RESUME.test(t); };
+
+  // The part of a text that was audible around one moment: only that can come back as echo.
+  function around(text, at, { before = 120, after = 45 } = {}) {
+    const all = String(text || ''), end = Math.min(all.length, Math.max(0, Math.round(at) + after)), from = Math.max(0, Math.round(at) - before);
+    if (from >= end) return '';
+    return all.slice(from && all.indexOf(' ', from) >= 0 ? Math.min(end, all.indexOf(' ', from)) : from, end).trim();
+  }
+
+  // spoken: what was audible. after: for how long the voice went on once JARVIS was
+  // silent, in ms, when that is known. asking: he is waiting for an answer, so
   // "sim" and "não" are answers. Returns echo | empty | continue | stop | request.
-  function judge(text, { spoken = '', asking = false } = {}) {
+  function judge(text, { spoken = '', asking = false, after = 0 } = {}) {
     const t = plain(text);
     if (!t) return 'empty';
     if (!ONLY_NAME.test(t) && ONLY_STOP.test(t)) return asking && /^(?:nao|cancela|cancel|esquece|deixa pra la|never mind)$/.test(t) ? 'request' : 'stop';
     const said = ' ' + plain(spoken) + ' ', words = t.split(' ');
-    if (words.length >= 3 && said.length > 2) {
+    if (words.length >= 3 && said.length > 2 && !(after >= PERSON_MS)) {
       let pairs = 0;
       for (let i = 1; i < words.length; i++) if (said.includes(' ' + words[i - 1] + ' ' + words[i] + ' ')) pairs++;
       if (pairs / (words.length - 1) >= 0.6) return 'echo';
@@ -92,8 +112,6 @@
     return 'request';
   }
   const dropsRest = text => DROP.test(plain(text));
-
-  const bridge = lang => lang === 'pt' ? 'Voltando ao que eu dizia:' : 'As I was saying:';
 
   // Live voice: what was probably not heard, from the time it was playing.
   const CHARS_PER_SECOND = 15;
@@ -105,12 +123,12 @@
   }
   function resumeNote(rest) {
     return 'User spoke over you, and you stopped. What you had not finished saying: "' + rest.slice(0, 1200) + '". ' +
-      'Deal with what he says first. Then, if it still makes sense, go back to it in the same reply with a short bridge such as "' + bridge('en') + '", without repeating what he already heard. ' +
-      'Do not go back if he told you to stop, changed the subject or is waiting for something else. If he only made a sound of agreement or noise, simply carry on from there.';
+      'Answer what he says now, and stop there. Do not go back to it by yourself, and never after he told you to stop. ' +
+      'If he asks you to continue, go on from there without repeating what he already heard. If he only made a sound of agreement or noise, simply carry on from there.';
   }
   const ECHO_NOTE = 'That last input was your own voice picked up by the microphone, not User. Ignore it and carry on exactly from where you were, without mentioning it.';
 
-  const api = { RATE, FRAME, MS, Ear, judge, dropsRest, bridge, unheard, resumeNote, ECHO_NOTE };
+  const api = { RATE, FRAME, MS, PERSON_MS, STRICTEST, Ear, judge, dropsRest, resumes, around, unheard, resumeNote, ECHO_NOTE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisBargeIn = api;
 })(typeof window !== 'undefined' ? window : globalThis);

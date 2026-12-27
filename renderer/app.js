@@ -616,7 +616,7 @@ function playAudioBuffer(audio, contentType) {
       if(err){try{el.pause();}catch{}reject(err);}else resolve();
     }
     currentAudioSettle=()=>finish();
-    el.onplaying=()=>{clearTimeout(timer);timer=setTimeout(()=>finish(new Error('Audio playback timed out')),180000);};
+    el.onplaying=()=>{firstWord();clearTimeout(timer);timer=setTimeout(()=>finish(new Error('Audio playback timed out')),180000);};
     el.onended=()=>finish();el.onerror=()=>finish(new Error('Audio playback failed'));
     timer=setTimeout(()=>finish(new Error('Audio output did not start')),7000);
     el.play().catch(err=>{if(!held)finish(err);});
@@ -660,6 +660,21 @@ function speakViaSynthesis(text) {
 // speaks, JARVIS pauses at once; only that clip goes to transcription.
 let ear = null, earRelease = null, nextWords = '', longReports = 0;
 const heldTurns = []; // replies waiting while he is being answered
+// Times of a spoken answer, in numbers only (voicetimes.js). "Tempos da voz" shows them.
+let voiceClock = null;
+const noteTimes = entry => { try { JarvisVoiceTimes.add(store, { net: navigator.connection?.effectiveType, ...entry }); } catch {} };
+function firstWord() {
+  const c = voiceClock; if (!c || !c.heard) return;
+  voiceClock = null; const now = Date.now(), ready = c.answered || now;
+  noteTimes({ mode: 'classic', hear: c.heard - c.ended, think: ready - c.heard, voice: now - ready, total: now - c.ended });
+}
+// What the speakers were giving out at this moment: only that can come back as echo.
+function audibleNow(turn) {
+  const el = turn.el, text = turn.chunk || '';
+  if (!el || !Number.isFinite(el.duration) || !el.duration) return turn.now.slice(-120);
+  const at = text.length * Math.min(1, el.currentTime / el.duration);
+  return JarvisBargeIn.around(turn.now, turn.now.length - text.length + at);
+}
 function closeEar() { if (earRelease) earRelease(); ear = null; earRelease = null; }
 async function openEar() {
   if (ear) return ear;
@@ -689,6 +704,7 @@ function holdTurn(turn) {
   if (turn.gate) return;
   turn.gate = new Promise(open => { turn.open = open; });
   turn.el = currentAudio;
+  turn.audible = audibleNow(turn);
   turn.el?.hold?.();
   setOrb('listening', lastLang === 'pt' ? 'Ouvindo…' : 'Listening…');
 }
@@ -725,7 +741,9 @@ async function hearDuring(turn) {
       if (!clip || turn.gen !== speakGen) return;
       const words = await clipWords(clip);
       if (turn.gen !== speakGen) return;
-      const verdict = JarvisBargeIn.judge(words, { spoken: turn.now });
+      const verdict = JarvisBargeIn.judge(words, { spoken: turn.audible, after: clip.after });
+      noteTimes({ heard: verdict, after: clip.after });
+      if (verdict === 'request' || verdict === 'stop' || verdict === 'continue') mine.heardHim();
       if (verdict === 'request') {
         // Interrupting the answer itself: the new words go to the reply that is being given.
         if (heldTurns.length) { nextWords = words; haltVoice(); return; }
@@ -744,8 +762,8 @@ async function hearDuring(turn) {
     if (turn.gate) { if (heldTurns.includes(turn)) heldTurns.splice(heldTurns.indexOf(turn), 1); letGo(turn); }
   }
 }
-// He asked something: answer it, let him go on if he has more, then pick up
-// where he stopped JARVIS, unless that no longer makes sense.
+// He asked something: answer it and let him go on if he has more. What JARVIS was
+// saying stays silent, and goes on from where it stopped only if he asks for it.
 async function answerThenReturn(turn, words, mine) {
   const stops = voiceStops, reports = longReports, abort = speakAbort;
   const gone = () => voiceStops !== stops || realtimeActive;
@@ -754,29 +772,28 @@ async function answerThenReturn(turn, words, mine) {
   const url = currentAudioUrl;
   currentAudio = currentAudioSettle = currentAudioUrl = speakAbort = null; // the answer must not cut it off
   speakGen++; speakingNow = false;
-  let back = true, own = speakGen;
+  let back = false, offer = true, own = speakGen;
+  const left = turn.left > 0 || !turn.el || !Number.isFinite(turn.el.duration) || turn.el.duration - turn.el.currentTime > 2;
   for (let i = 0; words && i < 8; i++) {
-    if (JarvisBargeIn.dropsRest(words)) back = false;
+    if (JarvisBargeIn.dropsRest(words)) offer = false;
     await ask(words, { voice: true });
     if (gone()) return;
     own = speakGen;
     if (nextWords) { words = nextWords; nextWords = ''; continue; }
     const asking = !!(pendingPrompt || (pendingConfirm && !pendingConfirm.talkedOver));
-    setOrb('listening', lastLang === 'pt' ? 'Ouvindo…' : 'Listening…');
-    const clip = await mine.listen({ timeoutMs: asking ? 8000 : 2500 });
+    const can = offer && left && longReports === reports && !asking;
+    setOrb('listening', can ? (lastLang === 'pt' ? 'Ouvindo… diga “continua” para eu retomar' : 'Listening… say “go on” and I pick it up') : lastLang === 'pt' ? 'Ouvindo…' : 'Listening…');
+    const clip = await mine.listen({ timeoutMs: asking ? 8000 : can ? 6000 : 2500 });
     if (gone()) return;
     words = clip ? await clipWords(clip) : '';
     if (gone()) return;
-    if (own !== speakGen) { back = false; break; } // a typed message or an alert took the voice
+    if (own !== speakGen) break; // a typed message or an alert took the voice
+    if (can && JarvisBargeIn.resumes(words)) { addMsg('user', words); remember('user', words); back = true; break; }
     const verdict = JarvisBargeIn.judge(words, { asking });
-    if (verdict === 'stop') { addMsg('user', words); remember('user', words); back = false; }
+    if (verdict === 'stop') { addMsg('user', words); remember('user', words); }
     if (verdict !== 'request') break;
   }
-  const left = turn.left > 0 || !turn.el || !Number.isFinite(turn.el.duration) || turn.el.duration - turn.el.currentTime > 2;
   if (own !== speakGen) { heldTurns.splice(heldTurns.indexOf(turn), 1); abort?.abort(); return letGo(turn); }
-  back = back && left && longReports === reports;
-  if (back) await speak(JarvisBargeIn.bridge(lang2()), true, { bridge: true });
-  if (gone()) return;
   heldTurns.splice(heldTurns.indexOf(turn), 1);
   haltVoice();
   if (back) {
@@ -798,12 +815,13 @@ async function speak(text, force, turnOpts) {
   haltVoice();
   if (ear && !heldTurns.length) closeEar(); // left by the reply this one replaces
   if (chunks.length > 1) longReports++;
+  if (voiceClock && !voiceClock.answered) voiceClock.answered = Date.now();
   const abort = speakAbort = new AbortController();
   const turn = { gen: ++speakGen, left: chunks.length, now: '', label: (turnOpts && turnOpts.label) || 'Speaking' }; // only the latest speak() unducks/resets
   // unasked: he speaks first (a reminder, the end of Lock In). His usual voice inside the
   // ceiling; otherwise the Mac's, because a question about money would come from nowhere.
   const unasked = turnOpts?.unasked === true;
-  let interruptible = !turnOpts?.bridge && !unasked && (String(text).length > 80 || heldTurns.length > 0);
+  let interruptible = !unasked && (String(text).length > 80 || heldTurns.length > 0);
   if (wakeMusicPlayer) wakeMusicPlayer.duck(true); // music beds under the voice
   speakingNow = true;
   let speakFailed = false;
@@ -846,7 +864,7 @@ async function speak(text, force, turnOpts) {
     };
     for (const chunk of chunks) {
       if (!await stillMine(turn)) return; // superseded or User tapped stop
-      turn.now = (turn.now + ' ' + chunk).slice(-2000); turn.left--;
+      turn.chunk = chunk; turn.now = (turn.now + ' ' + chunk).slice(-2000); turn.left--;
       const hold = key ? await allow({ use: true, usd: JarvisVoice.speechCost(chunk.length) }, over => !over || overApproved()) : null;
       if (hold && !await stillMine(turn)) { await settle(hold, 0); return; }
       if (key && !hold && !localVoice.enabled) noteCeilingVoice();
@@ -902,6 +920,7 @@ async function speak(text, force, turnOpts) {
       if (!await stillMine(turn)) return;
       ear?.cancel(turn); // the Mac voice cannot be told apart from him
       setOrb('speaking', turn.label + (lastLang === 'pt' ? ' · voz do Mac' : ' · Mac voice'));
+      firstWord();
       await speakSystem(chunk);
       if(turn.gen===speakGen && fallbackNoted){voiceFallbackNotice='Last reply: Mac system voice (configured voice unavailable).';if($('#localVoiceStatus'))$('#localVoiceStatus').textContent=voiceFallbackNotice;}
       if (!await stillMine(turn)) return;
@@ -987,6 +1006,8 @@ function decisionTurn(text, voice) {
 // What the live voice knows, read again when a conversation starts.
 let voiceNotes = [];
 // Everything said so far or, while he records, only what was said since it began.
+// Heard, not read: a shorter answer is also ready sooner.
+const SPOKEN_REPLY = 'This reply will be read aloud. Put the answer in a short, complete first sentence. Use at most three short sentences, unless he asks for detail or the answer needs more to be correct or safe. No lists, tables, links or code. Never leave out a number, a condition, a doubt or a warning to be brief.';
 const brainHistory = () => window.JarvisScenes ? JarvisScenes.shareable(history) : history;
 async function ask(text, opts) {
   text = String(text || '').trim(); if (!text) return;
@@ -994,6 +1015,7 @@ async function ask(text, opts) {
   mnemonicSuggest(text);
   addMsg('user', text);
   const userTurn={role:'user',content:text};history.push(userTurn);
+  const spoken=!!(opts&&opts.voice),stops=voiceStops;
   setOrb('thinking', 'Thinking');
   try {
     const notes = await cortexNotes('chat', text);
@@ -1029,7 +1051,7 @@ async function ask(text, opts) {
     }
     voidFlow('Context prepared · requesting response');
     const r = await metered(hold, () => JarvisBrain.callBrainRouted({ text, settings, history: brainHistory(),
-      vaultNotes: notes, serious }), x => x.costUsd);
+      vaultNotes: notes, serious, systemExtra: spoken ? SPOKEN_REPLY : undefined }), x => x.costUsd);
     voidFlow(r.demo?'Demo response ready':'Response received');
     if (r.modelUsed && r.fellBackFrom) {
       r.text += '\n\n(Model ' + r.fellBackFrom + ' unavailable; this reply used ' + r.modelUsed + '. Saved model unchanged.)';
@@ -1043,7 +1065,8 @@ async function ask(text, opts) {
     history = history.slice(-60); store.set('history', history);
     maybeSummariseHistory();
     setOrb('idle', r.demo ? 'Demo mode' : 'Systems online');
-    await speak(r.text, !!(opts && opts.voice), { serious, chat: true }); // voice in -> voice out, awaited
+    // Stopped while he was thinking: the answer stays on screen and is not read aloud.
+    if (!spoken || stops === voiceStops) await speak(r.text, spoken, { serious, chat: true }); // voice in -> voice out, awaited
     // Shared memory write: journal this exchange so every brain reads it next time
     if (settings.writeMemory && settings.vaultPath && window.jarvisAPI && window.jarvisAPI.appendJournal) {
       const now = new Date();
@@ -1143,7 +1166,7 @@ if (composerMic) composerMic.addEventListener('click', () => $('#talkBtn').click
 // Tap Talk again to stop. Silence detection ends each utterance.
 let recorder = null, recStream = null, recChunks = [], recTimer = null, transcribing = false;
 let recordingDucked = false, recordingGeneration=0, recStarted=0;
-let vadCtx = null, vadTimer = null;
+let vadCtx = null, vadTimer = null, quietSince = 0;
 function setTalk(label) {
   const b=$('#talkBtn'),active=!/Talk$/.test(label);
   b.dataset.mode=active?'active':'idle';
@@ -1192,7 +1215,7 @@ function stopTracks() {
   if (vadCtx) { vadCtx.close().catch(() => {}); vadCtx = null; }
   if (recStream) { recStream.getTracks().forEach(t => t.stop()); recStream = null; }
 }
-// End utterance after speech + ~1.8s silence; give up after 20s no speech.
+// End utterance after speech + 1.3 s of silence, as when he speaks over a reply (bargein.js); give up after 20s no speech.
 function watchSilence(stream) {
   try {
     vadCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -1209,7 +1232,7 @@ function watchSilence(stream) {
       if (rms > 6) { heardSpeech = true; silentSince = null; }
       else if (heardSpeech) {
         if (!silentSince) silentSince = Date.now();
-        else if (Date.now() - silentSince > 1800) recorder.stop();
+        else if (Date.now() - silentSince > 1300) { quietSince = silentSince; recorder.stop(); }
       } else if (Date.now() - startedAt > 20000) {
         voiceLoop.fail(); recorder.onstop = () => stopTracks(); recorder.stop(); recorder = null;
         setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
@@ -1223,6 +1246,7 @@ function watchSilence(stream) {
 async function finishRecording() {
   const rec = recorder; recorder = null;
   if (!rec) return;
+  const stops = voiceStops, clock = { ended: quietSince || Date.now() }; quietSince = 0;
   transcribing = true;
   voiceLoop.setPhase('thinking');
   setOrb('thinking', 'Transcribing…'); setTalk('⏹ Stop conversation');
@@ -1235,7 +1259,10 @@ async function finishRecording() {
     if(!hold)throw new Error(JarvisHQ.errorText('ceiling',lastLang));
     let r;try {r = await metered(hold,()=>JarvisVoice.transcribeAudio({ blob, apiKey: key }),x=>JarvisVoice.transcribeCost(x.modelUsed,seconds));} catch(err){recordUsage('transcription','unknown',null,null);throw err;}
     recordUsage('transcription',r.modelUsed,r.usage?JarvisIntelligence.parseUsage('openai',{usage:r.usage}):null,JarvisVoice.transcribeCost(r.modelUsed,seconds));
-    await ask(r.text, { voice: true }); // reply caption + spoken aloud
+    // Stopped while this was being transcribed: nothing is asked or answered late.
+    if (stops !== voiceStops) { transcribing = false; if (voiceLoop.active) void startRecording(); return; }
+    voiceClock = { ...clock, heard: Date.now() };
+    try { await ask(r.text, { voice: true }); } finally { voiceClock = null; } // reply caption + spoken aloud
     transcribing = false;
     if (voiceLoop.active) {
       setTalk('⏹ Stop conversation');
@@ -1358,7 +1385,7 @@ async function startRealtime(called) {
     const rates=JarvisRealtime.PRICES,mini=rates[JarvisRealtime.MODELS[0]],full=rates[JarvisRealtime.MODELS[1]];
     const grant = await approveVoice(() => (lastLang === 'pt' ? 'Iniciar a conversa ao vivo paga? Preço do áudio por milhão de tokens: US$ ' : 'Start paid live voice? Listed audio prices per million tokens: $') + mini.audioIn + (lastLang === 'pt' ? ' entrada / US$ ' : ' input / $') + mini.audioOut + (lastLang === 'pt' ? ' saída (mini); reserva US$ ' : ' output (mini); fallback $') + full.audioIn + ' / ' + full.audioOut + '.');
     if (gen !== realtimeGen || !grant) return true;
-    let heardFrom = null, heardSeconds = 0;
+    let heardFrom = null, heardSeconds = 0, quietAt = 0;
     setTalk('Stop conversation');
     setOrb('thinking','Connecting voice…');
     stopSpeaking(); // classic TTS must not echo into the realtime mic
@@ -1402,9 +1429,12 @@ async function startRealtime(called) {
         if (ev.type === 'input_audio_buffer.speech_stopped' && Number.isFinite(ev.audio_end_ms - heardFrom)) heardSeconds = (ev.audio_end_ms - heardFrom) / 1000;
         if (ev.type === 'conversation.item.input_audio_transcription.completed') void chargeLive(client, JarvisVoice.transcribeCost('', ev.usage?.seconds || heardSeconds), grant.over);
         if (ev.type === 'input_audio_buffer.speech_started') { voiceRead = ''; voiceOrders.speech(ev.item_id); }
+        if (ev.type === 'input_audio_buffer.speech_started') quietAt = 0;
+        if (ev.type === 'input_audio_buffer.speech_stopped') quietAt = Date.now();
+        if (ev.type === 'output_audio_buffer.started' && quietAt) { noteTimes({ mode: 'live', total: Date.now() - quietAt }); quietAt = 0; }
         if (ev.type === 'response.created') voiceOrders.replying(); },
       onInterrupted: (said, playedMs) => {
-        spokenOver = said;
+        spokenOver = JarvisBargeIn.around(said, playedMs / 1000 * 15, { before: 150, after: 90 });
         const rest = JarvisBargeIn.unheard(said, playedMs);
         return rest.length >= 40 ? JarvisBargeIn.resumeNote(rest) : '';
       },
@@ -1421,7 +1451,9 @@ async function startRealtime(called) {
         if (meta && meta.done && text && text.trim()) {
           const clean = text.trim();
           // His own voice from the speakers is not a request.
-          if (spokenOver && JarvisBargeIn.judge(clean, { spoken: spokenOver }) === 'echo') {
+          const was = spokenOver ? JarvisBargeIn.judge(clean, { spoken: spokenOver }) : '';
+          if (was) noteTimes({ mode: 'live', heard: was });
+          if (was === 'echo') {
             spokenOver = '';
             if (++liveEchoes <= 3) client.carryOn(JarvisBargeIn.ECHO_NOTE); else client.interrupt();
             if (liveEchoes === 3) addMsg('assistant', lastLang === 'pt' ? 'Estou ouvindo a minha própria voz pelos alto-falantes' + sirWord() + '. Abaixe um pouco o volume ou use fones.'
@@ -3364,6 +3396,7 @@ ask = async function (text, opts) {
       return;
     }
   }
+  if (JarvisVoiceTimes.asked(text)) { addMsg('user', text); return tell(JarvisVoiceTimes.report(store.get(JarvisVoiceTimes.KEY, []), lang2() === 'pt'), opts, lang2() === 'pt' ? 'Os tempos estão na tela' + sirWord() + '.' : 'The times are on the screen' + sirWord() + '.'); }
   const decide = decisionTurn(text, !!(opts && opts.voice));
   if (decide) {
     addMsg('user', text); remember('user', text);
