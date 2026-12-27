@@ -46,9 +46,10 @@
   // API's contract, response.done "will include all output Items" and the transcript "will
   // always be present if the output type is audio", so without that list nothing is proven.
   function received() {
-    const parts = new Map(), seen = new Set(), clean = s => String(s || '').replace(/\s+/g, ' ').trim(); const items = new Map(); let id = '', broken = false;
-    // Each event names its item, which must be the one the final list has in that place.
-    const at = (o, c, item) => {
+    const parts = new Map(), seen = new Set(), clean = s => String(s || '').replace(/\s+/g, ' ').trim(); const items = new Map(); let id = '', broken = false, unnamed = false, stray = false;
+    // Each event names its reply and its item. Once one does, all must, the end included.
+    const at = (o, c, item, reply) => {
+      if (!item) unnamed = true; if (!reply) stray = true;
       if (item) { if (items.has(o || 0) && items.get(o || 0) !== item) broken = true; items.set(o || 0, item); }
       const k = (o || 0) * 1000 + (c || 0); if (!parts.has(k)) parts.set(k, { sound: [], pieces: '', words: null }); return parts.get(k); };
     const settled = (p, text) => { if (p.words !== null && p.words !== clean(text)) broken = true; p.words = clean(text); };
@@ -59,20 +60,21 @@
         const from = ev.response_id || (ev.response && ev.response.id); if (!from) return true;
         id = id || from; return from === id;
       },
-      sound(ev, bytes) { at(ev.output_index, ev.content_index, ev.item_id).sound.push(bytes); },
-      piece(ev) { at(ev.output_index, ev.content_index, ev.item_id).pieces += ev.delta || ''; },
-      words(ev) { settled(at(ev.output_index, ev.content_index, ev.item_id), ev.transcript); },
+      sound(ev, bytes) { at(ev.output_index, ev.content_index, ev.item_id, ev.response_id).sound.push(bytes); },
+      piece(ev) { at(ev.output_index, ev.content_index, ev.item_id, ev.response_id).pieces += ev.delta || ''; },
+      words(ev) { settled(at(ev.output_index, ev.content_index, ev.item_id, ev.response_id), ev.transcript); },
       // Anything else in the reply (text, a function call, an unfinished item) or anything
       // missing means that it was not only a reading.
-      finish(output) {
+      finish(output, reply) {
+        if (id && (stray || reply !== id) || items.size && unnamed) broken = true;
         const told = new Set(), all = Array.isArray(output) ? output : [];
         if (!all.length) broken = true;
         all.forEach((x, o) => {
           const right = x && x.type === 'message' && x.role === 'assistant' && (x.status === undefined || x.status === 'completed') && Array.isArray(x.content) && x.content.length > 0;
-          if (!right || (items.has(o) && x.id && items.get(o) !== x.id)) { broken = true; return; }
+          if (!right || (items.size && items.get(o) !== x.id)) { broken = true; return; }
           x.content.forEach((c, i) => {
             if (!c || c.type !== 'output_audio' || typeof c.transcript !== 'string' || !c.transcript.trim()) { broken = true; return; }
-            const p = at(o, i); told.add(p); settled(p, c.transcript);
+            const p = at(o, i, x.id, reply); told.add(p); settled(p, c.transcript);
           });
         });
         if (told.size !== parts.size) broken = true;
@@ -134,7 +136,7 @@
         else if (ev.type === 'response.done') {
           const r = ev.response || {};
           if (r.status !== 'completed') return settle(reject, asError(r.status_details && r.status_details.error, r.status));
-          const { chunks, transcript } = got.finish(r.output);
+          const { chunks, transcript } = got.finish(r.output, r.id);
           if (!chunks.length) return settle(reject, failure('OpenAI sent back empty audio'));
           if (!isFaithful(o.text, transcript, o.lang)) return settle(reject, failure('The voice model did not read the text as written', 0, 'unfaithful'));
           settle(resolve, { audio: pcmToWav(chunks), contentType: 'audio/wav', usage: r.usage || null });
