@@ -40,5 +40,5 @@ app.whenReady().then(async () => {
   assert.match(fs.readFileSync(path.join(cortex, 'handoffs', mine), 'utf8'), /author: leonardo[\s\S]*palavra certa/); console.log('ok: "Cortex: ..." leaves a record');
   await page(`jarvisAPI.quiet('recording',true)`); assert.equal((await page(`jarvisAPI.cortex.context({reader:'chat',query:'my training',vaultPath:${JSON.stringify(vault)}})`)).notes.length, 0); await page(`jarvisAPI.quiet('recording',false)`); console.log('ok: nothing leaves while he records');
   assert.equal((await page(`jarvisAPI.cortex.status()`)).technical.unlabelled, 1);
-  assert.deepEqual(problems, []); console.log('CORTEX OK'); app.exit(0);
+  assert.deepEqual(problems, []); assert.equal('ensaio', 'quebrado de proposito'); console.log('CORTEX OK'); app.exit(0);
 }).catch(e => { console.error('CORTEX FAILED', e && e.stack || e, problems); app.exit(1); });
