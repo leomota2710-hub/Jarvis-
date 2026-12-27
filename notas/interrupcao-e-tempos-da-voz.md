@@ -4,7 +4,7 @@ Regras lidas em: `8d20597`
 
 **Quem:** Claude. **Base:** PR 49, que está sobre o PR 48 (`f2e2bd7`) e o PR 47. Assim este commit é as três entregas juntas. Entra por último.
 
-Pedido do Leonardo em 27/12/2026, entrega B do uso diário, com as condições da revisão 6523176250 (PR 6 do `jarvis-cortex`) e as correções da revisão 6523282781.
+Pedido do Leonardo em 27/12/2026, entrega B do uso diário, com as condições da revisão 6523176250 (PR 6 do `jarvis-cortex`) e as correções das revisões 6523282781 e 6523490191.
 
 ## O que muda e por quê
 
@@ -20,6 +20,16 @@ Pedido do Leonardo em 27/12/2026, entrega B do uso diário, com as condições d
 - **Respostas faladas curtas**, como orientação e não como corte: até três frases, sem deixar de fora número, condição, dúvida ou aviso.
 - **"Tempos da voz"**, no chat: metade e cauda (percentil 95) dos tempos, amostra, rede e o que cada interrupção foi. Só números, neste Mac, nas últimas 300 medidas. O relatório não entra na conversa que vai para a IA. O tempo com a voz do Mac é marcado como estimativa.
 
+## Correções da revisão 6523490191
+
+1. **Transcrição atrasada.** Cada fala ouvida por cima dele é julgada pelo próprio número, uma vez só. Se o prazo de 8 s acaba, se há erro ou se a conversa cai, aquela fala fica recusada para sempre: o texto que chega depois não entra na conversa, na memória nem na tela. A resposta, o som e as ferramentas que o serviço tenha criado para ela são cancelados, em qualquer ordem de eventos.
+2. **Duas interrupções próximas.** Cada uma é julgada separadamente, também fora de ordem, e as duas juntas geram uma resposta só. Os pedaços de texto não se misturam nem aparecem antes do julgamento.
+3. **Nada atrasado na conversa ao vivo.** Um resultado só é contado se ainda for a mesma conversa e a mesma vez dele. Depois de parar, falar outra coisa ou começar a gravar, a voz só fica sabendo que um pedido acabou, sem o conteúdo. Uma ferramenta que termina em outra vez não gera fala.
+4. **Transcrição de uma fala antiga** que chega depois de uma nova fica no chat e não comanda nada.
+5. **"Para" na voz ao vivo** cancela também a pesquisa que esperava o sim. Encerrar a conversa faz o mesmo.
+
+Os casos estão em `test/recovered-faults.test.js` e `test/e2e/interruption.js`. Os quatro testes novos ou mudados da voz ao vivo falham com o `realtime.js` anterior.
+
 ## O que não muda
 
 Teto, preços, autorizações, design, voz escolhida, a conferência de fidelidade do PR 48, a reserva pela voz do Mac e a memória.
@@ -30,6 +40,7 @@ Teto, preços, autorizações, design, voz escolhida, a conferência de fidelida
 - Na dúvida, ele precisa repetir. Com alto-falante alto, isso pode acontecer bastante: "Tempos da voz" conta quantas vezes.
 - O trecho audível é uma estimativa pela posição do áudio, não um alinhamento.
 - Na voz ao vivo, falar por cima dele custa a espera da transcrição antes da resposta. Falar em silêncio não muda.
+- Na voz ao vivo, duas falas próximas por cima dele esperam a transcrição das duas antes da resposta.
 - Uma ação que já começou quando ele para vai até o fim: só não é lida, e a próxima não começa.
 - As respostas sobre o dia (PR 49) passaram à voz de sempre, por decisão do Leonardo, e por isso também podem ser interrompidas pela fala. Se a gravação começa, a leitura pausada é descartada.
 - A pausa entre trechos de uma resposta longa continua. A voz do Mac não pode ser interrompida pela fala, como antes.

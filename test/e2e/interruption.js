@@ -75,5 +75,29 @@ app.whenReady().then(async () => {
   // Times: numbers only, shown when asked for.
   r = await page(`(async()=>{settings.speakReplies=true;voiceClock={ended:Date.now()-2000,heard:Date.now()-1500};await speak('Uma resposta curta.',true);await ask('tempos da voz');return {hist:JSON.stringify(history),kept:localStorage.getItem('jarvis.voiceTimes'),text:document.querySelector('#messages').textContent};})()`);
   assert.ok(!/Voz clássica/.test(r.hist), 'the report stays out of the conversation'); assert.match(r.text, /Voz clássica[\s\S]*Do fim da sua frase até eu começar a falar[\s\S]*Interrupções: \d+/); assert.doesNotMatch(r.kept, /mercados|horas|resposta/i); console.log('ok: "tempos da voz" shows the times, and only numbers are kept');
+  // The live conversation, with an invented service: what reaches it belongs to his turn.
+  r = await page(`(async()=>{
+    const say=(t,id,late)=>L.o.onUserTranscript(t,{delta:'',done:true,itemId:id,late:!!late}),hear=id=>L.o.onEvent({type:'input_audio_buffer.speech_started',item_id:id,audio_start_ms:0}),wait=ms=>new Promise(r=>setTimeout(r,ms));
+    window.L={told:[],ran:[],turn:0};
+    approveVoice=async()=>({over:false});chargeLive=async()=>{};cortexNotes=async()=>[];loadVault=async()=>{};settings.keys={...settings.keys,openai:'sk-invented-invented-invented',anthropic:'sk-ant-invented-invented-invented'};settings.realtimeVoice=true;
+    JarvisRealtime.RealtimeVoiceClient=class{constructor(o){L.o=o;this.connected=true;this.userBusy=false;L.client=this}get turn(){return L.turn}async connect(){}disconnect(){}updateInstructions(){}interrupt(){}reportResult(t){L.told.push(['say',t])}injectContext(t){L.told.push(['know',t])}};
+    JarvisBrain.connectedBrains=()=>['anthropic'];window.jarvisAPI={...window.jarvisAPI,requestMic:null};
+    const realExecute=executeIntent;executeIntent=async i=>{L.ran.push(i.type+':'+(i.query||''));await wait(L.slow||20);return {ok:true,long:true,privateResult:true,detail:'RESULTADO',speakText:'RESULTADO'}};
+    const out={};lastLang='pt';history=[];await startRealtime();out.live=realtimeActive;
+    const card=()=>{L.told=[];L.ran=[];showConfirmCard({type:'research',query:'barracas',lang:'pt'},{quiet:true})};
+    hear('a');await wait(10);card();say('sim','a');await wait(60);out.early=[L.ran.length,webAsked()];
+    hear('b');await wait(5);say('sim','b');await wait(80);out.yes=[L.ran.join(),JSON.stringify(L.told)];L.o.onAssistantTranscript('RESULTADO falado',{done:true});out.kept=JSON.stringify(history);
+    card();await wait(5);hear('c');say('me conta outra coisa','c');out.subject=webAsked();hear('d');say('sim','d');await wait(60);out.subjectRan=L.ran.length;
+    card();await wait(5);hear('e');L.o.onSpokenOver('para',{near:false,last:true});out.stop=webAsked();
+    const later=async f=>{L.slow=150;card();await wait(5);hear('f');say('sim','f');await wait(40);await f();await wait(200);L.slow=0;return JSON.stringify(L.told)};
+    out.next=await later(()=>{L.turn++});out.said=await later(()=>{hear('g');say('outra pergunta','g')});out.film=await later(()=>{showcaseState.active=true});showcaseState.active=false;
+    out.halt=await later(()=>{hear('h');say('para','h')});
+    L.ran=[];const n=history.length;say('abre o spotify','z',true);await wait(60);out.late=[L.ran.length,history.length-n];
+    card();const old=L.client;stopRealtime(true);out.ended=webAsked();out.told=L.told.length;executeIntent=realExecute;return out;})()`);
+  assert.equal(r.live, true); assert.deepEqual(r.early, [0, true], 'a yes said before the card'); assert.match(r.yes[0], /^research:barracas$/); assert.match(r.yes[1], /^\[\["say".*RESULTADO/); assert.ok(!/RESULTADO/.test(r.kept), 'the answer told aloud is not kept');
+  assert.equal(r.subject, false); assert.equal(r.subjectRan, 0, 'a yes after another subject'); assert.equal(r.stop, false);
+  for (const k of ['next', 'said', 'film', 'halt']) assert.ok(!/RESULTADO|barracas/.test(r[k]) && !/"say"/.test(r[k]), k + ': ' + r[k]);
+  assert.deepEqual(r.late, [0, 1], 'late words are kept and order nothing'); assert.equal(r.ended, false);
+  console.log('ok: in the live conversation a yes answers only the card he saw, and nothing late is told, spoken or done in another turn');
   console.log('INTERRUPTION OK'); app.exit(0);
 }).catch(e => { console.error('INTERRUPTION FAILED', e && e.stack || e); app.exit(1); });

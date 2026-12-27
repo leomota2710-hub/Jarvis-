@@ -181,8 +181,8 @@
   // An address that a model wrote, not him, is shown before it is opened.
   // Every question for the internet waits for his yes, with the exact words that would leave
   // the Mac on a card where he can change them. No filter can tell what is private.
-  const toTheWeb = i => i.type === 'research' && !!i.web;
-  const modelAddress = i => i.via === 'brain' && ['open-url', 'search-open-first', 'read-page'].includes(i.type);
+  const toTheWeb = i => i.type === 'research';
+  const modelAddress = i => i.via === 'brain' && ['open-url', 'search', 'search-open-first', 'read-page'].includes(i.type);
   function tierFor(intent) {
     if (!intent) return null;
     if (intent.type === 'denied') return 'denied';
@@ -296,7 +296,7 @@
          (m = raw.match(/^(?:procur|busc|pesquis)(?:a|e|ar|ue|que)?\s+(?:(?:sobre|por(?!\s+qu[eê]))\s+)?(.+?)\s+(?:na\s+(?:internet|web|rede)|online)[.!?]*$/i)) ||
          (m = raw.match(/^(?:search|look)\s+(?:on\s+)?(?:the\s+internet|online)\s+(?:for\s+)?(.+)$/i)))) {
       const q = m[1].trim().replace(/[.!?]+$/, '');
-      if (q.length >= 2 && q.length <= 300) return { type: 'research', query: q, web: true, lang };
+      if (q.length >= 2 && q.length <= 300) return { type: 'research', query: q, lang };
     }
     // Research mode: explicit research/investigate only; ordinary
     // "research shows..." stays chat. Scout fetches real sources.

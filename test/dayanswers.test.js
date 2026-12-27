@@ -59,7 +59,7 @@ test('sleep is answered with the figures of that night, against the nights befor
   const a = ask('como eu dormi?', { health });
   assert.equal(a.show, 'Na última noite você dormiu 5h30, nota 61 de 100. 2h00 a menos que a média das últimas 3 noites.');
   assert.match(a.say, /5 horas e 30 minutos.* 2 horas a menos/); assert.ok(!/\d/.test(a.keep));
-  const why = ask('e por que isso?', { health }, 'sleep').show;
+  const why = A.answer(A.read('e por que isso?', now, 'sleep', ask('como eu dormi?', { health }).night), { now, lang: 'pt', sir: '', health }).show;
   for (const part of [/2h00 a menos/, /sono profundo de 30 minutos, abaixo dos 60/, /40 minutos acordado/, /HRV de 38 ms, abaixo/, /não um diagnóstico/]) assert.match(why, part);
   // Each figure of the recovery has its own day.
   const daily = rows => ({ ...health, series: { ...health.series, daily: rows } });
@@ -76,6 +76,15 @@ test('"ontem" is never answered with another night', () => {
   const why = q => A.answer(q, { now, lang: 'pt', sir: '', health: old }).show, q = A.read('e por que isso?', now, 'sleep', first.night);
   assert.equal(q.night, '2026-12-25'); assert.ok(!/não tem o registro/.test(why(q)));
   assert.match(why(A.read('por que eu dormi mal?', now)), /não tem o registro dessa noite \(dom 27\/12\)/);
+});
+test('after two nights, "por que isso?" explains both, and the night he picks is kept', () => {
+  const two = { ...health, series: { sleep: [night('2026-12-23', 27000), night('2026-12-24', 27000), night('2026-12-25', 27000), night('2026-12-26', 14400, { score: 40 }), night('2026-12-27', 28800, { score: 90 })], hrv: [] } };
+  const say = (text, last) => A.answer(A.read(text, now, 'sleep', last), { now, lang: 'pt', sir: '', health: two }), both = ask('como eu dormi ontem?', { health: two });
+  const why = say('e por que isso?', both.night); assert.match(why.show, /Nada fora do normal.*\(noite de dom 27\/12\)[\s\S]*\(noite de sáb 26\/12\): dormiu \d/); assert.deepEqual(why.night, both.night);
+  const one = say('e a anterior?', both.night); assert.match(one.show, /sáb 26\/12/); assert.ok(!/27\/12/.test(one.show)); assert.equal(one.night, '2026-12-26');
+  assert.match(say('e por que isso?', one.night).show, /sáb 26\/12/); assert.match(say('e a de sexta?', both.night).show, /sex 25\/12/);
+  // Nothing says which night: he is asked, never told about another.
+  const lost = say('e por que isso?'); assert.match(lost.show, /^De qual noite/); assert.ok(!/12/.test(lost.show));
 });
 test('an old night is never called last night, and a missing one is never filled in', () => {
   const old = { ...health, series: { sleep: [night('2026-12-25', 27000)], hrv: [] } };
