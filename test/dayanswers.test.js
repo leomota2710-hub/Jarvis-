@@ -3,7 +3,9 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const A = require('../renderer/dayanswers.js'), I = require('../renderer/intents.js');
 const now = new Date(2026, 11, 27, 10, 0).getTime(); // a Sunday
-const ask = (text, input, after) => { const q = A.read(text, now, after); assert.ok(q, 'not read: ' + text); return A.answer(q, { now, lang: 'pt', sir: ', senhor', ...input }); };
+// Without the last line, which names the source.
+const ask = (text, input, after) => { const a = full(text, input, after); return { ...a, show: a.show.replace(/\n_(?:Fonte|Source): .*_$/, '') }; };
+const full = (text, input, after) => { const q = A.read(text, now, after); assert.ok(q, 'not read: ' + text); return A.answer(q, { now, lang: 'pt', sir: ', senhor', ...input }); };
 const type = (text, after) => (A.read(text, now, after) || {}).type || null;
 
 test('everyday questions are read, in Portuguese and English', () => {
@@ -13,7 +15,8 @@ test('everyday questions are read, in Portuguese and English', () => {
     sleep: ['como eu dormi?', 'Como dormi essa noite?', 'como foi meu sono hoje?', 'dormi bem?', 'quantas horas eu dormi?', 'how did I sleep last night?'],
     recovery: ['como está minha recuperação?', 'qual meu body battery?', 'estou recuperado?'],
     why: ['por que eu dormi mal?', 'por que estou tão cansado hoje?', 'why am I so tired?'],
-    weather: ['vai chover hoje?', 'será que vai chover amanhã?', 'preciso de guarda-chuva?', 'como vai estar o tempo no sábado?', 'will it rain tomorrow?'],
+    weather: ['vai chover hoje?', 'será que vai chover amanhã?', 'preciso de guarda-chuva?', 'como vai estar o tempo no sábado?', 'vai chover hoje à tarde?', 'vai chover amanhã de manhã?', 'will it rain tomorrow?', 'will it rain this afternoon?'],
+    train: ['posso treinar forte hoje?', 'dá para correr hoje?', 'can I train hard today?'],
     mail: ['tenho algum e-mail importante?', 'chegou email novo?', 'tenho emails pendentes', 'do I have any important emails?']
   })) for (const said of list) assert.equal(type(said), want, said);
 });
@@ -45,7 +48,7 @@ test('an empty or unread calendar is said as it is', () => {
   assert.match(ask('o que eu tenho hoje?', { sources, google: { state: 'ok' } }).say, /já passou/);
 });
 const night = (date, seconds, more) => ({ date, seconds, score: 61, ...more });
-const health = { connected: true, verdict: 'Hoje, alivie a sessão', summary: { bodyBattery: 42, restingHr: 51 }, series: { sleep: [night('2026-12-23', 27000), night('2026-12-24', 27000), night('2026-12-25', 27000),
+const health = { connected: true, call: 'modify', summary: { bodyBattery: 42, restingHr: 51 }, series: { sleep: [night('2026-12-23', 27000), night('2026-12-24', 27000), night('2026-12-25', 27000),
   night('2026-12-27', 19800, { deep: 1800, ideal: { deep: [3600, 7200] }, awake: 2400 })], hrv: [{ date: '2026-12-27', hrv: 38, balancedLow: 45, balancedUpper: 60 }] } };
 test('sleep is answered with the figures of that night, against the nights before', () => {
   const a = ask('como eu dormi?', { health });
@@ -53,7 +56,7 @@ test('sleep is answered with the figures of that night, against the nights befor
   assert.match(a.say, /5 horas e 30 minutos.* 2 horas a menos/); assert.ok(!/\d/.test(a.keep));
   const why = ask('e por que isso?', { health }, 'sleep').show;
   for (const part of [/2h00 a menos/, /sono profundo de 30 minutos, abaixo dos 60/, /40 minutos acordado/, /HRV de 38 ms, abaixo/, /não um diagnóstico/]) assert.match(why, part);
-  assert.match(ask('como está minha recuperação?', { health }).show, /^Body Battery 42; HRV 38 ms, abaixo da sua faixa; FC em repouso 51\. Hoje, alivie a sessão\.$/);
+  assert.match(ask('como está minha recuperação?', { health }).show, /^Body Battery 42; HRV 38 ms, abaixo da sua faixa; FC em repouso 51\.$/);
 });
 test('an old night is never called last night, and a missing one is never filled in', () => {
   const old = { ...health, series: { sleep: [night('2026-12-25', 27000)], hrv: [] } };
@@ -75,7 +78,7 @@ test('email: senders and subjects on the screen only, and a failure is not an em
   assert.match(ask('tenho algum email importante?', { mail: { ok: false, connected: true, error: 'offline' } }).show, /não sei se há/); assert.match(ask('tenho algum email importante?', { mail: { connected: false } }).show, /não está conectado/);
 });
 test('"na internet" asks for an answer; a plain search and a first result stay as they were', () => {
-  for (const [said, query] of [['procura na internet o melhor tênis para trilha', 'o melhor tênis para trilha'], ['pesquisa na internet sobre o Mont Blanc', 'o Mont Blanc'], ['procure tênis de trilha na internet', 'tênis de trilha'], ['busca online: tênis', 'tênis'], ['search online for trail shoes', 'trail shoes']]) {
+  for (const [said, query] of [['procura na internet o melhor tênis para trilha', 'o melhor tênis para trilha'], ['pesquisa na internet sobre o Mont Blanc', 'o Mont Blanc'], ['procure tênis de trilha na internet', 'tênis de trilha'], ['busca online: tênis', 'tênis'], ['procura na internet por que o céu é azul', 'por que o céu é azul'], ['search online for trail shoes', 'trail shoes']]) {
     const r = I.parseIntent(said); assert.equal(r.type, 'research', said); assert.equal(r.query, query); }
   assert.equal(I.parseIntent('procura tênis').type, 'search'); assert.equal(I.parseIntent('procura tênis no google').type, 'search');
   assert.equal(I.parseIntent('procura tênis na internet e abre o primeiro resultado').type, 'search-open-first');
@@ -96,4 +99,27 @@ test('what he asks to keep waits for his approval, even with guessing off', t =>
   assert.equal(store.dispatch('list').prefs.learn, false); assert.equal(store.dispatch('suggest', { text: 'Prefiro voz calma' }).skipped, true);
   assert.equal(store.dispatch('suggest', { text: 'Prefiro voz calma', asked: true }).ok, true);
   assert.deepEqual(store.dispatch('list').rows.map(r => r.status), ['pending']); assert.deepEqual(store.dispatch('retrieve', { query: 'voz calma' }).notes, []);
+});
+test('a part of the day has its own hours, or no answer', () => {
+  const weather = { configured: true, place: 'Cidade', fetchedAt: now, daily: [{ date: '2026-12-27', rainProb: 90 }], hourly: [{ time: '2026-12-27T11:00', rainProb: 90 }, { time: '2026-12-27T13:00', rainProb: 10 }, { time: '2026-12-27T16:00', rainProb: 40 }] };
+  assert.equal(full('vai chover hoje à tarde?', { weather }).show, 'Pode chover hoje à tarde, senhor: chance de até 40%, maior às 16:00.\n_Fonte: Open-Meteo, Cidade_');
+  assert.match(ask('vai chover amanhã à tarde?', { weather }).show, /Não tenho a previsão por hora amanhã à tarde/);
+  const late = A.answer(A.read('vai chover hoje à tarde?', now), { now: new Date(2026, 11, 27, 20).getTime(), lang: 'pt', weather }); assert.match(late.show, /já passou/);
+});
+test('advice about training needs the reading of today', () => {
+  assert.match(ask('posso treinar forte hoje?', { health }).show, /^Melhor aliviar o treino hoje, senhor\. Body Battery 42; .*O plano do seu treinador vem primeiro\.$/);
+  assert.match(ask('posso treinar forte hoje?', { health: { ...health, call: 'train', series: { sleep: [night('2026-12-26', 27000)], hrv: [] } } }).show, /Ainda não tenho os dados de hoje/);
+  assert.match(ask('posso treinar forte hoje?', { health: { ...health, call: 'unknown' } }).show, /não dá para dizer/);
+});
+test('around midnight the day is the one on the Mac clock, in any zone', () => {
+  const { execFileSync } = require('node:child_process');
+  for (const TZ of ['America/Sao_Paulo', 'Europe/Dublin', 'Pacific/Kiritimati']) assert.equal(execFileSync(process.execPath, ['-e', `const A=require('./renderer/dayanswers.js'),d=(h,m)=>new Date(2026,11,27,h,m).getTime();process.stdout.write([A.read('o que eu tenho hoje?',d(23,59)).day.from,A.read('o que eu tenho amanhã?',d(0,1)).day.from].join())`], { cwd: require('node:path').join(__dirname, '..'), env: { ...process.env, TZ } }).toString(), '2026-12-27,2026-12-28', TZ);
+});
+test('the source is named on the screen, and a saved calendar says from when', () => {
+  assert.match(full('o que eu tenho amanhã?', { sources, google: { state: 'stale', at: new Date(2026, 11, 26, 21, 5).getTime() } }).show, /última leitura salva, de 26\/12 às 21:05\.\n_Fonte: calendário e lembretes do JARVIS, Google Calendar_$/);
+  assert.ok(!/Fonte/.test(full('o que eu tenho amanhã?', { sources, google: { state: 'ok' } }).say));
+});
+test('a search that speaks of him waits for his yes, with the exact words', () => {
+  for (const said of ['procura na internet por que meu HRV está em 38', 'procura na internet leo@example.com', 'search online for my symptoms']) assert.equal(I.tierFor(I.parseIntent(said)), 'confirm', said);
+  for (const said of ['procura na internet o melhor tênis para trilha', 'procura na internet quem ganhou o jogo de ontem']) assert.equal(I.tierFor(I.parseIntent(said)), 'auto', said);
 });

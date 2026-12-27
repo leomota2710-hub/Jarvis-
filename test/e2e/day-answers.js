@@ -19,6 +19,7 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
     await mnemonicCall('company-settings',{ceiling:50});
     window.calls=[];window.spoken=[];lastLang='pt';settings.keys={...settings.keys,anthropic:'sk-ant-invented-invented-invented'};settings.garminKey='invented';settings.writeMemory=true;
     JarvisBrain.claudeMessage=async({body})=>{calls.push(JSON.stringify(body));return {data:{stop_reason:'end_turn',content:[{type:'text',text:body.system===JarvisUnderstand.SYSTEM?'{"actions":[]}':'Invented answer.'}]},usage:{inputTokens:10,outputTokens:10},costUsd:0.001};};
+    JarvisBrain.callBrainRouted=async o=>{calls.push(JSON.stringify([o.text,o.history,o.vaultNotes]));return {text:'Resposta inventada.',brain:{provider:'anthropic',model:'claude-sonnet-5-6',label:'Claude',reason:'test'},usage:{inputTokens:10,outputTokens:10},costUsd:0.001};};
     window.fetch=async()=>{throw Error('no network in this test')};
     speak=async t=>{spoken.push(t)};
     const key=n=>{const d=new Date();d.setDate(d.getDate()+n);return JarvisDashboard.dateKey(d)};
@@ -36,7 +37,7 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
   await page(`renderCalendarPanel('pt')`); await say('o que eu tenho amanhã?'); assert.equal(await page(`document.body.classList.contains('panel-open')`), false, 'the answer is in sight');
   console.log('ok: his day is answered from his data, without an AI, and no title or sender is said aloud');
 
-  await say('me conta uma curiosidade sobre montanhas'); assert.ok(await page('calls.length') > 0);
+  await say('me conta uma curiosidade sobre montanhas'); assert.equal(await page('calls.length'), 2, 'read, then answered');
   const sent = await page(`calls.join()+JSON.stringify(history)+JSON.stringify(store.get('history',[]))`);
   for (const secret of ['Aurora', 'Dentista', '5h30', 'Banco Inventado', 'Contrato', '09:30']) assert.ok(!sent.includes(secret), 'kept or sent: ' + secret);
   console.log('ok: the next question to the AI carries none of those figures, titles or senders');
@@ -44,6 +45,14 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
   let calls = await page('calls.length');
   await say('qual o preço do bitcoin hoje?'); assert.equal(await page('pendingConfirm && pendingConfirm.intent.type'), 'research'); assert.equal(await page('calls.length'), calls);
   await say('não'); assert.equal(await page('!!pendingConfirm'), false); assert.equal(await page('calls.length'), calls); console.log('ok: a price is offered as a search, and a no spends nothing');
+
+  const { ipcMain } = require('electron'), asked = []; ipcMain.removeHandler('research:fetch');
+  ipcMain.handle('research:fetch', (_e, q) => { asked.push(q.query); return { ok: true, sources: [{ title: 'Loja inventada', url: 'https://example.org/tenis', snippet: 'Um tênis.', text: 'Um tênis de trilha inventado.' }] }; });
+  await say('meu apelido inventado é Zebra'); await say('procura na internet o melhor tênis para trilha');
+  assert.deepEqual(asked, ['o melhor tênis para trilha']); const body = await page('calls.at(-1)'); assert.match(body, /Loja inventada/); assert.ok(!/Zebra|curiosidade/.test(body), 'the conversation does not go with the search');
+  assert.match(await last(), /Fontes consultadas: Loja inventada[\s\S]*Consultado em/);
+  await say('procura na internet por que meu sono está ruim'); assert.equal(asked.length, 1); assert.match(await page(`document.querySelector('.confirmCard:last-child').textContent`), /por que meu sono está ruim/); await say('não'); assert.equal(asked.length, 1);
+  console.log('ok: "na internet" sends the question alone, answers with sources and time, and a question about himself waits for his yes');
 
   await say('lembra que eu prefiro treinar de manhã'); assert.match(await last(), /Anotei como preferência.*aprovar em Memória/);
   const rows = await page(`mnemonicCall('list').then(r=>r.rows.map(x=>[x.text,x.status]))`); assert.deepEqual(rows, [['Eu prefiro treinar de manhã', 'pending']]);

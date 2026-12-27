@@ -8,9 +8,9 @@ Regras lidas em: `8d20597`
 
 Perguntas comuns iam para uma IA que não recebia a agenda nem o Garmin, ou terminavam em "Aberto, senhor".
 
-- **Agenda, próximo compromisso, sono, recuperação, chuva e e-mail** são respondidos na hora, com os dados do próprio Leonardo e sem chamar uma IA (`renderer/dayanswers.js`). Só valem perguntas inteiras e conhecidas: uma frase que diz algo a mais segue o caminho de antes.
+- **Agenda, próximo compromisso, sono, recuperação, treino de hoje, chuva (também por período) e e-mail** são respondidos na hora, com os dados do próprio Leonardo e sem chamar uma IA (`renderer/dayanswers.js`). Só valem perguntas inteiras e conhecidas: uma frase que diz algo a mais segue o caminho de antes. A tela mostra a fonte, e uma leitura antiga, parcial ou que falhou é dita como tal.
 - **"E por que isso?"**, logo depois de uma resposta sobre o sono, mostra o que foge do normal nos dados do Garmin. É medida do relógio, não diagnóstico.
-- **"Procura na internet ..."** pesquisa e responde com fontes. Antes só abria o Google. Sem IA conectada, continua abrindo o Google.
+- **"Procura na internet ..."** pesquisa e responde com fontes. Antes só abria o Google. Vai só a pergunta: sem notas, memórias nem a conversa. Se a frase fala dele ("meu", "minha", e-mail, número longo), um cartão mostra as palavras exatas e espera o sim. Sem IA conectada, continua abrindo o Google.
 - **Preço, cotação e resultado de jogo** viram uma oferta de pesquisa, em um cartão. Nada é pesquisado nem gasto antes do sim.
 - **"Lembra que eu prefiro ..."** vira uma memória à espera de aprovação. Antes virava tarefa. Vale também com as sugestões automáticas desligadas, porque ele pediu.
 - **"Lembra que ... amanhã"** passa a guardar a data: o "ã" no fim da palavra impedia.
@@ -20,6 +20,10 @@ Perguntas comuns iam para uma IA que não recebia a agenda nem o Garmin, ou term
 - Na tela: títulos, remetentes, assuntos e números. Em voz alta: quantidades, horários, previsão e os números do Garmin, que na voz natural vão para a OpenAI. Nunca títulos, remetentes ou assuntos.
 - Na conversa guardada, que depois vai para a IA, fica só uma linha neutra. A pergunta dele fica como foi escrita.
 - Durante a gravação (Showcase) nada disso responde: vale o caminho de antes.
+
+## Condições da revisão 6523176250 (jarvis-cortex, PR 6)
+
+Atendidas aqui: data, origem, estado e fuso; pesquisa só pedida e sem contexto pessoal; preferência como proposta; continuação da conversa com contexto local, por cinco minutos e só se a última resposta foi sobre aquilo.
 
 ## O que não muda
 
@@ -39,6 +43,8 @@ Visual, limites de gasto, aprovações, ordens aos agentes, painéis e a pesquis
 
 - A conversa ao vivo não passa por aqui: ela tem ferramentas próprias e ainda não lê a agenda. "Procura na internet" e "lembra que eu prefiro" valem nela também.
 - Um lembrete que se repete aparece só no próximo dia em que toca.
+- O dia é o do relógio do Mac, em qualquer fuso.
+- O filtro da pesquisa é por palavras: um nome próprio de alguém conhecido não é reconhecido como pessoal.
 - Outra forma de perguntar, fora das conhecidas, continua indo para a IA sem os dados.
 
 ## Riscos e como voltar atrás

@@ -2593,7 +2593,8 @@ async function executeIntent(intent) {
             text: JarvisBrain.redactSecrets(src.text || '') }));
           const r = await powerBrainText(
             JarvisPower.researchPrompt(safeQuery, safeSources, intent.lang), 2048,
-            { memoryQuery: safeQuery, leoText: safeQuery, withHistory: true });
+            // "Na internet" goes with the question alone: no notes, memories or conversation.
+            intent.web ? { leoText: safeQuery } : { memoryQuery: safeQuery, leoText: safeQuery, withHistory: true });
           if (!r || r.demo)
             return { ok: false, detail: pt
               ? 'fontes encontradas mas sem cérebro ligado para sintetizar'
@@ -2602,7 +2603,7 @@ async function executeIntent(intent) {
             JarvisPower.cleanResearchAnswer(
               JarvisBrain.redactSecrets(r.text)), safeSources, intent.lang);
           return { ok: true, long: true, sources: safeSources,
-            detail: answer + (fetched.snippetOnly
+            detail: answer + (intent.web ? (pt ? '\nConsultado em ' : '\nLooked up on ') + new Date().toLocaleString(pt ? 'pt-BR' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) : '') + (fetched.snippetOnly
               ? (pt ? '\n\n(Apenas excertos de pesquisa — as páginas não abriram.)'
                     : '\n\n(Search snippets only — the pages themselves would not open.)')
               : '') + powerCostSuffix(r, pt),

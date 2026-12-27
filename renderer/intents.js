@@ -179,11 +179,14 @@
   const CONFIRM_TYPES = new Set(['screen-look', 'clipboard-summarise', 'cancel-reminder', 'order']);
   const leavesForMuse = i => i.type === 'agent-task' && !!(i.bridge || i.heavy || i.needsOk);
   // An address that a model wrote, not him, is shown before it is opened.
+  // He asked for the internet, but his sentence speaks of himself: he sees the exact words
+  // that would leave the Mac first.
+  const aboutHim = i => i.type === 'research' && !!i.web && /@|\d{6,}|(?:^|[^\wÀ-ÿ])(?:eu|mim|meus?|minhas?|i|my|me|mine)(?![\wÀ-ÿ])/i.test(i.query);
   const modelAddress = i => i.via === 'brain' && ['open-url', 'search-open-first', 'read-page'].includes(i.type);
   function tierFor(intent) {
     if (!intent) return null;
     if (intent.type === 'denied') return 'denied';
-    return CONFIRM_TYPES.has(intent.type) || leavesForMuse(intent) || modelAddress(intent) ? 'confirm' : 'auto';
+    return CONFIRM_TYPES.has(intent.type) || leavesForMuse(intent) || modelAddress(intent) || aboutHim(intent) ? 'confirm' : 'auto';
   }
   function requiresConfirmation(intent) { return tierFor(intent) === 'confirm'; }
 
@@ -289,8 +292,8 @@
       return { type: 'clipboard-summarise', lang };
     // "Na internet" asks for the answer, with its sources, not for a Google page.
     if (!/\b(?:and|then|e|depois)\s+(?:open|click|abre|abrir|clica)\b.*\b(?:first|primeir[oa])\b/i.test(raw) &&
-        ((m = raw.match(/^(?:procur|busc|pesquis)(?:a|e|ar|ue|que|quise)?\s+(?:a[ií]\s+)?(?:na\s+(?:internet|web|rede)|online)\s*[:,]?\s+(?:(?:sobre|por|pelo|pela)\s+)?(.+)$/i)) ||
-         (m = raw.match(/^(?:procur|busc|pesquis)(?:a|e|ar|ue|que)?\s+(?:(?:sobre|por)\s+)?(.+?)\s+(?:na\s+(?:internet|web|rede)|online)[.!?]*$/i)) ||
+        ((m = raw.match(/^(?:procur|busc|pesquis)(?:a|e|ar|ue|que|quise)?\s+(?:a[ií]\s+)?(?:na\s+(?:internet|web|rede)|online)\s*[:,]?\s+(?:(?:sobre|por(?!\s+qu[eê])|pelo|pela)\s+)?(.+)$/i)) ||
+         (m = raw.match(/^(?:procur|busc|pesquis)(?:a|e|ar|ue|que)?\s+(?:(?:sobre|por(?!\s+qu[eê]))\s+)?(.+?)\s+(?:na\s+(?:internet|web|rede)|online)[.!?]*$/i)) ||
          (m = raw.match(/^(?:search|look)\s+(?:on\s+)?(?:the\s+internet|online)\s+(?:for\s+)?(.+)$/i)))) {
       const q = m[1].trim().replace(/[.!?]+$/, '');
       if (q.length >= 2 && q.length <= 300) return { type: 'research', query: q, web: true, lang };

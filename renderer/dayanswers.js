@@ -30,10 +30,14 @@
   const BODY = /^(?:como (?:esta|ta) (?:a )?(?:minha )?recuperacao(?: hoje)?|(?:eu )?(?:estou|to) recuperado(?: hoje)?|qual (?:e )?(?:o )?(?:meu )?(?:body battery|hrv)(?: hoje| agora)?|how is my recovery(?: today)?|am i recovered(?: today)?|what(?: s| is) my (?:body battery|hrv)(?: today)?)$/;
   const WHY_NIGHT = /^(?:e )?(?:por que|porque|pq) (?:e que )?(?:eu )?(?:dormi (?:tao )?(?:mal|pouco)|(?:estou|to) (?:tao )?cansad[oa])(?: hoje| assim)?$|^why (?:did i sleep (?:so )?(?:badly|poorly|little)|am i (?:so )?tired)(?: today)?$/;
   const WHY = /^(?:e )?(?:por que|porque|pq)(?: (?:isso|sera|foi assim|assim))?$|^(?:and )?why(?: (?:is that|so))?$/;
-  const RAIN = new RegExp(`^(?:(?:sera que )?(?:vai|deve) chover|tem chuva|(?:eu )?preciso (?:de|levar)(?: um)?(?: o)? guarda chuva|(?:is it going to|will it) rain|do i need an umbrella)(?: ${DAY})?$`);
-  const SKY = new RegExp(`^(?:como (?:vai (?:estar|ficar|ser)|fica|estara) (?:o )?(?:tempo|clima)|qual (?:e )?a previsao(?: do tempo)?|how(?: s| is) the weather(?: going to be)?|what(?: s| is) the (?:weather|forecast)(?: like)?) ${DAY}$`);
+  const PART = '(?:(?:de|a|na|pela|in the|this) )?(manha|tarde|noite|morning|afternoon|evening|night|tonight)';
+  const TRAIN = /^(?:sera que )?(?:eu )?(?:posso|devo|da (?:para|pra)|consigo) (?:treinar|correr)(?: (?:forte|pesado|leve|intenso|mais forte))+(?: hoje)?$|^(?:sera que )?(?:eu )?(?:posso|da (?:para|pra)) (?:treinar|correr) hoje$|^can i train(?: hard)?(?: today)?$/;
+  const RAIN = new RegExp(`^(?:(?:sera que )?(?:vai|deve) chover|tem chuva|(?:eu )?preciso (?:de|levar)(?: um)?(?: o)? guarda chuva|(?:is it going to|will it) rain|do i need an umbrella)(?: ${DAY})?(?: ${PART})?$`);
+  const SKY = new RegExp(`^(?:como (?:vai (?:estar|ficar|ser)|fica|estara) (?:o )?(?:tempo|clima)|qual (?:e )?a previsao(?: do tempo)?|how(?: s| is) the weather(?: going to be)?|what(?: s| is) the (?:weather|forecast)(?: like)?) ${DAY}(?: ${PART})?$`);
   const MAIL = /^(?:(?:eu )?(?:tenho|tem|chegou|recebi) (?:algum |novo |novos |alguns )?e ?mails?(?: (?:novos?|importantes?|pendentes?|urgentes?|nao lidos?|pra responder|para responder))*(?: (?:hoje|agora))?|(?:tem )?(?:algum )?e ?mail (?:importante|pendente|urgente)|do i have (?:any )?(?:new |important |unread |pending )?e ?mails?(?: today)?|any (?:new |important |unread )?e ?mails?)$/;
 
+  const PARTS = { manha: 'morning', morning: 'morning', tarde: 'afternoon', afternoon: 'afternoon', noite: 'evening', evening: 'evening', night: 'evening', tonight: 'evening' };
+  const HOURS = { morning: [6, 12], afternoon: [12, 18], evening: [18, 24] };
   function dayOf(word, now) {
     const today = new Date(now); today.setHours(12, 0, 0, 0);
     const plus = n => { const d = new Date(today); d.setDate(d.getDate() + n); return D.dateKey(d); };
@@ -53,9 +57,10 @@
     if (NEXT.test(t)) return { type: 'next' };
     if (SLEEP.test(t)) return { type: 'sleep' };
     if (BODY.test(t)) return { type: 'recovery' };
+    if (TRAIN.test(t)) return { type: 'train' };
     if (WHY_NIGHT.test(t) || (after === 'sleep' && WHY.test(t))) return { type: 'why' };
     const rain = RAIN.exec(t) || SKY.exec(t);
-    if (rain) { const day = dayOf(rain[1], now); return day.week ? null : { type: 'weather', day }; }
+    if (rain) { const day = dayOf(rain[1], now); return day.week ? null : { type: 'weather', day, part: PARTS[rain[2]] || '' }; }
     return MAIL.test(t) ? { type: 'mail' } : null;
   }
 
@@ -69,7 +74,7 @@
   function current(text) {
     const raw = String(text || '').trim(); if (raw.length > 120) return null;
     const clean = raw.replace(/^(?:(?:hey|ei|oi|ol[aá]|ok)[, ]+)?jarvis[, ]+/i, '').replace(/[?.!\s]+$/, ''), t = plain(clean);
-    return CURRENT.some(r => r.test(t)) ? { type: 'research', query: clean } : null;
+    return CURRENT.some(r => r.test(t)) ? { type: 'research', query: clean, web: true } : null;
   }
 
   // ---------- the answers ----------
@@ -96,18 +101,19 @@
     }
     return rows.sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99').localeCompare(b.time || '99'));
   }
+  const stamp = (at, c) => { const d = new Date(at), two = n => String(n).padStart(2, '0'); return c.t('de ', 'of ') + two(d.getDate()) + '/' + two(d.getMonth() + 1) + c.t(' às ', ' at ') + two(d.getHours()) + ':' + two(d.getMinutes()); };
   // google: the state of the source ('ok', 'off', 'stale' or anything else for a failure).
   function doubt(google, c) {
     const s = google && google.state;
     if (s === 'ok') return google.skipped ? c.t('O Google Calendar tem eventos repetidos que eu não consigo ler.', 'Google Calendar has repeating events I cannot read.') : '';
     if (s === 'off') return c.t('O Google Calendar não está conectado.', 'Google Calendar is not connected.');
-    if (s === 'stale') return c.t('O Google Calendar é da última leitura salva.', 'Google Calendar is from the last saved reading.');
+    if (s === 'stale') return c.t('O Google Calendar é da última leitura salva', 'Google Calendar is from the last saved reading') + (known(google.at) ? ', ' + stamp(google.at, c) : '') + '.';
     return c.t('Não consegui ler o Google Calendar agora, então pode faltar algo.', 'I could not read Google Calendar just now, so something may be missing.');
   }
   const KEEP = { agenda: ['Respondi sobre a agenda. Os dados ficaram só na tela.', 'I answered about the calendar. The data stayed on the screen only.'],
     sleep: ['Respondi sobre o sono e a recuperação, com os dados do Garmin. Os números ficaram só na tela.', 'I answered about sleep and recovery from Garmin. The figures stayed on the screen only.'],
     mail: ['Respondi sobre os e-mails. Os dados ficaram só na tela.', 'I answered about the email. The data stayed on the screen only.'] };
-  const result = (kind, c, show, say) => ({ kind, show, say: say || show, keep: KEEP[kind] ? c.t(...KEEP[kind]) : show });
+  const result = (kind, c, show, say) => ({ kind, show, say: say || show.replace(/\n[\s\S]*/, ''), keep: KEEP[kind] ? c.t(...KEEP[kind]) : show });
 
   function agenda(day, input) {
     const c = ctx(input.lang, input.sir), rows = gather(input.sources), now = new Date(input.now), today = D.dateKey(now), clock = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
@@ -178,20 +184,40 @@
     if (hrv) parts.push('HRV ' + Math.round(hrv.hrv) + ' ms' + (known(hrv.balancedLow) && known(hrv.balancedUpper) ? hrv.hrv < hrv.balancedLow ? c.t(', abaixo da sua faixa', ', below your range') : hrv.hrv > hrv.balancedUpper ? c.t(', acima da sua faixa', ', above your range') : c.t(', dentro da sua faixa', ', within your range') : '') + dated(hrv));
     if (known(s.restingHr)) parts.push(c.t('FC em repouso ', 'resting heart rate ') + Math.round(s.restingHr));
     if (!parts.length) return result('sleep', c, c.t('O Garmin respondeu sem esses dados', 'Garmin answered without those figures') + c.sir + '.');
-    return result('sleep', c, parts.join('; ') + '.' + (h.verdict ? ' ' + h.verdict.replace(/[.\s]+$/, '') + '.' : ''));
+    return result('sleep', c, parts.join('; ') + '.');
+  }
+  // The training agent's own verdict, in plain words and with the figures behind it. Without
+  // a reading of today there is no advice.
+  function train(input) {
+    const c = ctx(input.lang, input.sir), h = input.health, stop = noHealth(h, c); if (stop) return stop;
+    const today = D.dateKey(new Date(input.now)), fresh = nights(h).some(r => r.date === today) || ((h.series && h.series.hrv) || []).some(r => r && r.date === today && known(r.hrv));
+    if (!fresh || !['train', 'modify', 'rest'].includes(h.call)) return result('sleep', c, c.t('Ainda não tenho os dados de hoje do Garmin, então não dá para dizer', 'I do not have the Garmin data of today yet, so I cannot say') + c.sir + '.');
+    const line = { train: c.t('Os dados de hoje não mostram nada contra', 'Nothing in the data of today speaks against it'), modify: c.t('Melhor aliviar o treino hoje', 'Better to ease off today'), rest: c.t('Melhor descansar hoje', 'Better to rest today') }[h.call];
+    return result('sleep', c, line + c.sir + '. ' + recovery(input).show + c.t(' O plano do seu treinador vem primeiro.', ' The plan of your coach comes first.'));
   }
 
-  function weather(day, input) {
+  const verdictOf = (p, c) => p >= 60 ? c.t('Sim, deve chover ', 'Yes, rain is likely ') : p >= 30 ? c.t('Pode chover ', 'It may rain ') : c.t('Não deve chover ', 'Rain is unlikely ');
+  const staleOf = (w, now, c) => known(w.fetchedAt) && now - w.fetchedAt > 3 * 3600000 ? c.t(' É uma previsão antiga, salva antes.', ' This is an older, saved forecast.') : '';
+  // A part of the day needs its own hours: the figure of the whole day would answer another question.
+  function window(day, w, [from, to], when, c, now) {
+    const today = D.dateKey(new Date(now)) === day.from;
+    if (today && new Date(now).getHours() >= to) return result('weather', c, c.t('Esse período de hoje já passou', 'That part of today is over') + c.sir + '.');
+    const rows = (w.hourly || []).filter(h => { const n = Number(String(h && h.time).slice(11, 13)); return h && String(h.time).slice(0, 10) === day.from && n >= from && n < to && known(h.rainProb); });
+    if (!rows.length) return result('weather', c, c.t('Não tenho a previsão por hora ', 'I have no hourly forecast ') + when + c.sir + '.');
+    const top = rows.reduce((a, b) => b.rainProb > a.rainProb ? b : a);
+    return result('weather', c, verdictOf(top.rainProb, c) + when + c.sir + c.t(': chance de até ', ': up to a ') + top.rainProb + c.t('%', '% chance') + (top.rainProb >= 30 ? c.t(', maior às ', ', highest at ') + top.time.slice(11, 16) : '') + '.' + staleOf(w, now, c));
+  }
+  function weather(day, input, part) {
     const c = ctx(input.lang, input.sir), w = input.weather;
     if (!w || !w.configured) return result('weather', c, c.t('O local do clima ainda não está configurado', 'The weather location is not configured yet') + c.sir + '.');
-    const d = (w.daily || []).find(x => x && x.date === day.from), when = dayName(day, c);
+    const d = (w.daily || []).find(x => x && x.date === day.from), at = part ? { morning: c.t(' de manhã', ' in the morning'), afternoon: c.t(' à tarde', ' in the afternoon'), evening: c.t(' à noite', ' in the evening') }[part] : '', when = dayName(day, c) + at;
+    if (part) return window(day, w, HOURS[part], when, c, input.now);
     if (!d || !known(d.rainProb)) return result('weather', c, c.t('Não tenho a previsão ', 'I have no forecast ') + when + c.t(' agora', ' right now') + c.sir + '.');
-    const p = d.rainProb, verdict = p >= 60 ? c.t('Sim, deve chover ', 'Yes, rain is likely ') : p >= 30 ? c.t('Pode chover ', 'It may rain ') : c.t('Não deve chover ', 'Rain is unlikely ');
+    const p = d.rainProb, verdict = verdictOf(p, c);
     // The hours only when they were forecast for that day and are still to come.
     const wet = p >= 30 ? (w.hourly || []).filter(h => h && String(h.time).slice(0, 10) === day.from && known(h.rainProb) && h.rainProb >= 50)[0] : null;
-    const old = known(w.fetchedAt) && input.now - w.fetchedAt > 3 * 3600000;
     return result('weather', c, verdict + when + c.sir + c.t(': chance de ', ': a ') + p + c.t('%', '% chance') + (wet ? c.t(', mais provável a partir das ', ', most likely from ') + wet.time.slice(11, 16) : '') + '.' +
-      (known(d.minC) && known(d.maxC) ? c.t(' De ', ' From ') + Math.round(d.minC) + c.t(' a ', ' to ') + Math.round(d.maxC) + c.t(' graus.', ' degrees.') : '') + (old ? c.t(' É uma previsão antiga, salva antes.', ' This is an older, saved forecast.') : ''));
+      (known(d.minC) && known(d.maxC) ? c.t(' De ', ' From ') + Math.round(d.minC) + c.t(' a ', ' to ') + Math.round(d.maxC) + c.t(' graus.', ' degrees.') : '') + staleOf(w, input.now, c));
   }
 
   function mail(input) {
@@ -206,14 +232,26 @@
       head + c.t(' Os detalhes estão na tela.', ' The details are on the screen.') + others);
   }
 
+  // Where the answer came from, on the screen only.
+  function origin(q, input, c) {
+    if (q.type === 'agenda' || q.type === 'next') return c.t('Fonte: calendário e lembretes do JARVIS', 'Source: JARVIS calendar and reminders') + (['ok', 'stale'].includes(input.google && input.google.state) ? ', Google Calendar' : '');
+    if (q.type === 'weather') return input.weather && input.weather.configured && (input.weather.daily || []).length ? c.t('Fonte: Open-Meteo', 'Source: Open-Meteo') + (input.weather.place ? ', ' + input.weather.place : '') : '';
+    if (q.type === 'mail') return input.mail && input.mail.ok ? c.t('Fonte: Gmail, só leitura', 'Source: Gmail, read-only') : '';
+    return input.health && input.health.summary ? c.t('Fonte: Garmin', 'Source: Garmin') : '';
+  }
   function answer(q, input) {
+    const a = pick(q, input), from = origin(q, input, ctx(input.lang));
+    return { ...a, show: a.show + (from ? '\n_' + from + '_' : '') };
+  }
+  function pick(q, input) {
     switch (q.type) {
       case 'agenda': return agenda(q.day, input);
       case 'next': return next(input);
       case 'sleep': return sleep(input);
       case 'why': return why(input);
       case 'recovery': return recovery(input);
-      case 'weather': return weather(q.day, input);
+      case 'train': return train(input);
+      case 'weather': return weather(q.day, input, q.part);
       case 'mail': return mail(input);
     }
   }
