@@ -50,7 +50,7 @@ await jarvisAPI.executive.memory(action, { vaultPath, lang, ...payload })
 - `type`: `personal`, `episodic`, `strategic`, `operational` ou `reflective`.
 - `against[].kind`: `memory`, `proposal` (outra proposta, mais antiga) ou `decision`. Contra uma decisão, `replace` não existe: uma decisão só muda no registro dela.
 - `source.kind`: `conversation`, `leonardo`, `memory` ou `decision`. `source.id` é `null` quando não há registro para abrir. As conversas ainda não têm identificador guardado, por isso `null`.
-- `checked.personal` e `checked.technical`: `ok`, `none` (não configurado) ou `unavailable` (configurado, e não pôde ser lido).
+- `checked.personal` e `checked.technical`: `ok`, `none` (não configurado) ou `unavailable` (configurado, e não pôde ser lido). `personal` fica `unavailable` se **qualquer** cofre autorizado estiver fora, mesmo que o selecionado esteja disponível.
 - `checked.decisions: false`: um dos dois está `unavailable`. A tela deve dizer isso. `bulk` vem vazio, e nada novo passa a valer: aprovar, lote, `add`, `edit`, `restore` e `unbin` respondem `unavailable` com `why: "decisions-unread"`. Recusar, adiar, remover e apagar continuam possíveis.
 - `erasure: "failed"`: a lista do que foi apagado para sempre não pôde ser gravada. Nada é apagado enquanto isso durar.
 - `writing: false`: a gravação de memória está desligada em Settings. Só remover, apagar e mudar o aviso funcionam.
