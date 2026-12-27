@@ -1664,6 +1664,7 @@ async function chargeLive(client, usd, over) {
     : 'I ended the live conversation' + sirWord() + ': the AI spending ceiling was reached. Tap Talk to go on above it, or change the ceiling on the Card.'));
 }
 function stopRealtime(quiet) {
+  if (realtimeActive) dropWeb('talk'); // what was asked in the conversation ends with it
   realtimeGen++; // invalidate any in-flight start
   realtimeActive = false; pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null; captureAckLang = null; bridgeAckLang = null; setRealtimeDuck(false);
   if (realtimeClient) { try { realtimeClient.disconnect(); } catch {} realtimeClient = null; }
