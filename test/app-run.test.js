@@ -1,7 +1,7 @@
 'use strict';
 // What counts as "the app was tested": the list of scripts, the verdict of each one, and the last word on GitHub.
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { spawnSync } = require('node:child_process');
-const { SCRIPTS, MANUAL, runOne } = require('./e2e/run'), { all, mac } = require('../scripts/ci-verdict');
+const { SCRIPTS, MANUAL, runOne, main } = require('./e2e/run'), { all, mac } = require('../scripts/ci-verdict');
 const root = path.join(__dirname, '..'), read = f => fs.readFileSync(path.join(root, f), 'utf8');
 function folder(t, files) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'app-run-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), text); return dir; }
 
@@ -9,6 +9,11 @@ test('every script of test/e2e runs on GitHub or says why it does not', () => {
   const there = fs.readdirSync(path.join(__dirname, 'e2e')).filter(f => f.endsWith('.js') && f !== 'run.js').map(f => f.slice(0, -3)).sort();
   assert.deepEqual([...Object.keys(SCRIPTS), ...Object.keys(MANUAL)].sort(), there);
   for (const [name, line] of Object.entries(SCRIPTS)) assert.ok(read(`test/e2e/${name}.js`).includes(line), name);
+});
+
+test('the nine scripts of reference stay, and an empty list is not a pass', async () => {
+  for (const name of ['agent-tests-approval', 'agent-tests', 'cortex', 'decisions', 'exception', 'memory-review', 'personal-notes', 'sentinel', 'voice']) assert.ok(SCRIPTS[name], name);
+  await assert.rejects(main({}), /nothing was tested/);
 });
 
 test('a script passes only when it reaches its own end', async t => {
@@ -46,15 +51,19 @@ test('the workflows end in that verdict, whatever happened before', () => {
   assert.ok(/needs: \[test, app\]/.test(read('.github/workflows/test.yml')));
 });
 
-test('npm test fails when a test is skipped, left as todo or cancelled, or when none ran', t => {
-  assert.match(require('../package.json').scripts.test, /--test-reporter=\.\/test\/helpers\/nothing-skipped\.mjs/);
+test('npm test fails when a test is skipped, left as todo or cancelled, when none ran, or when a file checks nothing', t => {
+  // The real command of package.json, with other files.
+  const flags = require('../package.json').scripts.test.split(' ').slice(1, -1);
+  assert.ok(flags.includes('--test-reporter=./test/helpers/nothing-skipped.mjs') && flags.includes('--import=./test/helpers/something-checked.mjs'));
   const dir = folder(t, {
-    'good.js': "require('node:test')('a',()=>{})", 'skip.js': "require('node:test')('a',t=>{t.skip()})", 'inner.js': "require('node:test')('a',async t=>{await t.test('b',{skip:'later'},()=>{})})",
+    'good.js': "require('node:test')('a',()=>require('node:assert/strict').equal(1,1))", 'plain.js': "require('assert').ok(true)", 'direct.js': "require('assert')(true)",
+    'comment.js': '// nothing', 'nothing.js': '', 'only-prints.js': "console.log('PASS')", 'no-check.js': "require('node:test')('a',()=>{})", 'skip.js': "require('node:test')('a',t=>{t.skip()})", 'inner.js': "require('node:test')('a',async t=>{await t.test('b',{skip:'later'},()=>{})})",
     'todo.js': "require('node:test')('a',{todo:true},()=>{})", 'cancelled.js': "require('node:test')('a',()=>new Promise(()=>{}))"
   });
   const env = { ...process.env }; delete env.NODE_TEST_CONTEXT;
-  const run = f => spawnSync(process.execPath, ['--test', '--test-reporter=./test/helpers/nothing-skipped.mjs', '--test-reporter-destination=stderr', path.join(dir, f)], { cwd: root, env, encoding: 'utf8' });
-  assert.equal(run('good.js').status, 0);
+  const run = f => spawnSync(process.execPath, [...flags, path.join(dir, f)], { cwd: root, env, encoding: 'utf8' });
+  for (const f of ['good.js', 'plain.js', 'direct.js']) assert.equal(run(f).status, 0, f);
+  for (const f of ['comment.js', 'nothing.js', 'only-prints.js', 'no-check.js']) { const r = run(f); assert.notEqual(r.status, 0, f); assert.match(r.stdout + r.stderr, /checked nothing/, f); }
   for (const f of ['skip.js', 'inner.js', 'todo.js', 'cancelled.js', 'absent.js']) assert.notEqual(run(f).status, 0, f);
   assert.match(run('inner.js').stderr, /b \(skip: later\)/);
 });

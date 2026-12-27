@@ -35,10 +35,11 @@ function runOne(engine, args, line, { minutes = 4, folder }) {
   });
 }
 
-async function main() {
+async function main(scripts = SCRIPTS) {
+  if (!Object.keys(scripts).length) throw new Error('no script to run: nothing was tested');
   const engine = require('electron'), logs = process.env.APP_LOGS || fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-app-logs-'));
   fs.mkdirSync(logs, { recursive: true });
-  const results = await Promise.all(Object.entries(SCRIPTS).map(async ([name, line]) => {
+  const results = await Promise.all(Object.entries(scripts).map(async ([name, line]) => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), `jarvis-${name}-`));
     const r = await runOne(engine, [...(process.platform === 'linux' ? ['--no-sandbox'] : []), path.join(__dirname, name + '.js')], line, { folder });
     fs.writeFileSync(path.join(logs, name + '.log'), r.log); fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
@@ -51,5 +52,5 @@ async function main() {
   if (failed.length) process.exitCode = 1;
 }
 
-module.exports = { SCRIPTS, MANUAL, verdict, runOne };
+module.exports = { SCRIPTS, MANUAL, verdict, runOne, main };
 if (require.main === module) main().catch(e => { console.error(e); process.exitCode = 1; });

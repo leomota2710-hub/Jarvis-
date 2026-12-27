@@ -31,7 +31,7 @@ Vale para o Claude e para o ChatGPT. As regras estão em `AGENTS.md`; aqui está
 Um último commit, já sobre a `main` atual:
 
 1. Junte a `main` na branch.
-2. Se a versão muda, preencha "Texto da versão" na nota e rode `node scripts/version.js <versão> notas/<assunto>.md`. O script atualiza `package.json`, `package-lock.json`, a tela e os dois changelogs. Se um arquivo estiver fora do formato, ele não grava nada.
+2. Se a versão muda, preencha "Texto da versão" na nota e rode `node scripts/version.js <versão> notas/<assunto>.md`. O script atualiza `package.json`, `package-lock.json`, a tela e os dois changelogs. Se um arquivo estiver fora do formato, ele não grava nada. Faça commit antes de rodar: os seis arquivos são gravados um a um, e um erro de disco no meio pode deixar parte deles na versão nova. Nesse caso, volte os seis com `git restore`, apague os `.new` e rode de novo. A versão que já está na `main` não é reescrita.
 3. Atualize `HANDOFF.md` e `ROADMAP.md`. Tire do HANDOFF o que deixou de valer.
 4. Rode os testes outra vez e peça ao revisor que confira este commit.
 

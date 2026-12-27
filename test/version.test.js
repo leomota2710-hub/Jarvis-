@@ -1,16 +1,27 @@
 'use strict';
 // One version in every file, and changelogs that only grow. The script is proved on invented files, in a folder of its own.
-const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { createHash } = require('node:crypto');
 const Version = require('../scripts/version');
 const root = path.join(__dirname, '..'), read = f => fs.readFileSync(path.join(root, f), 'utf8');
 
 test('every file shows the version of package.json', () => assert.deepEqual(Version.check(root).wrong, []));
+
+test('the version is in the one current stage of the panel, not in a stage of the past', t => {
+  const real = Object.fromEntries(Version.FILES.map(f => [f, read(f)])), panels = real['renderer/panels.js'];
+  const with_ = text => () => Version.check(folder(t, { ...real, 'renderer/panels.js': text }));
+  assert.deepEqual(with_(panels)().wrong, []);
+  const swapped = panels.replace("id: 'foundation', status: 'done'", "id: 'foundation', status: 'current'").replace("id: 'clean-front-end', status: 'current'", "id: 'clean-front-end', status: 'done'");
+  assert.match(with_(swapped)().wrong.join(), /^renderer\/panels\.js shows no version/);
+  for (const [from, to] of [["status: 'current'", "status: 'done'"], ["status: 'done'", "status: 'current'"]]) assert.throws(with_(panels.replace(from, to)), /^Error: renderer\/panels\.js: expected one current stage/);
+});
 
 test('no old entry of the two changelogs changed, moved or vanished', () => {
   const kept = require('./fixtures/changelog-v0.51.2.1.json');
   const app = Version.entriesOf(read('renderer/changelog.js')).map(e => `${e.date} ${e.title}`), file = [...read('CHANGELOG.md').matchAll(/^## .*/gm)].map(m => m[0]);
   assert.deepEqual(app.slice(-kept.app.length), kept.app);
   assert.deepEqual(file.slice(-kept.file.length), kept.file);
+  const md = read('CHANGELOG.md');
+  assert.equal(createHash('sha256').update(md.slice(md.indexOf(kept.file[0]))).digest('hex'), kept.body, 'the text of an old section changed');
   // What came later: newest first, each version once, and the same ones in both.
   const later = app.slice(0, -kept.app.length).map(Version.versionOf), all = app.map(Version.versionOf).filter(Boolean);
   assert.ok(later.every(Boolean), 'an entry without a version');
@@ -78,6 +89,12 @@ test('invented files: anything out of shape stops it all, with the name of the f
   for (const gone of ['Data: 2030-02-03', 'Quem: Someone, PR 9', '## Texto da versão', 'Estágio: ']) assert.throws(() => Version.set(dir, '1.2.4', NOTE.replace(gone, '')), /^Error: note:/, gone);
   assert.throws(() => Version.set(dir, '1.2.4', NOTE.replace('2030-02-03', '2030-02-31')), /real day/);
   assert.deepEqual(all(dir), before);
+});
+
+test('invented files: a version already on main is not written again', t => {
+  const dir = folder(t), before = all(dir);
+  assert.throws(() => Version.set(dir, '1.2.3', NOTE, '1.2.3'), /already on main/); assert.deepEqual(all(dir), before);
+  assert.ok(Version.set(dir, '1.2.4', NOTE, '1.2.3').length);
 });
 
 test('invented files: one place left behind is named', t => {

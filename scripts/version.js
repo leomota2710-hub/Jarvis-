@@ -3,7 +3,7 @@
 //   node scripts/version.js check                         is every file on the version of package.json?
 //   node scripts/version.js 0.51.2.2 notas/some-note.md   move every file to a version, with the texts of its note
 // All the new texts are built and verified in memory first. If one file is not as expected, nothing is written.
-const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), { isDeepStrictEqual: same } = require('node:util');
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), { execFileSync } = require('node:child_process'), { isDeepStrictEqual: same } = require('node:util');
 
 const FILES = ['package.json', 'package-lock.json', 'renderer/index.html', 'renderer/panels.js', 'renderer/changelog.js', 'CHANGELOG.md'];
 const V = String.raw`\d+(?:\.\d+){2,3}`, SECTION = new RegExp(`^## v(${V}) `, 'gm');
@@ -28,13 +28,20 @@ const entriesOf = text => { const list = load('renderer/changelog.js', text).CHA
 const json = (file, text) => { try { return JSON.parse(text); } catch (e) { throw new Error(`${file}: ${e.message}`); } };
 const read = root => Object.fromEntries(FILES.map(f => { try { return [f, fs.readFileSync(path.join(root, f), 'utf8')]; } catch { throw new Error(`${f}: cannot be read`); } }));
 
+// The panel shows the version in its one current stage. Anywhere else it would be history.
+function currentStage(text) {
+  const now = (load('renderer/panels.js', text).JARVIS_STAGES || []).filter(s => s.status === 'current');
+  if (now.length !== 1) throw new Error(`renderer/panels.js: expected one current stage, found ${now.length}`);
+  return now[0];
+}
+
 function shown(text) {
   const lock = json('package-lock.json', text['package-lock.json']), md = [...text['CHANGELOG.md'].matchAll(SECTION)][0];
   return {
     'package-lock.json': lock.version,
     'package-lock.json (packages)': lock.packages?.['']?.version,
     'renderer/index.html': only('renderer/index.html', text['renderer/index.html'], BADGE)[2],
-    'renderer/panels.js': only('renderer/panels.js', text['renderer/panels.js'], STAGE)[2],
+    'renderer/panels.js': only('renderer/panels.js', text['renderer/panels.js'], STAGE) && (new RegExp(`^v(${V}): `).exec(currentStage(text['renderer/panels.js']).detail) || [])[1],
     'renderer/changelog.js': versionOf(entriesOf(text['renderer/changelog.js'])[0].title),
     'CHANGELOG.md': md && md[1]
   };
@@ -77,8 +84,7 @@ function build(text, version, note) {
 
   out['renderer/index.html'] = text['renderer/index.html'].replace(BADGE, (_, a, b, c) => a + version + c);
   out['renderer/panels.js'] = text['renderer/panels.js'].replace(STAGE, (_, a, b, c, d) => `${a}v${version}: ${quote(note.stage)}${d}`);
-  const stage = load('renderer/panels.js', out['renderer/panels.js']).JARVIS_STAGES?.find(s => s.status === 'current');
-  if (stage?.detail !== `v${version}: ${note.stage}`) throw new Error('renderer/panels.js: the version is not in the current stage');
+  if (currentStage(out['renderer/panels.js']).detail !== `v${version}: ${note.stage}`) throw new Error('renderer/panels.js: the version is not in the current stage');
 
   // The two changelogs: one entry at the top. The same version again rewrites only its own entry.
   const app = text['renderer/changelog.js'], at = app.indexOf(FIRST) + FIRST.length;
@@ -94,7 +100,9 @@ function build(text, version, note) {
   return out;
 }
 
-function set(root, version, noteText) {
+// `delivered` is the version already on main: its entries are history and are not written again.
+function set(root, version, noteText, delivered) {
+  if (delivered && compare(version, delivered) <= 0) throw new Error(`version: ${delivered} is already on main`);
   const text = read(root), out = build(text, version, parseNote(noteText));
   const wrong = Object.entries(shown(out)).filter(([, v]) => v !== version);
   if (wrong.length) throw new Error(`${wrong[0][0]}: would still show ${wrong[0][1]}`);
@@ -102,6 +110,10 @@ function set(root, version, noteText) {
   for (const f of changed) fs.writeFileSync(path.join(root, f + '.new'), out[f]);
   for (const f of changed) fs.renameSync(path.join(root, f + '.new'), path.join(root, f));
   return changed;
+}
+
+function onMain(root) {
+  try { return JSON.parse(execFileSync('git', ['show', 'origin/main:package.json'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).version; } catch { throw new Error('version: origin/main cannot be read. Run git fetch origin main first'); }
 }
 
 module.exports = { FILES, check, set, compare, versionOf, entriesOf, SECTION };
@@ -112,7 +124,7 @@ if (require.main === module) {
       const { version, wrong } = check(root);
       if (wrong.length) throw new Error(wrong.join('\n'));
       console.log(`v${version} in every file`);
-    } else if (what && note) console.log(`v${what}: ${set(root, what, fs.readFileSync(note, 'utf8')).join(', ') || 'nothing to change'}`);
+    } else if (what && note) console.log(`v${what}: ${set(root, what, fs.readFileSync(note, 'utf8'), onMain(root)).join(', ') || 'nothing to change'}`);
     else throw new Error('use: node scripts/version.js check | <version> <note.md>');
   } catch (e) { console.error(e.message); process.exitCode = 1; }
 }
