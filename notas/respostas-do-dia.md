@@ -40,7 +40,7 @@ Atendidas aqui: data, origem, estado e fuso; pesquisa só pedida e sem contexto 
 ## Correções da revisão 6523489749
 
 1. **Sono:** as duas noites são explicadas, e a escolhida é mantida, como descrito acima.
-2. **Autorização:** o sim vale para aquele cartão, por dois minutos. Parar, mudar de assunto ou começar a gravar cancela o pedido, e o chat diz que nada saiu. Na voz ao vivo, uma fala que começou antes do cartão não o responde.
+2. **Autorização:** o sim vale para aquele cartão, por dois minutos. Parar, mudar de assunto, encerrar a conversa ao vivo ou começar a gravar cancela o pedido, e o chat diz que nada saiu. Na voz ao vivo, uma fala que começou antes do cartão não o responde.
 3. **Privacidade e destino:** a frase editada passa pelo mesmo filtro. Se o filtro tira algo, ou se mudou a IA que lê as páginas, nada é enviado e um novo cartão mostra o que mudou. Tudo é conferido outra vez antes da síntese paga, também depois de uma aprovação de custo.
 4. **Voz ao vivo:** o resultado só é contado se ainda for a vez daquele pedido. Se ele já falou outra coisa, a voz só fica sabendo que acabou, sem o conteúdo. Uma resposta contada pela voz ao vivo não fica na conversa guardada nem no diário.
 5. **Um caminho só:** "pesquisa sobre" e "procura na internet", como descrito acima.
