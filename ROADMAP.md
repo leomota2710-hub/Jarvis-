@@ -34,7 +34,7 @@ O JARVIS, os agentes, o Claude e o ChatGPT consultam as mesmas decisões, cada u
 ## Próxima versão: Executive Intelligence (v0.51)
 
 Ciclo central: objetivo, recomendação, execução, evidência, resultado e aprendizado. O sucesso é medido por resultados comprovados, não pela
-quantidade de agentes ou missões. Plano na terceira versão, depois de duas revisões do ChatGPT. **Só a v0.51.1 está autorizada, em PR separado e em rascunho.**
+quantidade de agentes ou missões. Plano na terceira versão, depois de duas revisões do ChatGPT. **Só a v0.51.1 está autorizada; ela está no PR #39, em rascunho.**
 As antigas v0.50.2 e v0.50.3 viraram as entregas 1, 2 e 6.
 
 - [ ] v0.51.1: histórico de memórias, lixeira e revisão semanal

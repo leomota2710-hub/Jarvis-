@@ -29,7 +29,7 @@ decisões, lista semanal, contradições e histórico, sobre o contrato de dados
 
 ## Planejamento da v0.51, Executive Intelligence (27/12/2026)
 
-**Estado: v0.51.1 autorizada, em PR separado e em rascunho, sem merge e sem testes pagos.** As outras esperam. O ChatGPT revisou o plano duas vezes, e a terceira versão incorpora as dez observações dele. O plano, os critérios de aceitação,
+**Estado: v0.51.1 construída no PR #39, em rascunho, fora da `main`; o contrato dela está em `EXECUTIVE-REVIEW.md`, nesse PR.** As outras esperam. O ChatGPT revisou o plano duas vezes, e a terceira versão incorpora as dez observações dele. O plano, os critérios de aceitação,
 os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das dez entregas está no `ROADMAP.md`.
 
 - **Ordem:** a proteção de chaves e autorizações (v0.51.3) vem antes de qualquer função paga nova. As missões agendadas são a última entrega.
