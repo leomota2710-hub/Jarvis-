@@ -179,7 +179,8 @@
       case 'mission_status': return { type: 'mission-status' };
       case 'stop_mission': return { type: 'stop-mission' };
       case 'show_deliveries': return { type: 'deliveries', to };
-      case 'order_agent': return what.length >= 3 ? { type: 'order', to: to.replace(/:/g, '') || 'JARVIS', task: what } : null;
+      // Without one clear name, to stays empty and the app asks who it is for: it never picks somebody.
+      case 'order_agent': { const one = to.replace(/\s*:$/, ''); return what.length >= 3 ? { type: 'order', to: one.includes(':') ? '' : one, task: what } : null; }
       case 'reminder': {
         const r = what && what.length <= 200 && R.parse('remind me ' + (when ? when + ' ' : '') + 'to ' + what);
         return r ? { type: 'intent', intent: I.reminderIntent(r, 'en') } : null;

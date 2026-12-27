@@ -81,8 +81,9 @@
         return query.length >= 2 ? { ok: true, args: { query } } : { ok: false, error: 'Empty query.' };
       }
       case 'order_agents': {
-        const to = text(a.to, 60).replace(/:/g, ''), task = text(a.task, 1500);
-        return to && task.length >= 3 ? { ok: true, args: { to, task } } : { ok: false, error: 'Say who and what.' };
+        // Two names, or a text that would be cut, is not an order: he is asked again.
+        const to = text(a.to, 61).replace(/\s*:$/, ''), task = text(a.task, 1501);
+        return to && to.length <= 60 && !to.includes(':') && task.length >= 3 && task.length <= 1500 ? { ok: true, args: { to, task } } : { ok: false, error: 'Say who and what.' };
       }
       case 'mac_action': {
         const command = text(a.command, 300);

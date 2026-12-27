@@ -153,6 +153,17 @@
   // The first word of a piece of work: "pesquisar", "escreva", "find". Anything else
   // after an agent's name ("fique mais bonito", "que eu to doente") may be a remark.
   const WORK = /^(?:(?:please|por favor|me|nos|to)\s+)*(?:pesquis|investig|anali[sz]|analys|escrev|reescrev|cri(?:a|e|ar|em)\b|fa(?:z|ca|cam|zer)\b|prepar|mont|edit|revis|rev(?:er|eja|ê)\b|corrij|corrig|compar|list|resum|busc|procur|ach(?:a|e|ar)\b|encontr|levant|sug(?:ir|er)|planej|planei|organiz|calcul|estud|explic|melhor(?:a|e|ar)\b|desenh|verific|traduz|trag|traz|mostr|dar?\b|mand(?:a|e|ar)\b|defin|avali|otimiz|gera|gere|write|rewrite|make|creat|research|design|plan|draft|check|review|build|find|look|give|cut|explain|study|suggest|improve|summar|translat|get|bring|show|turn|develop|outline|estimate|optimi)/;
+  // After a name, a remark, a doubt or an idea for later is not work to pay for by itself.
+  const HEDGE = /\b(?:sera que|talvez|quem sabe|maybe|perhaps|what if|i wonder|wondering)\b/;
+  const LATER = /\b(?:agora nao|nao agora|ainda nao|outra hora|mais tarde|not now|not yet|later)[\s.!]*$/;
+  const ASKED = /^(?:(?:por favor|please)[, ]+)?(?:(?:(?:voce|vc|you) )?(?:pode|poderia|can|could|would|will)(?: (?:voce|vc|you))? )?(?:(?:por favor|please)[, ]+)?/;
+  // "pesquisou", "resumiu", "escreveu", "edited": it already happened.
+  const PAST = /^(?:[a-z]{2,}[oi]u|fez|fizeram|deu|leu|escreveu|entendeu|respondeu|resolveu|did|made|wrote|researched|edited|created|fixed|finished|improved)\b/;
+  const REMARK = /^(?:(?:muito |very |many )?(?:obrigad[oa]|valeu|vlw|thanks|thank you|parabens|congratulations|gostei|adorei|amei|bom trabalho|good (?:job|work)|well done|i (?:like|love)d?|nao gostei)\b|(?:perfeito|perfect|otimo|excelente|excellent|legal|beleza|show|great|nice|cool|ok|okay)(?: [a-z]+)?[\s.!]*$|(?:voce|vc|you|estou|tou|vou|estava|tava|esta|foi|era|i am|i'm|i was|you're|se|if|caso)\s)/;
+  function workIn(goal) {
+    const said = fold(goal).replace(/\s+/g, ' ').trim(), rest = said.replace(ASKED, ''), work = WORK.test(rest) && !PAST.test(rest);
+    return { work, unsure: LATER.test(said) || (!work && (HEDGE.test(said) || PAST.test(said) || REMARK.test(said) || /\?$/.test(said))) };
+  }
   // Returns {type:'order', to, label, goal, sure}, {type:'stop'}, {type:'status'} or null.
   // sure false: he named an agent, but maybe without asking for paid work.
   function parseOrder(text, agents) {
@@ -165,6 +176,7 @@
     if (/^(?:(?:qual (?:e )?o |me da o |what is the |what's the )?(?:status|estado|andamento) (?:da |das |dos |of the )(?:missao|missoes|agentes|empresa|mission|missions|agents|company)|mission status|agent status|(?:o que|que) (?:os agentes|a equipe) (?:estao|esta) fazendo|what are the agents (?:doing|working on)|como (?:esta|vai|anda) a missao)[?.!]*$/.test(flat)) return { type: 'status' };
     if (/^(?:(?:me )?(?:mostra|mostre|abre|abra|ver|show|open|see)(?: me)? )?(?:(?:as |os |the |my |minhas |meus )?(?:ultimas |ultimos |latest )?)(?:entregas|resultados|deliveries|results)(?: (?:dos agentes|da equipe|da empresa|of the agents|of the company))?[.!?]*$/.test(flat)) return { type: 'deliveries' };
     const reel = /^reel\s*:\s*/.exec(flat);
+    if (reel && (flat.slice(reel[0].length).match(/[a-z0-9]/g) || []).length < 3) return null;
     if (reel) return { type: 'order', to: '', label: 'JARVIS', sure: true, goal: 'Prepare a complete Reel for my channel, ready to record and edit, from this idea: ' + raw.slice(reel[0].length).trim() };
     // One idea, step by step, with his decision between the steps.
     const line = /^(?:pipeline|linha de (?:producao|videos?)|production line|video line)\s*:\s*/.exec(flat);
@@ -184,7 +196,8 @@
       const hit = all.find(n => n.name === m[1]), goal = raw.slice(m[0].length).trim();
       if (hit && goal.length >= 3) {
         if (/^(?:nao|not|never|don't|do not|dont|no (?:more|need|longer)|sem|without|avoid|evite|stop|pare|deixe|wait|espere)\b/i.test(fold(goal))) return null;
-        return { type: 'order', to: hit.to, label: hit.label, goal, sure: i < 2 || WORK.test(flatten(goal)) || (hit.to === 'argos' && /https?:\/\//i.test(goal)) };
+        const { work, unsure } = workIn(goal);
+        return { type: 'order', to: hit.to, label: hit.label, goal, sure: !unsure && (i < 2 || work || (hit.to === 'argos' && /https?:\/\//i.test(goal))) };
       }
     }
     return null;
@@ -210,9 +223,9 @@
     return to === '' && words.includes('jarvis') && !all.some(n => n.to && has(n.name, (a, b) => a === b));
   }
   // True when he named that recipient and the task holds what he said: most of
-  // its words, the same numbers, and no "not" or "without" lost on the way.
+  // its words, the same numbers, and no "not" or "without" lost on the way. A doubt is no order.
   function heard(said, order, agents) {
-    if (!said || !named(said, order.to, agents)) return false;
+    if (!said || HEDGE.test(fold(said)) || !named(said, order.to, agents)) return false;
     const spoken = tokens(said), task = tokens(order.goal), digits = list => [...new Set(list.filter(w => /^\d+$/.test(w)))].sort().join();
     if (digits(spoken) !== digits(task) || spoken.some(w => NEGATION.test(w)) !== task.some(w => NEGATION.test(w))) return false;
     const work = [...new Set(task)].filter(w => w.length > 2 && !/^\d+$/.test(w) && !FILLER.has(w) && !NEGATION.test(w));

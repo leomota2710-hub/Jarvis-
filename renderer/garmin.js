@@ -137,11 +137,14 @@
     return m ? m[1] : '';
   }
   // Readings through one day, as [{ t: epoch ms, v }]. Columns are found by
-  // name, because Garmin describes them beside the rows.
+  // name, because Garmin describes them beside the rows. When it does and the name
+  // is not there, there is nothing to read: another column is another measure.
   function readings(rows, descriptors, indexKey, nameKey, wanted, range) {
     if (!Array.isArray(rows)) return [];
-    const at = (re, fallback) => { const d = (Array.isArray(descriptors) ? descriptors : []).find(x => x && re.test(String(x[nameKey] || ''))); return d && Number.isInteger(d[indexKey]) ? d[indexKey] : fallback; };
+    const named = Array.isArray(descriptors) && descriptors.length > 0;
+    const at = (re, usual) => { if (!named) return usual; const d = descriptors.find(x => x && re.test(String(x[nameKey] || ''))); return d && Number.isInteger(d[indexKey]) ? d[indexKey] : -1; };
     const ti = at(/^timestamp/i, 0), vi = at(wanted, 1);
+    if (ti < 0 || vi < 0) return [];
     const stamp = v => typeof v === 'number' ? v : typeof v === 'string' ? Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(v) ? v : v + 'Z') : NaN;
     return rows.filter(Array.isArray).map(r => ({ t: stamp(r[ti]), v: num(r[vi]) }))
       .filter(p => Number.isFinite(p.t) && p.v !== null && p.v >= range[0] && p.v <= range[1]).sort((a, b) => a.t - b.t);
@@ -149,10 +152,10 @@
   const heartReadings = d => readings(d && d.heartRateValues, d && d.heartRateValueDescriptors, 'index', 'key', /heart/i, [25, 240]);
   const batteryReadings = d => readings(d && d.bodyBatteryValuesArray, d && d.bodyBatteryValueDescriptorDTOList,
     'bodyBatteryValueDescriptorIndex', 'bodyBatteryValueDescriptorKey', /level/i, [0, 100]);
-  // Lower limits of zones 1 to 5: his running zones, else the general ones.
+  // Lower limits of zones 1 to 5: his running zones, else the general ones, never those of another sport.
   function zoneFloors(list, running) {
     const rows = unwrapList(list).filter(z => z && typeof z === 'object');
-    const z = (running && rows.find(r => r.sport === 'RUNNING')) || rows.find(r => r.sport === 'DEFAULT') || rows[0];
+    const z = (running && rows.find(r => r.sport === 'RUNNING')) || rows.find(r => r.sport === 'DEFAULT') || rows.find(r => !r.sport);
     const f = z ? [1,2,3,4,5].map(n => pick(z, ['zone' + n + 'Floor'], [30, 240])) : [];
     return f.length === 5 && f.every((v, i) => v !== null && (!i || v > f[i - 1])) ? f : null;
   }
@@ -304,12 +307,16 @@
     return pt ? 'Esta semana: ' + n(a.km) + ' km em ' + a.runs + (a.runs === 1 ? ' corrida' : ' corridas') + pace(a) + '. Nos mesmos dias da semana passada: ' + n(b.km) + ' km' + pace(b) + '.'
       : 'This week: ' + n(a.km) + ' km in ' + a.runs + (a.runs === 1 ? ' run' : ' runs') + pace(a) + '. The same days last week: ' + n(b.km) + ' km' + pace(b) + '.';
   }
+  // An instant Garmin gives in GMT, without its zone mark, or '' when it is not one.
+  const gmtTime = v => (/^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d(?::\d\d)?)(?:\.\d+)?(?:Z|\+00:?00)?$/.exec(String(v || '')) || []).slice(1).join('T');
   // His runs of the last months, newest first. What Garmin did not send is null.
+  // gmt: only the GMT time came. It is kept as it is: the hour on his watch is not known.
   function readRuns(rows) {
-    return (Array.isArray(rows) ? rows : []).filter(a => a && typeof a.startTimeLocal === 'string' && !a.isParent && /^\d{1,20}$/.test(String(a.activityId)) && /running|^run$/.test(String(a.activityType?.typeKey || '').toLowerCase()))
-      .sort((a, b) => b.startTimeLocal.localeCompare(a.startTimeLocal)).map(a => {
+    const local = a => typeof a.startTimeLocal === 'string' ? a.startTimeLocal.replace(' ', 'T') : '', instant = a => gmtTime(a.startTimeGMT) || local(a);
+    return (Array.isArray(rows) ? rows : []).filter(a => a && instant(a) && !a.isParent && /^\d{1,20}$/.test(String(a.activityId)) && /running|^run$/.test(String(a.activityType?.typeKey || '').toLowerCase()))
+      .sort((a, b) => instant(b).localeCompare(instant(a))).map(a => {
         const metres = pick(a, ['distance'], [1, 1000000]), seconds = pick(a, ['duration'], [1, 1000000]);
-        return { id: String(a.activityId), start: a.startTimeLocal.replace(' ', 'T'), km: metres === null ? null : metres / 1000, seconds, pace: metres && seconds ? seconds / (metres / 1000) : null,
+        return { id: String(a.activityId), start: local(a) || instant(a), gmt: !local(a), km: metres === null ? null : metres / 1000, seconds, pace: metres && seconds ? seconds / (metres / 1000) : null,
           heart: pick(a, ['averageHR'], [30, 240]), climb: pick(a, ['elevationGain'], [0, 20000]) };
       });
   }

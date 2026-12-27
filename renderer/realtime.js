@@ -252,6 +252,7 @@
       this._speakingSince = null; this._playing = null; this._said = ''; this._speakingOver = false; this._userPartial = ''; this._asstPartial = '';
       this._attempt = 0;
       this._seenUserDone = new Set(); this._seenAsstDone = new Set();
+      this._ended = new Map(); // replies already ended -> was their cost counted
       this._connectedAt = 0; this._flaps = 0; this._disconnectTimer = null;
       this._userSpeaking = false; this._toolRounds = 0; this._replyQueued = false;
       this._muted = o.startMuted === true;
@@ -728,8 +729,15 @@
           }
           break;
         }
-        case 'response_done':
-          if (p.usage) this._call(this.opts.onUsage, p.usage, this.model, costForUsage(this.model, p.usage));
+        case 'response_done': {
+          const again = !!p.responseId && this._ended.has(p.responseId);
+          if (p.usage && !(again && this._ended.get(p.responseId))) this._call(this.opts.onUsage, p.usage, this.model, costForUsage(this.model, p.usage));
+          if (p.responseId) {
+            this._ended.set(p.responseId, !!p.usage || !!this._ended.get(p.responseId));
+            if (this._ended.size > 200) this._ended.delete(this._ended.keys().next().value);
+          }
+          // The same end twice: its tools already ran.
+          if (again) break;
           // Late end of a reply he already interrupted: a newer one is running.
           if (p.responseId && this._activeResponseId && p.responseId !== this._activeResponseId) break;
           this._activeResponseId = null;
@@ -743,6 +751,7 @@
           if (!this._playing) this._setState('listening'); // otherwise he is still being heard
           if (this._replyQueued) { this._replyQueued = false; this._replyAfterTools(); }
           break;
+        }
         case 'audio_started':
           this._playing = p.responseId || true; this._speakingSince = this._now();
           if (!this._userSpeaking) this._setState('speaking');

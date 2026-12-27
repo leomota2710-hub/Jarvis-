@@ -317,10 +317,13 @@
     return to && !to.startsWith('team:') ? list[0] : list.find(b => b > high) || list.at(-1);
   }
   // The last thing the same agent or team delivered, so "make it shorter" works.
+  // The report belongs to whom it was ordered from. Out of a report made by several,
+  // a team gets only its own work.
   function latestWork(missions, to, now) {
     const recent = missions.filter(m => m.finished && (to || !m.to) && now - Date.parse(m.finished) < 3 * 86400000);
     for (const m of recent) {
-      const text = !to || to.startsWith('team:') ? ((!to || (m.teams || []).some(t => 'team:' + t.id === to)) && checkedReport(m)) : (m.tasks.filter(t => t.agent.id === to && passes(t)).at(-1) || {}).result;
+      const text = to === (m.to || '') && (!to || to.startsWith('team:')) ? checkedReport(m)
+        : to.startsWith('team:') ? (m.tasks || []).filter(t => 'team:' + t.team === to && passes(t)).map(t => '# ' + t.agent.name + '\n' + t.result).join('\n\n') : (m.tasks.filter(t => t.agent.id === to && passes(t)).at(-1) || {}).result;
       if (text) return 'Order: ' + m.goal.slice(0, 400) + '\n' + text;
       // His last delivery was never checked: nothing travels, rather than an older one taken for it.
       if (unchecked(m).some(t => !to || to === 'team:' + t.team || to === t.agent.id)) return '';
