@@ -47,7 +47,7 @@ os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das
 
 ## Onde estamos (27/12/2026): comece por aqui
 
-**v0.51.2.1 — O microfone não autoriza decisões (Claude, PR em rascunho).** Correção de segurança pedida pelo fundador em 27/12. Preparada sobre o PR 42 (`dadb907`), que ainda não está na `main`: o PR 42 entra primeiro. Contrato em `DECISIONS.md`, "Confirmação ligada à ação". Espera a revisão independente do ChatGPT e a autorização do fundador.
+**v0.51.2.1 — O microfone não autoriza decisões (Claude, PR em rascunho).** Correção de segurança pedida pelo fundador em 27/12. Preparada sobre o PR 42 (`97cb23d`), que ainda não está na `main`: o PR 42 entra primeiro. Contrato em `DECISIONS.md`, "Confirmação ligada à ação". Espera a revisão independente do ChatGPT e a autorização do fundador.
 - **A falha, reproduzida no Electron real:** a permissão do microfone chamava `presence.microphone()`, que valia 2 horas em `take(true)` e não se gastava. A janela abriu o microfone sozinha, sem nenhum toque, e gravou quatro decisões seguidas.
 - **O que muda:** `createPresence` em `cortex/identity.js` não conhece mais o microfone. `presence` em `main.js` usa `talk: 120000`: por voz, um toque de até 2 minutos vale uma mudança e se gasta. `isPress` conta uma tecla uma vez só, sem a letra (`char`) nem a repetição de uma tecla segurada. Em `renderer/decisions-ui.js`, só as frases ditas quando falta o toque.
 - **O que não muda:** 15 segundos para o que é digitado ou clicado, as perguntas do Mac, a revisão semanal, as buscas nas notas, o protocolo A+, os gastos e os arquivos.
@@ -55,7 +55,8 @@ os custos e os contratos de dados estão no PR 1 do `jarvis-cortex`. A lista das
 - **ChatGPT, conferir:** `createPresence` e `isPress` em `cortex/identity.js`; o evento `input-event`, `configureMediaPermissions` e `decisions:do` em `main.js`; e se 2 minutos é um prazo aceitável. O limite que sobra: um código malicioso na janela pode dizer que foi por voz e gastar um toque verdadeiro de até 2 minutos em outra decisão não sensível, uma vez por toque.
 - **Não provado:** uma conversa por voz de verdade, no Mac do fundador.
 
-**v0.51.2 — Notas pessoais isoladas (Claude, PR em rascunho).** Base: `main` v0.51.1 (`0da50b1`). Contrato definitivo em `PERSONAL-NOTES.md`. Espera a segunda revisão do ChatGPT e a autorização do fundador.
+**v0.51.2 — Notas pessoais isoladas (Claude, PR em rascunho).** Base: `main` v0.51.1 (`0da50b1`). Contrato definitivo em `PERSONAL-NOTES.md`. Aprovada tecnicamente pelo ChatGPT no commit `dadb907` (27/12). Espera o teste do Neural Atlas e da voz no Mac e a autorização do fundador. Depois de `dadb907` só mudaram o teste manual e estes documentos.
+- **Teste de voz de verdade:** `npm run notes:try -- voice`, com notas inventadas. É pago (OpenAI), com teto de US$ 0,20, e só alcança a transcrição e a leitura em voz alta.
 - **Primeira revisão do ChatGPT (27/12), três correções,** cada uma com um teste `review N` que falha no commit `658ded4`:
   1. `serve` em `notes/index.js`: a gravação é conferida por último, sem nenhuma espera entre a conferência e a resposta.
   2. O microfone não autoriza mais buscas. Uma tecla ou um clique vale uma busca, também na voz. No Electron real, a janela conseguia abrir o microfone sozinha e buscar sem parar; agora recebe `person`.
