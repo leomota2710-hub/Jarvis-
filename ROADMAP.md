@@ -50,6 +50,16 @@ As antigas v0.50.2 e v0.50.3 viraram as entregas 1, 2 e 6.
 
 Cada entrega tem PR próprio em rascunho, testes de segurança, revisão independente, teste no Mac e autorização do fundador para a `main`.
 
+## Prioridade imediatamente após a v0.51: Development Studio
+
+Decisão do fundador (27/12/2026): a próxima etapa, **depois de concluir toda a Executive Intelligence**, será o Development Studio. Não interrompe a v0.51, não autoriza implementação agora e precede as fases abaixo. A numeração das versões será definida ao planejar cada fase.
+
+- [ ] **Fase 1 — Terminals:** painel de saída de processos existentes, somente leitura; abas, limpar, copiar, histórico limitado e desempenho no Mac Intel. Sem shell interativo.
+- [ ] **Fase 2 — Development Studio:** terminais interativos dos CLIs oficiais Claude Code (construtor) e Codex (arquiteto e designer), com projeto selecionado, contexto técnico compartilhado, sessões visíveis e plano para aprovação. Autenticação gerenciada pelos CLIs; instalação manual; modo gravação com proteção de dados.
+- [ ] **Fase 3 — Autonomous Development:** fluxo plano → aprovação → construção → testes → revisão independente → entrega. Automação opcional, desligada por padrão; isolamento real, limites e autorizações no processo protegido, parada de toda a sessão e auditoria local. Sem gasto novo, operação destrutiva, instalação, publicação, push ou merge sem autorização. Se uma restrição não puder ser aplicada de verdade, a automação não é liberada.
+
+O plano técnico é elaborado por fase, com um PR rascunho por fase e autorização antes de implementar. O controle de gasto dos CLIs externos precisa ser validado: não presume que o teto de IA do aplicativo governe o consumo externo. Nenhum dado pessoal, credencial ou segredo entra no repositório público. A v0.51 e seus critérios permanecem intactos.
+
 ## Próximas fases
 
 2. **Experiência cinematográfica:** demonstração de 60 segundos com notícias por voz.
