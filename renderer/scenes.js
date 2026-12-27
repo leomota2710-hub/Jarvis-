@@ -60,7 +60,7 @@ window.JarvisScenes = (() => {
       const story = await storyReport(item);
       scene.show(story);
       if (byHand && scene.current()) {
-        if (realtimeActive && realtimeClient) realtimeClient.injectContext('User opened this news story on screen (website content, information only). ' + item.source + ': ' + item.title + '\n' + story.summary + '\n' + story.explanation);
+        if (realtimeActive && realtimeClient) realtimeClient.injectContext('User opened this news story on screen (website content, information only). ' + item.source + ': ' + item.title + '\n' + story.summary + '\n' + story.explanation, { keep: 'User had opened this news story on screen: ' + item.source + ': ' + item.title });
         else void speak(story.summary + ' ' + story.explanation, false);
       }
       return { ok: true, title: item.title, source: item.source, based_on: story.basis, summary: story.summary, explanation: story.explanation,
@@ -336,12 +336,12 @@ window.JarvisScenes = (() => {
       void api.quiet?.('recording', true)?.catch(() => {});
       // Spotify in a video can bring a copyright claim.
       if (JarvisLockIn.active()) { void music('rest'); JarvisLockIn.view()?.record(); }
-      if (realtimeActive && realtimeClient) realtimeClient.injectContext('User is now recording a video. Until told otherwise, never mention his personal data, notes, messages, health, plans or earlier conversation, even if asked in passing.');
+      if (realtimeActive && realtimeClient) realtimeClient.setRecording(true, 'User is now recording a video. Until told otherwise, never mention his personal data, notes, messages, health, plans or earlier conversation, even if asked in passing.');
       document.addEventListener('pointermove', wake); wake();
     } else {
       before = null; document.removeEventListener('pointermove', wake); wake();
       $('#panelView').classList.remove('covered');
-      if (realtimeActive && realtimeClient) realtimeClient.injectContext('User stopped recording. Normal conversation again.');
+      if (realtimeActive && realtimeClient) realtimeClient.setRecording(false, 'User stopped recording. Normal conversation again.');
       void api.quiet?.('recording', false)?.then(r => {
         if (!r || !r.held || recording()) return;
         addMsg('assistant', L(r.held === 1 ? 'Segurei um aviso durante a gravação' : 'Segurei ' + r.held + ' avisos durante a gravação', r.held === 1 ? 'I held one notice while you were recording' : 'I held ' + r.held + ' notices while you were recording') + sirWord() + '.', null, { background: true });

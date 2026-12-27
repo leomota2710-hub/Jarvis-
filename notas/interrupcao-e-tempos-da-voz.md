@@ -4,7 +4,7 @@ Regras lidas em: `8d20597`
 
 **Quem:** Claude. **Base:** PR 49, que está sobre o PR 48 (`f2e2bd7`) e o PR 47. Assim este commit é as três entregas juntas. Entra por último.
 
-Pedido do Leonardo em 27/12/2026, entrega B do uso diário, com as condições da revisão 6523176250 (PR 6 do `jarvis-cortex`) e as correções das revisões 6523282781 e 6523490191.
+Pedido do Leonardo em 27/12/2026, entrega B do uso diário, com as condições da revisão 6523176250 (PR 6 do `jarvis-cortex`) e as correções das revisões 6523282781, 6523490191 e 6523661777.
 
 ## O que muda e por quê
 
@@ -30,6 +30,14 @@ Pedido do Leonardo em 27/12/2026, entrega B do uso diário, com as condições d
 
 Os casos estão em `test/recovered-faults.test.js` e `test/e2e/interruption.js`. Os quatro testes novos ou mudados da voz ao vivo falham com o `realtime.js` anterior.
 
+## Correções da revisão 6523661777
+
+1. **Uma conexão não conta nada à outra.** Cada conexão da voz ao vivo tem um número. O resultado de uma ferramenta, ou de um pedido confirmado, só vai para a conexão que o pediu. Se ela caiu ou foi trocada, o resultado é descartado e não fica guardado para a próxima. Se ele ainda quiser, pede de novo. Parar ou começar a gravar no meio de uma ferramenta tem o mesmo efeito. De uma notícia aberta, só o título segue depois de uma reconexão. Há um registro no `jarvis-cortex`.
+2. **Gravação.** Uma conexão refeita durante a gravação recebe só o que foi dito desde que ela começou. Depois, a conversa anterior volta.
+3. **Resposta interrompida.** O texto final dela, quando chega, aparece na tela como "Resposta interrompida", uma vez, e não durante a gravação. Não entra na conversa, no diário nem no que é reenviado, e a pergunta em andamento continua esperando a própria resposta.
+
+Os casos novos falham com o `realtime.js` anterior. O roteiro `interruption` usa o cliente verdadeiro, com uma conexão inventada, para a resposta velha e a nova e para as ferramentas.
+
 ## O que não muda
 
 Teto, preços, autorizações, design, voz escolhida, a conferência de fidelidade do PR 48, a reserva pela voz do Mac e a memória.
@@ -45,6 +53,7 @@ Teto, preços, autorizações, design, voz escolhida, a conferência de fidelida
 - As respostas sobre o dia (PR 49) passaram à voz de sempre, por decisão do Leonardo, e por isso também podem ser interrompidas pela fala. Se a gravação começa, a leitura pausada é descartada.
 - A pausa entre trechos de uma resposta longa continua. A voz do Mac não pode ser interrompida pela fala, como antes.
 - Um toque no botão de voz também conta como parar o que estava sendo pensado.
+- O que a própria voz já disse em voz alta, inclusive a partir de uma ferramenta, continua na conversa e segue numa reconexão, fora da gravação.
 
 ## Provas
 

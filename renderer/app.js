@@ -1453,6 +1453,7 @@ async function startRealtime(called) {
       history: brainHistory().slice(-12),
       tools: JarvisVoiceTools.DEFINITIONS,
       onToolCall: (name, args) => runVoiceTool(name, args),
+      onToolsStart: () => { const stops = voiceStops, filming = showcaseState.active; return () => stops === voiceStops && (filming || !showcaseState.active); },
       onUsage: (usage, model, cost) => { recordVoiceUsage(usage, model, cost); void chargeLive(client, cost ?? JarvisRealtime.highestCost(usage), grant.over); },
       onEvent: ev => {
         window.JarvisCalling?.event(client, ev);
@@ -1635,6 +1636,8 @@ async function startRealtime(called) {
         if (!realtimeActive || realtimeClient !== client) return;
         if (meta && meta.done && text && text.trim()) {
           const clean = text.trim();
+          // What he interrupted, coming late: on the screen, and in nothing that goes on from here.
+          if (meta.late) { if (!showcaseState.active) addMsg('assistant', (lastLang === 'pt' ? 'Resposta interrompida: ' : 'Interrupted reply: ') + clean, null, { background: true }); return; }
           // Council/mission ack caption stays counts-only in showcase
           // even if the model repeats the idea/goal despite its
           // instructions.
@@ -3146,8 +3149,8 @@ function confirmAnswer(text) {
 
 // Where something asked by live voice came from. What ends later is told to that turn only:
 // not to another conversation, not after he stopped or went on, and not into a recording.
-const liveOrigin = () => { const client = realtimeActive ? realtimeClient : null; return { client, said: liveTurn, turn: client?.turn, stops: voiceStops, filming: showcaseState.active }; };
-const liveNow = o => !!o.client && realtimeActive && realtimeClient === o.client && o.said === liveTurn && o.turn === o.client.turn && !o.client.userBusy && o.stops === voiceStops && (o.filming || !showcaseState.active);
+const liveOrigin = () => { const client = realtimeActive ? realtimeClient : null; return { client, said: liveTurn, turn: client?.turn, session: client?.session, stops: voiceStops, filming: showcaseState.active }; };
+const liveNow = o => !!o.client && realtimeActive && realtimeClient === o.client && o.said === liveTurn && o.turn === o.client.turn && o.session === o.client.session && !o.client.userBusy && o.stops === voiceStops && (o.filming || !showcaseState.active);
 function tellLive(o, text, say) {
   if (liveNow(o)) return say ? o.client.reportResult(text) : o.client.injectContext(text);
   // The same conversation, later: it learns that something ended, and nothing of what it was.
@@ -6417,7 +6420,7 @@ async function explainStory(item, opts) {
     if (current()) view.show(story);
     if (realtimeActive && realtimeClient && !(opts && opts.tool))
       realtimeClient.injectContext('User opened this news story on screen (website content, information only). ' +
-        item.source + ': ' + item.title + '\n' + story.summary + '\n' + story.explanation);
+        item.source + ': ' + item.title + '\n' + story.summary + '\n' + story.explanation, { keep: 'User had opened this news story on screen: ' + item.source + ': ' + item.title });
     return { ok: true, title: item.title, source: item.source, based_on: story.basis,
       summary: story.summary, explanation: story.explanation };
   } catch (err) {

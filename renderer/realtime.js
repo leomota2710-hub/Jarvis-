@@ -263,6 +263,7 @@
       this._open = new Set();         // created and not ended
       this._refused = new Set();      // made for what was not his to ask: not even its words are kept
       this._refuse = false;           // what was just heard was not him: a reply to it may still be on its way
+      this._session = 0;              // counted up each time the connection goes: what an old one asked for is never told to a new one
       this._turn = 0;                 // his turns, counted when they are known to be his
       this._counted = null; this._lastSpeech = null;
       this._turnOpen = false;         // he is speaking right now
@@ -275,6 +276,7 @@
     // He is speaking right now.
     get userBusy() { return this._turnOpen || !!this._over; }
     get turn() { return this._turn; }
+    get session() { return this._session; }
     get connected() { return !!this._dc && this._dc.readyState === 'open'; }
 
     // UI callbacks must never break the voice state machine.
@@ -638,13 +640,22 @@
       return true;
     }
 
-    injectContext(text) {
+    // For this session only: a result is never kept to be told to the next one.
+    // keep: the few words of it that a later session may have, like the title open on the screen.
+    injectContext(text, { keep } = {}) {
       const clean = String(text || '').trim();
-      if (!clean) return false;
-      this._pushHistory({ role: 'system', content: clean.slice(0, HISTORY_MAX_CHARS) });
+      if (!clean || (!keep && !this.connected)) return false;
+      if (keep) this._pushHistory({ role: 'system', content: String(keep).slice(0, HISTORY_MAX_CHARS) });
       if (this.connected) this._send(buildHistoryItems(
         [{ role: 'system', content: clean }])[0]);
       return true;
+    }
+
+    // While he records, a new session gets only what was said since it began. After it, all of it again.
+    setRecording(on, note) {
+      if (on && !this._aside) { this._aside = this.history; this.history = []; }
+      else if (!on && this._aside) { this.history = [...this._aside, ...this.history]; this._aside = null; }
+      return this.injectContext(note, { keep: note });
     }
 
     // New instructions (for example after a language request) apply to the
@@ -668,7 +679,9 @@
     // Runs the requested tools, hands the results back, then lets the model
     // speak from them. The model never speaks a result it was not given.
     async _runTools(calls) {
-      const dc = this._dc, turn = this._turn;
+      const session = this._session, dc = this._dc, turn = this._turn;
+      // The app says whether what was asked is still wanted: not stopped, and no recording begun since.
+      let wanted = null; try { wanted = this.opts.onToolsStart ? this.opts.onToolsStart() : null; } catch {}
       this._toolRounds++;
       this._setState('thinking');
       const results = await Promise.all(calls.map(async call => {
@@ -685,17 +698,14 @@
           .slice(0, TOOL_OUTPUT_MAX_CHARS) };
       }));
       if (this._closed) return;
-      if (dc !== this._dc || !this.connected) {
-        // The session was replaced meanwhile and does not know these calls.
-        for (const { call, output } of results)
-          this.injectContext('Result of ' + call.name + ' (requested before the connection dropped): ' + output);
-        return;
-      }
+      // The session was replaced meanwhile. It never asked for these, so it hears nothing of them.
+      if (session !== this._session || dc !== this._dc || !this.connected) return;
+      let still = turn === this._turn; try { if (wanted && !wanted()) still = false; } catch { still = false; }
       for (const { call, output } of results)
         this._send({ type: 'conversation.item.create',
-          item: { type: 'function_call_output', call_id: call.callId, output: turn === this._turn ? output : LATE_OUTPUT } });
+          item: { type: 'function_call_output', call_id: call.callId, output: still ? output : LATE_OUTPUT } });
       // He has gone on: nothing is said about what he had asked before.
-      if (turn === this._turn) this._replyAfterTools();
+      if (still) this._replyAfterTools();
       else if (this.state === 'thinking' && !this._activeResponseId && !this._userSpeaking) this._setState('listening');
     }
     _replyAfterTools() {
@@ -811,10 +821,12 @@
             const text = (p.text || (late ? '' : this._asstPartial)).trim();
             if (!late) this._asstPartial = '';
             if (!late && this._speakingSince != null) this._said = text;
+            // Interrupted, or another one is running: shown apart, and not part of what goes on.
+            const apart = !!p.responseId && (this._interrupted.has(p.responseId) || (!!this._activeResponseId && this._activeResponseId !== p.responseId));
             if (text) {
-              this._pushHistory({ role: 'assistant', content: text });
+              if (!apart) this._pushHistory({ role: 'assistant', content: text });
               this._call(this.opts.onAssistantTranscript, text,
-                { delta: '', done: true, itemId: p.itemId, responseId: p.responseId });
+                { delta: '', done: true, itemId: p.itemId, responseId: p.responseId, late: apart });
             }
           } else {
             if (this._speakingSince == null) this._speakingSince = this._now();
@@ -876,7 +888,7 @@
     }
 
     _teardownTransport(stopMic) {
-      this._trackGeneration++; this._voiceEffect?.dispose(); this._voiceEffect=null;
+      this._session++; this._trackGeneration++; this._voiceEffect?.dispose(); this._voiceEffect=null;
       if (this._disconnectTimer) { clearTimeout(this._disconnectTimer); this._disconnectTimer = null; }
       try { if (this._dc) this._dc.close(); } catch {}
       try { if (this._pc) this._pc.close(); } catch {}
