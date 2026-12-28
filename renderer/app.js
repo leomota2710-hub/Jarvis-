@@ -5,16 +5,18 @@ JarvisRail.configureWeather(privateProfile.weather);
 JarvisRituals.configureSchedule(privateProfile.scheduledJobs);
 const weatherName = () => JarvisRail.location?.name || 'Weather';
 let secretsMigrated = false;
+let credentialBlocked = false;
 const store = {
   get(k, d) { try { const v = localStorage.getItem('jarvis.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   // Never throw: a full/blocked localStorage must not kill the app
   // at boot (settings simply will not persist that time).
   set(k, v) { try {
     if (k === 'settings') {
-      v = { ...v }; delete v.keys; delete v.garminKey; delete v.googleKey; delete v.apiKey;
+      v = { ...v }; delete v.keys; delete v.garminKey; delete v.googleKey; delete v.apiKey; delete v.provider;
+      // Keep residue only until the vault has confirmed it. A failed migration must not erase it.
       if (!secretsMigrated) {
         const previous = JSON.parse(localStorage.getItem('jarvis.settings') || '{}');
-        for (const key of ['keys','garminKey','apiKey','provider']) if (previous[key] !== undefined) v[key] = previous[key];
+        for (const key of ['keys','garminKey','googleKey','apiKey','provider']) if (previous[key] !== undefined) v[key] = previous[key];
       }
     }
     localStorage.setItem('jarvis.' + k, JSON.stringify(v)); return true;
@@ -36,41 +38,65 @@ let settings = Object.assign(
 );
 // v0.28.4: switch existing installations to the new Sovereign voice once.
 JarvisVoice.migrateVoiceSettings(settings);
-// migrate old single-key format
-if (savedSettings.apiKey && savedSettings.provider) settings.keys[savedSettings.provider] = savedSettings.apiKey;
-settings.keys = Object.assign({ meta: '', anthropic: '', openai: '' }, settings.keys);
-const bootNorm = (typeof JarvisBrain !== 'undefined') ? JarvisBrain.normalizeKeys(settings.keys) : { keys: settings.keys, notes: [] };
-settings.keys = bootNorm.keys;
-function credentialValues(keys, garmin, google) { return { ...JarvisBrain.normalizeKeys(keys).keys, garmin: garmin || '', google: google || '' }; }
+// Saved secrets stay in the main process. The window keeps only whether each one exists.
+settings.keys = { meta: '', anthropic: '', openai: '' };
+settings.garminKey = '';
+settings.googleKey = '';
+settings.configured = { meta: false, anthropic: false, openai: false, google: false, garmin: false };
+const bootNorm = { keys: settings.keys, notes: [] };
+function applyConfigured(configured) {
+  const c = configured || {};
+  settings.configured = { meta: !!c.meta, anthropic: !!c.anthropic, openai: !!c.openai, google: !!c.google, garmin: !!c.garmin };
+  settings.keys = { meta: c.meta ? 'configured' : '', anthropic: c.anthropic ? 'configured' : '', openai: c.openai ? 'configured' : '' };
+  settings.garminKey = c.garmin ? 'configured' : '';
+  settings.googleKey = c.google ? 'configured' : '';
+}
+function credentialResidue() {
+  const keys = savedSettings.keys && typeof savedSettings.keys === 'object' ? savedSettings.keys : {};
+  const residue = { meta: keys.meta || '', anthropic: keys.anthropic || '', openai: keys.openai || '', google: savedSettings.googleKey || '', garmin: savedSettings.garminKey || '' };
+  if (savedSettings.apiKey && savedSettings.provider && !residue[savedSettings.provider]) residue[savedSettings.provider] = savedSettings.apiKey;
+  return residue;
+}
 function credentialStatus(message) { const el = $('#credentialStatus'); if (el) el.textContent = message; }
+async function providerCall(op, payload) {
+  if (credentialBlocked) throw Object.assign(new Error('blocked'), { code: 'blocked' });
+  const r = await window.jarvisAPI?.provider?.(op, payload);
+  if (!r?.ok) throw Object.assign(new Error(r?.detail || r?.error || 'unavailable'), { status: r?.status, code: r?.error });
+  return r.result;
+}
 async function initialiseCredentials() {
   const api = window.jarvisAPI;
   if (!api?.loadCredentials || !api?.saveCredentials) return false;
   try {
+    const residue = credentialResidue();
+    const pending = ['meta', 'anthropic', 'openai', 'google', 'garmin'].some(name => residue[name]);
+    if (pending) {
+      if (!api.migrateCredentials) throw Error('unavailable');
+      const moved = await api.migrateCredentials(residue);
+      if (!moved?.ok) { credentialBlocked = true; throw Error('unconfirmed'); }
+    }
     const result = await api.loadCredentials();
-    if (!result?.ok) throw Error('unavailable');
-    const legacy = credentialValues(settings.keys, settings.garminKey, settings.googleKey);
-    const values = result.exists ? result.values : legacy;
-    if (!result.exists && !(await api.saveCredentials(values))?.ok) throw Error('unavailable');
-    settings.keys = JarvisBrain.normalizeKeys(values).keys;
-    settings.garminKey = values.garmin || '';
-    settings.googleKey = values.google || '';
-    // A prior migration may have saved successfully but failed to scrub localStorage.
+    if (!result?.ok || !result.configured) throw Error('unavailable');
+    applyConfigured(result.configured);
     secretsMigrated = true;
+    credentialBlocked = false;
+    for (const key of ['keys', 'garminKey', 'googleKey', 'apiKey', 'provider']) delete savedSettings[key];
     const scrubbed = store.set('settings', settings);
     credentialStatus(scrubbed ? 'Encrypted storage active on this Mac.' : 'Encrypted storage active, but old local settings could not be cleared.');
     refreshBadge();
     return true;
   } catch {
-    credentialStatus('Secure storage unavailable. Existing legacy keys were preserved; new keys will not be saved.');
+    credentialBlocked = true;
+    credentialStatus('Secure storage could not confirm the saved keys. Paid requests that need them stay blocked, and any old local copy was kept.');
     return false;
   }
 }
-async function saveCredentials(keys, garmin, google) {
+async function saveCredentials(keys, garmin, google, clear) {
   if (!(await credentialsReady)) { credentialStatus('Secure storage unavailable. No new keys were saved.'); return false; }
   try {
-    const r = await window.jarvisAPI.saveCredentials(credentialValues(keys, garmin, google));
-    if (!r?.ok) throw Error('unavailable');
+    const r = await window.jarvisAPI.saveCredentials({ meta: keys.meta || '', anthropic: keys.anthropic || '', openai: keys.openai || '', garmin: garmin || '', google: google || '', clear: clear || {} });
+    if (!r?.ok || !r.configured) throw Error('unavailable');
+    applyConfigured(r.configured);
     credentialStatus('Encrypted storage active on this Mac.');
     return true;
   } catch { credentialStatus('Could not save credentials securely. No new keys were saved.'); return false; }
@@ -710,7 +736,7 @@ async function clipWords(frames) {
     const seconds = (blob.size - 44) / 2 / JarvisBargeIn.RATE;
     const hold = await allow({ use: true, usd: JarvisVoice.transcribeCost('', seconds) }, over => !over || overApproved());
     if (!hold) return '';
-    const r = await metered(hold, () => JarvisVoice.transcribeAudio({ blob, apiKey: JarvisBrain.normalizeKeys(settings.keys).keys.openai, timeoutMs: 15000 }), x => JarvisVoice.transcribeCost(x.modelUsed, seconds));
+    const r = await metered(hold, async () => providerCall('transcribe', { holdId: hold.id, bytes: new Uint8Array(await blob.arrayBuffer()), type: blob.type, timeoutMs: 15000 }), x => JarvisVoice.transcribeCost(x.modelUsed, seconds));
     recordUsage('transcription', r.modelUsed, r.usage ? JarvisIntelligence.parseUsage('openai', { usage: r.usage }) : null, JarvisVoice.transcribeCost(r.modelUsed, seconds));
     return r.text;
   } catch (err) { recordUsage('transcription', 'unknown', null, null); console.warn('Interruption not transcribed:', JarvisBrain.redactSecrets(String(err && err.message))); return ''; }
@@ -854,7 +880,7 @@ async function speak(text, force, turnOpts) {
         try {
           // Local voice first when enabled; OpenAI fallback carries
           // fallbackNote. No key + local works = spoken, no key sent.
-          const began = Date.now(), read = paid => metered(paid, () => JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, apiKey: hold ? key : '', signal: abort.signal,
+          const began = Date.now(), read = paid => metered(paid, () => JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, apiKey: '', openaiSynthesize: hold ? () => providerCall('speak', { holdId: hold.id, text: chunk, voice: JarvisVoice.normalizeVoiceProfile(previewVoice || settings.realtimeVoiceName), instructions: voiceInstructions, personality: settings.personality, formalPersona: settings.formalPersona, replyLanguage: settings.replyLanguage, serious: turnOpts && turnOpts.serious !== undefined ? turnOpts.serious : undefined }) : undefined, signal: abort.signal,
             localVoice, localSynthesize: localSynthesizeViaMain,
             voice: JarvisVoice.normalizeVoiceProfile(previewVoice || settings.realtimeVoiceName),
             instructions: voiceInstructions,
@@ -1022,14 +1048,16 @@ async function ask(text, opts) {
     // force-disables sarcasm/humour for this reply (and its TTS).
     const serious = (typeof JarvisPersonality !== 'undefined')
       ? JarvisPersonality.detectSensitiveTurn(text) : false;
+    if (credentialBlocked) {
+      history=history.filter(m=>m!==userTurn);addMsg('assistant','Secure storage could not confirm the saved keys. This request was not sent.');setOrb('idle','Systems online');return;
+    }
     const selected=JarvisBrain.chooseBrain(text,settings);
     const hold=selected.demo?null:await allow(textUse(selected,[brainHistory(),notes]),over=>approveTurn(text,opts,over));
     if(!selected.demo&&!hold){
       history=history.filter(m=>m!==userTurn);addMsg('assistant','Request cancelled before sending.');setOrb('idle','Systems online');return;
     }
     voidFlow('Context prepared · requesting response');
-    const r = await metered(hold, () => JarvisBrain.callBrainRouted({ text, settings, history: brainHistory(),
-      vaultNotes: notes, serious }), x => x.costUsd);
+    const r = await metered(hold, () => providerCall('brain-routed', { holdId: hold.id, text, settings: { mode: settings.mode, models: settings.models, personality: settings.personality, formalPersona: settings.formalPersona, replyLanguage: settings.replyLanguage, greatMen: settings.greatMen }, history: brainHistory(), vaultNotes: notes, serious }), x => x.costUsd);
     voidFlow(r.demo?'Demo response ready':'Response received');
     if (r.modelUsed && r.fellBackFrom) {
       r.text += '\n\n(Model ' + r.fellBackFrom + ' unavailable; this reply used ' + r.modelUsed + '. Saved model unchanged.)';
@@ -1233,7 +1261,7 @@ async function finishRecording() {
     const key = JarvisBrain.normalizeKeys(settings.keys).keys.openai;
     const hold=await allow({use:true,usd:JarvisVoice.transcribeCost('',seconds)},over=>!over||overApproved()||approveChat('',true));
     if(!hold)throw new Error(JarvisHQ.errorText('ceiling',lastLang));
-    let r;try {r = await metered(hold,()=>JarvisVoice.transcribeAudio({ blob, apiKey: key }),x=>JarvisVoice.transcribeCost(x.modelUsed,seconds));} catch(err){recordUsage('transcription','unknown',null,null);throw err;}
+    let r;try {r = await metered(hold,async()=>providerCall('transcribe',{ holdId: hold.id, bytes: new Uint8Array(await blob.arrayBuffer()), type: blob.type }),x=>JarvisVoice.transcribeCost(x.modelUsed,seconds));} catch(err){recordUsage('transcription','unknown',null,null);throw err;}
     recordUsage('transcription',r.modelUsed,r.usage?JarvisIntelligence.parseUsage('openai',{usage:r.usage}):null,JarvisVoice.transcribeCost(r.modelUsed,seconds));
     await ask(r.text, { voice: true }); // reply caption + spoken aloud
     transcribing = false;
@@ -1385,7 +1413,12 @@ async function startRealtime(called) {
     pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null; captureAckLang = null; bridgeAckLang = null;
     setOrb('thinking', 'Connecting real-time voice…'); setTalk('⏹ Stop conversation');
     const client = new JarvisRealtime.RealtimeVoiceClient({
-      apiKey: key,
+      exchangeCall: async spec => {
+        const opened = await providerCall('realtime-open', { ...spec, over: grant.over === true, approved: true });
+        const answered = await providerCall('realtime-answer', { holdId: 'live', id: opened.id, sdp: spec.sdp });
+        client.sessionId = opened.id;
+        return { sdp: answered.sdp, model: opened.model };
+      },
       voice: JarvisVoice.normalizeVoiceProfile(settings.realtimeVoiceName),
       // Direct WebRTC output: avoid a silent Web Audio graph on Intel Macs.
       greet: called ? false : activationGreeting(),
@@ -1671,7 +1704,7 @@ async function chargeLive(client, usd, over) {
 function stopRealtime(quiet) {
   realtimeGen++; // invalidate any in-flight start
   realtimeActive = false; pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null; captureAckLang = null; bridgeAckLang = null; setRealtimeDuck(false);
-  if (realtimeClient) { try { realtimeClient.disconnect(); } catch {} realtimeClient = null; }
+  if (realtimeClient) { const sessionId = realtimeClient.sessionId; try { realtimeClient.disconnect(); } catch {} realtimeClient = null; if (sessionId) void window.jarvisAPI?.provider?.('realtime-close', { id: sessionId }); }
   setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
   if (!quiet) addMsg('assistant', 'Voice conversation stopped, ' + addressName() + '. Tap Talk when you want me again.');
 }
@@ -1731,10 +1764,10 @@ function fillModels() {
       const o = document.createElement('option'); o.value = m; o.textContent = m; sel.append(o);
     }
     sel.value = settings.models[p];
-    $('#key-' + p).value = settings.keys[p];
+    const field = $('#key-' + p); field.value = ''; field.placeholder = settings.configured?.[p] ? 'Saved on this Mac. Type a new key to replace it.' : field.placeholder;
   }
-  const gk = $('#key-garmin'); if (gk) gk.value = settings.garminKey || '';
-  $('#key-google').value = settings.googleKey || '';
+  const gk = $('#key-garmin'); if (gk) { gk.value = ''; gk.placeholder = settings.configured?.garmin ? 'Saved on this Mac. Type a new key to replace it.' : 'paste your Garmin key here'; }
+  const google = $('#key-google'); google.value = ''; google.placeholder = settings.configured?.google ? 'Saved on this Mac. Type a new key to replace it.' : 'aistudio.google.com/apikey';
 }
 // Personality sliders (Settings): values live in settings.personality,
 // normalised by personality.js on read and on save.
@@ -2028,20 +2061,15 @@ $('#saveSettings').addEventListener('click', async (e) => {
   const nextKeys = Object.fromEntries(['meta','anthropic','openai'].map(p => [p, $('#key-' + p).value.trim()]));
   const nextGarmin = ($('#key-garmin')?.value || '').trim();
   const nextGoogle = $('#key-google').value.replace(/\s+/g, '');
-  if (!(await saveCredentials(nextKeys, nextGarmin, nextGoogle))) {
-    const unchanged = JSON.stringify(credentialValues(nextKeys, nextGarmin, nextGoogle)) === JSON.stringify(credentialValues(settings.keys, settings.garminKey, settings.googleKey));
-    if (!unchanged) return;
-  }
+  const clear = {};
+  if (!(await saveCredentials(nextKeys, nextGarmin, nextGoogle, clear))) return;
   for (const p of ['meta', 'anthropic', 'openai']) {
-    settings.keys[p] = nextKeys[p];
     settings.models[p] = $('#model-' + p).value;
+    $('#key-' + p).value = '';
   }
-  const norm = JarvisBrain.normalizeKeys(settings.keys);
-  settings.keys = norm.keys;
-  for (const p of ['meta', 'anthropic', 'openai']) $('#key-' + p).value = settings.keys[p];
-  settings.garminKey = nextGarmin;
-  settings.googleKey = nextGoogle;
-  const gs = $('#garminStatus'); if (gs) gs.textContent = settings.garminKey ? 'Garmin key available on this Mac. Open Health to test it live.' : 'No Garmin key saved.';
+  if ($('#key-garmin')) $('#key-garmin').value = '';
+  $('#key-google').value = '';
+  const gs = $('#garminStatus'); if (gs) gs.textContent = settings.configured?.garmin ? 'Garmin key available on this Mac. Open Health to test it live.' : 'No Garmin key saved.';
   settings.vaultPath = $('#vaultPath').value.trim();
   settings.useVault = $('#useVault').checked; settings.writeMemory = $('#writeMemory').checked; tellWriting(); settings.speakReplies = $('#speakReplies').checked;
   settings.formalPersona = $('#formalPersona').checked; settings.realtimeVoice = $('#realtimeVoice').checked;
@@ -2325,11 +2353,12 @@ function approveRequest(selected, use, over) {
 const notSent = () => Object.assign(new Error(lastLang==='pt'?'Consulta cancelada antes do envio.':'Request cancelled before sending.'),{cancelled:true});
 // Research, council, news and summaries.
 async function approvedRoutedBrain(o) {
+  if (credentialBlocked) throw Object.assign(new Error('blocked'), { code: 'blocked' });
   const selected=JarvisBrain.chooseBrain(o.text,o.task?{...o.settings,__taskOverride:o.task}:o.settings);
   if(selected.demo)return JarvisBrain.callBrainRouted(o);
   const use=textUse(selected,[o.history,o.vaultNotes],o.maxTokens),hold=await allow(use,over=>approveRequest(selected,use,over));
   if(!hold)throw notSent();
-  return metered(hold,()=>JarvisBrain.callBrainRouted(o),r=>r.costUsd);
+  return metered(hold,()=>providerCall('brain-routed',{ holdId: hold.id, text:o.text, settings:{ mode:o.settings?.mode, models:o.settings?.models, personality:o.settings?.personality, formalPersona:o.settings?.formalPersona, replyLanguage:o.settings?.replyLanguage, greatMen:o.settings?.greatMen, __taskOverride:o.task }, history:o.history, vaultNotes:o.vaultNotes, maxTokens:o.maxTokens, task:o.task }),r=>r.costUsd);
 }
 // An agent task from the chat, under the same pause and ceilings as the missions.
 async function agentTaskBrain(o) {
@@ -2345,7 +2374,7 @@ async function agentTaskBrain(o) {
     hold=await mnemonicCall('company-task-start',{...ask,confirmed:true,over:true});
   }
   if(!hold.ok)throw Object.assign(new Error(JarvisHQ.errorText(hold.error||'unavailable',lastLang)),{cancelled:true});
-  return metered(hold,()=>JarvisBrain.callBrainRouted(o),r=>r.costUsd);
+  return metered(hold,()=>providerCall('brain-routed',{ holdId: hold.id, text:o.text, settings:{ mode:o.settings?.mode, models:o.settings?.models, personality:o.settings?.personality, formalPersona:o.settings?.formalPersona, replyLanguage:o.settings?.replyLanguage, greatMen:o.settings?.greatMen, __taskOverride:o.task }, history:o.history, vaultNotes:o.vaultNotes, maxTokens:o.maxTokens, task:o.task }),r=>r.costUsd);
 }
 async function powerBrainText(prompt, maxTokens, opts) {
   const o = opts || {};
@@ -2547,9 +2576,7 @@ async function executeIntent(intent) {
         }
         // One still image to the vision brain; never saved, and
         // the description stays out of history/journal (below).
-        const r = await metered(hold, () => JarvisBrain.callVision({ settings,
-          imageBase64: cap.imageBase64, mediaType: cap.mediaType,
-          prompt: JarvisPower.visionPrompt(intent.question, intent.lang) }), x => x.costUsd);
+        const r = await metered(hold, () => providerCall('vision', { holdId: hold.id, settings: { models: settings.models }, imageBase64: cap.imageBase64, mediaType: cap.mediaType, prompt: JarvisPower.visionPrompt(intent.question, intent.lang) }), x => x.costUsd);
         if (r && !r.demo && r.brain)
           recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
         if (!r || r.demo)
@@ -3209,12 +3236,11 @@ async function readRequest(text, hold) {
   try {
     if (claudeReads()) {
       const body = JarvisUnderstand.claudeBody('claude-haiku-5-5', clean, ctx);
-      const r = await metered(hold, () => JarvisBrain.claudeMessage({ apiKey: key, body, fetchImpl: (url, init) => window.fetch(url, { ...init, signal: limit }) }), x => x.costUsd);
+      const r = await metered(hold, () => providerCall('claude', { holdId: hold.id, body }), x => x.costUsd);
       recordUsage('anthropic', body.model, r.usage, r.costUsd);
       return r.data.stop_reason === 'end_turn' ? JarvisUnderstand.read((r.data.content || []).filter(b => b.type === 'text').map(b => b.text).join('')) : null;
     }
-    const r = await metered(hold, () => JarvisBrain.callBrainRouted({ text, settings, history: [{ role: 'user', content: JarvisUnderstand.plainPrompt(clean, ctx) }],
-      vaultNotes: [], serious: true, task: 'quick', maxTokens: 700, fetchImpl: (url, init) => window.fetch(url, { ...init, signal: limit }) }), x => x.costUsd);
+    const r = await metered(hold, () => providerCall('brain-routed', { holdId: hold.id, text, settings: { mode: settings.mode, models: settings.models, personality: settings.personality, formalPersona: settings.formalPersona, replyLanguage: settings.replyLanguage, greatMen: settings.greatMen, __taskOverride: 'quick' }, history: [{ role: 'user', content: JarvisUnderstand.plainPrompt(clean, ctx) }], vaultNotes: [], serious: true, task: 'quick', maxTokens: 700 }), x => x.costUsd);
     if (!r || r.demo) return null;
     recordUsage(r.brain.provider, r.brain.model, r.usage, r.costUsd);
     return JarvisUnderstand.read(r.text);
@@ -3986,7 +4012,7 @@ async function dayHealth(lang) {
   if (!settings.garminKey) return { connected: false };
   let data = dayHealthCache && dayHealthCache.key === settings.garminKey && Date.now() - dayHealthCache.at < 10 * 60000 ? dayHealthCache.data : null;
   if (!data) {
-    try { data = await JarvisGarmin.fetchHealth(settings.garminKey, { performance: true }); }
+    try { data = await providerCall('garmin-health', { performance: true }); }
     catch (err) { return { connected: true, error: JarvisBrain.redactSecrets(String((err && err.message) || err)).slice(0, 160) }; }
     dayHealthCache = { at: Date.now(), key: settings.garminKey, data };
   }
@@ -4116,7 +4142,7 @@ async function renderHealthPanel(lang, opts) {
   if (stale()) return;
   let live = null, failed = '';
   if (settings.garminKey) {
-    try { live = await JarvisGarmin.fetchHealth(settings.garminKey, { performance: true, day: true }); }
+    try { live = await providerCall('garmin-health', { performance: true, day: true }); }
     catch (err) { failed = JarvisBrain.redactSecrets(String((err && err.message) || err)); }
     if (stale()) return;
     if (live) { lastGarminLines = JarvisGarmin.healthLines(live.summary, 'en'); lastWeeks = live.performance?.weeks || null; }
@@ -4601,9 +4627,7 @@ function addMultiBrainReview(body, pt) {
       }
       if (!key) { await settle(holds[i], 0); results.append(hudEl('p','hudNote',JarvisBrain.BRAIN_NAMES[provider] + ': missing key')); continue; }
       try {
-        const r = await metered(holds[i], () => JarvisBrain.callBrain({ provider, apiKey: key, model,
-          maxTokens: 700, strictModel: true, history: [{ role: 'user', content: (pt ? 'Revise independentemente esta tarefa; indique riscos e um próximo passo. ' : 'Independently review this task; give risks and a next step. ') + task }],
-          traits: settings.personality, formalPersona: settings.formalPersona, replyLanguage: settings.replyLanguage }), x => x.costUsd);
+        const r = await metered(holds[i], () => providerCall('brain', { holdId: holds[i].id, provider, model, maxTokens: 700, strictModel: true, history: [{ role: 'user', content: (pt ? 'Revise independentemente esta tarefa; indique riscos e um próximo passo. ' : 'Independently review this task; give risks and a next step. ') + task }], traits: settings.personality, formalPersona: settings.formalPersona, replyLanguage: settings.replyLanguage }), x => x.costUsd);
         recordUsage(provider, r.modelUsed || model, r.usage, r.costUsd);
         hudSection(results, JarvisBrain.BRAIN_NAMES[provider] + ' · ' + (r.modelUsed || model) + ' · ' + JarvisIntelligence.formatCost(r.costUsd),
           [JarvisBrain.redactSecrets(r.text)]);
@@ -4700,10 +4724,10 @@ async function watchLink(url,seconds,lang){
  if(!hold)return {why:'refused'};
  const abort=new AbortController();taskAborts.add(abort);
  try{
-  const {usage,costUsd,...read}=await metered(hold,()=>R.watchYoutube({url,seconds,lang,apiKey,fetchImpl:(u,init)=>window.fetch(u,{...init,signal:AbortSignal.any([abort.signal,AbortSignal.timeout(180000)])})}),r=>r.costUsd);
+  const {usage,costUsd,...read}=await metered(hold,()=>providerCall('youtube',{ holdId: hold.id, url, seconds, lang }),r=>r.costUsd);
   recordUsage('google',R.WATCHER,usage,costUsd);
   return read.speech||read.scenes?read:{why:'blind'};
- }catch(err){console.warn('YouTube link not read:',JarvisBrain.redactSecrets(String(err?.message)).split(apiKey).join('[redacted key]'));return {why:err?.why||'google'};}
+ }catch(err){console.warn('YouTube link not read:',JarvisBrain.redactSecrets(String(err?.message)));return {why:err?.why||'google'};}
  finally{taskAborts.delete(abort);}
 }
 // The pictures go to Claude's cheapest model and the speech to OpenAI, as one paid
@@ -4719,12 +4743,12 @@ async function readVideo(seen,lang){
  try{
   await metered(hold,async()=>{
    let cost=0;
-   const looked=!seen.frames.length?null:JarvisBrain.claudeMessage({apiKey:keys.anthropic,body:R.framesBody(seen.frames,lang),fetchImpl:send(120000)}).then(r=>{
+   const looked=!seen.frames.length?null:providerCall('claude',{ holdId: hold.id, body: R.framesBody(seen.frames,lang) }).then(r=>{
     recordUsage('anthropic',R.READER,r.usage,r.costUsd);cost+=r.costUsd??NaN;
     const said=(r.data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n').trim();
     if(said&&r.data.stop_reason!=='refusal')Object.assign(out,{scenes:said,frames:seen.frames.length});
    });
-   const heard=!talk?null:JarvisVoice.transcribeAudio({blob:new Blob([seen.audio.wav],{type:'audio/wav'}),apiKey:keys.openai,timeoutMs:180000,fetchImpl:send(180000)}).then(r=>{
+   const heard=!talk?null:providerCall('transcribe',{ holdId: hold.id, bytes: new Uint8Array(seen.audio.wav), type: 'audio/wav', timeoutMs: 180000 }).then(r=>{
     const usd=JarvisVoice.transcribeCost(r.modelUsed,seen.audio.seconds);recordUsage('transcription',r.modelUsed,r.usage?JarvisIntelligence.parseUsage('openai',{usage:r.usage}):null,usd);cost+=usd;
     Object.assign(out,{speech:r.text,heard:'transcribed'});
    });
@@ -4823,7 +4847,9 @@ async function launchMission(mission,card){
    previous:list.ok?JarvisCommander.latestWork(list.missions.filter(x=>x.id!==mission.id),mission.to,Date.now()):'',
    save:async m=>{mark(m);const r=await mnemonicCall('core-mission-save',{mission:m});saved=r.ok;void refreshDock();return r;},
    request:async body=>{
-    const r=await JarvisBrain.claudeMessage({apiKey:key,body,fetchImpl:(url,init)=>window.fetch(url,{...init,signal:AbortSignal.any([abort.signal,AbortSignal.timeout(180000)])})});
+    const start=await mnemonicCall('company-task-start',{use:true,usd:0,confirmed:true,over:mission.over===true});
+    if(!start.ok||!start.id)throw Error('spend');
+    let r;try{r=await providerCall('claude',{ holdId: start.id, body });await mnemonicCall('company-task-finish',{id:start.id,cost:0});}catch(err){await mnemonicCall('company-task-finish',{id:start.id,cost:0});throw err;}
     recordUsage('anthropic',body.model,r.usage,r.costUsd);return r;
    },
    search:async query=>{const r=await window.jarvisAPI.researchFetch({query});return r&&r.ok?r.sources.map(s=>({title:JarvisBrain.redactSecrets(s.title||''),url:JarvisBrain.redactSecrets(s.url||''),text:JarvisBrain.redactSecrets(s.text||'')})):[];}
@@ -5037,9 +5063,7 @@ function mountCompany(body,lang,opts){
     const abort=jobAbort=new AbortController();
     try {const done=await JarvisAgentCore.execute({id,provider:choice.provider,model:choice.model,onStart,signal:abort.signal,
       call:(action,payload)=>action==='core-finish'||coreWritable()?mnemonicCall(action,payload):Promise.resolve({ok:false}),
-      request:prompt=>JarvisBrain.callBrain({provider:choice.provider,apiKey:key,model:choice.model,strictModel:true,maxTokens:JarvisAgentCore.MAX_OUTPUT,
-        history:[{role:'user',content:prompt}],traits:settings.personality,formalPersona:settings.formalPersona,replyLanguage:settings.replyLanguage,
-        fetchImpl:(url,init)=>window.fetch(url,{...init,signal:AbortSignal.any([abort.signal,AbortSignal.timeout(90000)])})}),
+      request:async prompt=>{const room=await mnemonicCall('company-get');if(!room?.ok)throw Error('spend');const start=await mnemonicCall('company-task-start',{use:true,usd:0,confirmed:true,over:room.left!==null&&room.left<=0});if(!start.ok||!start.id)throw Error('spend');try{const r=await providerCall('brain',{holdId:start.id,provider:choice.provider,model:choice.model,strictModel:true,maxTokens:JarvisAgentCore.MAX_OUTPUT,history:[{role:'user',content:prompt}],traits:settings.personality,formalPersona:settings.formalPersona,replyLanguage:settings.replyLanguage});await mnemonicCall('company-task-finish',{id:start.id,cost:0});return r;}catch(err){await mnemonicCall('company-task-finish',{id:start.id,cost:0});throw err;}},
       record:r=>recordUsage(choice.provider,r.modelUsed||choice.model,r.usage,r.costUsd)
     });
     return done;} finally{if(jobAbort===abort)jobAbort=null;void nextInQueue();}

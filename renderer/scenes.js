@@ -132,7 +132,11 @@ window.JarvisScenes = (() => {
     if (!settings.garminKey) return { ok: false, error: L('O Garmin não está conectado' + sirWord() + '. Coloque a sua chave em Settings.', 'Garmin is not connected' + sirWord() + '. Add your key in Settings.') };
     const lang = lastLang, hidden = recording();
     if (args.which !== 'older' && args.which !== 'newer' || !runs || cinema.scene() !== 'run') {
-      try { runs = await JarvisGarmin.openRuns(settings.garminKey); runAt = 0; }
+      try {
+        const opened = await providerCall('garmin-runs', {});
+        runs = { list: opened.list, file: activityId => providerCall('garmin-run-file', { id: opened.id, activityId: String(activityId) }) };
+        runAt = 0;
+      }
       catch (err) { return { ok: false, error: JarvisBrain.redactSecrets(String((err && err.message) || err)) }; }
       if (args.id) runAt = Math.max(0, runs.list.findIndex(r => r.id === args.id));
     } else {

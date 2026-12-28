@@ -299,7 +299,7 @@
 
     async connect() {
       if (this._connecting || this.connected) return;
-      if (!String(this.opts.apiKey || '').trim()) {
+      if (!String(this.opts.apiKey || '').trim() && typeof this.opts.exchangeCall !== 'function') {
         const e = new Error('Realtime voice needs your ChatGPT (OpenAI) key' + you() + '. Add it in Settings — typing works without it.');
         e.fatal = true; this._setState('error'); this._fail(e, true);
         this._fallback(e, 'no-api-key', 0); throw e;
@@ -375,7 +375,8 @@
     async _connectOnce() {
       if (!this._PC) { const e = new Error('WebRTC is not available here' + you() + '.'); e.fatal = true; throw e; }
       if (!this._gum) { const e = new Error('No microphone access here' + you() + '.'); e.fatal = true; throw e; }
-      const ephemeral = await this._mintClientSecret();
+      const viaMain = typeof this.opts.exchangeCall === 'function';
+      const ephemeral = viaMain ? '' : await this._mintClientSecret();
       if (this._closed) throw new Error('Realtime voice stopped.');
 
       const pc = new this._PC();
@@ -467,18 +468,31 @@
 
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      const res = await this._fetchTimed(CALLS_URL, {
-        method: 'POST',
-        headers: { 'authorization': 'Bearer ' + ephemeral,
-                   'content-type': 'application/sdp' },
-        body: offer.sdp
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        const e = friendlyError(res.status, data.error && data.error.message, 'call');
-        e.code = data.error && data.error.code; throw e;
+      let answerSdp;
+      if (viaMain) {
+        const opened = await this.opts.exchangeCall({
+          sdp: offer.sdp, model: this.model, voice: this.opts.voice, instructions: this.opts.instructions,
+          vad: this.opts.vad, eagerness: this.opts.eagerness, noiseReduction: this.opts.noiseReduction,
+          transcriptionModel: this.opts.transcriptionModel, accentSteer: this.opts.accentSteer, tools: this.opts.tools,
+          over: this.opts.over === true
+        });
+        if (!opened || typeof opened.sdp !== 'string' || !opened.sdp) throw new Error('Realtime voice could not start.');
+        answerSdp = opened.sdp;
+      } else {
+        const res = await this._fetchTimed(CALLS_URL, {
+          method: 'POST',
+          headers: { 'authorization': 'Bearer ' + ephemeral,
+                     'content-type': 'application/sdp' },
+          body: offer.sdp
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          const e = friendlyError(res.status, data.error && data.error.message, 'call');
+          e.code = data.error && data.error.code; throw e;
+        }
+        answerSdp = await res.text();
       }
-      await pc.setRemoteDescription({ type: 'answer', sdp: await res.text() });
+      await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
       await dcOpen;
       if (this._closed) throw new Error('Realtime voice stopped.');
 

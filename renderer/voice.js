@@ -274,14 +274,14 @@
       } catch (err) {
         fallbackNote = 'Local voice failed (' + String((err && err.message) || err) + '), so I used ' +
           (o.apiKey ? 'the OpenAI voice instead.' : 'the system voice instead.');
-        if (!o.apiKey) {
+        if (!o.apiKey && typeof o.openaiSynthesize !== 'function') {
           const e = new Error(fallbackNote);
           e.code = 'local-voice-fallback'; e.fallbackNote = fallbackNote; throw e;
         }
       }
     }
     try {
-      const r = await synthesizeSpeech(o);
+      const r = typeof o.openaiSynthesize === 'function' ? await o.openaiSynthesize(o) : await synthesizeSpeech(o);
       return Object.assign({}, r, { provider: 'openai', fallbackNote });
     } catch (err) {
       if (fallbackNote && err && !err.fallbackNote) err.fallbackNote = fallbackNote;
