@@ -205,8 +205,8 @@ test('a refused request costs nothing, an uncertain one stays charged',inApp(asy
  app.set({ceiling:100});app.reply=async()=>{throw Object.assign(Error('no'),{status:401});};await assert.rejects(app.ask());assert.equal(app.spent(),0);
  app.reply=async()=>{throw Error('lost');};await assert.rejects(app.ask());assert.ok(app.spent()>0);
 }));
-test('if local storage does not open, it asks instead of spending in silence',inApp(async app=>{
- app.broken=true;assert.equal(await app.chat(),null);assert.equal(app.asked.length,1);app.answers.push(true);assert.ok((await app.chat()).ok);
+test('if local storage does not open, the paid request does not start',inApp(async app=>{
+ app.broken=true;assert.equal(await app.chat(),null);assert.equal(app.asked.length,0);app.answers.push(true);assert.equal(await app.chat(),null);assert.equal(app.calls,0);assert.equal(app.spent(),0);
 }));
 test('a voice conversation starts without a question inside the ceiling only',inApp(async app=>{
  assert.equal(await app.context.approveVoice(()=>'Start?'),null);app.set({ceiling:100});assert.equal((await app.context.approveVoice(()=>'Start?')).over,false);assert.equal(app.asked.length,1);
@@ -257,3 +257,93 @@ test('founder choice: his projects reach the missions again, unless he turns the
  try{c('company-settings',{enabled:true});assert.equal(c('company-get').settings.projects,true);assert.deepEqual(c('company-context').card.projects,c('company-get').projects);
  }finally{s.close();}
 }));
+test('a broken spend record does not start live voice',inApp(async app=>{
+ app.broken=true;assert.equal(await app.context.approveVoice(()=>'Start?'),null);assert.equal(app.asked.length,0);
+ app.set({ceiling:100});assert.equal(await app.context.paidRoom(0.1),'unavailable');
+}));
+function liveCharge(call){
+ const source=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8'),start=source.indexOf('async function chargeLive'),end=source.indexOf('function stopRealtime',start);
+ assert.ok(start>=0&&end>start);
+ const said=[],client={},context={lastLang:'en',realtimeActive:true,realtimeClient:client,sirWord:()=>'',addMsg:(_,t)=>said.push(t),stopRealtime(){context.realtimeActive=false;context.realtimeClient=null;},mnemonicCall:call,crypto};
+ require('node:vm').createContext(context);require('node:vm').runInContext(source.slice(start,end),context);
+ return {context,said,client,charge:(usd,over)=>context.chargeLive(client,usd,over)};
+}
+test('live voice records each reply once, and stops if the cost cannot be saved',async()=>{
+ const seen=[];let mode='ok';
+ const app=liveCharge(async(action,payload)=>{
+  seen.push(payload);
+  if(mode==='fail')return {ok:false,error:'unavailable'};
+  if(seen.filter(p=>p.id===payload.id).length===1)return {ok:false};
+  return {ok:true,left:1};
+ });
+ await app.charge(0.02,false);
+ assert.equal(app.context.realtimeActive,true);assert.equal(seen.length,2);assert.equal(seen[0].id,seen[1].id);assert.ok(seen[0].id);
+ mode='fail';await app.charge(0.02,false);
+ assert.equal(app.context.realtimeActive,false);assert.match(app.said[0],/could not be recorded/);
+});
+test('a spend write that cannot be saved blocks the paid reservation',()=>fixture(dir=>{
+ const {DatabaseSync}=require('node:sqlite'),{createCompany}=require('../company-store');
+ const db=new DatabaseSync(':memory:'),company=createCompany(db,s=>s,{allowed:()=>true,projects:()=>[]});
+ try{
+  company.dispatch('company-settings',{ceiling:1});
+  db.exec('PRAGMA query_only=ON');
+  assert.equal(company.dispatch('company-task-start',{use:true,usd:0.1}).error,'unavailable');
+  db.exec('PRAGMA query_only=OFF');
+  assert.equal(company.dispatch('company-get').spent,0);
+  const hold=company.dispatch('company-task-start',{use:true,usd:0.1});assert.ok(hold.ok);
+ }finally{db.close();}
+}));
+function failSql(db, match) {
+ const orig = db.prepare.bind(db);
+ db.prepare = sql => { if (match(String(sql))) throw Error('disk'); return orig(sql); };
+ return () => { db.prepare = orig; };
+}
+test('a failed finish keeps the reserve, and a retry does not charge twice',()=>fixture(dir=>{
+ const {DatabaseSync}=require('node:sqlite'),{createCompany}=require('../company-store');
+ const file=path.join(dir,'spend.sqlite'),db=new DatabaseSync(file),company=createCompany(db,s=>s,{allowed:()=>true,projects:()=>[]});
+ try{
+  company.dispatch('company-settings',{ceiling:1});
+  const hold=company.dispatch('company-task-start',{use:true,usd:0.2});assert.ok(hold.ok);
+  const restore=failSql(db,sql=>sql.includes('UPDATE company_spend'));
+  assert.equal(company.dispatch('company-task-finish',{id:hold.id,cost:0.05}).error,'unavailable');
+  restore();
+  near(company.dispatch('company-get').spent,0.2);
+  const note=new DatabaseSync(file);
+  try{assert.equal(note.prepare("SELECT reason FROM company_reconcile WHERE id=?").get(hold.id).reason,'finish');}finally{note.close();}
+  assert.equal(company.dispatch('company-task-finish',{id:hold.id,cost:0.05}).ok,true);
+  near(company.dispatch('company-get').spent,0.05);
+  assert.equal(company.dispatch('company-task-finish',{id:hold.id,cost:0.05}).error,'not-found');
+  near(company.dispatch('company-get').spent,0.05);
+ }finally{db.close();}
+}));
+test('a live charge with the same id is stored once, including after a failed write',()=>fixture(dir=>{
+ const {DatabaseSync}=require('node:sqlite'),{createCompany}=require('../company-store');
+ const db=new DatabaseSync(':memory:'),company=createCompany(db,s=>s,{allowed:()=>true,projects:()=>[]}),id='live-charge-01';
+ try{
+  company.dispatch('company-settings',{ceiling:1});
+  const restore=failSql(db,sql=>sql.includes('INSERT INTO company_spend'));
+  assert.equal(company.dispatch('company-spend',{usd:0.3,id}).error,'unavailable');
+  restore();
+  near(company.dispatch('company-get').spent,0.3);
+  assert.equal(company.dispatch('company-spend',{usd:0.3,id}).ok,true);
+  near(company.dispatch('company-get').spent,0.3);
+  assert.equal(company.dispatch('company-spend',{usd:0.3,id}).repeated,true);
+  near(company.dispatch('company-get').spent,0.3);
+ }finally{db.close();}
+}));
+test('two processes cannot reserve past the monthly ceiling',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'jarvis-security-'));
+ try{
+  const s=M.createStore(dir);s.dispatch('company-settings',{ceiling:0.1});s.close();
+  const {spawn}=require('node:child_process'),store=require.resolve('../company-store'),file=path.join(dir,'mnemosyne','memory-v1.sqlite');
+  const run=()=>new Promise((resolve,reject)=>{
+   const child=spawn(process.execPath,['-e','const {DatabaseSync}=require("node:sqlite");const {createCompany}=require(process.argv[1]);const db=new DatabaseSync(process.argv[2]);db.exec("PRAGMA busy_timeout=3000");const c=createCompany(db,s=>s,{allowed:()=>true,projects:()=>[]});const r=c.dispatch("company-task-start",{use:true,usd:0.06});db.close();process.stdout.write(JSON.stringify(r));',store,file]);
+   let out='',err='';child.stdout.on('data',d=>out+=d);child.stderr.on('data',d=>err+=d);child.on('error',reject);
+   child.on('close',code=>code?reject(Error(err||('child '+code))):resolve(JSON.parse(out)));
+  });
+  const results=await Promise.all([run(),run()]);
+  assert.equal(results.filter(r=>r.ok).length,1);
+  const again=M.createStore(dir);
+  try{near(again.dispatch('company-get').spent,0.06);assert.ok(again.dispatch('company-get').spent<=0.1);}finally{again.close();}
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

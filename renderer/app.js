@@ -818,8 +818,8 @@ async function speak(text, force, turnOpts) {
     // voice takes over instead of a question, unless he already agreed to go on.
     const room=cloudKey?await paidRoom(JarvisVoice.speechCost(String(text).length)):'';
     if (!await stillMine(turn)) return;
-    let paidOff=room==='ceiling'&&!overApproved();
-    if(paidOff&&!freeVoice)noteCeilingVoice();
+    let paidOff=room==='unavailable'||(room==='ceiling'&&!overApproved());
+    if(room==='ceiling'&&!overApproved()&&!freeVoice)noteCeilingVoice();
     if(unasked&&room==='approval'&&!inVoiceSession)paidOff=true;
     else if(room==='approval'&&!inVoiceSession&&!freeVoice&&!(turnOpts?.chat&&chatApproved===chatScope())){
       const p=JarvisRealtime.PRICES[JarvisRealtime.MODELS[0]];
@@ -1650,8 +1650,20 @@ async function startRealtime(called) {
 // The live voice is priced after each reply. When the ceiling is used up it ends the
 // conversation, and only his yes to a new question starts one above it.
 async function chargeLive(client, usd, over) {
-  const r = await mnemonicCall('company-spend', { usd });
-  if (!r.ok || r.left === null || r.left > 0 || over || !realtimeActive || realtimeClient !== client) return;
+  const id = globalThis.crypto?.randomUUID?.() || '';
+  // Without a stable id a lost reply could be charged twice, so the conversation stops.
+  let r = id ? await mnemonicCall('company-spend', { usd, id }) : { ok: false };
+  if (!r?.ok && id) r = await mnemonicCall('company-spend', { usd, id });
+  // The reply was already paid for. If the cost cannot be stored, stop rather than continue uncounted.
+  if (!r?.ok) {
+    if (realtimeActive && realtimeClient === client) {
+      stopRealtime(true);
+      addMsg('assistant', (lastLang === 'pt' ? 'Parei a conversa ao vivo' + sirWord() + ': o gasto desta resposta não pôde ser registrado.'
+        : 'I stopped the live conversation' + sirWord() + ': the cost of this reply could not be recorded.'));
+    }
+    return;
+  }
+  if (r.left === null || r.left > 0 || over || !realtimeActive || realtimeClient !== client) return;
   stopRealtime(true);
   addMsg('assistant', (lastLang === 'pt' ? 'Encerrei a conversa ao vivo' + sirWord() + ': o teto de gasto com IA foi atingido. Toque em Talk se quiser continuar acima dele, ou mude o teto na Ficha.'
     : 'I ended the live conversation' + sirWord() + ': the AI spending ceiling was reached. Tap Talk to go on above it, or change the ceiling on the Card.'));
@@ -2203,17 +2215,21 @@ async function allow(use, approve) {
   let grant = {};
   for (let i = 0; i < 3; i++) {
     const hold = await mnemonicCall('company-task-start', { ...use, ...grant });
-    if (hold.ok) return hold;
-    const counted = hold.error === 'approval' || hold.error === 'ceiling', over = hold.error === 'ceiling';
-    // Local storage did not open: his answer decides, and nothing can be counted.
-    if (!counted && grant.confirmed) return { ok: true };
+    if (hold?.ok && hold.id) return hold;
+    // Without a stored reservation the paid call must not start, even if he would say yes.
+    if (!hold || (hold.error !== 'approval' && hold.error !== 'ceiling')) return null;
+    const over = hold.error === 'ceiling';
     if (!approve(over)) return null;
-    if (!counted) return { ok: true };
     grant = { confirmed: true, over: over || grant.over === true };
   }
   return null;
 }
-async function settle(hold, cost) { if (hold?.id) await mnemonicCall('company-task-finish', { id: hold.id, cost }); }
+async function settle(hold, cost) {
+  if (!hold?.id) return;
+  const first = await mnemonicCall('company-task-finish', { id: hold.id, cost });
+  if (first?.ok || first?.error === 'not-found') return first;
+  return mnemonicCall('company-task-finish', { id: hold.id, cost });
+}
 // Refused before any work costs nothing. Anything uncertain stays charged.
 async function metered(hold, run, costOf) {
   let r;
@@ -2228,10 +2244,10 @@ function textUse(brain, parts, maxTokens) {
   return { use: true, model: brain.model, inputTokens: Math.ceil(size / 2) + 12000,
     outputTokens: brain.provider === 'anthropic' ? JarvisBrain.claudeMaxTokens(maxTokens) : (maxTokens || 4000) };
 }
-// 'ok' inside the ceiling, 'ceiling' above it, 'approval' when there is none.
+// 'ok' inside the ceiling, 'ceiling' above it, 'approval' when there is none, 'unavailable' when the spend record cannot be read.
 async function paidRoom(usd) {
   const c = await mnemonicCall('company-get');
-  if (!c.ok) return 'approval';
+  if (!c.ok) return 'unavailable';
   return c.left !== null && c.left < usd ? 'ceiling' : c.settings.ceiling > 0 ? 'ok' : 'approval';
 }
 const costOfUse = use => use.usd ?? JarvisIntelligence.costFor(use.model, use);
@@ -2298,6 +2314,7 @@ function approveTurn(text, opts, over) {
 // Starting a voice conversation: nothing to ask inside the ceiling.
 async function approveVoice(question) {
   const room=await paidRoom(0.1);
+  if(room==='unavailable')return null;
   if(room==='ok')return {over:false};
   return confirm((room==='ceiling'?overLine():'')+question())?{over:room==='ceiling'}:null;
 }

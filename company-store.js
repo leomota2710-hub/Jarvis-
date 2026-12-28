@@ -7,8 +7,10 @@ const Brain = require('./renderer/brain'), Company = require('./renderer/company
 const { dayKey } = require('./memory-backup');
 const START = { enabled: false, projects: true, ceiling: 0, dailyCeiling: 0, paused: false, stepwise: false, manual: '' };
 function createCompany(db, cleanText, sources, now = () => new Date()) {
+  try { db.exec('PRAGMA busy_timeout=3000'); } catch {}
   db.exec('CREATE TABLE IF NOT EXISTS company_items(id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS company_settings(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL); ' +
-    'CREATE TABLE IF NOT EXISTS company_spend(month TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_day_spend(day TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_imports(hash TEXT PRIMARY KEY, imported TEXT NOT NULL)');
+    'CREATE TABLE IF NOT EXISTS company_spend(month TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_day_spend(day TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_imports(hash TEXT PRIMARY KEY, imported TEXT NOT NULL); ' +
+    'CREATE TABLE IF NOT EXISTS company_charge_ids(id TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_reconcile(id TEXT PRIMARY KEY, usd REAL NOT NULL, reason TEXT NOT NULL, at TEXT NOT NULL)');
   const fail = error => ({ ok: false, error });
   const items = () => db.prepare('SELECT data FROM company_items ORDER BY rowid').all().map(r => JSON.parse(r.data));
   const settings = () => {
@@ -17,9 +19,11 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
   };
   const write = data => db.prepare('INSERT INTO company_settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(JSON.stringify(data));
   const month = () => Company.monthKey(now());
-  const spent = () => db.prepare('SELECT usd FROM company_spend WHERE month=?').get(month())?.usd || 0;
+  const recorded = () => db.prepare('SELECT usd FROM company_spend WHERE month=?').get(month())?.usd || 0;
+  const pendingLive = () => db.prepare("SELECT coalesce(sum(usd),0) AS n FROM company_reconcile WHERE reason='live'").get().n;
+  const spent = () => recorded() + pendingLive();
   const day = () => dayKey(now());
-  const dailySpent = () => db.prepare('SELECT usd FROM company_day_spend WHERE day=?').get(day())?.usd || 0;
+  const dailySpent = () => (db.prepare('SELECT usd FROM company_day_spend WHERE day=?').get(day())?.usd || 0) + pendingLive();
   // Deleting an agent or mission never refunds its recorded usage. Daily
   // accounting starts with v0.38.2; the historic monthly total is retained.
   function spend(usd) {
@@ -27,6 +31,18 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
       db.prepare('INSERT INTO company_spend VALUES(?,?) ON CONFLICT(month) DO UPDATE SET usd=usd+excluded.usd').run(month(), usd);
       db.prepare('INSERT INTO company_day_spend VALUES(?,?) ON CONFLICT(day) DO UPDATE SET usd=usd+excluded.usd').run(day(), usd);
     }
+  }
+  // Missions already wrap spend in their own transaction. A nested BEGIN would fail.
+  const tx = fn => {
+    if (db.isTransaction) return fn();
+    db.exec('BEGIN IMMEDIATE');
+    try { const r = fn(); db.exec('COMMIT'); return r; }
+    catch (e) { try { db.exec('ROLLBACK'); } catch {} throw e; }
+  };
+  const guarded = fn => { try { return fn(); } catch { return fail('unavailable'); } };
+  const chargeId = id => typeof id === 'string' && /^[A-Za-z0-9._:-]{8,80}$/.test(id) ? id : null;
+  function noteReconcile(id, usd, reason) {
+    try { db.prepare('INSERT INTO company_reconcile VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING').run(id, usd, reason, now().toISOString()); } catch {}
   }
   const left = () => {
     const s = settings(), limits = [Company.meter(s.ceiling, spent()).left, Company.meter(s.dailyCeiling, dailySpent()).left].filter(n => n !== null);
@@ -48,31 +64,63 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     const n = v => Number.isInteger(v) && v >= 0;
     const byPrice = p?.usd !== undefined;
     if (byPrice ? !validCharge(p.usd) : !n(p?.inputTokens) || !n(p?.outputTokens)) return fail('invalid');
-    const reserve = byPrice ? p.usd : Brain.intelligence.costFor(String(p.model || ''), { inputTokens: p.inputTokens, outputTokens: p.outputTokens }), room = left();
-    if (room !== null && (room <= 0 || reserve > room) && !(p.confirmed === true && p.over === true)) return fail('ceiling');
-    if (p.confirmed !== true && (!auto() || reserve === null)) return fail('approval');
-    const id = crypto.randomUUID(); holds.set(id, { usd: reserve || 0, month: month(), day: day() }); spend(reserve);
-    return { ok: true, id };
+    const reserve = byPrice ? p.usd : Brain.intelligence.costFor(String(p.model || ''), { inputTokens: p.inputTokens, outputTokens: p.outputTokens });
+    return guarded(() => {
+      const started = tx(() => {
+        const room = left();
+        if (room !== null && (room <= 0 || reserve > room) && !(p.confirmed === true && p.over === true)) return fail('ceiling');
+        if (p.confirmed !== true && (!auto() || reserve === null)) return fail('approval');
+        spend(reserve);
+        return { ok: true, id: crypto.randomUUID(), usd: reserve || 0, month: month(), day: day() };
+      });
+      if (!started.ok) return started;
+      holds.set(started.id, { usd: started.usd, month: started.month, day: started.day });
+      return { ok: true, id: started.id };
+    });
   }
   function taskFinish(p) {
     const hold = holds.get(p?.id); if (!hold) return fail('not-found');
-    holds.delete(p.id);
-    if (typeof p.cost === 'number' && Number.isFinite(p.cost) && p.cost >= 0) {
-      const change = p.cost - hold.usd;
-      if (!hold.usd) spend(p.cost);
-      else {
-        db.prepare('UPDATE company_spend SET usd=max(0,usd+?) WHERE month=?').run(change, hold.month);
-        db.prepare('UPDATE company_day_spend SET usd=max(0,usd+?) WHERE day=?').run(change, hold.day);
-      }
+    const priced = typeof p.cost === 'number' && Number.isFinite(p.cost) && p.cost >= 0;
+    try {
+      const done = tx(() => {
+        if (priced) {
+          const change = p.cost - hold.usd;
+          if (!hold.usd) spend(p.cost);
+          else {
+            db.prepare('UPDATE company_spend SET usd=max(0,usd+?) WHERE month=?').run(change, hold.month);
+            db.prepare('UPDATE company_day_spend SET usd=max(0,usd+?) WHERE day=?').run(change, hold.day);
+          }
+        }
+        return { ok: true };
+      });
+      holds.delete(p.id);
+      return done;
+    } catch {
+      // The reserve stays charged. The same finish can be retried; a second success cannot charge again.
+      noteReconcile(String(p.id), priced ? p.cost : hold.usd, 'finish');
+      return fail('unavailable');
     }
-    return { ok: true };
   }
   // Live voice reports its price only after each reply, so it is added then.
   const validCharge = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 20;
   function charge(p) {
     if (!validCharge(p?.usd)) return fail('invalid');
-    spend(p.usd);
-    return { ok: true, left: left() };
+    const id = p?.id === undefined ? null : chargeId(p.id);
+    if (p?.id !== undefined && !id) return fail('invalid');
+    try {
+      return tx(() => {
+        if (id && db.prepare('SELECT id FROM company_charge_ids WHERE id=?').get(id)) return { ok: true, left: left(), repeated: true };
+        spend(p.usd);
+        if (id) {
+          db.prepare('INSERT INTO company_charge_ids VALUES(?,?)').run(id, p.usd);
+          db.prepare("DELETE FROM company_reconcile WHERE id=? AND reason='live'").run(id);
+        }
+        return { ok: true, left: left() };
+      });
+    } catch {
+      if (id) noteReconcile(id, p.usd, 'live');
+      return fail('unavailable');
+    }
   }
   const validCeiling = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1000;
   function cleanLong(value, max) {
