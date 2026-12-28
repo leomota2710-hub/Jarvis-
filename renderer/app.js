@@ -595,7 +595,8 @@ let previewVoice = ''; // a voice being tried in Settings, before it is saved
 function feminineVoice() { return JarvisVoice.isFeminineVoice(previewVoice || settings.realtimeVoiceName); }
 // The pitch drop belongs to the baritone; it would distort a female voice.
 function deepVoiceOn() { return settings.deepVoice !== false && !feminineVoice(); }
-function playAudioBuffer(audio, contentType) {
+// started: the sound really began. It never waits for good: not for the start, nor for one that stops moving.
+function playAudioBuffer(audio, contentType, started) {
   return new Promise((resolve,reject)=>{
     const url=URL.createObjectURL(new Blob([audio],{type:contentType||'audio/mpeg'}));
     currentAudioUrl=url;
@@ -603,20 +604,21 @@ function playAudioBuffer(audio, contentType) {
     const deep=deepVoiceOn();
     el.playbackRate=deep?.87:1;el.preservesPitch=!deep;
     el.volume=1;el.muted=false;currentAudio=el;
-    let settled=false,timer,held=false;
+    let settled=false,timer,held=false,at=0,moved=Date.now();
+    const moving=setInterval(()=>{if(held||el.currentTime!==at){at=el.currentTime;moved=Date.now();}else if(Date.now()-moved>8000)finish(new Error('Audio playback stopped moving'));},500);
     window.JarvisLight?.follow(el,audio); // a copy, for the light only
     // Held while he speaks over it: no timeout, and a pause is not a failure.
     el.hold=()=>{held=true;clearTimeout(timer);el.pause();};
     el.goOn=back=>{held=false;if(back)el.currentTime=Math.max(0,el.currentTime-back);el.play().catch(finish);};
     function finish(err){
-      if(settled)return;settled=true;clearTimeout(timer);
+      if(settled)return;settled=true;clearTimeout(timer);clearInterval(moving);
       if(currentAudio===el){currentAudio=null;currentAudioSettle=null;}
       URL.revokeObjectURL(url);if(currentAudioUrl===url)currentAudioUrl=null;
       el.onended=el.onerror=el.onplaying=null;
       if(err){try{el.pause();}catch{}reject(err);}else resolve();
     }
     currentAudioSettle=()=>finish();
-    el.onplaying=()=>{clearTimeout(timer);timer=setTimeout(()=>finish(new Error('Audio playback timed out')),180000);};
+    el.onplaying=()=>{started?.();clearTimeout(timer);timer=setTimeout(()=>finish(new Error('Audio playback timed out')),180000);};
     el.onended=()=>finish();el.onerror=()=>finish(new Error('Audio playback failed'));
     timer=setTimeout(()=>finish(new Error('Audio output did not start')),7000);
     el.play().catch(err=>{if(!held)finish(err);});
@@ -625,8 +627,12 @@ function playAudioBuffer(audio, contentType) {
 async function speakSystem(text) {
   const wantPt=lastLang==='pt';
   if(window.jarvisAPI?.systemVoice){
-    const r=await window.jarvisAPI.systemVoice({text,lang:wantPt?'pt':'en',deep:deepVoiceOn(),feminine:feminineVoice()}).catch(()=>null);
-    if(r?.ok||r?.cancelled)return;
+    const gen=speakGen;let clock;
+    const r=await Promise.race([window.jarvisAPI.systemVoice({text,lang:wantPt?'pt':'en',deep:deepVoiceOn(),feminine:feminineVoice()}).catch(()=>null),
+      new Promise(late=>{clock=setTimeout(()=>late({late:true}),JarvisVoice.macVoiceLimit(text.length));})]);
+    clearTimeout(clock);
+    if(r?.ok||r?.cancelled||gen!==speakGen)return;
+    if(r?.late)window.jarvisAPI.stopSystemVoice?.().catch(()=>{});
   }
   return speakViaSynthesis(text);
 }
@@ -647,9 +653,9 @@ function speakViaSynthesis(text) {
       voices.find(v => language.test(v.lang)) || null;
     u.lang = u.voice ? u.voice.lang : (wantPt ? 'pt-BR' : 'en-GB');
     u.pitch = deepVoiceOn()?0.62:1; u.rate = deepVoiceOn()?0.86:1;
-    let started = false;
-    const timer = setTimeout(() => { if (!started) reject(new Error('system voice did not start')); }, 2500);
-    u.onstart = () => { started = true; clearTimeout(timer); };
+    const giveUp = why => { reject(new Error(why)); u.onend = u.onerror = null; speechSynthesis.cancel(); }; // nothing comes out late
+    let timer = setTimeout(() => giveUp('system voice did not start'), 2500);
+    u.onstart = () => { clearTimeout(timer); timer = setTimeout(() => giveUp('system voice did not end'), JarvisVoice.macVoiceLimit(text.length)); };
     u.onend = () => { clearTimeout(timer); resolve(); };
     u.onerror = (e) => { clearTimeout(timer); reject(new Error('system voice error: ' + (e.error || 'unknown'))); };
     speechSynthesis.cancel(); speechSynthesis.speak(u);
@@ -808,7 +814,8 @@ async function speak(text, force, turnOpts) {
   speakingNow = true;
   let speakFailed = false;
   if (voiceLoop) voiceLoop.setPhase('speaking');
-  setOrb('speaking', (turnOpts && turnOpts.label) || 'Speaking');
+  // "Speaking" only once there is sound: until then he is told that the voice is on its way.
+  setOrb('thinking', lastLang === 'pt' ? 'Preparando a voz…' : 'Preparing the voice…');
   setTalk((voiceLoop && voiceLoop.active) || classicStarting ? '⏹ Stop conversation' : '🎙 Talk');
   try {
     const cloudKey=JarvisBrain.normalizeKeys(settings.keys).keys.openai;
@@ -854,7 +861,7 @@ async function speak(text, force, turnOpts) {
         try {
           // Local voice first when enabled; OpenAI fallback carries
           // fallbackNote. No key + local works = spoken, no key sent.
-          const began = Date.now(), read = paid => metered(paid, () => JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, lang: lastLang, apiKey: hold ? key : '', signal: abort.signal,
+          const began = Date.now(), sounding = () => { if (turn.gen === speakGen && !turn.gate) setOrb('speaking', turn.label); }, read = paid => metered(paid, () => JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, lang: lastLang, apiKey: hold ? key : '', signal: abort.signal, timeoutMs: 15000,
             localVoice, localSynthesize: localSynthesizeViaMain,
             voice: JarvisVoice.normalizeVoiceProfile(previewVoice || settings.realtimeVoiceName),
             instructions: voiceInstructions,
@@ -885,7 +892,7 @@ async function speak(text, force, turnOpts) {
           // on every chunk; OpenAI carries the rest of this reply.
           if (r.fallbackNote) localVoice = Object.assign({}, localVoice, { enabled: false });
           if (interruptible && !turn.hearing) { turn.hearing = true; void hearDuring(turn); }
-          await playAudioBuffer(r.audio, r.contentType);
+          await playAudioBuffer(r.audio, r.contentType, sounding);
           if (!await stillMine(turn)) return;
           { voiceFallbackNotice = r.fallbackNote ? 'Last reply: OpenAI voice (local unavailable).' : ''; if ($('#localVoiceStatus')) $('#localVoiceStatus').textContent=voiceFallbackNotice; }
           continue;
@@ -1327,6 +1334,31 @@ function setRealtimeDuck(on) {
 // Formal toggle applies to app messages too, not just brain/voice.
 function addressName() { return settings.formalPersona === false ? JarvisUser.name() : 'Sir'; }
 let realtimeGen = 0, pendingRealtimeUser = null;
+// A live reply that made no sound is read by the Mac, with the microphone closed so that it is not
+// heard as him. The conversation goes on after it; the second in a row changes to the classic voice.
+let liveMac = null;
+async function readLiveOnMac(client, said, runs) {
+  if (!realtimeActive || realtimeClient !== client) return;
+  haltVoice();
+  const mine = liveMac = {}, gen = speakGen, stops = voiceStops, wasMuted = client.muted;
+  const still = () => liveMac === mine && gen === speakGen && stops === voiceStops && realtimeActive && realtimeClient === client;
+  noteMacVoice('silent');
+  client.setMuted(true); setOrb('speaking', lastLang === 'pt' ? 'Speaking · voz do Mac' : 'Speaking · Mac voice');
+  try { for (const chunk of JarvisVoice.chunkForSpeech(said, undefined, lastLang)) { if (!still()) break; await speakSystem(chunk); } }
+  catch (err) { if (still()) addMsg('assistant', (lastLang === 'pt' ? 'Nenhuma voz funcionou agora' + sirWord() + '. A resposta está no chat. ' : 'No voice worked just now' + sirWord() + '. The reply is in the chat. ') + err.message); }
+  finally {
+    const ok = still(); if (liveMac === mine) liveMac = null;
+    if (realtimeActive && realtimeClient === client) {
+      client.setMuted(wasMuted);
+      if (ok && client.state === 'listening') { setOrb('listening', 'Listening, ' + addressName()); window.JarvisCalling?.state(client, 'listening'); }
+      if (ok && runs >= 2 && realtimeActive && realtimeClient === client) {
+        stopRealtime(true);
+        addMsg('assistant', lastLang === 'pt' ? 'A conversa ao vivo ficou sem som duas vezes' + sirWord() + ', então passei para a voz clássica.' : 'The live conversation lost its sound twice' + sirWord() + ', so I changed to the classic voice.');
+        void startClassicTalk();
+      }
+    }
+  }
+}
 // Lang of a council turn awaiting its realtime ack: that ack's
 // caption is suppressed in showcase (it might repeat the idea).
 // Same for a team-mission turn (the ack might repeat the goal)
@@ -1394,6 +1426,7 @@ async function startRealtime(called) {
       history: brainHistory().slice(-12),
       tools: JarvisVoiceTools.DEFINITIONS,
       onToolCall: (name, args) => runVoiceTool(name, args),
+      onSilent: (said, runs) => readLiveOnMac(client, said, runs),
       onUsage: (usage, model, cost) => { recordVoiceUsage(usage, model, cost); void chargeLive(client, cost ?? JarvisRealtime.highestCost(usage), grant.over); },
       onEvent: ev => {
         window.JarvisCalling?.event(client, ev);
@@ -1411,6 +1444,7 @@ async function startRealtime(called) {
       onState: (state) => {
         if (!realtimeActive || realtimeClient !== client) return;
         window.JarvisCalling?.state(client, state);
+        if (state === 'speaking' && liveMac) haltVoice(); // two voices never at once
         const map = { listening: ['listening', 'Listening, ' + addressName()], thinking: ['thinking', 'Thinking'],
           speaking: ['speaking', 'Speaking'], connecting: ['thinking', 'Connecting…'],
           reconnecting: ['thinking', 'Reconnecting…'], error: ['idle', 'Voice error'] };
@@ -1657,6 +1691,7 @@ async function chargeLive(client, usd, over) {
     : 'I ended the live conversation' + sirWord() + ': the AI spending ceiling was reached. Tap Talk to go on above it, or change the ceiling on the Card.'));
 }
 function stopRealtime(quiet) {
+  if (liveMac) { liveMac = null; haltVoice(); }
   realtimeGen++; // invalidate any in-flight start
   realtimeActive = false; pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null; captureAckLang = null; bridgeAckLang = null; setRealtimeDuck(false);
   if (realtimeClient) { try { realtimeClient.disconnect(); } catch {} realtimeClient = null; }

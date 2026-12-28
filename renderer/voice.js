@@ -123,10 +123,13 @@
       declined: ['a voz paga não foi autorizada nesta resposta. Com um teto mensal na Ficha (Agentes), eu deixo de perguntar.', 'the paid voice was not allowed for this reply. With a monthly ceiling on the Card (Agents), I stop asking.'],
       local: ['a voz local ligada em Settings não respondeu. Abra o programa dela ou desligue essa opção para voltar à voz da OpenAI. Detalhe: ' + more, 'the local voice switched on in Settings did not answer. Open its program, or switch that option off to go back to the OpenAI voice. Detail: ' + more],
       unfaithful: ['a leitura da OpenAI não pôde ser confirmada palavra por palavra com o texto, por isso não a toquei. O texto original permanece na tela.', 'the OpenAI reading could not be confirmed word for word against the text, so I did not play it. The original text stays on screen.'],
+      silent: ['a conversa ao vivo respondeu, mas não saiu som. Confira a saída de som do Mac. A conversa continua.', 'the live conversation answered, but no sound came out. Check the sound output of the Mac. The conversation goes on.'],
       failed: ['a voz da OpenAI falhou nesta resposta. Detalhe: ' + more, 'the OpenAI voice failed on this reply. Detail: ' + more]
     }[cause] || [];
     return a ? (pt ? 'Usei a voz do Mac: ' + a : 'I used the voice of the Mac: ' + b) : '';
   }
+  // The longest the Mac voice may take for a text before it counts as stuck.
+  const macVoiceLimit = chars => Math.max(18000, (Number(chars) || 0) * 140);
   // Worth one more try: a dropped connection, soon after it began. Not a refusal, which
   // would only be refused again, nor a reply he stopped, nor a reading that did not match
   // the text: that one was already paid for, and the Mac voice reads it free.
@@ -338,7 +341,7 @@
   }
 
   const api = { macVoiceReason, worthRetry, speechCost, transcribeCost, VOICE_PROFILES, isFeminineVoice, normalizeVoiceProfile, migrateVoiceSettings, TRANSCRIBE_MODELS, TTS_MODELS, TTS_VOICE, TTS_INSTRUCTIONS, TTS_FALLBACK_INSTRUCTIONS, ttsInstructions, extensionForMime, pickMimeType,
-    transcribeAudio, synthesizeSpeech, synthesizeSpeechWithLocalFallback, cleanForSpeech, chunkForSpeech,
+    transcribeAudio, synthesizeSpeech, synthesizeSpeechWithLocalFallback, cleanForSpeech, chunkForSpeech, macVoiceLimit,
     createVoiceLoop, micDeniedMessage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisVoice = api;

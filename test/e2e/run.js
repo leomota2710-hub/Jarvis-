@@ -7,7 +7,7 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 // name of the file: the line it writes when it reached its end
 const SCRIPTS = {
   'agent-tests-approval': 'APPROVAL OK', 'agent-tests': 'AGENT TESTS OK', cortex: 'CORTEX OK', decisions: 'DECISIONS OK', 'doubtful-orders': 'DOUBTFUL ORDERS OK', exception: 'EXCEPTION OK',
-  'memory-review': 'MEMORY REVIEW OK', 'personal-notes': 'PERSONAL NOTES OK', sentinel: 'SENTINEL OK', voice: 'VOICE OK'
+  'memory-review': 'MEMORY REVIEW OK', 'personal-notes': 'PERSONAL NOTES OK', sentinel: 'SENTINEL OK', voice: 'VOICE OK', 'voice-stuck': 'VOICE STUCK OK'
 };
 // Not run here, and why. A new file must be in one of the two lists: test/app-run.test.js checks it.
 const MANUAL = {

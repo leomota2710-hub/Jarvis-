@@ -62,6 +62,10 @@
     return !!err && (err.fatal === true || [400, 401, 403, 429].includes(err.status));
   }
 
+  // A voice that stopped coming out: silence allowed in the middle of a reply, the wait for a tool
+  // still being written after it, and the least energy in a second that counts as sound.
+  const SILENT_MS = 6000, TOOL_WAIT_MS = 20000, SOUND_ENERGY = 1e-5;
+
   // Append the British-accent steer unless instructions already cover it.
   function withAccentSteer(instructions, steer) {
     const base = String(instructions || '').trim();
@@ -262,8 +266,10 @@
       this._userSpeaking = false; this._toolRounds = 0; this._replyQueued = false;
       this._muted = o.startMuted === true;
       this._ownsAudio = false; this._voiceEffect = null; this._trackGeneration=0;
+      this._watch = null; this._silentRuns = 0;
     }
 
+    get muted() { return this._muted; }
     get connected() { return !!this._dc && this._dc.readyState === 'open'; }
 
     // UI callbacks must never break the voice state machine.
@@ -271,7 +277,57 @@
     _setState(next) {
       if (this.state === next) return;
       const prev = this.state; this.state = next;
+      if (next === 'speaking') this._watchVoice(); else this._stopWatch();
       this._call(this.opts.onState, next, prev);
+    }
+
+    // ---- Never left in "speaking" ----
+    // The service says when its sound begins and ends. That end may never come, or no sound may
+    // reach him at all. So while he speaks, what really comes out is measured every second, and
+    // where it cannot be measured the length of the text is the limit.
+    _watchVoice() {
+      this._stopWatch();
+      const start = this._now(), v = this._watch = { start, sound: start, heard: false, ended: false, energy: null, timer: null };
+      void this._soundSoFar().then(e => { if (v.energy == null) v.energy = e; });
+      v.timer = setInterval(() => { void this._checkVoice(); }, this.opts.watchMs || 1000);
+      if (v.timer.unref) v.timer.unref();
+    }
+    _stopWatch() { if (this._watch) clearInterval(this._watch.timer); this._watch = null; }
+    // Sound received so far, as energy; null when the browser does not tell.
+    async _soundSoFar() {
+      try {
+        let sum = null;
+        (await this._pc.getStats()).forEach(r => { if (r.type === 'inbound-rtp' && (r.kind || r.mediaType) === 'audio' && Number.isFinite(r.totalAudioEnergy)) sum = (sum || 0) + r.totalAudioEnergy; });
+        return sum;
+      } catch { return null; }
+    }
+    async _checkVoice() {
+      const v = this._watch; if (!v) return;
+      const energy = await this._soundSoFar();
+      if (this._watch !== v) return;
+      const now = this._now(), out = this._audio, off = !!out && (out.paused === true || out.muted === true);
+      if (off && out.paused === true && out.play) { try { Promise.resolve(out.play()).catch(() => {}); } catch {} }
+      if (energy != null && v.energy != null && energy - v.energy > SOUND_ENERGY && !off) { v.sound = now; v.heard = true; this._silentRuns = 0; }
+      if (energy != null) v.energy = energy;
+      const measured = energy != null || off, length = this._said.length;
+      // After its sound ended, a reply may still be writing the order for a tool.
+      const late = v.ended ? now - v.sound > TOOL_WAIT_MS
+        : measured && now - v.sound > SILENT_MS || now - v.start > (measured ? 15000 + length * 200 : 8000 + length * 110);
+      if (late) this._endVoice(measured && !v.heard && !v.ended);
+    }
+    // silent: nobody heard any of it, so the app reads it with another voice.
+    _endVoice(silent) {
+      const said = this._said.trim(), dc = this._dc, queued = this._replyQueued;
+      for (const id of [this._activeResponseId, this._playing]) if (typeof id === 'string') this._interrupted.add(id);
+      if (this._activeResponseId) this._send({ type: 'response.cancel', response_id: this._activeResponseId });
+      this._send({ type: 'output_audio_buffer.clear' });
+      if (this._audio) this._audio.muted = true; // until the next reply: nothing old comes out late
+      this._activeResponseId = null; this._speakingSince = null; this._playing = null;
+      this._asstPartial = ''; this._said = ''; this._replyQueued = false;
+      this._setState('listening');
+      let reading = null;
+      if (silent && said) { this._silentRuns++; try { reading = this.opts.onSilent ? this.opts.onSilent(said, this._silentRuns) : null; } catch {} }
+      if (queued) Promise.resolve(reading).catch(() => {}).then(() => { if (dc === this._dc && this.connected) this._replyAfterTools(); });
     }
     _fail(err, fatal) { this._call(this.opts.onError, err, { fatal: !!fatal }); }
     _fallback(err, reason, attempts) {
@@ -721,7 +777,7 @@
           this._assistantItemId = null;
           this._asstPartial = ''; this._said = ''; this._speakingSince = null; this._playing = null;
           if (this._audio) this._audio.muted = false;
-          if (this.state !== 'speaking') this._setState('thinking');
+          if (this.state !== 'speaking') this._setState('thinking'); else this._watchVoice();
           break;
         case 'assistant_transcript': {
           // Late words of another reply: kept as said, but they never make it the current one.
@@ -784,6 +840,7 @@
           if (p.responseId && this._playing && this._playing !== true && this._playing !== p.responseId) break;
           if (!this._playing) break;
           this._playing = null;
+          if (this._watch) { this._watch.ended = true; this._watch.sound = this._now(); }
           if (!this._activeResponseId) { this._speakingSince = null; this._said = ''; if (this.state === 'speaking') this._setState('listening'); }
           break;
         case 'error': {
@@ -798,6 +855,7 @@
     }
 
     _teardownTransport(stopMic) {
+      this._stopWatch();
       this._trackGeneration++; this._voiceEffect?.dispose(); this._voiceEffect=null;
       if (this._disconnectTimer) { clearTimeout(this._disconnectTimer); this._disconnectTimer = null; }
       try { if (this._dc) this._dc.close(); } catch {}

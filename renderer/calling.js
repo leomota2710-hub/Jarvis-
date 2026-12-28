@@ -111,7 +111,7 @@
   function watch() {
     check();
     const c = realtimeClient;
-    if (!realtimeActive || !c?.connected || talking || c.state !== 'listening' || answering) return;
+    if (!realtimeActive || !c?.connected || talking || c.state !== 'listening' || answering || liveMac) return;
     if (leaving) { if (Date.now() - leaving > 8000) end(c); return; }
     if (pendingConfirm || pendingPrompt) return; // he was asked something
     const limit = firstWait ? NAME_ONLY : settings.wakeWord ? settings.liveQuiet : Math.max(WITHOUT_NAME, settings.liveQuiet);
