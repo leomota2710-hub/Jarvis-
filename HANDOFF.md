@@ -3,42 +3,42 @@
 Só o que vale hoje, em até 150 linhas. Regras em [AGENTS.md](AGENTS.md), ordem em [ROADMAP.md](ROADMAP.md), detalhes de cada
 entrega em [notas/](notas/README.md) e [CHANGELOG.md](CHANGELOG.md). O HANDOFF antigo está em [docs/historico/](docs/historico/HANDOFF-2026-12-27.md).
 
-Atualizado em 27/12/2026, sobre a `main` `8d20597`, no último commit do PR 47.
+Atualizado em 28/12/2026, sobre a `main` `72b85ca`, no último commit do PR 48.
 
 ## Na `main`
 
-**v0.51.2.2**, PR 47. Este texto entra na `main` junto com ela; antes do merge, vale a v0.51.2.1.
+**v0.51.2.3**, PR 48. Este texto entra na `main` junto com ela; antes do merge, vale a v0.51.2.2.
 
-- Oito correções recuperadas do PR 12, cada uma com teste de regressão: ordens duvidosas ou adiadas, destinatário confuso, relatórios por equipe, voz ao vivo, espera do microfone, Garmin e a virada do dia. [Nota](notas/v0.51.2.2.md).
+- Toda leitura da voz da OpenAI é conferida com o texto antes de tocar. Se não conferir, a voz do Mac lê, sem segunda cobrança. [Nota](notas/v0.51.2.3.md).
+- Um verificador só, `renderer/voice-check.js`. O briefing e a 3C usam o mesmo, sem cópia.
+- O ChatGPT aprovou tecnicamente o código no `f2e2bd7`.
+- **Pendente:** a voz verdadeira no Mac do Leonardo e quantas leituras vão para a voz do Mac.
+
+**v0.51.2.2**, PR 47, merge `72b85ca`, do commit `68c76f9`.
+
+- Oito correções recuperadas do PR 12, cada uma com teste de regressão. [Nota](notas/v0.51.2.2.md).
 - **Até a v0.51.3,** nenhuma ordem ao próprio JARVIS sai pela voz ao vivo, por decisão do Leonardo. No chat e na voz clássica, sim.
 - O JARVIS não agenda ordens: "só amanhã" espera um sim e, depois dele, começa na hora.
-- **Pendente:** `edit` e `update` no Mac Intel, por falta de máquina no GitHub, e a conversa ao vivo no Mac do Leonardo.
+- **No Mac do Leonardo, 28/12:** passaram os passos 1, 2, 3, 5 e 6 da nota. No passo 4, a missão terminou, mas o JARVIS ficou preso em "Speaking". A correção tem PR próprio.
+- **Exceção do Leonardo, só para esse commit:** o merge não esperou `edit` e `update`, sem máquina no GitHub. **Não é regra.** A validação continua pendente.
 
-**v0.51.2.1**, PR 43, merge `8e2190528ce1dbf07d4d51146fd3a09931caba81`, do commit `78fd20d`.
+**Antes delas:** v0.51.2.1 (PR 43, merge `8e21905`) e Engineering Foundation (PR 44, merge `242c4a3`). As duas entraram sem `edit` e `update`, por exceção do Leonardo só para aqueles commits. **Não é regra.** [Registro](https://github.com/leomota2710-hub/Jarvis-/pull/43#issuecomment-8119564296). A validação continua pendente.
 
-- O microfone aberto não autoriza mais decisões por voz: cada mudança gasta um clique ou uma tecla. Contrato em `DECISIONS.md`.
-- O ChatGPT aprovou tecnicamente o `78fd20d`. Os 536 testes passam na `main`.
-- **Exceção do Leonardo, só para esse commit:** o merge não esperou os testes `edit` e `update` no Mac Intel do GitHub, que não conseguiu uma máquina. Ele se baseou nos testes anteriores aprovados, nos 536 testes atuais e na revisão independente, que confirmou não haver mudança no código do app. **Não é regra para outras versões.** [Registro](https://github.com/leomota2710-hub/Jarvis-/pull/43#issuecomment-8119564296).
-- **Pendente:** `edit` e `update` ainda não rodaram para a v0.51.2.1.
-
-**Engineering Foundation**, PR 44, merge `242c4a3dab5a847c0c8254f9b83c519dcd00034d`, do commit `169ea20`. A versão do app não mudou.
-
-- Regras em `AGENTS.md`, uma nota por PR, versão em um lugar só e o app real testado em todo PR. [Nota](notas/engineering-foundation.md).
-- O ChatGPT aprovou tecnicamente o `169ea20`. Os 560 testes e os nove roteiros passam na `main`.
-- **Exceção do Leonardo, só para esse commit:** o merge não esperou `edit` e `update`, parados por falta de máquina no GitHub. A validação continua pendente. **Não é regra.**
+**Proteção:** `main` e `backup/*` estão protegidas desde 27/12/2026, 23:54 UTC, conferidas só lendo. Um PR precisa estar em dia com a `main`, com `test`, `app` e `resultado` verdes e as conversas resolvidas.
 
 ## Em andamento
 
 | Trabalho | Quem | Situação |
 | --- | --- | --- |
-| Proteção da `main` e dos backups | Leonardo configura, Claude confere só lendo | Instruções enviadas em 27/12/2026 |
-| `edit` e `update` no Mac Intel | Claude | Pendentes para a v0.51.2.1, a Engineering Foundation e a v0.51.2.2. Esperam uma máquina do GitHub |
+| Trava em "Speaking" na entrega dos agentes | Claude | Em correção, em branch própria |
+| `edit` e `update` no Mac Intel | Claude | Pendentes para a v0.51.2.1, a Engineering Foundation, a v0.51.2.2 e a v0.51.2.3. Esperam uma máquina do GitHub |
+| Uso diário A e B | Claude | PR 49, respostas sobre o dia, e PR 50, interrupção e eco. Em rascunho, em revisão |
 
 ## A seguir, nesta ordem
 
-1. **Proteção da `main` e dos backups.** O Leonardo configura. Passo a passo no `jarvis-cortex`, em `playbooks/`. A chave extra da `main` só depois de um ensaio que prove que nenhuma IA consegue desligá-la.
-2. **v0.51.3.** Chat, chaves de API e autorizações de gasto no processo principal, em três entregas: 3A autorizações, 3B texto, 3C voz e chaves. O contrato da 3A está no PR 1 do `jarvis-cortex`, aprovado tecnicamente no `4ef6e81`. O Leonardo autorizou começar quando a v0.51.2.2 estiver na `main` e a proteção, confirmada.
-3. **Refinamento do briefing e do uso diário.** Desenho com o ChatGPT, código com o Claude. O que muda ainda será definido com o Leonardo.
+1. **Uso diário A e B** (PRs 49 e 50), antes da v0.51.3, por decisão do Leonardo em 27/12/2026. O briefing simplificado só se houver tempo.
+2. **v0.51.3.** Chat, chaves de API e autorizações de gasto no processo principal, em três entregas: 3A autorizações, 3B texto, 3C voz e chaves. O contrato da 3A está no PR 1 do `jarvis-cortex`, aprovado tecnicamente no `4ef6e81`. Começa depois do uso diário. A 3C reúne a voz única, a Cedar original, em um ponto só.
+3. **Primeira etapa do novo briefing,** com os cartões atuais. O design não muda até o fim dos cinco dias de uso.
 4. **Development Studio,** com o design já preparado pelo ChatGPT, só se as etapas anteriores estiverem concluídas e validadas.
 
 **Calendário decidido pelo Leonardo em 27/12/2026:** construção em 28 e 29/12; Operational Readiness, cinco dias de uso real, de 30/12 a 03/01, com uma versão estável e as melhorias em branches separadas; relatório dele e novas prioridades em 03/01. Nenhum critério de segurança, teste ou autorização diminui por causa das datas. Detalhe no [ROADMAP](ROADMAP.md).
@@ -76,6 +76,7 @@ Ressalvas não bloqueantes da [revisão do PR 43](https://github.com/leomota2710
 
 Outras:
 
+- **Leituras em voz alta:** usar "•" nas listas com números que o app monta, e mandar o texto ambíguo direto para a voz do Mac, sem a tentativa paga. Medir antes. Na 3C, tirar dos testes os eventos sem identidade.
 - **`scripts/version.js`** grava seis arquivos um a um. Um erro de disco no meio pode deixar parte deles na versão nova; a recuperação está no procedimento de entrega.
 - **Editor de vídeo:** os testes no Mac chamam os módulos direto e não provam todo o caminho entre a janela e o processo principal.
 - **Electron 46** retira o `safeStorage` síncrono. Antes de trocar, migrar `credentials.js` e `memory-sealed.js`.
@@ -86,6 +87,7 @@ Outras:
 
 ## Para voltar atrás
 
+- Antes da v0.51.2.3, a `main` era `72b85ca` (v0.51.2.2).
 - Antes da v0.51.2.2, a `main` era `8d20597` (v0.51.2.1).
 - Antes da v0.51.2.1, a `main` era `ba6c5b5` (v0.51.2).
 - Branches guardadas, que nunca devem ser apagadas: `backup/v0.33.0`, `v0.33.1`, `v0.38.1`, `v0.47.0-before-neural-20261226`, `v0.48.1`, `v0.49.1-before-briefing-20261226`, `v0.49.2`, `v0.49.3-before-atlas-20261226`, `v0.49.5-before-briefing-20261226` e `v0.50.0`.
