@@ -308,7 +308,7 @@
   // that provider and report modelUsed so the caller can save it.
   async function callBrain(opts) {
     if (!opts.apiKey) return callBrainOnce(opts);
-    const candidates = opts.strictModel ? [normalizeModel(opts.provider, opts.model)] : modelFallbacks(opts.provider, opts.model);
+    const candidates = opts.strictModel || opts.only ? [normalizeModel(opts.provider, opts.model)] : modelFallbacks(opts.provider, opts.model);
     let lastErr;
     for (let i = 0; i < candidates.length; i++) {
       try {
@@ -406,13 +406,15 @@
   async function callBrainRouted(opts) {
     const choice = chooseBrain(opts.text,
       opts.task ? { ...opts.settings, __taskOverride: opts.task } : opts.settings);
+    // only: the one who may receive this. Checked at the last moment, and no other model steps in.
+    if (opts.only && opts.only !== choice.provider + ' ' + choice.model) throw Object.assign(new Error('Not sent: the AI has changed since it was approved.'), { cancelled: true });
     if (choice.demo) {
       const last = [...(opts.history || [])].reverse().find(m => m.role === 'user');
       return { text: demoReply(last ? last.content : opts.text), demo: true, brain: choice };
     }
     const r = await callBrain({
       provider: choice.provider, apiKey: normalizeKeys(opts.settings.keys).keys[choice.provider],
-      model: choice.model, history: opts.history, vaultNotes: opts.vaultNotes, fetchImpl: opts.fetchImpl,
+      model: choice.model, history: opts.history, vaultNotes: opts.vaultNotes, fetchImpl: opts.fetchImpl, only: opts.only,
       maxTokens: opts.maxTokens, systemExtra: opts.systemExtra, now: opts.now,
       personality: opts.traits != null ? opts.traits
         : opts.personality != null ? opts.personality

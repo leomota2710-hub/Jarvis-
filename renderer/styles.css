@@ -356,6 +356,8 @@ body.dimmed main{opacity:.55}
 .confirmCard.cancelled{opacity:.55}
 .confirmTitle{font-weight:650;color:var(--text);margin-bottom:4px}
 .confirmBody{color:var(--muted);overflow-wrap:anywhere}
+.webQuery{width:100%;box-sizing:border-box;margin-top:8px;padding:8px 10px;border:1px solid var(--line);
+  border-radius:10px;background:transparent;color:var(--text);font:inherit}
 .confirmRow{display:flex;gap:8px;margin-top:10px}
 .confirmRow button{border:1px solid var(--line);border-radius:999px;
   padding:6px 16px;background:var(--veil)}

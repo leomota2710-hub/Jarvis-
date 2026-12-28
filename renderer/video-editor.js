@@ -242,7 +242,7 @@
   api.command = async (text, opts) => {
     const c = detect(text); if (!c) return false;
     addMsg('user', c.script ? text.trim().split('\n')[0].slice(0, 200) : text); await api.open(c.script);
-    const line = api.line(!!c.script); addMsg('assistant', line); remember('assistant', line); if (opts && opts.voice) await speak(line, true); return true;
+    const line = api.line(!!c.script); addMsg('assistant', line); remember('assistant', line); if (opts && opts.voice) await speak(line, true, { from: opts.turn }); return true;
   };
   api.line = script => { const sir = sirWord(); return script ? L('O roteiro já está na mesa do Editor' + sir + '. Falta escolher o vídeo.', 'The script is on the Editor\u2019s desk' + sir + '. Now choose the video.') : L('O Editor está pronto' + sir + '. Cole o roteiro e escolha o vídeo.', 'The Editor is ready' + sir + '. Paste the script and choose the video.'); };
   JarvisStage.define('video', async args => show(args.script));

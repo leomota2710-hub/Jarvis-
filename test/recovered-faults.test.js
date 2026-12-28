@@ -142,10 +142,108 @@ test('a reply he interrupted never runs its tool, whenever its end arrives, and 
   for (let i = 0; i < 500; i++) { start('n' + i); d.emit(d.done('n' + i)); } d.emit(d.done('a', 'c1')); d.emit(d.done('b', 'c2')); await after(5); assert.equal(d.tools.length, 0, 'however late');
   d.emit(d.done('c', 'c3')); await after(5); assert.equal(d.tools.length, 1);
 });
-test('after his own echo, the reply that was dropped still gives way to a new one', async () => {
-  const d = live(); d.client._pc = {}; Object.defineProperty(d.client, 'connected', { value: true });
-  d.emit({ type: 'response.created', response: { id: 'a' } }); d.client.carryOn('go on'); d.emit(d.done('a', 'c1')); await after(5);
-  assert.equal(d.tools.length, 0); assert.equal(d.sent.filter(x => x.type === 'response.create').length, 1);
+// ---- Live voice: what is heard while he speaks is judged before anything is answered ----
+function over(verdict, more = {}) {
+  const d = live(), heard = []; let t = 0; d.client._pc = {}; Object.defineProperty(d.client, 'connected', { value: true }); d.client._now = () => t;
+  Object.assign(d.client.opts, { onSpokenOver: text => { heard.push(text); return typeof verdict === 'function' ? verdict(text) : verdict; }, onUserTranscript: text => (d.words = [...(d.words || []), text]) }, more);
+  const auto = () => d.sent.filter(x => x.type === 'session.update').map(x => x.session.audio.input.turn_detection.create_response), made = () => d.sent.filter(x => x.type === 'response.create').length;
+  return Object.assign(d, { heard, auto, made, at: v => { t = v; },
+    speak: () => { d.emit({ type: 'response.created', response: { id: 'r' } }); d.emit({ type: 'response.output_audio_transcript.delta', delta: 'Dentista às três da tarde.', item_id: 'a', response_id: 'r' }); d.emit({ type: 'output_audio_buffer.started', response_id: 'r' }); },
+    start: id => d.emit({ type: 'input_audio_buffer.speech_started', item_id: id }), stop: id => d.emit({ type: 'input_audio_buffer.speech_stopped', item_id: id }),
+    text: (id, transcript) => d.emit({ type: 'conversation.item.input_audio_transcription.completed', item_id: id, transcript }) });
+}
+test('live: his own voice from the speakers is never answered, and leaves the conversation', () => {
+  for (const was of ['echo', 'unsure', 'empty']) {
+    const d = over(was); d.speak(); d.start('u'); d.stop('u'); assert.deepEqual(d.auto(), [false], 'no reply by itself');
+    // A reply that was already on its way is cancelled too.
+    d.emit({ type: 'response.created', response: { id: 'x' } }); assert.ok(d.sent.some(s => s.type === 'response.cancel' && s.response_id === 'x'));
+    d.text('u', 'às três da tarde'); assert.deepEqual(d.auto(), [false, true]); assert.equal(d.made(), 0, was); assert.equal(d.words, undefined); assert.ok(d.sent.some(s => s.type === 'conversation.item.delete' && s.item_id === 'u'));
+  }
+  const d = over('stop'); d.speak(); d.start('u'); d.stop('u'); d.text('u', 'para'); assert.equal(d.made(), 0, 'told to stop: silence'); assert.ok(!d.sent.some(s => s.type === 'conversation.item.delete'));
+});
+test('live: a person who speaks over him is answered once', () => {
+  const d = over('request'); d.speak(); d.start('u'); d.stop('u'); d.text('u', 'que horas são?'); assert.equal(d.made(), 1); assert.deepEqual(d.words, ['que horas são?']); assert.deepEqual(d.auto(), [false, true]);
+  const input = d.sent.find(s => s.type === 'session.update').session.audio.input; assert.ok(input.transcription && input.noise_reduction, 'the rest of the microphone settings stay');
+  // Nothing was playing: the service answers by itself, as always.
+  const q = over('request'); q.start('u'); q.stop('u'); q.text('u', 'oi'); assert.deepEqual([q.auto().length, q.made(), q.heard.length], [0, 0, 0]); assert.deepEqual(q.words, ['oi']);
+});
+test('live: the tail of his voice just after he ends is judged too, and later speech is not', () => {
+  const end = d => { d.speak(); d.emit({ type: 'response.done', response: { id: 'r', status: 'completed' } }); d.emit({ type: 'output_audio_buffer.stopped', response_id: 'r' }); };
+  const d = over('echo'); end(d); d.at(500); d.start('u'); d.stop('u'); d.text('u', 'da tarde'); assert.equal(d.heard.length, 1); assert.equal(d.made(), 0);
+  const later = over('echo'); end(later); later.at(5000); later.start('u'); later.stop('u'); later.text('u', 'da tarde'); assert.equal(later.heard.length, 0);
+});
+test('live: words that never come do not leave him deaf, and what he says next is answered', async () => {
+  const d = over(t => t ? 'request' : 'empty', { overMs: 30 }); d.speak(); d.start('u'); d.stop('u'); await after(60); assert.deepEqual(d.heard, ['']); assert.deepEqual(d.auto(), [false, true]); assert.equal(d.made(), 0);
+  const f = over('empty'); f.speak(); f.start('u'); f.stop('u'); f.emit({ type: 'conversation.item.input_audio_transcription.failed', item_id: 'u', error: { message: 'x' } }); assert.deepEqual(f.auto(), [false, true]);
+const two = over(t => t === 'da tarde' ? 'echo' : 'request'); two.speak(); two.start('u'); two.stop('u'); two.start('v'); two.stop('v'); two.text('u', 'da tarde'); assert.equal(two.made(), 0, 'the second sentence is still being heard');
+  two.text('v', 'e amanhã?'); assert.deepEqual(two.words, ['e amanhã?']); assert.equal(two.made(), 1); assert.deepEqual(two.auto(), [false, true]);
+  const typed = over('echo'); typed.speak(); typed.start('u'); typed.stop('u'); typed.client.sendText('oi'); assert.deepEqual(typed.auto(), [false, true]); assert.equal(typed.made(), 1);
+});
+// ---- After ChatGPT's review of f852650 ----
+test('live: what one connection asked for is never told to the next one, nor kept for it', async () => {
+  const swap = d => { const sent = []; d.client._teardownTransport(false); return () => { d.client._closed = false; d.client._dc = { readyState: 'open', send: s => sent.push(JSON.parse(s)), close() {} }; for (const i of R.buildHistoryItems(d.client.history)) d.client._send(i); return sent; }; };
+  // The result comes while there is no connection, or with the new one already open.
+  for (const when of ['before', 'after']) {
+    let end; const d = live(); d.client.opts.onToolCall = () => new Promise(x => { end = x; }); d.client.history = [{ role: 'user', content: 'como dormi?' }];
+    const old = d.client.session; d.emit({ type: 'response.created', response: { id: 'a' } }); d.emit(d.done('a', 'c1')); await after(2);
+    const open = swap(d); assert.notEqual(d.client.session, old); let sent;
+    if (when === 'after') sent = open(); end({ ok: true, private: 'dentista às três' }); await after(5); if (when === 'before') sent = open();
+    assert.ok(!/dentista|order_agents|function_call_output/.test(JSON.stringify(sent) + JSON.stringify(d.client.history)), when); assert.deepEqual(sent.map(x => x.type), ['conversation.item.create'], 'only his own words go on'); assert.ok(!sent.some(x => x.type === 'response.create'));
+  }
+  // A result told outside a tool call: only to the session that is open, and never again to another.
+  const d = live(); assert.equal(d.client.reportResult('dentista às três'), true); const open = swap(d); assert.equal(d.client.reportResult('dentista às quatro'), false); assert.equal(d.client.injectContext('dentista às cinco'), false); assert.ok(!/dentista/.test(JSON.stringify(open()) + JSON.stringify(d.client.history)));
+  // What is on the screen may go on, in the few words chosen for it.
+  d.client.injectContext('Notícia: texto inteiro da página', { keep: 'Notícia: título' }); assert.ok(!/texto inteiro/.test(JSON.stringify(swap(d)()))); assert.match(JSON.stringify(d.client.history), /título/);
+});
+test('live: stopped, or recording since, a tool that ends hands over nothing and is not answered', async () => {
+  for (const wanted of [true, false]) {
+    let end; const d = live(); d.client.opts.onToolCall = () => new Promise(x => { end = x; }); let ok = true; d.client.opts.onToolsStart = () => () => ok;
+    d.emit({ type: 'response.created', response: { id: 'a' } }); d.emit(d.done('a', 'c1')); await after(2); d.sent.length = 0; ok = wanted; end({ ok: true, private: 'dentista às três' }); await after(5);
+    assert.equal(/dentista/.test(JSON.stringify(d.sent)), wanted); assert.equal(d.sent.some(x => x.type === 'response.create'), wanted); assert.equal(d.sent.filter(x => x.item?.type === 'function_call_output').length, 1, 'the service is always told that it ended');
+  }
+});
+// ---- After ChatGPT's review of 9fd3228 ----
+test('live: what was refused stays refused by its id, however late its words, its reply or its tools arrive', async () => {
+  const kept = d => JSON.stringify(d.client.history);
+  // Refused for lack of time, by an error, or because he typed: the late words enter nothing.
+  for (const how of ['time', 'error', 'typed', 'dropped']) {
+    const d = over(t => t ? 'request' : 'empty', { overMs: 15 }); d.speak(); d.start('u'); d.stop('u');
+    if (how === 'time') await after(40); if (how === 'error') d.emit({ type: 'conversation.item.input_audio_transcription.failed', item_id: 'u', error: { message: 'x' } });
+    if (how === 'typed') d.client.sendText('oi'); if (how === 'dropped') d.client._teardownTransport(false);
+    d.emit({ type: 'conversation.item.input_audio_transcription.delta', item_id: 'u', delta: 'dentista' }); d.text('u', 'dentista às três'); d.text('u', 'dentista às três');
+    assert.equal(d.words, undefined, how); assert.ok(!/dentista às três/.test(kept(d)), how); assert.ok(!d.heard.includes('dentista às três'), how);
+  }
+  // The reply the service had begun by itself comes after the refusal, in any order of events.
+  for (const order of [['created', 'words', 'sound', 'done'], ['words', 'created', 'done', 'sound'], ['done', 'created', 'words'], ['sound', 'done', 'words', 'created']]) {
+    const said = [], d = over('echo'); d.client.opts.onAssistantTranscript = t => said.push(t); d.speak(); d.start('u'); d.stop('u'); d.text('u', 'às três da tarde'); said.length = 0;
+    const ev = { created: { type: 'response.created', response: { id: 'x' } }, words: { type: 'response.output_audio_transcript.done', response_id: 'x', item_id: 'ix', transcript: 'resposta ao eco' }, sound: { type: 'output_audio_buffer.started', response_id: 'x' }, done: d.done('x', 'cx') };
+    for (const k of order) d.emit(ev[k]); await after(5);
+    assert.deepEqual([said, d.tools.length, d.client._playing, d.client._activeResponseId], [[], 0, null, null], order.join()); assert.ok(!/resposta ao eco/.test(kept(d))); assert.ok(d.sent.some(x => x.type === 'response.cancel' && x.response_id === 'x'));
+    // What he says next is answered as always.
+    d.at(9000); d.start('w'); d.stop('w'); d.text('w', 'que horas são?'); d.emit({ type: 'response.created', response: { id: 'y' } }); assert.equal(d.client._activeResponseId, 'y'); assert.deepEqual(d.words, ['que horas são?']);
+  }
+});
+test('live: two interruptions close together are judged one by one, in any order, and answered once', () => {
+  for (const order of [['u', 'v'], ['v', 'u']]) {
+    const words = { u: 'às três da tarde', v: 'e amanhã?' }, d = over(t => t === words.u ? 'echo' : 'request'); d.speak(); d.start('u'); d.stop('u'); d.at(300); d.start('v'); d.stop('v');
+    d.text(order[0], words[order[0]]); assert.equal(d.made(), 0); assert.equal(d.auto().length, 1); d.text(order[1], words[order[1]]);
+    assert.deepEqual(d.words, ['e amanhã?']); assert.equal(d.made(), 1, order.join()); assert.deepEqual(d.auto(), [false, true]);
+  }
+  // Only what begins next to his voice is compared with it.
+  const near = [], d = over('request'); d.client.opts.onSpokenOver = (t, m) => { near.push([t, m.near, m.last]); return 'request'; }; d.speak(); d.start('u'); d.stop('u'); d.at(5000); d.start('v'); d.stop('v'); d.text('v', 'b'); d.text('u', 'a');
+  assert.deepEqual(near, [['b', false, false], ['a', true, true]]);
+  // Pieces of one sentence are not mixed with the other, and held words are not shown before they are judged.
+  const shown = [], p = over('request'); p.client.opts.onUserTranscript = (t, m) => shown.push([t, m.done, !!m.late]); p.speak(); p.start('u'); p.stop('u'); p.start('v'); p.stop('v');
+  for (const [id, delta] of [['u', 'que '], ['v', 'e '], ['u', 'horas?'], ['v', 'amanhã?']]) p.emit({ type: 'conversation.item.input_audio_transcription.delta', item_id: id, delta });
+  assert.deepEqual(shown, []); p.text('u', ''); p.text('v', ''); assert.deepEqual(shown, [['que horas?', true, true], ['e amanhã?', true, false]]);
+});
+test('live: a tool that ends in a later turn is not spoken there, and one that ends during a false alarm still is', async () => {
+  let end; const slow = () => new Promise(x => { end = () => x({ ok: true, secret: 'resultado tardio' }); });
+  const begin = () => { const d = over('echo', { onToolCall: slow }); d.start('a'); d.stop('a'); d.text('a', 'notícias'); d.emit({ type: 'response.created', response: { id: 'r1' } }); d.emit(d.done('r1', 'c1')); return d; }, out = d => d.sent.filter(x => x.item?.type === 'function_call_output').map(x => x.item.output).join();
+  let d = begin(); d.at(9000); d.start('b'); d.stop('b'); d.text('b', 'outra coisa'); d.emit({ type: 'response.created', response: { id: 'r2' } }); const made = d.made(); end(); await after(5); d.emit({ type: 'response.done', response: { id: 'r2', status: 'completed' } });
+  assert.equal(d.made(), made); assert.match(out(d), /went on to something else/); assert.ok(!/resultado tardio/.test(JSON.stringify(d.sent)));
+  d = begin(); end(); await after(5); assert.equal(d.made(), 1); assert.match(out(d), /resultado tardio/);
+  d = begin(); d.client._quietAt = 0; d.start('e'); d.stop('e'); end(); await after(5); assert.equal(d.made(), 0, 'it waits to know who spoke'); d.text('e', 'da tarde'); assert.equal(d.made(), 1); assert.match(out(d), /resultado tardio/);
 });
 const act = (typeKey, o) => ({ activityId: 9, activityType: { typeKey }, distance: 5000, duration: 1500, averageHR: 150, ...o });
 test('Garmin: a date no calendar has is unknown, and an uncertain order is said', () => {
@@ -207,12 +305,17 @@ test('late events of an earlier reply never pass for the current one, however of
   // And the real answer to him still works.
   stop(); start('g'); words('g', 'yes'); assert.equal(d.client._activeResponseId, 'g'); d.emit(d.done('g', 'cg')); await after(5); assert.equal(d.tools.length, 1);
 });
-test('the last words of an interrupted reply are kept, once, without touching the current one', () => {
-  const heard = [], d = live(); d.client.opts.onAssistantTranscript = (t, m) => { if (m.done) heard.push(t); };
+test('the last words of an interrupted reply are shown apart, once, and are no part of what goes on', () => {
+  const heard = [], d = live(); d.client.opts.onAssistantTranscript = (t, m) => { if (m.done) heard.push([t, m.late]); };
+  const said = (id, text, times = 1) => { for (let i = 0; i < times; i++) d.emit({ type: 'response.output_audio_transcript.done', response_id: id, item_id: 'i' + id, transcript: text }); };
   d.emit({ type: 'response.created', response: { id: 'a' } }); d.client.interrupt(); d.emit({ type: 'response.created', response: { id: 'b' } });
   d.emit({ type: 'response.output_audio_transcript.delta', response_id: 'b', item_id: 'ib', delta: 'new' });
-  for (let i = 0; i < 2; i++) d.emit({ type: 'response.output_audio_transcript.done', response_id: 'a', item_id: 'ia', transcript: 'old' });
-  assert.deepEqual(heard, ['old']); assert.equal(d.client._assistantItemId, 'ib'); assert.equal(d.client._said, 'new'); assert.equal(d.client._activeResponseId, 'b');
+  said('a', 'old', 2);
+  assert.deepEqual(heard, [['old', true]]); assert.equal(d.client._assistantItemId, 'ib'); assert.equal(d.client._said, 'new'); assert.equal(d.client._activeResponseId, 'b'); assert.deepEqual(d.client.history, []);
+  said('b', 'new'); assert.deepEqual(heard[1], ['new', false]); assert.deepEqual(d.client.history.map(m => m.content), ['new']);
+  // Interrupted with none after it: the same. Ended by itself, with its words just after the end: an ordinary reply.
+  d.emit(d.done('b')); d.emit({ type: 'response.created', response: { id: 'c' } }); d.client.interrupt(); said('c', 'cut'); assert.deepEqual(heard[2], ['cut', true]);
+  d.emit({ type: 'response.created', response: { id: 'e' } }); d.emit(d.done('e')); said('e', 'whole'); assert.deepEqual(heard[3], ['whole', false]); assert.deepEqual(d.client.history.map(m => m.content), ['new', 'whole']);
 });
 test('Garmin: a known day with an impossible hour counts for the week, but is never called the latest', () => {
   const now = new Date(2026, 11, 24, 12), good = act('running', { startTimeLocal: '2026-12-22 07:00:00' }), data = (...rows) => G.performanceData(rows, [], now);

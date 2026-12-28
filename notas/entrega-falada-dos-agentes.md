@@ -2,7 +2,7 @@
 
 Regras lidas em: `8d20597` (reconferidas na `main` 72b85ca)
 
-**Quem:** Claude. **PR:** o desta branch. **Base:** PR 48 (`39b5256`), sobre a `main` 72b85ca.
+**Quem:** Claude. **PR:** o desta branch. **Base:** PR 50 (`9a8093f`), que contém os PRs 48 e 49 e a `main` 72b85ca.
 
 ## O que aconteceu
 
@@ -28,12 +28,13 @@ Segundo commit, as entregas:
 - Em voz: a conclusão, o motivo e o próximo passo, em no máximo 60 palavras. Espera o Leonardo terminar de falar e depois volta a ouvir.
 - O resumo é escrito no mesmo pedido que faz o trabalho, sem pedido pago a mais, e passa pela mesma revisão. Se faltar ou vier quebrado, o app usa as primeiras linhas do próprio trabalho.
 - As recomendações usam a Ficha, as decisões e, agora, as memórias aprovadas e os objetivos ligados ao assunto (`CORTEX.md`).
-- Ao começar a gravar, uma entrega que está sendo lida pelo Mac para na hora.
+- **Uma voz só, por ordem do Leonardo em 28/12/2026:** as entregas de saúde e de negócios também são lidas pela voz escolhida, a Cedar por padrão, dentro do teto. A voz do Mac é só reserva, quando a outra falha ou falta saldo. O alcance é o texto falado: o relatório não vai para a voz, e o histórico do chat guarda só um aviso.
+- Ao começar a gravar, uma entrega que está sendo lida para na hora, e uma anterior à gravação não é lida depois.
 - O texto completo continua no histórico da conversa, como antes, para as próximas perguntas.
 
 ## O que não muda
 
-Design, autorizações, teto de gastos, revisão das entregas e a linha de vídeo. O que toca saúde ou dinheiro continua fora do histórico do chat e é lido só pela voz do Mac. O que ninguém conferiu nunca é lido.
+Design, autorizações, teto de gastos, revisão das entregas e a linha de vídeo. O que toca saúde ou dinheiro continua fora do histórico do chat, e memórias desses assuntos continuam sem chegar aos agentes. O que ninguém conferiu nunca é lido.
 
 ## Arquivos
 
@@ -41,7 +42,7 @@ Design, autorizações, teto de gastos, revisão das entregas e a linha de víde
 
 ## Provas
 
-- **Executado por mim, no Linux:** `npm test`, 630 de 630. `npm run test:app`, 12 de 12 roteiros, dois novos: `voice-stuck` (som real de WebRTC dentro do app) e `agent-delivery`. Os testes da trava falham no código anterior.
+- **Executado por mim, no Linux:** na pilha completa (PRs 48, 49, 50 e este): `npm test`, 677 de 677. `npm run test:app`, 14 de 14 roteiros, dois deste PR: `voice-stuck` (som real de WebRTC dentro do app) e `agent-delivery`. Os testes da trava falham no código anterior.
 - **Só o Mac prova:** microfone, voz ao vivo da OpenAI, voz do Mac e a saída de som. Uma saída errada ou muda no próprio Mac não é detectada: para o app, o som saiu.
 - **Não rodou:** as novas instruções de resumo com a IA real, porque é pago. As respostas gravadas de `npm run agents` cobrem as instruções antigas, que não mudaram. O app acrescenta o pedido do resumo por cima.
 
@@ -66,4 +67,4 @@ Se travar, a linha `silent` ou `failed` em `voice-log.txt` diz o que houve.
 1. Um "Speaking" sem fim é possível em algum caminho?
 2. Uma resposta que está sendo ouvida pode ser cortada?
 3. O leitor `mission` com memórias e objetivos respeita os limites de privacidade?
-4. Algum texto de saúde, dinheiro ou não conferido chega a uma voz de IA?
+4. Nas entregas de saúde e de negócios, algo além do texto falado chega à OpenAI pela voz, ou o texto falado chega ao histórico do chat? Mandar o texto falado é ordem do Leonardo, não falha.

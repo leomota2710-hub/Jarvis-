@@ -222,13 +222,7 @@ function makeClient(extra, handlers) {
     assert.deepStrictEqual(pc.dc.sent.map(e => e.type), ['conversation.item.truncate', 'conversation.item.create']);
     assert.strictEqual(pc.dc.sent[0].audio_end_ms, 700);
     assert.strictEqual(pc.dc.sent[1].item.content[0].text, 'NOTE 700 The whole briefing.');
-    // It was his own voice: the reply to it is dropped, and he goes on.
     pc.dc.emit({ type: 'input_audio_buffer.speech_stopped', item_id: 'u8' });
-    pc.dc.emit({ type: 'response.created', response: { id: 'r9' } }); pc.dc.sent.length = 0;
-    client.carryOn('go on');
-    assert.deepStrictEqual(pc.dc.sent.map(e => e.type), ['response.cancel', 'conversation.item.create']);
-    pc.dc.emit({ type: 'response.done', response: { id: 'r9', status: 'cancelled' } });
-    assert.strictEqual(pc.dc.sent.at(-1).type, 'response.create');
     // Heard to the end: nothing to interrupt.
     reply('r10', 'a10'); pc.dc.emit({ type: 'response.done', response: { id: 'r10', status: 'completed' } });
     pc.dc.emit({ type: 'output_audio_buffer.stopped', response_id: 'r10' });

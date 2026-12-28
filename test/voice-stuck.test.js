@@ -63,6 +63,15 @@ test('live: where the sound cannot be measured, the length of the text is the li
 test('live: sound that never ends has a limit too', async () => {
   const { c, t } = live(); t.reply('r1', 'Curta.'); await t.pass(60, true); assert.equal(c.state, 'listening');
 });
+test('live: after a silence that was measured, what he says at once is his, not echo', async () => {
+  const { c, t } = live({ onSpokenOver: () => 'request' }); t.reply('r1', 'Uma resposta que ficou muda no fim.'); await t.pass(3, true); await t.pass(8);
+  t.ev({ type: 'input_audio_buffer.speech_started', item_id: 'u1' }); assert.equal(c._over, null, 'nothing is held back'); t.ev({ type: 'input_audio_buffer.speech_stopped', item_id: 'u1' });
+  t.reply('r2', 'Claro.'); assert.equal(c.state, 'speaking'); c.disconnect();
+});
+test('live: a watch dies with its connection, and nothing old is read over the next', async () => {
+  const { c, t } = live(); t.reply('r1', 'Da conexão antiga.'); const old = c._watch; c._teardownTransport(false); assert.equal(c._watch, null);
+  t.now += 60000; await c._checkVoice(); assert.deepEqual(t.silent, []); assert.ok(old); c.disconnect();
+});
 test('live: a result waiting behind the lost reply is told after the Mac finished reading', async () => {
   let read; const { c, t } = live({ reading: new Promise(r => { read = r; }) });
   t.reply('r1', 'Só um instante.', { done: false }); c.reportResult('A result.');
