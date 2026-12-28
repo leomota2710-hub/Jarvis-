@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## v0.51.2.3 — 28/12/2026 (Claude, PR 48)
+
+- **Leituras em voz alta:** o JARVIS confere números, datas, horas, moedas, unidades, ordem e negações antes de tocar a voz da OpenAI.
+- **Se não conferir:** a voz do Mac lê o mesmo texto, de graça, e o chat diz por quê. A leitura recusada não é paga duas vezes.
+- **Sinais:** ">", "~" e "×" não somem mais da fala.
+
 ## v0.51.2.2 — 27/12/2026 (Claude, PR 47)
 
 - **Ordens:** comentário, dúvida, recusa, adiamento ou destinatário confuso não começa trabalho pago sem um sim. "Só amanhã" também espera: o JARVIS não agenda.

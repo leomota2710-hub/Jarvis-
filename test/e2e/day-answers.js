@@ -117,6 +117,8 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
   const outgoing = await page('JSON.stringify(history)+JSON.stringify(store.get("history",[]))'); for (const secret of ['Alfa', 'Beta', 'Aurora', 'poucos usuários', 'hospedagem']) assert.ok(!outgoing.includes(secret), 'kept: ' + secret);
   await say('me conta uma curiosidade'); assert.ok(!/Alfa|Beta|Aurora|poucos usu/.test(await page('calls.at(-1)')), 'the next question to the AI carries none of it');
   await say('e o outro?'); assert.ok(!/Da pesquisa/.test(await last()), 'only right after a search');
+  await say('compare com o anterior', true); assert.match(await last(), /Comparar o quê\?.*"barraca (?:Alfa|Beta)" e "barraca (?:Alfa|Beta)"/); assert.ok(!/Alfa|Beta/.test(await page('spoken.at(-1)'))); await say('compare os dois'); assert.equal(await page('webAsked()'), true); await say('não');
+  await say('me conta outra curiosidade'); await say('voltando às barracas, qual é melhor?'); assert.match(await text(), /Sem pesquisa nova/); await say('não'); assert.equal(asked.length, sentBefore);
   await page('showcaseState.active=true;true'); let n0 = await page('webSaid.length'); await say('e o outro?'); assert.ok(!/Alfa|Beta|Da pesquisa/.test(await last())); assert.equal(await page('webSaid.length'), n0, 'nothing said while recording is kept'); await page('showcaseState.active=false;mnemonicCall=callWas;true');
   console.log('ok: "e o outro?", "compare" and "qual é melhor?" go on from what was found, without searching again and without keeping it in the conversation');
   ipcMain.removeHandler('research:fetch'); ipcMain.handle('research:fetch', () => new Promise(x => { release = () => x({ ok: true, sources: [{ title: 'Loja', url: 'https://example.org/n', snippet: 'x', text: 'x' }] }); }));
@@ -125,7 +127,37 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
   const toldLive = async during => { await page(`told.length=0;showConfirmCard({type:'research',query:'tema vivo',lang:'pt'},{quiet:true});settleConfirm(true);true`); await wait(300); await page(during + ';true'); release(); await wait(400); return page('told'); };
   let t = await toldLive('1'); assert.equal(t.length, 1); assert.equal(t[0][0], 'say'); assert.match(t[0][1], /Resposta inventada/); assert.equal(await page('voiceRead'), 'pages', 'what was read online gives no orders');
   for (const during of ['liveTurn++', 'live.userBusy=true', 'realtimeClient={...live}', 'stopSpeaking()']) { t = await toldLive(during); assert.ok(t.every(x => x[0] === 'know' && !/Resposta inventada|tema vivo/.test(x[1])), during); await page('live.userBusy=false;realtimeClient=live;true'); }
+  // His yes ends with the conversation it was given in, at every stage, and nothing later brings it back.
+  await page(`window.uses=[];const useWas=recordUsage;recordUsage=(...a)=>{uses.push(a[0]);return useWas(...a)};window.allowWas=allow;window.brainWas2=JarvisBrain.callBrainRouted;true`);
+  const stages = { sources: null, gate: `allow=async(...a)=>{await new Promise(x=>{window.finish=x});return allowWas(...a)};true`, reading: `JarvisBrain.callBrainRouted=async o=>{const r=brainWas2(o);await new Promise(x=>{window.finish=x});return r};true` };
+  const ends = { over: 'stopRealtime(true)', again: 'stopRealtime(true);realtimeActive=true;realtimeClient={...live,session:0}', dropped: 'live.session=(live.session||0)+1', filmed: `dispatchShowcase({type:'enter'})`, 'filmed and over': `dispatchShowcase({type:'enter'});dispatchShowcase({type:'exit'})` };
+  await page('live.disconnect=()=>{};live.session=0;true');
+  for (const [stage, slow] of Object.entries(stages)) for (const [how, end] of Object.entries(ends)) {
+    const at = stage + ', ' + how; await page(`realtimeActive=true;realtimeClient=live;told.length=0;window.finish=null;webKept=[];true`); if (slow) await page(slow);
+    const n = await page('calls.length'), used = await page('uses.length'); await page(`showConfirmCard({type:'research',query:'tema preso',lang:'pt'},{quiet:true});settleConfirm(true);true`); await wait(80);
+    if (slow) { release(); for (let i = 0; i < 40 && !await page('!!finish'); i++) await wait(25); assert.equal(await page('!!finish'), true, at); }
+    await page(end + ';true'); if (slow) await page('finish();true'); else release(); await wait(150);
+    assert.equal(await page('calls.length'), n + (stage === 'reading' ? 1 : 0), at + ': nothing new is paid'); assert.equal(await page('uses.length') - used, stage === 'reading' ? 1 : 0, at + ': what had already gone is counted');
+    assert.ok(!/Resposta inventada/.test(JSON.stringify(await page('told')) + await last()), at); assert.equal(await page('webKept.length'), 0, at); await page(`if(showcaseState.active)dispatchShowcase({type:'exit'});allow=allowWas;JarvisBrain.callBrainRouted=brainWas2;true`);
+  }
+  await page('recordUsage=useWas;true').catch(() => {});
+  console.log('ok: a search already approved ends with its conversation, its connection or a recording, at any stage; what had gone is counted and not shown');
   await page('realtimeActive=false;realtimeClient=null;webAckLang=null;voiceRead="";true');
+  // The same going on, said in the live conversation.
+  ipcMain.removeHandler('research:fetch'); ipcMain.handle('research:fetch', (_e, q) => { asked.push(q.query); return { ok: true, sources: [{ title: 'Loja', url: 'https://example.org/' + asked.length, snippet: 'x', text: 'x' }] }; });
+  await page(`(async()=>{window.realWas=JarvisRealtime.RealtimeVoiceClient;window.approveWas=approveVoice;approveVoice=async()=>({over:false});window.L={told:[]};
+    JarvisRealtime.RealtimeVoiceClient=class{constructor(o){L.o=o;L.client=this;this.connected=true;this.userBusy=false;this.session=0;this.turn=0}async connect(){}disconnect(){}updateInstructions(){}interrupt(){}carryOn(){}reportResult(t){L.told.push(t)}injectContext(t){L.told.push(t)}};
+    window.jarvisAPI={...window.jarvisAPI};webSaid=[];webKept=[];webMark=null;history=[];lastLang='pt';window.permWas=settings.realtimeVoice;settings.realtimeVoice=true;settings.keys={...settings.keys,openai:'sk-invented-invented-invented'};window.goals=[{title:'Aplicativo Aurora',status:'active',milestones:[]}];mnemonicCall=async(a,p)=>a==='strategy-list'?{ok:true,goals}:callWas(a,p);await startRealtime();return realtimeActive})()`);
+  let id = 0; const talk = async (t, reply) => { id++; await page(`L.o.onEvent({type:'input_audio_buffer.speech_started',item_id:'q${id}',audio_start_ms:0});true`); await wait(5); await page(`L.o.onUserTranscript(${JSON.stringify(t)},{delta:'',done:true,itemId:'q${id}'});true`); await wait(300); if (reply) await page(`L.o.onAssistantTranscript(${JSON.stringify(reply)},{done:true});true`); };
+  for (const t of ['barraca Alfa', 'barraca Beta']) { await talk('pesquisa sobre ' + t, 'Posso?'); await talk('sim', 'Falei da ' + t); }
+  sentBefore = asked.length; calls = await page('calls.length'); assert.equal(await page('webKept.length'), 2);
+  await talk('compare com o anterior', 'Alfa e Beta'); assert.equal(await page('webAsked()'), true); assert.match(await text(), /Sem pesquisa nova.*barraca (?:Alfa.*barraca Beta|Beta.*barraca Alfa)/); assert.equal(await page('calls.length'), calls); await talk('sim', 'A Alfa'); assert.equal(await page('calls.length'), calls + 1);
+  await talk('qual serve ao meu projeto?', 'Vou ver'); assert.equal(await page('webAsked()'), true); assert.match(await page('pendingConfirm.field.about.value'), /Aurora/); assert.equal(await page('pendingConfirm.field.tick.checked'), false); await talk('não', 'Certo');
+  await talk('me conta uma curiosidade', 'Uma curiosidade'); await talk('compare com o anterior', 'Qual?'); assert.equal(await page('webAsked()'), false); assert.match(await last(), /Comparar o quê|Qual/); assert.match(await page('document.querySelector("#messages").textContent'), /Comparar o quê\? As últimas pesquisas foram/);
+  await talk('me conta outra', 'Outra'); await talk('voltando às barracas, qual é melhor?', 'Vejo'); assert.equal(await page('webAsked()'), true); await talk('não', 'Certo'); assert.equal(asked.length, sentBefore, 'nothing searched again');
+  assert.ok(!/Alfa|Beta|Aurora/.test(await page('JSON.stringify(history)')), 'nor kept in the conversation');
+  await page('stopRealtime(true);JarvisRealtime.RealtimeVoiceClient=realWas;approveVoice=approveWas;settings.realtimeVoice=permWas;mnemonicCall=callWas;settings.keys={...keep.keys};lastLang="pt";true');
+  console.log('ok: in the live conversation too, he goes on from two searches, changes the subject and comes back');
   console.log('ok: a yes is for one question, one recipient and two minutes, and nothing late enters another turn');
   // Without an AI the card says Google, and only his yes opens it.
   await page(`window.keysBefore=settings.keys;settings.keys={};window.opened=[];window.oldHands=JarvisBrain.connectedBrains;JarvisBrain.connectedBrains=()=>[];true`); await say('procura na internet tênis'); assert.match(await page('pendingConfirm.card.textContent'), /vai para o Google/); assert.equal(await page('pendingConfirm.intent.to'), 'google'); await say('não');

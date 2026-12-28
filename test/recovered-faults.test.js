@@ -202,11 +202,6 @@ test('live: stopped, or recording since, a tool that ends hands over nothing and
     assert.equal(/dentista/.test(JSON.stringify(d.sent)), wanted); assert.equal(d.sent.some(x => x.type === 'response.create'), wanted); assert.equal(d.sent.filter(x => x.item?.type === 'function_call_output').length, 1, 'the service is always told that it ended');
   }
 });
-test('live: a connection made while he records gets nothing from before, and all of it again afterwards', () => {
-  const d = live(), kept = () => JSON.stringify(R.buildHistoryItems(d.client.history)); d.client.history = [{ role: 'user', content: 'dentista às três' }];
-  d.client.setRecording(true, 'Recording.'); assert.ok(!/dentista/.test(kept())); assert.match(kept(), /Recording/); d.client.setRecording(true, 'Recording.'); d.client.sendText('oi, pessoal');
-  d.client.setRecording(false, 'Stopped.'); assert.match(kept(), /dentista[\s\S]*oi, pessoal[\s\S]*Stopped/);
-});
 // ---- After ChatGPT's review of 9fd3228 ----
 test('live: what was refused stays refused by its id, however late its words, its reply or its tools arrive', async () => {
   const kept = d => JSON.stringify(d.client.history);

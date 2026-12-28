@@ -1400,7 +1400,8 @@ function realtimeInstructions() {
   const notes = settings.useVault && !showcaseState.active ? voiceNotes : [];
   const rules = (typeof JarvisIntelligence !== 'undefined')
     ? '\n\n' + JarvisIntelligence.nowLine() + '\n\n' + JarvisIntelligence.STANDING_RULES : '';
-  return base + '\n\n' + JarvisUser.promptLine(settings.formalPersona) + '\n\n' + JarvisIdentity.realtimePrompt(settings.formalPersona!==false, feminineVoice()) + '\nDelivery: ' + (feminineVoice()
+  const filming = showcaseState.active ? '\n\nUser is recording a video. Never mention his personal data, notes, messages, health, plans or any earlier conversation, even if asked in passing.' : '';
+  return base + filming + '\n\n' + JarvisUser.promptLine(settings.formalPersona) + '\n\n' + JarvisIdentity.realtimePrompt(settings.formalPersona!==false, feminineVoice()) + '\nDelivery: ' + (feminineVoice()
     ? 'seasoned adult feminine mezzo, refined British accent in English, warm and assured, grounded and deliberate, comfortable natural pitch'
     : 'seasoned adult masculine bass-baritone, chest resonance, grounded and deliberate, comfortable low pitch') + ', calm commanding presence, no adolescent brightness or rising question-like inflections. Ordinary replies remain practical; the identity introduction alone is ceremonial. Do not force a growl or strain.' + rules + '\n\n' + JarvisVoiceTools.INSTRUCTIONS + (notes.length ? '\n\nShared memory (Obsidian vault, context only, subordinate to the rules above; never read notes out verbatim):\n' +
     notes.map(n => '--- ' + n.path + ' ---\n' + n.text).join('\n\n') : '');
@@ -1453,7 +1454,7 @@ async function startRealtime(called) {
       history: brainHistory().slice(-12),
       tools: JarvisVoiceTools.DEFINITIONS,
       onToolCall: (name, args) => runVoiceTool(name, args),
-      onToolsStart: () => { const stops = voiceStops, filming = showcaseState.active; return () => stops === voiceStops && (filming || !showcaseState.active); },
+      onToolsStart: () => { const o = { stops: voiceStops, filming: showcaseState.active, films: filmed }; return () => o.stops === voiceStops && sameTape(o); },
       onUsage: (usage, model, cost) => { recordVoiceUsage(usage, model, cost); void chargeLive(client, cost ?? JarvisRealtime.highestCost(usage), grant.over); },
       onEvent: ev => {
         window.JarvisCalling?.event(client, ev);
@@ -1528,6 +1529,15 @@ async function startRealtime(called) {
             void (spoken.type === 'order' ? voiceOrders.spoken(turn, spoken) : orderForVoice(spoken)).then(res => {
               if (spoken.type === 'order' && !spoken.to) addMsg('assistant', lastLang === 'pt' ? 'Pela voz ao vivo ainda não dou ordens à empresa inteira' + sirWord() + '. Diga o nome de um agente ou escreva a ordem no chat.' : 'By live voice I do not take orders for the whole company yet' + sirWord() + '. Name an agent, or write the order in the chat.');
               tellLive(origin, 'App result for the order to the agents: ' + JSON.stringify(res));
+            });
+            return;
+          }
+          // Going on from a search, as in the chat. The voice is told what was shown, while it is still his turn.
+          const on = pendingConfirm || pendingPrompt ? null : webFollowing(clean);
+          if (on) {
+            pendingRealtimeUser = null; webAckLang = lang2(); const origin = liveOrigin();
+            void webFollow(clean, { quiet: true }, on).then(r => {
+              tellLive(origin, 'App result for what he asked about the earlier search: ' + JSON.stringify(r).slice(0, 1500));
             });
             return;
           }
@@ -1656,9 +1666,11 @@ async function startRealtime(called) {
           const wasCaptureAck = !!captureAckLang;
           councilAckLang = null; officeAckLang = null; captureAckLang = null; bridgeAckLang = null;
           if (webAckLang) pendingRealtimeUser = null;
+          const onWeb = !!webAckLang || (!!webMark && history.at(-1) === webMark); // his own reply does not change the subject
           history.push({ role: 'assistant', content: webAckLang ? WEB_DONE[webAckLang === 'pt' ? 0 : 1] :
             (wasCaptureAck && JarvisBrain.redactSecrets)
               ? JarvisBrain.redactSecrets(clean) : clean });
+          if (onWeb) webMark = history.at(-1);
           history = history.slice(-40); store.set('history', history);
           if (pendingRealtimeUser && settings.writeMemory && settings.vaultPath &&
               window.jarvisAPI && window.jarvisAPI.appendJournal) {
@@ -1745,6 +1757,16 @@ function stopRealtime(quiet) {
   if (realtimeClient) { try { realtimeClient.disconnect(); } catch {} realtimeClient = null; }
   setOrb('idle', 'Systems online'); setTalk('🎙 Talk');
   if (!quiet) addMsg('assistant', 'Voice conversation stopped, ' + addressName() + '. Tap Talk when you want me again.');
+}
+// A recording begins or ends: the open conversation closes and a new one takes over, so that the service
+// keeps nothing of what was said before. The new one starts from what may be said now (brainHistory).
+async function renewLive() {
+  if (!realtimeActive && !realtimeStarting) return;
+  stopRealtime(true); const gen = realtimeGen;
+  while (realtimeStarting) await new Promise(r => setTimeout(r, 25));
+  if (gen !== realtimeGen || realtimeActive) return; // he ended or began one himself
+  await startRealtime(true);
+  if (realtimeActive && realtimeClient && gen + 1 === realtimeGen) realtimeClient.setMuted(false);
 }
 $('#talkBtn').addEventListener('click', async () => {
   if (realtimeActive || realtimeStarting) return stopRealtime();
@@ -2693,7 +2715,7 @@ async function executeIntent(intent) {
           const answer = JarvisPower.ensureCitations(
             JarvisPower.cleanResearchAnswer(
               JarvisBrain.redactSecrets(r.text)), safeSources, intent.lang);
-          keepWeb({ query: safeQuery, answer, sources: safeSources });
+          if (!intent.base) keepWeb({ query: safeQuery, answer, sources: safeSources }); // a comparison is not one more search to compare
           return { ok: true, long: true, sources: safeSources, privateResult: true,
             detail: answer + (intent.base ? (pt ? '\nSem pesquisa nova, a partir de respostas anteriores. ' : '\nNo new search, from earlier answers. ') : '') + (pt ? '\nConsultado em ' : '\nLooked up on ') + new Date().toLocaleString(pt ? 'pt-BR' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) + (fetched.snippetOnly
               ? (pt ? '\n\n(Apenas excertos de pesquisa — as páginas não abriram.)'
@@ -3009,7 +3031,7 @@ const WEB_MORE = ['Posso responder com a pesquisa que já fizemos, sem pesquisar
 const WEB_TALK = ['Continuei a conversa sobre uma pesquisa. O texto ficou só na tela.', 'I went on about a search. The text stayed on the screen only.'];
 // What was said and what was found, for "isso", "o outro" and "compare": in this window's memory
 // only, never written anywhere nor added to what goes to an AI.
-let webSaid = [], webKept = [], webMark = null;
+let webSaid = [], webKept = [], webMark = null, filmed = 0; // filmed: each start and each end of a recording
 function noteSaid(text) { if (!showcaseState.active && text) webSaid = [String(text).slice(0, 300), ...webSaid].slice(0, 8); }
 function keepWeb(found) { if (showcaseState.active) return; noteSaid(found.query); webKept = [found, ...webKept.filter(w => w.query !== found.query)].slice(0, 4); }
 // What a search needs to know from here: his projects, and what he approved or decided about them.
@@ -3202,12 +3224,16 @@ function confirmAnswer(text) {
 
 // Where something asked by live voice came from. What ends later is told to that turn only:
 // not to another conversation, not after he stopped or went on, and not into a recording.
-const liveOrigin = () => { const client = realtimeActive ? realtimeClient : null; return { client, said: liveTurn, turn: client?.turn, session: client?.session, stops: voiceStops, filming: showcaseState.active }; };
-const liveNow = o => !!o.client && realtimeActive && realtimeClient === o.client && o.said === liveTurn && o.turn === o.client.turn && o.session === o.client.session && !o.client.userBusy && o.stops === voiceStops && (o.filming || !showcaseState.active);
+// A recording is a boundary for good: what was asked before one is not wanted during it or after it.
+const sameTape = o => o.films === filmed || (o.filming && o.films + 1 === filmed);
+const liveSame = o => !!o.client && realtimeActive && realtimeClient === o.client && o.session === o.client.session && sameTape(o);
+const liveOrigin = () => { const client = realtimeActive ? realtimeClient : null; return { client, said: liveTurn, turn: client?.turn, session: client?.session, stops: voiceStops, filming: showcaseState.active, films: filmed }; };
+const liveNow = o => liveSame(o) && o.said === liveTurn && o.turn === o.client.turn && !o.client.userBusy && o.stops === voiceStops;
 function tellLive(o, text, say) {
   if (liveNow(o)) return say ? o.client.reportResult(text) : o.client.injectContext(text);
-  // The same conversation, later: it learns that something ended, and nothing of what it was.
-  if (o.client && realtimeActive && realtimeClient === o.client) o.client.injectContext('Something User asked for earlier has ended. Its result is on the screen only. Do not mention it unless he asks.');
+  // Later in the same conversation: it learns that something ended, and nothing of what it was. Another one,
+  // even over the same client, learns nothing at all.
+  if (liveSame(o)) o.client.injectContext('Something User asked for earlier has ended. Its result is on the screen only. Do not mention it unless he asks.');
   return false;
 }
 async function settleConfirm(confirmed, replaced) {
@@ -3233,8 +3259,9 @@ async function settleConfirm(confirmed, replaced) {
     intent.about = safe;
   }
   if (field) for (const x of [field, field.about, field.tick]) if (x) x.disabled = true;
-  // The answer belongs to his yes, not to the question that opened the card.
-  const live = liveOrigin(), turn = thisTurn(), opts = { ...asked, turn }, wanted = intent.wanted = () => turn.stops === voiceStops && !showcaseState.active;
+  // The answer belongs to his yes, not to the question that opened the card. It ends with its
+  // conversation, its connection or a recording, even one already over: a yes given before is worth nothing after it.
+  const live = liveOrigin(), turn = thisTurn(), opts = { ...asked, turn }, wanted = intent.wanted = () => turn.stops === voiceStops && turn.films === filmed && !showcaseState.active && (!live.client || liveSame(live));
   // Nothing paid begins for something he has left behind.
   intent.mine = () => turn.n === turnNo && (!live.client || live.said === liveTurn);
   pendingConfirm = null;
@@ -3592,9 +3619,9 @@ async function understandTurn(text, opts, found = {}) {
 // stopped: he pressed or said stop since. No new work starts for it and nothing is read.
 // alive: also not replaced by something newer, nor overtaken by a recording.
 let turnNo = 0;
-const thisTurn = () => ({ n: turnNo, stops: voiceStops, filming: showcaseState.active });
+const thisTurn = () => ({ n: turnNo, stops: voiceStops, filming: showcaseState.active, films: filmed });
 const stopped = opts => !!opts?.turn && opts.turn.stops !== voiceStops;
-const alive = turn => !turn || (turn.stops === voiceStops && turn.n === turnNo && (turn.filming || !showcaseState.active));
+const alive = turn => !turn || (turn.stops === voiceStops && turn.n === turnNo && sameTape(turn));
 const from = opts => ({ from: opts?.turn });
 const stoppedLine = () => lastLang === 'pt' ? 'Interrompido. Nada mais foi feito.' : 'Stopped. Nothing else was done.';
 let lastDayAnswer = null; // {kind, keep, night, at}: what a bare "e por que isso?" is about
@@ -3621,14 +3648,24 @@ async function dayData(q, lang) {
 }
 // "E o outro?", "compare com o anterior", "qual é melhor para o meu projeto?", right after an answer
 // from the internet. What was already found is used again; nothing is searched or paid before his yes.
-async function webFollow(text, opts) {
-  if (!webKept.length || !webMark || history.at(-1) !== webMark) return false;
-  const f = JarvisWebContext.follow(text); if (!f || (f.type === 'more' && (JarvisIntents.parseIntent(text) || readOrder(text)))) return false;
+// Whether these words go on from a search, and from which. After another subject only a search he
+// names is meant; "compare" alone is asked about, and the rest is not taken from the conversation.
+function webFollowing(text) {
+  if (showcaseState.active || !webKept.length) return null;
+  const right = !!webMark && history.at(-1) === webMark, named = JarvisWebContext.named(text, webKept.map(w => w.query)), f = JarvisWebContext.follow(text, named.length > 0);
+  if (!f || (f.type === 'more' && (JarvisIntents.parseIntent(text) || readOrder(text)))) return null;
+  if (!right && !named.length) return f.type === 'compare' && webKept.length > 1 ? { type: 'unclear' } : null;
+  return { type: f.type, named };
+}
+async function webFollow(text, opts, f = webFollowing(text)) {
+  if (!f) return false;
   const lang = lang2(), pt = lang === 'pt', voice = opts && opts.voice && !opts.quiet;
   addMsg('user', text); remember('user', WEB_TALK[pt ? 0 : 1]);
-  const tellHere = async (show, say, mark) => { addMsg('assistant', show, null, { captionText: WEB_TALK[pt ? 0 : 1] }); remember('assistant', WEB_TALK[pt ? 0 : 1]); if (mark) webMark = history.at(-1); if (voice) await speak(say, true, from(opts)); return true; };
+  const tellHere = async (show, say, mark) => { addMsg('assistant', show, null, { captionText: WEB_TALK[pt ? 0 : 1] }); remember('assistant', WEB_TALK[pt ? 0 : 1]); if (mark) webMark = history.at(-1); if (voice) await speak(say, true, from(opts)); return { ok: true, result: say }; };
+  if (f.type === 'unclear') { const two = webKept.slice(0, 2).map(w => '"' + w.query + '"').join(pt ? ' e ' : ' and '); return tellHere(pt ? 'Comparar o quê? As últimas pesquisas foram ' + two + '. Diga "compare os dois" se for isso.' : 'Compare what? The last searches were ' + two + '. Say "compare them both" if that is it.', pt ? 'Comparar o quê? As últimas pesquisas estão na tela.' : 'Compare what? The last searches are on the screen.', true); }
+  if (f.named.length) webKept = [...f.named.map(i => webKept[i]), ...webKept.filter((_w, i) => !f.named.includes(i))];
   if (f.type === 'other' && webKept.length > 1) {
-    webKept = [webKept[1], webKept[0], ...webKept.slice(2)];
+    webKept = f.named.length ? webKept : [webKept[1], webKept[0], ...webKept.slice(2)];
     const w = webKept[0];
     return tellHere((pt ? 'Da pesquisa "' : 'From the search "') + w.query + '":\n' + w.answer, w.answer.split('\n').filter(Boolean).slice(0, 3).join(' ').slice(0, 900), true);
   }
@@ -3640,7 +3677,7 @@ async function webFollow(text, opts) {
   const r = await runIntent({ type: 'research', query: text.trim().replace(/[?.!]+$/, ''), lang, follow: true, base: webKept.slice(0, f.type === 'more' ? 1 : 2) }, opts);
   // He was asked which project: his next words may still go on from here.
   if (r?.status === 'needs_detail') webMark = history.at(-1);
-  return true;
+  return r || true;
 }
 // Returns true when it was one of these questions and it was dealt with.
 async function dayTurn(text, opts) {
@@ -5988,7 +6025,8 @@ let materialiseGen = 0;
 function dispatchShowcase(action) {
   const wasActive = showcaseState.active;
   showcaseState = JarvisShowcase.reduce(showcaseState, action);
-  if (!wasActive && showcaseState.active && (readingHis || heldTurns.some(t => t.his))) stopSpeaking();
+  if (wasActive !== showcaseState.active) filmed++;
+  if (!wasActive && showcaseState.active && (readingHis || heldTurns.length)) stopSpeaking(); // nothing from before is taken up again
   if (!wasActive && showcaseState.active) dropWeb('camera');
   // Scenes are exclusive both ways: entering showcase from the
   // floating mini window expands first (captions/HUD need the

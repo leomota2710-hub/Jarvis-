@@ -1,8 +1,8 @@
 # Respostas sobre o dia (entrega A do uso diário)
 
-Regras lidas em: `8d20597`
+Regras lidas em: `72b85ca`
 
-**Quem:** Claude. **PR:** este. **Base:** `f2e2bd7` (PR 48, sobre o PR 47). Entra depois dos dois. A versão será definida no último commit.
+**Quem:** Claude. **PR:** este. **Base:** `39b5256` (PR 48, sobre a main `72b85ca`). Entra depois dele. A versão será definida no último commit.
 
 ## O que muda e por quê
 
@@ -56,6 +56,14 @@ Os casos estão em `test/dayanswers.test.js` e `test/e2e/day-answers.js`.
 2. **Cancelamento:** se ele muda de assunto antes de a leitura das páginas começar, ela não começa e nada é cobrado. Se já começou, a resposta aparece com o nome da pesquisa e não é lida.
 3. **Contexto:** voltou, como descrito acima. As falas e as respostas usadas para isso ficam só na memória da janela (até 8 falas e 4 pesquisas), somem ao fechar o app, não são guardadas durante a gravação e não entram na conversa que vai para a IA.
 
+## Correções da revisão 6524671718
+
+1. **O sim termina com a conversa em que foi dado.** Encerrar a conversa, perder a conexão, reconectar ou começar uma gravação, mesmo que ela já tenha acabado, anula a pesquisa confirmada para sempre: enquanto as páginas são lidas, na espera do controle de gastos ou durante a resposta. Nada novo é pago. Se a chamada já tinha saído, o custo é contado e o texto não aparece. Uma conversa nova não reaproveita o sim antigo.
+2. **Continuar uma pesquisa também na voz ao vivo.** "Compare com o anterior", "e o outro?", "qual é melhor?" e "qual serve ao meu projeto?" seguem o mesmo caminho do chat, com o cartão na tela e sem pesquisar de novo.
+3. **Mudar de assunto e voltar.** "Voltando às barracas, qual é melhor?" acha a pesquisa pelo nome. "Compare com o anterior" fora de hora pergunta quais, com os nomes só na tela.
+
+**Limites desta regra:** são palavras, não compreensão. O nome precisa ter uma palavra da pesquisa, só singular e plural simples são reconhecidos, e "e o outro?" depois de outro assunto vai para a conversa comum. Na voz ao vivo a transcrição pode mudar a frase, e a voz pode dizer algo curto antes de receber o resultado. Isso só o Mac mostra.
+
 ## O que não muda
 
 Visual, limites de gasto, aprovações, ordens aos agentes, painéis e a busca "pesquisa por ..." no Google. A pesquisa automática na internet continua sem existir.
@@ -77,7 +85,7 @@ Visual, limites de gasto, aprovações, ordens aos agentes, painéis e a busca "
 - O dia é o do relógio do Mac, em qualquer fuso.
 - "Pesquisa por ..." e "pesquisa no Google ..." continuam abrindo o Google no navegador, na hora, com as palavras dele. Se foi a IA que escreveu a busca, ela também espera o sim.
 - O contexto entende só referências diretas ("isso", "dele", "dessa barraca", "meu projeto"). A frase completada pode soar estranha, e por isso é editável.
-- As continuações valem só logo depois da resposta da pesquisa. Outra pergunta no meio encerra.
+- As continuações sem nome valem só logo depois da resposta da pesquisa. Depois de outro assunto, é preciso citar a pesquisa.
 - Durante a gravação não há pesquisa na internet.
 - Na voz clássica, o que ele fala é transcrito pela OpenAI, como antes, também a frase da pesquisa.
 - Outra forma de perguntar, fora das conhecidas, continua indo para a IA sem os dados.

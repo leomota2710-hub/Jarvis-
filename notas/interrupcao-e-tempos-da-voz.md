@@ -1,10 +1,10 @@
 # Interrupção, eco e tempos da voz
 
-Regras lidas em: `8d20597`
+Regras lidas em: `72b85ca`
 
-**Quem:** Claude. **Base:** PR 49, que está sobre o PR 48 (`f2e2bd7`) e o PR 47. Assim este commit é as três entregas juntas. Entra por último.
+**Quem:** Claude. **Base:** PR 49, que está sobre o PR 48 (`39b5256`). O PR 47 já está na main. Assim este commit é a pilha inteira. Entra por último.
 
-Pedido do Leonardo em 27/12/2026, entrega B do uso diário, com as condições da revisão 6523176250 (PR 6 do `jarvis-cortex`) e as correções das revisões 6523282781, 6523490191 e 6523661777.
+Pedido do Leonardo em 27/12/2026, entrega B do uso diário, com as condições da revisão 6523176250 (PR 6 do `jarvis-cortex`) e as correções das revisões 6523282781, 6523490191, 6523661777 e 6524672222.
 
 ## O que muda e por quê
 
@@ -37,6 +37,14 @@ Os casos estão em `test/recovered-faults.test.js` e `test/e2e/interruption.js`.
 3. **Resposta interrompida.** O texto final dela, quando chega, aparece na tela como "Resposta interrompida", uma vez, e não durante a gravação. Não entra na conversa, no diário nem no que é reenviado, e a pergunta em andamento continua esperando a própria resposta.
 
 Os casos novos falham com o `realtime.js` anterior. O roteiro `interruption` usa o cliente verdadeiro, com uma conexão inventada, para a resposta velha e a nova e para as ferramentas.
+
+## Correções da revisão 6524672222
+
+1. **Nem um aviso genérico para outra conexão.** Se a conexão que pediu caiu ou foi refeita, nada é dito à nova. O aviso "um pedido acabou" só existe dentro da mesma conexão.
+2. **Encerrar a conversa cancela a pesquisa confirmada.** Vem do PR 49 e vale aqui com as mesmas provas, nas três fases. Uma conversa nova não reativa o pedido.
+3. **A gravação é um limite definitivo.** Quando ela começa ou termina com a voz ao vivo aberta, a conversa ao vivo fecha e outra abre sozinha, com os componentes que já existiam (`renewLive`). A nova recebe só o que pode saber naquele momento: durante a gravação, nada de antes e nenhuma nota; depois, a conversa inteira volta. O que foi pedido antes de gravar não é entregue durante nem depois, mesmo que a gravação já tenha acabado. O resultado de um pedido do chat ainda pode aparecer na tela, como resposta interrompida, fora da gravação. O que estava pausado também não é retomado.
+
+Isso troca a regra anterior, em que a mesma conexão continuava e só recebia um pedido para não mencionar o que sabia. **O que se nota:** uma pausa curta na voz ao vivo ao começar e ao terminar a gravação. A duração só o Mac mostra. A abertura passa pela mesma autorização de gasto de sempre. Se ela não vier, a voz fica desligada.
 
 ## O que não muda
 

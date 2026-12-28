@@ -78,10 +78,10 @@ app.whenReady().then(async () => {
   // The live conversation, with an invented service: what reaches it belongs to his turn.
   r = await page(`(async()=>{
     const say=(t,id,late)=>L.o.onUserTranscript(t,{delta:'',done:true,itemId:id,late:!!late}),hear=id=>L.o.onEvent({type:'input_audio_buffer.speech_started',item_id:id,audio_start_ms:0}),wait=ms=>new Promise(r=>setTimeout(r,ms));
-    window.L={told:[],ran:[],turn:0};
+    window.L={told:[],ran:[],turn:0,all:[]};const film=async on=>{dispatchShowcase({type:on?'enter':'exit'});await wait(60)};
     approveVoice=async()=>({over:false});chargeLive=async()=>{};cortexNotes=async()=>[];loadVault=async()=>{};settings.keys={...settings.keys,openai:'sk-invented-invented-invented',anthropic:'sk-ant-invented-invented-invented'};settings.realtimeVoice=true;
     const Real=JarvisRealtime.RealtimeVoiceClient;
-    JarvisRealtime.RealtimeVoiceClient=class{constructor(o){L.o=o;this.connected=true;this.userBusy=false;L.client=this}get turn(){return L.turn}async connect(){}disconnect(){}updateInstructions(){}interrupt(){}reportResult(t){L.told.push(['say',t])}injectContext(t){L.told.push(['know',t])}};
+    JarvisRealtime.RealtimeVoiceClient=class{constructor(o){L.o=o;this.connected=true;this.userBusy=false;this.session=0;L.client=this;L.all.push(this);this.told=[]}get turn(){return L.turn}async connect(){if(L.slowOpen)await new Promise(x=>{L.open=x})}disconnect(){this.session++;this.gone=true}setMuted(m){this.muted=m}updateInstructions(){}interrupt(){}reportResult(t){L.told.push(['say',t]);this.told.push(t)}injectContext(t){L.told.push(['know',t]);this.told.push(t)}};
     JarvisBrain.connectedBrains=()=>['anthropic'];window.jarvisAPI={...window.jarvisAPI,requestMic:null};
     const realExecute=executeIntent;executeIntent=async i=>{L.ran.push(i.type+':'+(i.query||''));await wait(L.slow||20);return {ok:true,long:true,privateResult:true,detail:'RESULTADO',speakText:'RESULTADO'}};
     const out={};lastLang='pt';history=[];await startRealtime();out.live=realtimeActive;
@@ -91,7 +91,21 @@ app.whenReady().then(async () => {
     card();await wait(5);hear('c');say('me conta outra coisa','c');out.subject=webAsked();hear('d');say('sim','d');await wait(60);out.subjectRan=L.ran.length;
     card();await wait(5);hear('e');L.o.onSpokenOver('para',{near:false,last:true});out.stop=webAsked();
     const later=async f=>{L.slow=150;card();await wait(5);hear('f');say('sim','f');await wait(40);await f();await wait(200);L.slow=0;return JSON.stringify(L.told)};
-    out.next=await later(()=>{L.turn++});out.said=await later(()=>{hear('g');say('outra pergunta','g')});out.film=await later(()=>{showcaseState.active=true});showcaseState.active=false;
+    out.next=await later(()=>{L.turn++});out.said=await later(()=>{hear('g');say('outra pergunta','g')});out.film=await later(()=>film(true));await film(false);
+    // The same client, reconnected: not even the notice that something ended.
+    out.session=await later(()=>{L.client.session++});
+    // Asked before a recording that began and ended before the result: nothing, to anyone.
+    out.filmedOut=await later(async()=>{await film(true);await film(false)});
+    // What the service is given on each side of a recording.
+    history=[{role:'user',content:'dentista às três'}];settings.useVault=true;cortexNotes=async()=>[{path:'n.md',text:'NOTA PRIVADA'}];
+    const seen=()=>({history:JSON.stringify(L.o.history),notes:/NOTA PRIVADA/.test(L.o.instructions),rule:/is recording a video/.test(L.o.instructions),fresh:L.client!==was,gone:!!was.gone,muted:L.client.muted,on:realtimeActive});
+    let was=L.client;await film(true);out.inside=seen();remember('user','oi, pessoal');was=L.client;await film(false);out.after=seen();
+    // Switched on and off at once, and while a conversation is still opening.
+    was=L.client;let made0=L.all.length;dispatchShowcase({type:'enter'});dispatchShowcase({type:'exit'});await wait(120);out.quick={...seen(),live:L.all.slice(made0-1).filter(c=>!c.gone).length};
+    stopRealtime(true);L.slowOpen=true;const opening=startRealtime();await wait(20);was=L.client;dispatchShowcase({type:'enter'});L.slowOpen=false;L.open();await opening;await wait(120);out.opening={...seen(),open:L.all.filter(c=>!c.gone).length};
+    // He ends it himself while the new one is being made: it stays ended.
+    dispatchShowcase({type:'exit'});stopRealtime(true);await wait(120);out.byHim=realtimeActive;await startRealtime();history=[];settings.useVault=false;
+
     out.halt=await later(()=>{hear('h');say('para','h')});
     L.ran=[];const n=history.length;say('abre o spotify','z',true);await wait(60);out.late=[L.ran.length,history.length-n];
     // The real client, over an invented connection: an old reply and a new one, a tool that outlives its connection.
@@ -101,13 +115,17 @@ app.whenReady().then(async () => {
     words('nova','palavras novas');out.newKept=JSON.stringify([history,real.history]);out.journal=wrote.length+(/VELHAS/.test(wrote.join())?' old':'');settings.writeMemory=false;settings.vaultPath=place;JarvisBrain.journalEntry=journal;
     showcaseState.active=true;const shownBefore=document.querySelector('#messages').childElementCount;made('v2');real.interrupt();words('v2','PALAVRAS VELHAS');out.filmed=document.querySelector('#messages').childElementCount-shownBefore;showcaseState.active=false;
     const outlive=async f=>{let end;real.opts.onToolCall=()=>new Promise(x=>{end=x});const sent=wire();const id='t'+Math.random();made(id);ev({type:'response.done',response:{id,status:'completed',output:[{type:'function_call',name:'get_health',call_id:'c'+id,arguments:'{}'}]}});await wait(5);const more=f()||sent;end({ok:true,x:'SEGREDO'});await wait(20);return JSON.stringify([sent,more,real.history])};
-    out.kept2=await outlive(()=>{});out.replaced=await outlive(()=>{real._teardownTransport(false);return wire()});out.stopped=await outlive(()=>{voiceStops++});out.recorded=await outlive(()=>{showcaseState.active=true});showcaseState.active=false;
+    out.kept2=await outlive(()=>{});out.replaced=await outlive(()=>{real._teardownTransport(false);return wire()});out.stopped=await outlive(()=>{voiceStops++});out.recorded=await outlive(()=>{dispatchShowcase({type:'enter'})});await film(false);out.recordedOut=await outlive(()=>{dispatchShowcase({type:'enter'});dispatchShowcase({type:'exit'})});await wait(120);
     card();const old=L.client;stopRealtime(true);out.ended=webAsked();out.told=L.told.length;executeIntent=realExecute;return out;})()`);
   assert.equal(r.live, true); assert.deepEqual(r.early, [0, true], 'a yes said before the card'); assert.match(r.yes[0], /^research:barracas$/); assert.match(r.yes[1], /^\[\["say".*RESULTADO/); assert.ok(!/RESULTADO/.test(r.kept), 'the answer told aloud is not kept');
   assert.equal(r.subject, false); assert.equal(r.subjectRan, 0, 'a yes after another subject'); assert.equal(r.stop, false);
   for (const k of ['next', 'said', 'film', 'halt']) assert.ok(!/RESULTADO|barracas/.test(r[k]) && !/"say"/.test(r[k]), k + ': ' + r[k]);
+  for (const k of ['film', 'session', 'filmedOut']) assert.equal(r[k], '[]', k + ': not even a notice reaches another conversation: ' + r[k]);
+  assert.deepEqual(r.inside, { history: '[]', notes: false, rule: true, fresh: true, gone: true, muted: false, on: true }); assert.match(r.after.history, /dentista[\s\S]*oi, pessoal/, 'his conversation is all there again'); assert.deepEqual({ ...r.after, history: '' }, { history: '', notes: true, rule: false, fresh: true, gone: true, muted: false, on: true });
+  assert.equal(r.quick.live, 1, 'one conversation, whatever he presses'); assert.equal(r.quick.rule, false); assert.equal(r.opening.open, 1); assert.equal(r.opening.rule, true); assert.equal(r.opening.notes, false); assert.equal(r.opening.history, '[]'); assert.equal(r.byHim, false);
+  console.log('ok: a recording closes the live conversation and opens another that knows nothing from before; afterwards all of it is back');
   assert.ok(!/VELHAS/.test(r.oldKept), r.oldKept); assert.equal(r.asking, 'pergunta nova', 'his question still waits for its own reply'); assert.match(r.shown, /Resposta interrompida: PALAVRAS VELHAS/); assert.match(r.newKept, /palavras novas.*palavras novas/); assert.equal(r.journal, '1'); assert.equal(r.filmed, 0);
-  assert.match(r.kept2, /SEGREDO/); for (const k of ['replaced', 'stopped', 'recorded']) assert.ok(!/SEGREDO/.test(r[k]), k);
+  assert.match(r.kept2, /SEGREDO/); for (const k of ['replaced', 'stopped', 'recorded', 'recordedOut']) assert.ok(!/SEGREDO/.test(r[k]), k);
   console.log('ok: an interrupted reply is shown apart and enters nothing, and a tool that outlives its connection, a stop or the start of a recording tells nothing');
   assert.deepEqual(r.late, [0, 1], 'late words are kept and order nothing'); assert.equal(r.ended, false);
   console.log('ok: in the live conversation a yes answers only the card he saw, and nothing late is told, spoken or done in another turn');

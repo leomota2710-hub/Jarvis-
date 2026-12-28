@@ -18,8 +18,13 @@ test('his project is never in the sentence, and one of several is asked about', 
   const s = W.summary(one[0], ['Falar com ana@example.com ou +55 11 90000-0000', 'b', 'c'], 'pt'); assert.match(s, /^Projeto: Aplicativo Aurora; próximo passo: escolher o banco\. Falar com \[\.\.\.\] ou \[\.\.\.\]\. b$/); assert.ok(W.summary({ title: 'x'.repeat(900) }, [], 'pt').length <= 400);
 });
 test('what goes on from an answer, and what is a new subject', () => {
-  for (const [t, type] of [['e o outro?', 'other'], ['e a anterior?', 'other'], ['compare com o anterior', 'compare'], ['compara os dois', 'compare'], ['qual é melhor para meu projeto?', 'pick'], ['qual deles é mais leve?', 'pick'], ['e quanto custa?', 'more'], ['quanto custa isso?', 'more'], ['which one is better?', 'pick']]) assert.equal(W.follow(t)?.type, type, t);
+  for (const [t, type] of [['e o outro?', 'other'], ['e a anterior?', 'other'], ['compare com o anterior', 'compare'], ['compara os dois', 'compare'], ['qual é melhor para meu projeto?', 'pick'], ['qual serve ao meu projeto?', 'pick'], ['qual deles combina mais com meu projeto?', 'pick'], ['which one fits my project?', 'pick'], ['qual deles é mais leve?', 'pick'], ['e quanto custa?', 'more'], ['quanto custa isso?', 'more'], ['which one is better?', 'pick']]) assert.equal(W.follow(t)?.type, type, t);
   for (const t of ['qual é o melhor filme do diretor inventado?', 'e amanhã?', 'e me lembra de comprar gel', 'me conta uma piada', 'qual é a capital da França?', 'compare dois planos de treino para mim']) assert.equal(W.follow(t), null, t);
+});
+test('after another subject, a search he names is found again', () => {
+  const kept = ['barraca Beta', 'barraca Alfa'], on = t => { const n = W.named(t, kept); return [n, W.follow(t, n.length > 0)?.type]; };
+  assert.deepEqual(on('voltando às barracas, qual é melhor?'), [[0, 1], 'pick']); assert.deepEqual(on('compare a barraca Alfa com a barraca Beta'), [[0, 1], 'compare']); assert.deepEqual(on('qual é melhor, a Alfa ou a Beta?'), [[0, 1], 'pick']);
+  assert.deepEqual(on('voltando à Alfa, quanto custa?'), [[1], 'more']); assert.deepEqual(on('compare com o anterior'), [[], 'compare']); assert.deepEqual(on('me fala da alfazema'), [[], undefined]); assert.deepEqual(on('qual é a capital da França?'), [[], undefined]);
 });
 test('what he approved for one AI goes to that one only: no other provider, and no other model when it is gone', async () => {
   const keys = { anthropic: 'sk-ant-invented-invented-invented', openai: 'sk-invented-invented-invented' }, sent = [];

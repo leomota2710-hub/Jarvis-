@@ -276,6 +276,7 @@
     // He is speaking right now.
     get userBusy() { return this._turnOpen || !!this._over; }
     get turn() { return this._turn; }
+    // Counted up each time a connection goes: what one asked for is not wanted by the next.
     get session() { return this._session; }
     get connected() { return !!this._dc && this._dc.readyState === 'open'; }
 
@@ -649,13 +650,6 @@
       if (this.connected) this._send(buildHistoryItems(
         [{ role: 'system', content: clean }])[0]);
       return true;
-    }
-
-    // While he records, a new session gets only what was said since it began. After it, all of it again.
-    setRecording(on, note) {
-      if (on && !this._aside) { this._aside = this.history; this.history = []; }
-      else if (!on && this._aside) { this.history = [...this._aside, ...this.history]; this._aside = null; }
-      return this.injectContext(note, { keep: note });
     }
 
     // New instructions (for example after a language request) apply to the

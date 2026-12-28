@@ -336,12 +336,12 @@ window.JarvisScenes = (() => {
       void api.quiet?.('recording', true)?.catch(() => {});
       // Spotify in a video can bring a copyright claim.
       if (JarvisLockIn.active()) { void music('rest'); JarvisLockIn.view()?.record(); }
-      if (realtimeActive && realtimeClient) realtimeClient.setRecording(true, 'User is now recording a video. Until told otherwise, never mention his personal data, notes, messages, health, plans or earlier conversation, even if asked in passing.');
+      void renewLive();
       document.addEventListener('pointermove', wake); wake();
     } else {
       before = null; document.removeEventListener('pointermove', wake); wake();
       $('#panelView').classList.remove('covered');
-      if (realtimeActive && realtimeClient) realtimeClient.setRecording(false, 'User stopped recording. Normal conversation again.');
+      void renewLive();
       void api.quiet?.('recording', false)?.then(r => {
         if (!r || !r.held || recording()) return;
         addMsg('assistant', L(r.held === 1 ? 'Segurei um aviso durante a gravação' : 'Segurei ' + r.held + ' avisos durante a gravação', r.held === 1 ? 'I held one notice while you were recording' : 'I held ' + r.held + ' notices while you were recording') + sirWord() + '.', null, { background: true });
