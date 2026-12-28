@@ -19,7 +19,7 @@ const READERS={
  research:{max:6000,matchedOnly:true,technical:true,decisions:['technical']},
  voice:{max:9000,about:true,fixed:{profile:3400,briefing:3400,decisions:1600},decisions:BOTH},
  agent:{max:6000,decisions:BOTH},
- // A mission receives the decisions its goal touches and no note at all, as before.
+ // Missions keep the established area-scoped decisions; raw local memories need explicit category grants.
  mission:{max:1200,decisions:BOTH,only:true}
 };
 const words=q=>new Set(I.fold(q).split(/[^a-z0-9]+/));

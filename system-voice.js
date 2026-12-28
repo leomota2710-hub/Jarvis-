@@ -2,7 +2,7 @@
 // A single cancellable process; no files, network or credentials.
 'use strict';
 const {spawn}=require('node:child_process');
-function createSystemVoice({platform=process.platform,spawnImpl=spawn}={}){
+function createSystemVoice({platform=process.platform,spawnImpl=spawn,limit=text=>Math.max(15000,text.length*120)}={}){
  let active=null, generation=0;
  function stop(){
    generation++;
@@ -29,13 +29,14 @@ function createSystemVoice({platform=process.platform,spawnImpl=spawn}={}){
          child.once('close',code=>finish({ok:code===0,error:code===0?undefined:'System speech failed'}));
          child.stdin.on('error',()=>{});
          child.stdin.end(text);
-         timer=setTimeout(()=>{try{child.kill();}catch{}finish({ok:false,error:'System speech timed out'});},Math.max(15000,text.length*120));
+         timer=setTimeout(()=>{try{child.kill();}catch{}finish({ok:false,late:true,error:'System speech timed out'});},limit(text));
        }catch{finish({ok:false,error:'System speech unavailable'});}
      });
    }
    for(const name of names){
      const r=await run(['-v',name,...args]);
-     if(r.ok||r.cancelled||gen!==generation)return r;
+     // One that hangs is not a missing voice: another name would only make him wait as long again.
+     if(r.ok||r.cancelled||r.late||gen!==generation)return r;
    }
    // None of them is installed; macOS default still speaks.
    return run(args);

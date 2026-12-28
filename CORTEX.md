@@ -32,6 +32,7 @@ await jarvisAPI.cortex.context({ reader, query, agent, vaultPath })
 | `agent` | Só as notas da lista daquele agente e as entregas anteriores dele. `Builder` e `Senior Dev` também leem o cofre técnico | 6.000 |
 
 A v0.50.0 acrescenta o leitor `mission` e as decisões do fundador a cada leitor: veja `DECISIONS.md`.
+O leitor `mission` continua recebendo somente decisões autorizadas e relacionadas à tarefa. O novo acesso automático a memórias locais e objetivos brutos fica suspenso até existir autorização explícita por categoria; a Ficha e o contexto de missão já existentes não mudam.
 
 Regras:
 
