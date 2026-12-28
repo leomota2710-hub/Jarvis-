@@ -42,13 +42,13 @@ app.whenReady().then(async () => {
   const vault = process.platform === 'darwin' || (await page('jarvisAPI.diagnostics()')).secureStorage;
   const report = { keys: vault ? 'checked' : 'NOT CHECKED: no key store here', phase, electron: process.versions.electron, node: process.versions.node, os: process.getSystemVersion(), arch: process.arch };
   if (phase === 'write') {
-    if (vault) assert.deepEqual(await page(`jarvisAPI.saveCredentials(${JSON.stringify(FAKE)})`), { ok: true }, 'keys saved');
+    if (vault) { const saved = await page(`jarvisAPI.saveCredentials(${JSON.stringify(FAKE)})`); assert.ok(saved && saved.ok === true && saved.values === undefined && saved.configured.openai === true, 'keys saved'); assert.equal(JSON.stringify(saved).includes(FAKE.openai), false); }
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Shift' }); await new Promise(r => setTimeout(r, 100)); // an approved memory needs a person
     assert.equal((await page(`jarvisAPI.mnemonic('add',{kind:'personal',text:${JSON.stringify(NOTE)}})`)).ok, true, 'memory saved');
     await page(`localStorage.setItem('jarvis.engineTest', JSON.stringify({event:'invented'}))`);
   }
   const keys = vault && await page('jarvisAPI.loadCredentials()');
-  console.log('step: keys'); if (vault) assert.ok(keys.ok && keys.values.openai === FAKE.openai && keys.values.anthropic === FAKE.anthropic, 'keys readable: ' + JSON.stringify({ ok: keys.ok, exists: keys.exists }));
+  console.log('step: keys'); if (vault) assert.ok(keys.ok && keys.configured.openai === true && keys.configured.anthropic === true && keys.values === undefined, 'keys stay in the main process: ' + JSON.stringify({ ok: keys.ok, exists: keys.exists }));
   console.log('step: memory'); const kept = await page(`jarvisAPI.mnemonic('list')`);
   assert.deepEqual(kept.rows.map(r => r.text), [NOTE], 'memory readable');
   assert.equal(await page(`JSON.parse(localStorage.getItem('jarvis.engineTest')||'{}').event`), 'invented', 'window storage readable');

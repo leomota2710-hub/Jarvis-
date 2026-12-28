@@ -11,7 +11,7 @@ assert.equal(C.routeForTitle('Legacy & projects'),'channel');
 const html=fs.readFileSync(require.resolve('../renderer/index.html'),'utf8'),app=fs.readFileSync(require.resolve('../renderer/app.js'),'utf8');
 assert.ok(html.indexOf('src="neural-void.js"')<html.indexOf('src="horizon.js"'));
 assert.ok(html.includes('id="eclipseBtn"'));
-assert.ok(app.indexOf("voidFlow('Context prepared")<app.indexOf('const r = await metered(hold, () => JarvisBrain.callBrainRouted'));
+assert.ok(app.indexOf("voidFlow('Context prepared")<app.indexOf("const r = await metered(hold, () => providerCall('brain-routed'"));
 assert.ok(app.includes("voidFlow(r.demo?'Demo response ready':'Response received')"));
 for(const phase of [0,2,40])N.sculpture(ctx,phase,true);
 assert.ok(app.includes('panel.hidden = connected || !memoryExpanded'));

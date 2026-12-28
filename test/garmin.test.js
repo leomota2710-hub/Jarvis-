@@ -51,9 +51,9 @@ assert.ok(eps.hrv.includes('/hrv-service/hrv/daily/'));
 const fs2 = require('fs'); const path2 = require('path');
 const appSrc = fs2.readFileSync(path2.join(__dirname,'..','renderer','app.js'),'utf8');
 const htmlSrc = fs2.readFileSync(path2.join(__dirname,'..','renderer','index.html'),'utf8');
-assert.ok(appSrc.includes("const nextGarmin = ($('#key-garmin')?.value || '').trim();") && appSrc.includes("await saveCredentials(nextKeys, nextGarmin, nextGoogle)") && appSrc.includes("settings.garminKey = nextGarmin;"),
+assert.ok(appSrc.includes("const nextGarmin = ($('#key-garmin')?.value || '').trim();") && appSrc.includes('await saveCredentials(nextKeys, nextGarmin, nextGoogle, clear)'),
   'saveSettings persists Garmin key');
-assert.ok((appSrc.match(/settings\.garminKey =/g)||[]).length >= 2, 'garmin key read on save and sync');
+assert.ok(appSrc.includes("settings.garminKey = c.garmin ? 'configured' : '';"), 'garmin presence is recorded without the key');
 assert.ok(htmlSrc.includes('https://personal.connectapi.garmin.com'), 'CSP allows Garmin host');
 // Sentinel honesty
 assert.ok(!G.healthLines({stress:-1,restingHr:0,hrvMs:0,sleepSeconds:17980},'en').join(' ').match(/-1|0 bpm|0 ms|4h60/),

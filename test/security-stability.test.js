@@ -172,9 +172,10 @@ function paidApp(dir,{answers=[],brains=['anthropic'],now=()=>new Date(2026,11,2
  assert.ok(start>=0&&end>start);
  const s=M.createStore(dir,now),app={asked:[],calls:0,said:[],brains,brain:{provider:'anthropic',model,label:'Claude'},reply:async()=>({text:'ok',costUsd:0.02}),store:s};
  const context={settings:{speakReplies:false,keys:{}},history:[],lastLang:'en',navigator:{onLine:true},TextEncoder,classicStarting:false,voiceLoop:{active:false},sirWord:()=>'',addMsg:(_,t)=>app.said.push(t),
-  localDateISO:()=>now().toISOString().slice(0,10),localVoiceSettings:()=>({enabled:false}),JarvisIntelligence:require('../renderer/intelligence'),JarvisHQ:{errorText:e=>e},
+  localDateISO:()=>now().toISOString().slice(0,10),localVoiceSettings:()=>({enabled:false}),JarvisIntelligence:require('../renderer/intelligence'),JarvisHQ:{errorText:e=>e},credentialBlocked:false,
   mnemonicCall:async(a,p)=>app.broken?{ok:false,error:'unavailable'}:s.dispatch(a,p),confirm:m=>{app.asked.push(m);return answers.length?answers.shift():false;},
-  JarvisBrain:{connectedBrains:()=>app.brains,normalizeKeys:()=>({keys:{}}),BRAIN_NAMES:{},claudeMaxTokens:()=>4096,chooseBrain:()=>app.brain,callBrainRouted:async()=>{app.calls++;return app.reply();}}};
+  JarvisBrain:{connectedBrains:()=>app.brains,normalizeKeys:()=>({keys:{}}),BRAIN_NAMES:{},claudeMaxTokens:()=>4096,chooseBrain:()=>app.brain,callBrainRouted:async()=>{app.calls++;return app.reply();}},
+  providerCall:async()=>{app.calls++;return app.reply();}};
  const vm=require('node:vm');vm.createContext(context);vm.runInContext(source.slice(start,end),context);
  return Object.assign(app,{answers,context,ask:()=>context.approvedRoutedBrain({text:'x',settings:{},history:[],vaultNotes:[]}),set:p=>s.dispatch('company-settings',p),spent:()=>s.dispatch('company-get').spent,
   chat:()=>context.allow(context.textUse(app.brain,['x']),over=>context.approveTurn('x',{},over))});
