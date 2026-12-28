@@ -179,11 +179,14 @@
   const CONFIRM_TYPES = new Set(['screen-look', 'clipboard-summarise', 'cancel-reminder', 'order']);
   const leavesForMuse = i => i.type === 'agent-task' && !!(i.bridge || i.heavy || i.needsOk);
   // An address that a model wrote, not him, is shown before it is opened.
-  const modelAddress = i => i.via === 'brain' && ['open-url', 'search-open-first', 'read-page'].includes(i.type);
+  // Every question for the internet waits for his yes, with the exact words that would leave
+  // the Mac on a card where he can change them. No filter can tell what is private.
+  const toTheWeb = i => i.type === 'research';
+  const modelAddress = i => i.via === 'brain' && ['open-url', 'search', 'search-open-first', 'read-page'].includes(i.type);
   function tierFor(intent) {
     if (!intent) return null;
     if (intent.type === 'denied') return 'denied';
-    return CONFIRM_TYPES.has(intent.type) || leavesForMuse(intent) || modelAddress(intent) ? 'confirm' : 'auto';
+    return CONFIRM_TYPES.has(intent.type) || leavesForMuse(intent) || modelAddress(intent) || toTheWeb(intent) ? 'confirm' : 'auto';
   }
   function requiresConfirmation(intent) { return tierFor(intent) === 'confirm'; }
 
@@ -237,6 +240,13 @@
       if (b) return b;
     }
 
+    // "Lembra que eu prefiro treinar de manhã" is something to know about him, not a
+    // task. It waits for his approval in Memory, like any other suggestion.
+    if ((m = raw.match(/^(?:lembr[ae](?:-se)?(?: de)? que|guarda que|n[aã]o (?:se )?esque[cç][ea] que|remember(?: that)?)\s+((?:(?:eu\s+)?(?:prefiro|n[aã]o gosto de|gosto de)|i (?:prefer|like|dislike))\s.{3,300})$/i)) && !/[?\n]/.test(raw)) {
+      const said = m[1].replace(/[.!\s]+$/, '');
+      return { type: 'remember-preference', text: said.charAt(0).toUpperCase() + said.slice(1), lang };
+    }
+
     // ----- v0.36 reminders: before the refusals, because "delete my
     // reminder" is allowed and "remind me to send an email" is not a send.
     {
@@ -280,6 +290,14 @@
     if (/^(summari[sz]e|resume|resumir|read|le|lê)\b.*\b(clipboard|area de transferencia|área de transferência)\b/.test(t) ||
         /^(what'?s|o que) (in|esta|está) (my |na minha |minha )?(clipboard|area de transferencia|área de transferência)/.test(t))
       return { type: 'clipboard-summarise', lang };
+    // "Na internet" asks for the answer, with its sources, not for a Google page.
+    if (!/\b(?:and|then|e|depois)\s+(?:open|click|abre|abrir|clica)\b.*\b(?:first|primeir[oa])\b/i.test(raw) &&
+        ((m = raw.match(/^(?:procur|busc|pesquis)(?:a|e|ar|ue|que|quise)?\s+(?:a[ií]\s+)?(?:na\s+(?:internet|web|rede)|online)\s*[:,]?\s+(?:(?:sobre|por(?!\s+qu[eê])|pelo|pela)\s+)?(.+)$/i)) ||
+         (m = raw.match(/^(?:procur|busc|pesquis)(?:a|e|ar|ue|que)?\s+(?:(?:sobre|por(?!\s+qu[eê]))\s+)?(.+?)\s+(?:na\s+(?:internet|web|rede)|online)[.!?]*$/i)) ||
+         (m = raw.match(/^(?:search|look)\s+(?:on\s+)?(?:the\s+internet|online)\s+(?:for\s+)?(.+)$/i)))) {
+      const q = m[1].trim().replace(/[.!?]+$/, '');
+      if (q.length >= 2 && q.length <= 300) return { type: 'research', query: q, lang };
+    }
     // Research mode: explicit research/investigate only; ordinary
     // "research shows..." stays chat. Scout fetches real sources.
     if ((m = raw.match(/^(?:deep research|research|investigate|pesquisa|pesquise|pesquisar|investiga|investigue|investigar)[:\s]+(?:sobre\s+|about\s+|on\s+)?(.+)$/i)) &&
@@ -304,7 +322,7 @@
         !/^(what|o que)\b/i.test(raw)) {
       let text2 = m[1].trim().replace(/[.!?]+$/, '').replace(/^to\s+/i, '');
       let due = '';
-      const dueM = text2.match(/\b(tomorrow|today|tonight|next week|amanha|amanhã|hoje|esta noite|semana que vem)\b/i);
+      const dueM = text2.match(/\b(tomorrow|today|tonight|next week|amanha|amanhã|hoje|esta noite|semana que vem)(?![\wÀ-ÿ])/i);
       if (dueM) { due = dueM[1]; text2 = text2.replace(dueM[0], '').replace(/\s+/g, ' ').trim().replace(/^(?:to|de)\s+/i, ''); }
       if (text2.length >= 2 && text2.length <= 500)
         return { type: 'remember-task', text: text2, due, lang };
@@ -617,6 +635,7 @@
           (intent.delta > 0 ? '+' : '') + intent.delta + '%';
       case 'screen-look': return pt ? 'Capturar o ecrã e enviar a imagem ao cérebro de visão para descrever (não fica guardada)' : 'Capture the screen and send the image to the vision brain to describe (not saved)';
       case 'clipboard-summarise': return pt ? 'Ler a área de transferência e resumir com o cérebro (sem memória/histórico)' : 'Read the clipboard and summarise it with the brain (no memory/history sent)';
+      case 'remember-preference': return (pt ? 'Guardar na memória: ' : 'Keep in memory: ') + intent.text;
       case 'research': return (pt ? 'Pesquisar: ' : 'Research: ') + intent.query;
       case 'read-page': return (pt ? 'Ler e resumir esta página (sem memória/histórico): ' : 'Read and summarise this page (no memory/history sent): ') + intent.url;
       case 'find-file': return (pt ? 'Procurar ficheiro: ' : 'Find file: ') + intent.query;
