@@ -845,7 +845,7 @@ async function speak(text, force, turnOpts) {
   const turn = { his: turnOpts?.his === true, gen: ++speakGen, left: chunks.length, now: '', valid: turnOpts?.valid, label: (turnOpts && turnOpts.label) || 'Speaking' }; // only the latest speak() unducks/resets
   // unasked: he speaks first (a reminder, the end of Lock In). His usual voice inside the
   // ceiling; otherwise the Mac's, because a question about money would come from nowhere.
-  const unasked = turnOpts?.unasked === true;
+  const unasked = turnOpts?.unasked === true, delivery = turnOpts?.delivery === true;
   let interruptible = !unasked && (String(text).length > 80 || heldTurns.length > 0);
   if (wakeMusicPlayer) wakeMusicPlayer.duck(true); // music beds under the voice
   speakingNow = true; readingHis = turn.his;
@@ -857,7 +857,7 @@ async function speak(text, force, turnOpts) {
   try {
     const cloudKey=JarvisBrain.normalizeKeys(settings.keys).keys.openai;
     const inVoiceSession=classicStarting||voiceLoop.active||!!heldTurns[0]?.paid; // approved when the session, or the reply he interrupted, started
-    const delivery=turnOpts?.delivery===true, freeVoice=!delivery&&localVoiceSettings().enabled;
+    const freeVoice=!delivery&&localVoiceSettings().enabled;
     // Inside his monthly ceiling the paid voice simply speaks. Above it, the free Mac
     // voice takes over instead of a question, unless he already agreed to go on.
     const room=cloudKey?await paidRoom(JarvisVoice.speechCost(String(text).length)):'';

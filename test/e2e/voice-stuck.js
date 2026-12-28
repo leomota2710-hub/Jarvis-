@@ -24,6 +24,13 @@ app.whenReady().then(async () => {
     window.wav=s=>{const w=JarvisReadAloud.pcmToWav([new Uint8Array(24000*2*s)]);return w.buffer||w;};
     JarvisVoice.synthesizeSpeechWithLocalFallback=async()=>{await new Promise(r=>setTimeout(r,300));return {audio:wav(T.long||1),contentType:'audio/wav',provider:'local',modelUsed:'x'};};0`);
 
+  // A preparation failure must return normally, even before voice synthesis starts.
+  await page(`T.room=paidRoom;paidRoom=async()=>{throw Error('invented preflight failure');};0`);
+  assert.equal(await page(`speak('Resposta fictícia.',true)`),false);
+  assert.equal(await page(`speak('Entrega fictícia.',true,{delivery:true,unasked:true})`),false);
+  assert.equal(await page('speakingNow'),false);
+  assert.ok(!(await page('T.said.at(-1)')).includes('invented preflight failure'));
+  await page(`paidRoom=T.room;T.said=[];0`);
   // ---- Classic ----
   await page(`T.done=0;void speak('Uma resposta curta.',true).then(()=>{T.done=1});0`); await wait(120);
   assert.equal(await page('orb.className'), 'thinking', 'no "Speaking" before there is sound');
@@ -58,7 +65,7 @@ app.whenReady().then(async () => {
   assert.ok(await until('!liveMac')); assert.deepEqual(await page('[T.c.muted,T.c.state,orb.className,realtimeActive]'), [false, 'listening', 'listening', true]); assert.match((await page('T.said')).join('\n'), /Usei a voz do Mac: a conversa ao vivo/); console.log('ok: no live sound: the Mac reads it with the microphone closed, and the conversation goes on');
   await page(`T.gain.gain.value=.3;T.reply('r3','Agora se ouve.');0`); await wait(3000); await page(`T.ev({type:'output_audio_buffer.stopped',response_id:'r3'});0`); assert.equal(await page('T.c.state'), 'listening');
   // Stopping while the Mac reads.
-  await page('T.gain.gain.value=0;0'); await wait(2000); await page(`T.mac=[];T.macMs=4000;T.reply('r4','Outra muda.');0`); assert.ok(await until('liveMac', 15000)); await page(`document.querySelector('#talkBtn').click();0`); await wait(300);
+  await page('T.gain.gain.value=0;0'); await wait(2000); await page(`T.mac=[];T.macMs=4000;T.reply('r4','Outra muda.');0`); assert.ok(await until('!!liveMac', 15000)); await page(`document.querySelector('#talkBtn').click();0`); await wait(300);
   assert.deepEqual(await page('[realtimeActive,!!liveMac,orb.className]'), [false, false, 'idle']); console.log('ok: Stop conversation also stops the Mac voice');
   // Twice in a row without sound: the classic voice takes over.
   await page(`T.up=0;T.macMs=50;T.classic=0;startClassicTalk=async()=>{T.classic++;};startLive().then(()=>T.up=1,e=>T.up='failed '+e.stack);0`); assert.ok(await until('T.up')); assert.equal(await page('T.up'), 1);
