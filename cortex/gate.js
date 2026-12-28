@@ -3,7 +3,7 @@
 // database to an AI model is chosen here, in the main process, by who asks and
 // what for. Who is not on the list receives nothing.
 const I=require('../renderer/intelligence'),Records=require('./records');
-const {looksLike,privacyOf}=require('./decisions'),{createIdentity}=require('./identity');
+const {looksLike}=require('./decisions'),{createIdentity}=require('./identity');
 const mem=name=>new RegExp('(^|/)Memory/'+name+'\\.md$','i'),within=name=>new RegExp('^'+name+'/','i');
 const CHANNEL=[mem('channel'),within('Channel')];
 // What each agent may find in the personal vault besides its own past work.
@@ -19,9 +19,8 @@ const READERS={
  research:{max:6000,matchedOnly:true,technical:true,decisions:['technical']},
  voice:{max:9000,about:true,fixed:{profile:3400,briefing:3400,decisions:1600},decisions:BOTH},
  agent:{max:6000,decisions:BOTH},
- // A mission receives the decisions its goal touches and, so that it can recommend for him, what he
- // approved in the local memory and his goals on the same subject. Never health or money, and no note at all.
- mission:{max:1200,decisions:BOTH,only:true,known:900}
+ // Missions keep the established area-scoped decisions; raw local memories need explicit category grants.
+ mission:{max:1200,decisions:BOTH,only:true}
 };
 const words=q=>new Set(I.fold(q).split(/[^a-z0-9]+/));
 const HIS='eu meu meus minha minhas mim comigo estou devo tenho preciso posso sou nosso nossa i my mine myself am ive should we our'.split(' ');
@@ -74,10 +73,6 @@ function createGate({readPersonal,readTechnical=async()=>null,local=()=>[],recor
   const room=()=>max-out.reduce((n,x)=>n+x.text.length,0);
   // His decisions first, so that a long note never pushes one out.
   if(decisions&&rule.decisions)out.push(...await decisions.relevant({query,areas:who.areas,sensitive:!!rule.sensitive&&!!query.trim(),vault:req.vaultPath||null,spaces:rule.decisions,max:Math.min(1600,rule.only?max:max/5),limit:5}).catch(()=>[]));
-  if(rule.known){
-   let left=rule.known;
-   for(const n of local({query,aboutOnly:false}))if(/^(?:Mnemosyne|Strategos) /.test(n.path)&&n.text.length<=left&&!privacyOf({title:'',decision:n.text}).length){out.push({...n,kind:'approved-local'});left-=n.text.length;}
-  }
   if(rule.only)return done(recording()?[]:out);
   if(rule.local||rule.about)out.push(...local({query,aboutOnly:!rule.local}).map(n=>({...n,kind:n.kind||'approved-local'})));
   const r=typeof req.vaultPath==='string'&&req.vaultPath?await readPersonal(req.vaultPath):null,personal=r&&r.ok?r.notes.filter(n=>!looksLike(n)):[];

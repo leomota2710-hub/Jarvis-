@@ -97,3 +97,11 @@ test('Mac voice: one that hangs is not tried again under every other name', asyn
   const voice = createSystemVoice({ platform: 'darwin', limit: () => 20, spawnImpl: () => { calls++; const c = new EventEmitter(); c.stdin = new EventEmitter(); c.stdin.end = () => {}; c.kill = () => {}; return c; } });
   const r = await voice.speak({ text: 'Olá', lang: 'en', feminine: true }); assert.equal(r.ok, false); assert.equal(r.late, true); assert.equal(calls, 1);
 });
+
+test('live: a browser getStats promise that never resolves cannot keep Speaking forever', async () => {
+  const {c,t}=live({statsTimeoutMs:5});
+  c._pc.getStats=()=>new Promise(()=>{});
+  t.reply('r1','Olá.');
+  await t.pass(12);
+  assert.equal(c.state,'listening');assert.equal(c._watch,null);assert.deepEqual(t.silent,[]);
+});

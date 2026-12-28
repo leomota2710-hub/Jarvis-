@@ -310,15 +310,20 @@
     _stopWatch() { if (this._watch) clearInterval(this._watch.timer); this._watch = null; }
     // Sound received so far, as energy; null when the browser does not tell.
     async _soundSoFar() {
+      let timer;
       try {
         let sum = null;
-        (await this._pc.getStats()).forEach(r => { if (r.type === 'inbound-rtp' && (r.kind || r.mediaType) === 'audio' && Number.isFinite(r.totalAudioEnergy)) sum = (sum || 0) + r.totalAudioEnergy; });
+        const stats = await Promise.race([this._pc.getStats(),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),this.opts.statsTimeoutMs||750);})]);
+        if(!stats)return null;
+        stats.forEach(r => { if (r.type === 'inbound-rtp' && (r.kind || r.mediaType) === 'audio' && Number.isFinite(r.totalAudioEnergy)) sum = (sum || 0) + r.totalAudioEnergy; });
         return sum;
-      } catch { return null; }
+      } catch { return null; } finally {clearTimeout(timer);}
     }
     async _checkVoice() {
-      const v = this._watch; if (!v) return;
+      const v = this._watch; if (!v || v.checking) return;
+      v.checking=true;
       const energy = await this._soundSoFar();
+      v.checking=false;
       if (this._watch !== v) return;
       const now = this._now(), out = this._audio, off = !!out && (out.paused === true || out.muted === true);
       if (off && out.paused === true && out.play) { try { Promise.resolve(out.play()).catch(() => {}); } catch {} }

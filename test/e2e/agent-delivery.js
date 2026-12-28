@@ -18,7 +18,7 @@ app.whenReady().then(async () => {
   const until = async (code, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await page(code)) return true; await wait(100); } return false; };
   await page(`window.T={spoken:[],mac:[],sent:[],bodies:[]};settings.keys.openai='sk-invented';settings.keys.anthropic='sk-ant-invented';settings.speakReplies=true;settings.interruptible=false;lastLang='pt';window.confirm=()=>true;
     allow=async()=>({ok:true});paidRoom=async()=>'ok';settle=async()=>{};metered=async(_h,run)=>run();window.fetch=async()=>{throw Error('no network')};
-    const wav=JarvisReadAloud.pcmToWav([new Uint8Array(24000)]);JarvisVoice.synthesizeSpeechWithLocalFallback=async o=>{T.spoken.push(o.text);return {audio:wav.buffer||wav,contentType:'audio/wav',provider:'local',modelUsed:'x'};};
+    const wav=JarvisReadAloud.pcmToWav([new Uint8Array(24000)]);JarvisVoice.synthesizeSpeechWithLocalFallback=async o=>{T.spoken.push(o.text);T.voice=o.voice;T.mutedAtRead=T.c?.muted;return {audio:wav.buffer||wav,contentType:'audio/wav',provider:'openai',modelUsed:'x'};};
     speakSystem=async t=>{T.mac.push(t);await new Promise(r=>setTimeout(r,300));};
     T.LONG='# Tênis\\n\\n'+Array.from({length:80},(_,i)=>'- Modelo '+i+' da loja inventada, com amortecimento e preço de exemplo, para treinos longos.').join('\\n');
     T.BLOCK='\\n\\n<brief>\\n<screen>\\nModelo Alfa é a escolha\\nCombina com a sua meta inventada\\n</screen>\\n<voice>\\nEu ficaria com o Modelo Alfa, porque combina com os seus treinos longos. O próximo passo é provar o número na loja.\\n</voice>\\n</brief>';
@@ -50,19 +50,29 @@ app.whenReady().then(async () => {
   await page('hearingHim=false;0'); assert.ok(await until('T.spoken.length')); assert.ok(await until('T.rec===2')); assert.deepEqual(await page('[voiceLoop.active,voiceLoop.phase,speakingNow]'), [true, 'listening', false]); console.log('ok: in the classic conversation it waits for him, speaks, and listens again');
   await page(`voiceLoop.fail();recorder=null;0`);
 
+  await page(`tellMission({id:'fake',status:'question',to:'finance',lang:'pt',spent:0,tasks:[],teams:[],objection:'FICTITIOUS PRIVATE OBJECTION'});0`);
+  assert.ok(!(await page('history.at(-1).content')).includes('FICTITIOUS PRIVATE OBJECTION'));
+  assert.ok(await until('!telling'));await page(`openQuestion=null;document.querySelectorAll('#messages .orderChoices').forEach(x=>x.dataset.seen=1);0`);
   // ---- Live conversation ----
   await page(`JarvisRealtime.RealtimeVoiceClient.prototype.connect=async function(){this._closed=false;this._pc={close(){},getStats:async()=>new Map()};this._mic={getTracks:()=>[]};this._dc={readyState:'open',send:s=>T.sent.push(JSON.parse(s)),close(){}};this._setState('listening');T.c=this;};approveVoice=async()=>({over:false});window.jarvisAPI&&startRealtime();0`);
   assert.ok(await until('realtimeActive&&!!T.c')); await page(`T.ev=e=>T.c._onMessage(JSON.stringify(e));T.ev({type:'input_audio_buffer.speech_started',item_id:'u0'});0`);
-  await order('designer', 'planejar uma semana inventada'); isShort(await card()); await wait(1200); assert.ok(!(await page('T.sent')).some(x => x.type === 'response.create'), 'he is speaking: it waits');
+  await order('designer', 'planejar uma semana inventada'); isShort(await card()); await wait(1200); assert.ok(!(await page('T.sent')).some(x => x.type === 'response.create'), 'he is speaking: it waits');assert.equal(await page('T.spoken.length'),0);
   await page(`T.ev({type:'input_audio_buffer.speech_stopped',item_id:'u0'});T.ev({type:'response.created',response:{id:'r0'}});T.ev({type:'response.done',response:{id:'r0',status:'completed',output:[]}});0`);
-  assert.ok(await until(`T.sent.some(x=>x.type==='response.create')`)); const told = (await page('T.sent')).filter(x => x.item?.role === 'system').map(x => x.item.content[0].text);
-  assert.ok(told.some(t => /exactly this now[\s\S]*Designer terminou\. Eu ficaria/.test(t)), told.join('\n---\n').slice(0, 900)); assert.equal((await page('T.sent')).filter(x => x.type === 'response.create').length, 1);
-  await page(`T.ev({type:'response.created',response:{id:'r1'}});T.ev({type:'output_audio_buffer.started',response_id:'r1'});T.ev({type:'response.output_audio_transcript.delta',response_id:'r1',item_id:'i1',delta:'Terminou.'});T.ev({type:'response.done',response:{id:'r1',status:'completed',output:[]}});0`); assert.equal(await page('orb.className'), 'speaking');
-  assert.ok(await until(`T.c.state==='listening'`, 15000), 'the end of the sound never came, and he listens again'); await wait(1400);
-  await page(`T.ev({type:'input_audio_buffer.speech_started',item_id:'u1'});T.ev({type:'input_audio_buffer.speech_stopped',item_id:'u1'});T.ev({type:'response.created',response:{id:'r2'}});T.ev({type:'response.output_audio_transcript.delta',response_id:'r2',item_id:'i2',delta:'Claro.'});0`); assert.equal(await page('T.c.state'), 'speaking'); await page(`T.ev({type:'response.done',response:{id:'r2',status:'completed',output:[]}});0`); assert.equal(await page('T.c.state'), 'listening'); console.log('ok: in the live conversation it waits for him, is told in few words, and he can go on talking');
-  await order('training', 'sugerir outro treino inventado'); isShort(await card()); assert.ok(await until(`T.sent.some(x=>x.type==='response.create')`)); const kept = JSON.stringify(await page('T.sent')); assert.match(kept, /Eu ficaria com o Modelo Alfa/); assert.ok(!/Modelo 20/.test(kept), 'only what is said aloud'); assert.deepEqual(await page('T.mac'), []);
-  const aloud = 'Training terminou. Eu ficaria com o Modelo Alfa, porque combina com os seus treinos longos. O próximo passo é provar o número na loja.';
-  await page(`T.ev({type:'response.created',response:{id:'r3'}});T.ev({type:'response.output_audio_transcript.done',response_id:'r3',item_id:'i3',transcript:${JSON.stringify(aloud)}});T.ev({type:'response.done',response:{id:'r3',status:'completed',output:[]}});0`); assert.match(await page('history.at(-1).content'), /entrega guardada/); assert.ok(!(await page('history.at(-1).content')).includes('Alfa'));
-  await page(`T.ev({type:'response.created',response:{id:'r4'}});T.ev({type:'response.output_audio_transcript.done',response_id:'r4',item_id:'i4',transcript:'Amanhã deve chover bastante na cidade inventada.'});T.ev({type:'response.done',response:{id:'r4',status:'completed',output:[]}});0`); assert.match(await page('history.at(-1).content'), /chover/, 'other replies stay as they are'); console.log('ok: live, what touches health has the same voice, and the chat history does not keep it');
+  assert.ok(await until('T.spoken.length')); assert.equal(await page('T.voice'),'cedar'); assert.equal(await page('T.mutedAtRead'),true);
+  assert.ok(await until('!telling')); assert.deepEqual(await page('[T.c.muted,T.c.state,orb.className]'),[false,'listening','listening']);
+  assert.ok(!(await page('T.sent')).some(x=>x.type==='response.create'),'not a generative response');
+  assert.match(await page('T.spoken.join(" ")'),/Designer terminou\. Eu ficaria/);
+  await order('training','sugerir outro treino inventado');isShort(await card());assert.ok(await until('T.spoken.length'));
+  assert.ok(await until('!telling')); assert.equal(await page('T.voice'),'cedar');
+  assert.ok(!JSON.stringify(await page('T.sent')).includes('Modelo Alfa'),'protected words never enter live context');
+  assert.match(await page('history.at(-1).content'),/entrega guardada/);assert.ok(!(await page('history.at(-1).content')).includes('Alfa'));
+  assert.deepEqual(await page('T.mac'),[]);
+  await page(`T.spoken=[];T.mac=[];paidRoom=async()=>'ceiling';tellAloud({lang:'pt',kept:true,text:'Entrega fictícia pronta.'});0`);
+  assert.ok(await until('T.mac.length&&!telling'));assert.deepEqual(await page('T.spoken'),[]);
+  assert.deepEqual(await page('[T.c.muted,orb.className]'),[false,'listening']);
+  // A fallback belonging to an older connection cannot continue or restore that connection's UI.
+  await page(`T.mac=[];T.resume=null;speakSystem=async t=>{T.mac.push(t);await new Promise(r=>T.resume=r);};readLiveOnMac(T.c,'Primeira frase. '.repeat(400),2);0`);
+  assert.ok(await until('T.resume!==null'));await page(`T.c._session++;T.c._setState('reconnecting');T.c._setState('listening');T.resume();0`);
+  assert.ok(await until('!liveMac'));assert.equal(await page('T.mac.length'),1);assert.equal(await page('realtimeActive'),true);
   console.log('AGENT DELIVERY OK'); app.exit(0);
 }).catch(e => { console.error('AGENT DELIVERY FAILED', e && e.stack || e); app.exit(1); });

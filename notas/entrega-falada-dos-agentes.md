@@ -1,3 +1,5 @@
+Regras lidas em: 72b85caa81111f1fc7111d9c76120bf66eb80487
+
 # Voz presa em "Speaking" e entregas curtas dos agentes
 
 Regras lidas em: `8d20597` (reconferidas na `main` 72b85ca)
@@ -26,11 +28,11 @@ Segundo commit, as entregas:
 
 - No chat: até cinco linhas e o botão "Abrir a entrega completa", que já existia. Nada abre sozinho.
 - Em voz: a conclusão, o motivo e o próximo passo, em no máximo 60 palavras. Espera o Leonardo terminar de falar e depois volta a ouvir.
-- O resumo é escrito no mesmo pedido que faz o trabalho, sem pedido pago a mais, e passa pela mesma revisão. Se faltar ou vier quebrado, o app usa as primeiras linhas do próprio trabalho.
-- As recomendações usam a Ficha, as decisões e, agora, as memórias aprovadas e os objetivos ligados ao assunto (`CORTEX.md`).
-- **Uma voz só, por ordem do Leonardo em 28/12/2026:** as entregas de saúde e de negócios também são lidas pela voz escolhida, a Cedar por padrão, dentro do teto. A voz do Mac é só reserva, quando a outra falha ou falta saldo. O alcance é o texto falado: o relatório não vai para a voz, e o histórico do chat guarda só um aviso.
+- O resumo é escrito no mesmo pedido que faz o trabalho, sem pedido pago a mais, e passa pela mesma revisão. Se faltar ou vier quebrado, usa apenas uma frase completa do trabalho ou um aviso neutro, nunca uma frase cortada.
+- As recomendações usam a Ficha, as decisões e o contexto já autorizado. O novo acesso a memórias locais brutas foi suspenso a pedido do fundador (`CORTEX.md`).
+- **Uma voz só, por ordem do Leonardo em 28/12/2026:** as entregas de saúde e de negócios também são lidas pela voz escolhida, a Cedar, dentro do teto. A voz do Mac é só reserva, quando a outra falha ou falta saldo. O alcance é o texto falado: o relatório não vai para a voz, e o histórico do chat guarda só um aviso.
 - Ao começar a gravar, uma entrega que está sendo lida para na hora, e uma anterior à gravação não é lida depois.
-- O texto completo continua no histórico da conversa, como antes, para as próximas perguntas.
+- O contexto autorizado das entregas não protegidas continua disponível para as próximas perguntas. As protegidas ficam somente na área dos agentes; o leitor verificado usa uma sessão de voz separada, com reserva no teto antes do envio.
 
 ## O que não muda
 
@@ -68,3 +70,5 @@ Se travar, a linha `silent` ou `failed` em `voice-log.txt` diz o que houve.
 2. Uma resposta que está sendo ouvida pode ser cortada?
 3. O leitor `mission` com memórias e objetivos respeita os limites de privacidade?
 4. Nas entregas de saúde e de negócios, algo além do texto falado chega à OpenAI pela voz, ou o texto falado chega ao histórico do chat? Mandar o texto falado é ordem do Leonardo, não falha.
+
+Revisão da implementação: a integração com os PRs 49 e 50 e as novas regressões são relatadas no PR 51. A prova anterior não equivale a teste no commit novo.
