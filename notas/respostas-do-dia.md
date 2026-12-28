@@ -64,6 +64,12 @@ Os casos estão em `test/dayanswers.test.js` e `test/e2e/day-answers.js`.
 
 **Limites desta regra:** são palavras, não compreensão. O nome precisa ter uma palavra da pesquisa, só singular e plural simples são reconhecidos, e "e o outro?" depois de outro assunto vai para a conversa comum. Na voz ao vivo a transcrição pode mudar a frase, e a voz pode dizer algo curto antes de receber o resultado. Isso só o Mac mostra.
 
+## Correção da revisão 6524814905
+
+**A mesma regra vale antes do sim.** A pesquisa pertence à conversa em que foi pedida desde a primeira palavra: enquanto o contexto é procurado no Mac, com o cartão aberto e na fila atrás de outro cartão. Encerrar, abrir outra conversa, reconectar, parar ou gravar, mesmo que a gravação já tenha acabado, desfaz o pedido. Nenhum cartão antigo aparece depois nem aceita um sim dado em outra conversa. Isso vale também para um cartão pedido no chat quando a voz ao vivo começa.
+
+**O que se nota:** se a internet cai e a voz ao vivo reconecta com o cartão aberto, é preciso pedir a pesquisa de novo.
+
 ## O que não muda
 
 Visual, limites de gasto, aprovações, ordens aos agentes, painéis e a busca "pesquisa por ..." no Google. A pesquisa automática na internet continua sem existir.

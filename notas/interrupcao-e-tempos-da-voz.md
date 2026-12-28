@@ -46,6 +46,10 @@ Os casos novos falham com o `realtime.js` anterior. O roteiro `interruption` usa
 
 Isso troca a regra anterior, em que a mesma conexão continuava e só recebia um pedido para não mencionar o que sabia. **O que se nota:** uma pausa curta na voz ao vivo ao começar e ao terminar a gravação. A duração só o Mac mostra. A abertura passa pela mesma autorização de gasto de sempre. Se ela não vier, a voz fica desligada.
 
+## Revisão 6524815488
+
+As correções deste PR foram aceitas em `9a8093f`. Faltava a fase antes do sim, corrigida no PR 49 e trazida para cá: a pesquisa em preparo, o cartão aberto e os que esperam atrás dele terminam com a conversa, a conexão ou a gravação. O roteiro `day-answers` repete aqui a mesma matriz.
+
 ## O que não muda
 
 Teto, preços, autorizações, design, voz escolhida, a conferência de fidelidade do PR 48, a reserva pela voz do Mac e a memória.
