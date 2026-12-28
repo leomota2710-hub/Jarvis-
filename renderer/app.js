@@ -793,7 +793,7 @@ async function answerThenReturn(turn, words, mine) {
 async function speak(text, force, turnOpts) {
   if (realtimeActive) return; // realtime is the voice; classic TTS would echo into its mic
   if (!settings.speakReplies && !force) return;
-  const chunks = JarvisVoice.chunkForSpeech(text,turnOpts?.identity?2400:undefined);
+  const chunks = JarvisVoice.chunkForSpeech(text,turnOpts?.identity?2400:undefined,lastLang);
   if (!chunks.length) return;
   haltVoice();
   if (ear && !heldTurns.length) closeEar(); // left by the reply this one replaces
@@ -854,7 +854,7 @@ async function speak(text, force, turnOpts) {
         try {
           // Local voice first when enabled; OpenAI fallback carries
           // fallbackNote. No key + local works = spoken, no key sent.
-          const began = Date.now(), read = paid => metered(paid, () => JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, apiKey: hold ? key : '', signal: abort.signal,
+          const began = Date.now(), read = paid => metered(paid, () => JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, lang: lastLang, apiKey: hold ? key : '', signal: abort.signal,
             localVoice, localSynthesize: localSynthesizeViaMain,
             voice: JarvisVoice.normalizeVoiceProfile(previewVoice || settings.realtimeVoiceName),
             instructions: voiceInstructions,
@@ -894,7 +894,7 @@ async function speak(text, force, turnOpts) {
           noteFallback(err.fallbackNote);
           if (err.fallbackNote) localVoice = Object.assign({}, localVoice, { enabled: false });
           if (err.status === 401 || err.status === 429) noteFallback('Cloud voice unavailable. Using the Mac system voice for this reply.');
-          if (hold) noteMacVoice(err.status === 401 ? 'rejected' : err.status === 429 ? 'credits' : 'failed', err.message);
+          if (hold) noteMacVoice(err.status === 401 ? 'rejected' : err.status === 429 ? 'credits' : err.code === 'unfaithful' ? 'unfaithful' : 'failed', err.message);
           else noteMacVoice('local', err.message);
           // local + OpenAI unavailable / model gone / playback: system voice below
         }

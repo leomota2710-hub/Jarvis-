@@ -26,7 +26,7 @@ ficam no Mac do fundador e em um repositório privado separado.
 | Entender pedidos | `renderer/intents.js`, `renderer/understand.js`, `renderer/intentbrain.js` | Comandos fixos, leitura local e leitura pelo sentido, com ações validadas |
 | Agentes | `renderer/company.js`, `renderer/commander.js`, `renderer/agent-core.js`, `renderer/hq.js`, `company-store.js`, `renderer/reference.js` | Empresa de agentes, missões, ordens pelo chat, Ficha com o contexto do negócio, teto mensal e leitura de vídeos de referência |
 | Briefing e lembretes | `renderer/daybrief.js`, `renderer/reminders.js`, `reminder-store.js`, `reminder-scheduler.js`, `mac-notify.js` | Relatório do dia, pedidos com horário e avisos no Mac |
-| Voz | `renderer/realtime.js`, `renderer/voice.js`, `renderer/readaloud.js`, `renderer/bargein.js` | Conversa ao vivo, transcrição, leitura de respostas e interrupção |
+| Voz | `renderer/realtime.js`, `renderer/voice.js`, `renderer/readaloud.js`, `renderer/voice-check.js`, `renderer/bargein.js` | Conversa ao vivo, transcrição, leitura de respostas, conferência da leitura e interrupção |
 | Cortex e Sentinel | `cortex/`, `sentinel/` | Porta única da memória, decisões e avisos por regras fixas (`CORTEX.md`, `DECISIONS.md`, `SENTINEL.md`) |
 | Revisão executiva e notas | `executive/`, `notes/` | Histórico de memórias, lixeira, revisão semanal e notas fora da janela (`EXECUTIVE-REVIEW.md`, `PERSONAL-NOTES.md`) |
 | Testes por agente | `evaluation/` | Casos, regras e relatório (`AGENT-EVALUATION.md`) |
