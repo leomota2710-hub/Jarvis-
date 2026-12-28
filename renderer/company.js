@@ -153,6 +153,56 @@
   // The first word of a piece of work: "pesquisar", "escreva", "find". Anything else
   // after an agent's name ("fique mais bonito", "que eu to doente") may be a remark.
   const WORK = /^(?:(?:please|por favor|me|nos|to)\s+)*(?:pesquis|investig|anali[sz]|analys|escrev|reescrev|cri(?:a|e|ar|em)\b|fa(?:z|ca|cam|zer)\b|prepar|mont|edit|revis|rev(?:er|eja|ê)\b|corrij|corrig|compar|list|resum|busc|procur|ach(?:a|e|ar)\b|encontr|levant|sug(?:ir|er)|planej|planei|organiz|calcul|estud|explic|melhor(?:a|e|ar)\b|desenh|verific|traduz|trag|traz|mostr|dar?\b|mand(?:a|e|ar)\b|defin|avali|otimiz|gera|gere|write|rewrite|make|creat|research|design|plan|draft|check|review|build|find|look|give|cut|explain|study|suggest|improve|summar|translat|get|bring|show|turn|develop|outline|estimate|optimi)/;
+  // After a name, a remark, a doubt or an idea for later is not work to pay for by itself.
+  const HEDGE = /\b(?:sera que|talvez|quem sabe|maybe|perhaps|what if|i wonder|wondering)\b/;
+  // "Not now", "if there is time", "ask me first": it says when, not what. The subject of
+  // the work may hold the same words ("research what to do if it rains") and stays clear.
+  const COURTESY = /(?:[\s,.!]+(?:por favor|pf|please|jarvis|obrigad[oa]|valeu|thanks|thank you|ta|ok|okay|sir|senhor|viu))*[\s,.!?]*$/;
+  const PAUSE = '(?:agora nao|nao agora|ainda nao|nao ainda|hoje nao|nao hoje|outra hora|outro dia|mais tarde|not now|not yet|not today|some other time|another day|later)';
+  // A moment to come. "Only tomorrow", "from Monday on" and "not before 6" put the work off;
+  // "a plan for Monday" and "what opens only on Monday" are the subject and stay clear.
+  const DAY = '(?:segunda|terca|quarta|quinta|sexta|sabado|domingo|monday|tuesday|wednesday|thursday|friday|saturday|sunday)';
+  const MOMENT = '(?:(?:de |para |pra |a partir de |from |for |until |ate )?(?:amanha|tomorrow|tonight|depois|mais tarde|later|after|once|when|if|quando|se|caso|assim que|daqui a|semana que vem|mes que vem|next (?:week|month|' + DAY + ')|this (?:evening|afternoon|weekend))|(?:hoje )?(?:a|de|na|no|pela|in the|at|this) ?(?:noite|tarde|manha|evening|night|afternoon|morning|fim de semana|weekend|proxim[ao])|(?:(?:a|na|no|on|para|pra|de|a partir de|from) )?(?:proxim[ao] )?' + DAY + '|(?:as|at|a partir das|after) \\d+h?|proxim[ao]|(?:em|in) (?:\\d+|an?|uma?|duas|dois|two|a few|alguns|algumas) (?:minut|hora|hour|dia|day|semana|week)[a-z]*)';
+  const LATER = [
+    new RegExp('(?<!\\b(?:que|quem|porque|why|who|that|which)\\s)\\b(?:so|somente|apenas|unicamente|only)\\s+(?:(?:comec|inici|faz|fac|execut|start|do)[a-z]*\\s+(?:isso |isto |it |this )?)?' + MOMENT + '\\b'),
+    new RegExp('\\b(?:nao antes d[eao]s?|not (?:before|until|till))\\b'),
+    new RegExp('(?:^|[,;.(:-]\\s*)(?:(?:mas|but|e|and)\\s+)?(?:(?:comec|inici|deix|start|begin|leave|faz|fac|do)[a-z]*\\s+(?:isso |isto |it |this )?)?(?:a partir d[eao]s?|starting|from|para|pra|for|until)?\\s*' + '(?:amanha|tomorrow|mais tarde|later|semana que vem|mes que vem|next (?:week|month)|daqui a|(?:na |no |on )?(?:proxim[ao] |next )?' + DAY + ')\\b'),
+    // The sentence ends on the moment, with or without an hour, and nothing before it makes it the subject.
+    new RegExp('^(?:(?!\\b(?:que|como|quem|what|how|who|why|e|and|antes|before|(?:de|for|para|pra|of) (?:amanha|tomorrow|' + DAY + '))\\b).)*(?<!\\b(?:de|do|da|para|pra|for|of|ate|by|until)\\s)\\b(?:amanha|tomorrow|depois|tonight|hoje a (?:noite|tarde)|semana que vem|mes que vem|next (?:week|month|' + DAY + ')|(?:na|no|on) ' + DAY + '|(?=(?:as|at) \\d))' +
+      '(?: (?:cedo|early|(?:de|a|pela|in the) (?:manha|tarde|noite|morning|afternoon|evening)|(?:morning|afternoon|evening|night)))?(?: ?(?:(?:la )?pelas|as|at|around|depois das|after) \\d[\\dh:.]*(?: ?(?:horas?|am|pm|(?:da|de) (?:manha|tarde|noite)))?)?$'),
+    /^[a-z]+ (?:amanha|tomorrow)\b/,
+    new RegExp('\\b' + PAUSE + '$'), new RegExp('(?:^|[,;.(]\\s*|\\b(?:mas|but|porem|so|only|isso|isto|it|this|that)\\s+)(?:so |only )?' + PAUSE + '\\b'),
+    /(?:[,;.(]\s*|\b(?:mas|but|porem|isso|isto|it|this)\s+)(?:so |only )?(?:amanha|tomorrow|depois|semana que vem|next week)(?=$|\s*[,;.])/,
+    /[,;(]\s*(?:(?:mas|but|so|only|e|and)\s+)*(?:se|if|caso|quando|when|talvez|maybe|perhaps|quem sabe|sera|unless)\b/,
+    /\b(?:se|if|quando|when|caso|assim que|as soon as)\s+(?:(?:voce|vc|a gente|you|we)\s+)?(?:der(?: tempo| pra| para)?$|der tempo\b|(?:puder|puderes|conseguir|quiser|can|could)$|(?:sobrar|tiver|houver)(?: um| algum)? tempo\b|(?:for )?possivel\b|possible\b|(?:have|get)(?: some| the| a)? (?:time|chance)\b|there(?:'s| is) time\b)/,
+    /\b(?:se|if|quando|when|depois que|assim que|after|once|until|ate)\s+(?:eu|i)\s+(?:te )?(?:confirmar|autorizar|aprovar|mandar|disser|pedir|avisar|confirm|approve|say|tell|ask)\b/,
+    /\b(?:espera (?:eu|por mim|a minha|minha)|wait for (?:me|my)|antes (?:me )?(?:pergunt|confirm|avis)[a-z]*|me (?:pergunt|avis|confirm)[a-z]* antes|antes de (?:comecar|iniciar)|ask me (?:first|before)|before (?:you )?start(?:ing)?|nao (?:comec|inici)[a-z]*|(?:don't|do not|dont) start|te (?:aviso|confirmo|digo)|let you know|ainda (?:estou|to|tou) (?:pensando|decidindo|vendo)|still (?:thinking|deciding)|a menos que|unless)\b/
+  ];
+  // He takes it back or refuses it, in any part of the sentence.
+  const REFUSED = [
+    /(?:^|[,;.:!?(-]\s*|\b(?:mas|but|porem|e|and)\s+)(?:nao|no|nem pensar|nunca|jamais|never)(?=$|\s*[,;.!])/, /\b(?:nao|or not|ou nao|melhor nao|better not)$/,
+    /(?:^|[,;.:!?(-]\s*|\b(?:mas|but|porem|e|and|ou|or)\s+)(?:esquec[ae]|cancel[ae]?|desist[a-z]*|deixa (?:quieto|isso)|mudei de ideia|never ?mind|forget (?:it|that|about)|scrap (?:it|that)|i changed my mind|changed my mind|no need|hold (?:on|off)|esper[ae]|wait)\b/,
+    /\bdeixa (?:pra|para) la\b/, /^(?:nunca|jamais|nem)\b/,
+    /\b(?:nao|nunca|never|don't|do not|dont|didn't)\s+(?:(?:e|eh|era) (?:pra|para)|precis[a-z]*|quero|queria|need|want|faz[a-z]*|fac[a-z]*|execut[a-z]*|rod[ae]|gast[a-z]*|start|run it|do (?:it|that|this|anything)|spend)\b/,
+    /(?:^|[,;.:!?(-]\s*|\b(?:mas|but|ou|or)\s+)(?:(?:eu |ainda )*nao sei|sei la|nao tenho certeza|(?:i'm |i am )?not sure|i (?:don't|dont) know)\b/, /\b(?:talvez|maybe|perhaps|quem sabe|eu acho|acho|i guess|i think)$/
+  ];
+  // Without the form of an order, any "not" or "stop" keeps an AI's reading from being certain.
+  // A bare "no" is left out: in Portuguese it means "in the". Refusals with it are in REFUSED.
+  const NO = /\b(?:nao|nunca|jamais|nem|never|not|don't|dont|esper[ae]|wait|stop|pare|parem|evite|avoid|esquec[ae]|cancel[ae]?)\b/;
+  const postponed = said => { const t = said.replace(COURTESY, ''); return LATER.some(re => re.test(t)) || REFUSED.some(re => re.test(t)); };
+  const ASKED = /^(?:(?:por favor|please)[, ]+)?(?:(?:(?:voce|vc|you) )?(?:pode|poderia|can|could|would|will)(?: (?:voce|vc|you))? )?(?:(?:por favor|please)[, ]+)?/;
+  // "pesquisou", "resumiu", "escreveu", "edited": it already happened.
+  const PAST = /^(?:[a-z]{2,}[oi]u|fez|fizeram|deu|leu|escreveu|entendeu|respondeu|resolveu|did|made|wrote|researched|edited|created|fixed|finished|improved)\b/;
+  const REMARK = /^(?:(?:muito |very |many )?(?:obrigad[oa]|valeu|vlw|thanks|thank you|parabens|congratulations|gostei|adorei|amei|bom trabalho|good (?:job|work)|well done|i (?:like|love)d?|nao gostei)\b|(?:perfeito|perfect|otimo|excelente|excellent|legal|beleza|show|great|nice|cool|ok|okay)(?: [a-z]+)?[\s.!]*$|(?:voce|vc|you|estou|tou|vou|estava|tava|esta|foi|era|i am|i'm|i was|you're|se|if|caso)\s)/;
+  function workIn(goal) {
+    const said = fold(goal).replace(/\s+/g, ' ').trim(), rest = said.replace(ASKED, ''), work = WORK.test(rest) && !PAST.test(rest);
+    return { work, unsure: postponed(said) || (!work && (HEDGE.test(said) || PAST.test(said) || REMARK.test(said) || /\?$/.test(said))) };
+  }
+  // Did he doubt or postpone it, in his own words? What an AI makes of them does not settle that.
+  function doubted(said, agents) {
+    const own = parseOrder(said, agents), t = fold(said).replace(/\s+/g, ' ').trim();
+    return own && own.type === 'order' ? workIn(own.goal).unsure : HEDGE.test(t) || NO.test(t) || postponed(t) || postponed(t.replace(/^[^:]{1,60}:\s*/, ''));
+  }
   // Returns {type:'order', to, label, goal, sure}, {type:'stop'}, {type:'status'} or null.
   // sure false: he named an agent, but maybe without asking for paid work.
   function parseOrder(text, agents) {
@@ -165,6 +215,7 @@
     if (/^(?:(?:qual (?:e )?o |me da o |what is the |what's the )?(?:status|estado|andamento) (?:da |das |dos |of the )(?:missao|missoes|agentes|empresa|mission|missions|agents|company)|mission status|agent status|(?:o que|que) (?:os agentes|a equipe) (?:estao|esta) fazendo|what are the agents (?:doing|working on)|como (?:esta|vai|anda) a missao)[?.!]*$/.test(flat)) return { type: 'status' };
     if (/^(?:(?:me )?(?:mostra|mostre|abre|abra|ver|show|open|see)(?: me)? )?(?:(?:as |os |the |my |minhas |meus )?(?:ultimas |ultimos |latest )?)(?:entregas|resultados|deliveries|results)(?: (?:dos agentes|da equipe|da empresa|of the agents|of the company))?[.!?]*$/.test(flat)) return { type: 'deliveries' };
     const reel = /^reel\s*:\s*/.exec(flat);
+    if (reel && (flat.slice(reel[0].length).match(/[a-z0-9]/g) || []).length < 3) return null;
     if (reel) return { type: 'order', to: '', label: 'JARVIS', sure: true, goal: 'Prepare a complete Reel for my channel, ready to record and edit, from this idea: ' + raw.slice(reel[0].length).trim() };
     // One idea, step by step, with his decision between the steps.
     const line = /^(?:pipeline|linha de (?:producao|videos?)|production line|video line)\s*:\s*/.exec(flat);
@@ -184,7 +235,8 @@
       const hit = all.find(n => n.name === m[1]), goal = raw.slice(m[0].length).trim();
       if (hit && goal.length >= 3) {
         if (/^(?:nao|not|never|don't|do not|dont|no (?:more|need|longer)|sem|without|avoid|evite|stop|pare|deixe|wait|espere)\b/i.test(fold(goal))) return null;
-        return { type: 'order', to: hit.to, label: hit.label, goal, sure: i < 2 || WORK.test(flatten(goal)) || (hit.to === 'argos' && /https?:\/\//i.test(goal)) };
+        const { work, unsure } = workIn(goal);
+        return { type: 'order', to: hit.to, label: hit.label, goal, sure: !unsure && (i < 2 || work || (hit.to === 'argos' && /https?:\/\//i.test(goal))) };
       }
     }
     return null;
@@ -210,16 +262,16 @@
     return to === '' && words.includes('jarvis') && !all.some(n => n.to && has(n.name, (a, b) => a === b));
   }
   // True when he named that recipient and the task holds what he said: most of
-  // its words, the same numbers, and no "not" or "without" lost on the way.
+  // its words, the same numbers, and no "not" or "without" lost on the way. A doubt is no order.
   function heard(said, order, agents) {
-    if (!said || !named(said, order.to, agents)) return false;
+    if (!said || doubted(said, agents) || !named(said, order.to, agents)) return false;
     const spoken = tokens(said), task = tokens(order.goal), digits = list => [...new Set(list.filter(w => /^\d+$/.test(w)))].sort().join();
     if (digits(spoken) !== digits(task) || spoken.some(w => NEGATION.test(w)) !== task.some(w => NEGATION.test(w))) return false;
     const work = [...new Set(task)].filter(w => w.length > 2 && !/^\d+$/.test(w) && !FILLER.has(w) && !NEGATION.test(w));
     return work.length > 0 && work.filter(w => spoken.some(s => alike(s, w))).length / work.length >= 0.6;
   }
 
-  const api = { heard, named, TEAMS, KINDS, SCOPES, LIMITS, BUSINESS, emptyBusiness, forMission, team, teamOf, cardText, manualText, leaks, monthKey, meter, fold, parseOrder, orderLang, label, roster };
+  const api = { heard, named, doubted, TEAMS, KINDS, SCOPES, LIMITS, BUSINESS, emptyBusiness, forMission, team, teamOf, cardText, manualText, leaks, monthKey, meter, fold, parseOrder, orderLang, label, roster };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisCompany = api;
 })(typeof window !== 'undefined' ? window : globalThis);

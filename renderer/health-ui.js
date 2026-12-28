@@ -53,7 +53,7 @@ function weeks(root,o){
   item.append(was);list.append(item);
  }
  box.append(list,el('p','hudNote',(pt?'Até agora, contra os mesmos dias da semana passada. A semana passada inteira: ':'So far, against the same days of last week. All of last week: ')+
-  (w.lastWeek.km===null?'—':n(w.lastWeek.km,1)+' km')+(pt?' em ':' in ')+w.lastWeek.runs+(w.lastWeek.runs===1?(pt?' corrida.':' run.'):(pt?' corridas.':' runs.'))));
+  (w.lastWeek.km===null?'—':n(w.lastWeek.km,1)+' km')+(pt?' em ':' in ')+(w.lastWeek.runs===null?'—':w.lastWeek.runs)+(w.lastWeek.runs===1?(pt?' corrida.':' run.'):(pt?' corridas.':' runs.'))));
  root.append(box);return box;
 }
 function charts(root,o){

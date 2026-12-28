@@ -16,14 +16,24 @@
 
   // push(frame) for every microphone frame. listen() resolves with the recorded
   // speech (16-bit chunks) or null when nobody spoke, or it was cancelled.
+  // Frames count the time. A clock stands behind them, because a microphone that
+  // stops sending frames would otherwise leave the wait open for ever.
   class Ear {
-    constructor() { this.job = null; this.recent = []; this.strict = 1; this.closed = false; }
+    constructor({ stallMs = 5000 } = {}) { this.stallMs = stallMs; this.job = null; this.recent = []; this.strict = 1; this.closed = false; }
     // playing: JARVIS is audible, so what the echo canceller lets through is
     // measured first and speech must stand clearly above it.
     listen({ playing = false, timeoutMs = 0, onStart, owner } = {}) {
       this.cancel();
       if (this.closed) return Promise.resolve(null);
-      return new Promise(done => { this.job = { playing, onStart, owner, done, limit: timeoutMs ? Math.round(timeoutMs / MS) : 0, seen: 0, base: null, hot: 0, frames: null, quiet: 0, peak: 0 }; });
+      return new Promise(resolve => {
+        const job = this.job = { playing, onStart, owner, clock: null, done: clip => { clearTimeout(job.clock); resolve(clip); }, limit: timeoutMs ? Math.max(1, Math.round(timeoutMs / MS)) : 0, seen: 0, base: null, hot: 0, frames: null, quiet: 0, peak: 0 };
+        if (timeoutMs) this.watch(job, timeoutMs + MS);
+      });
+    }
+    // Ends the wait if nothing moves it on: with what was recorded, or null.
+    watch(job, ms) {
+      clearTimeout(job.clock);
+      job.clock = setTimeout(() => { if (this.job === job) { this.job = null; job.done(job.frames); } }, ms);
     }
     cancel(owner) {
       if (!this.job || (owner && this.job.owner !== owner)) return;
@@ -38,6 +48,7 @@
       if (!j) return;
       if (j.frames) {
         j.frames.push(this.recent.at(-1)); j.peak = Math.max(j.peak, level);
+        this.watch(j, this.stallMs);
         j.quiet = level < Math.max(0.006, j.peak * 0.15) ? j.quiet + 1 : 0;
         if (j.quiet >= SILENCE || j.frames.length >= LONGEST) { this.job = null; j.done(j.frames); }
         return;
@@ -48,7 +59,9 @@
       else if (level < need) j.base += (level - j.base) * (level < j.base ? 0.3 : 0.1);
       const settled = j.seen > (j.playing ? 5 : 1);
       j.hot = settled && level >= need ? j.hot + 1 : Math.max(0, j.hot - 1);
-      if (j.hot >= START) { j.frames = this.recent.slice(); j.peak = level; if (j.onStart) j.onStart(); }
+      if (j.hot >= START) { j.frames = this.recent.slice(); j.peak = level; this.watch(j, this.stallMs); if (j.onStart) j.onStart(); }
+      // Someone may be starting to speak: the limit waits for the next frames.
+      else if (j.limit && j.hot) this.watch(j, this.stallMs);
       else if (j.limit && !j.hot && j.seen >= j.limit) { this.job = null; j.done(null); }
     }
   }

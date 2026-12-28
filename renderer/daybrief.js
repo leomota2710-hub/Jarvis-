@@ -207,6 +207,7 @@
       const lift = gym === null ? '' : c.pt ? gym + (gym === 1 ? ' treino de musculação' : ' treinos de musculação') : gym + (gym === 1 ? ' strength session' : ' strength sessions');
       const week = [run, lift].filter(Boolean);
       if (week.length) { const text = c.t('Esta semana: ', 'This week: ') + Voice.join(week, c.lang); lines.push(text); extra.push(sentence(text)); }
+      if (p.incomplete) lines.push(c.t('Total da semana incompleto: um treino veio sem a data local', 'Week total incomplete: a session came without its local date'));
       const a = p.latest, day = a && D.parseKey(String(a.startTimeLocal).slice(0, 10));
       if (day) {
         const idleDays = Math.max(0, Math.round((D.parseKey(today) - day) / DAY));

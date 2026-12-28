@@ -243,7 +243,7 @@
     for (let i = 0; i < 7; i++) { const d = new Date(start); d.setDate(d.getDate() + i); week.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')); }
     const sessions = p.strengthSessions;
     return '<div class="hcGrid train">' +
-      barChart(l('Running this week', 'Corrida esta semana'), p.days, 'km', { lang, digits: 1, unit: ' km', slots: 7, days: week, value: ok(p.runKm) ? big(fmt(p.runKm, lang, 1), ' km') : '—', note: l('Since Monday', 'Desde segunda-feira'), cls: 'wide' }) +
+      barChart(l('Running this week', 'Corrida esta semana'), p.days, 'km', { lang, digits: 1, unit: ' km', slots: 7, days: week, value: ok(p.runKm) ? big(fmt(p.runKm, lang, 1), ' km') : '—', note: p.incomplete ? l('Incomplete: a session came without its local date', 'Incompleto: um treino veio sem a data local') : l('Since Monday', 'Desde segunda-feira'), cls: 'wide' }) +
       activity(p, lang, zones) +
       lineChart('VO₂ max', p.history, 'vo2', { lang, digits: 1, unit: ' ml/kg/min', note: l('Last 90 days', 'Últimos 90 dias'), cls: 'wide' }) +
       card(l('Strength training', 'Musculação'), ok(p.strengthDays) ? big(p.strengthDays, p.strengthDays === 1 ? l(' day', ' dia') : l(' days', ' dias')) : '—',

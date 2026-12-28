@@ -1447,6 +1447,7 @@ async function startRealtime(called) {
           if (spoken && spoken.sure !== false) {
             addMsg('user', clean); remember('user', clean); pendingRealtimeUser = clean;
             void (spoken.type === 'order' ? voiceOrders.spoken(turn, spoken) : orderForVoice(spoken)).then(res => {
+              if (spoken.type === 'order' && !spoken.to) addMsg('assistant', lastLang === 'pt' ? 'Pela voz ao vivo ainda não dou ordens à empresa inteira' + sirWord() + '. Diga o nome de um agente ou escreva a ordem no chat.' : 'By live voice I do not take orders for the whole company yet' + sirWord() + '. Name an agent, or write the order in the chat.');
               if (realtimeActive && realtimeClient) realtimeClient.injectContext('App result for the order to the agents: ' + JSON.stringify(res));
             });
             return;
@@ -3306,7 +3307,7 @@ async function doAction(a, opts) {
     case 'deliveries': return showDeliveries(a.to, opts);
     case 'order': {
       const o = JarvisCompany.parseOrder(a.to + ': ' + a.task, companyAgents);
-      if (o && o.type === 'order') return placeOrder(Object.assign(o, { sure: true }), opts);
+      if (o && o.type === 'order') return placeOrder(Object.assign(o, { sure: !(opts && opts.doubt) }), opts);
       return tell(lastLang === 'pt' ? 'Não achei esse agente' + sirWord() + '. Para quem é a tarefa?' : 'I know no agent by that name' + sirWord() + '. Who is it for?', opts);
     }
   }
@@ -3328,7 +3329,9 @@ async function understandTurn(text, opts, found = {}) {
     : found.guess && (!actions || found.guess.type === 'denied') ? [{ type: 'intent', intent: found.guess }] : [];
   if (!list.length) return false;
   addMsg('user', text); remember('user', text);
-  const shared = Object.assign({}, opts, { batch: { carded: false } });
+  // The reading says what he may want. A doubt in his own words still waits for his yes.
+  const doubt = !!found.order || JarvisCompany.doubted(text, companyAgents);
+  const shared = Object.assign({}, opts, { batch: { carded: false }, doubt });
   for (const a of list) await (a.type === 'unsure' ? placeOrder(a.order, shared) : doAction(a, shared));
   if (!speakingNow && orbBusy && !(voiceLoop && voiceLoop.active)) setOrb('idle', 'Systems online');
   return true;
@@ -6262,7 +6265,7 @@ const runVoiceTool = JarvisVoiceTools.createDispatcher({
     if (voiceRead) return { ok: false, error: 'Ask User before giving orders to the agents after reading web content.' };
     await refreshCompanyAgents();
     const order = JarvisCompany.parseOrder(to + ': ' + task, companyAgents);
-    if (!order || order.type !== 'order') return { ok: false, error: 'No agent with that name. The names are: JARVIS, ' + JarvisCompany.roster(companyAgents).join(', ') };
+    if (!order || order.type !== 'order') return { ok: false, error: 'No agent with that name. The names are: ' + JarvisCompany.roster(companyAgents).join(', ') };
     // It starts when it is what he said; anything else waits for his yes on a card.
     return voiceOrders.tool(order);
   },

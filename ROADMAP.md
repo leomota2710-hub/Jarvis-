@@ -7,7 +7,7 @@ Cada entrega tem PR próprio em rascunho, revisão independente e OK dele para e
 
 1. Engineering Foundation, sem mudança no app (na `main`, PR 44)
 2. Proteção da `main` e dos backups
-3. v0.51.2.2: correções recuperadas do PR 12
+3. v0.51.2.2: correções recuperadas do PR 12 (PR 47)
 4. v0.51.3: chat, chaves e autorizações de gasto no processo principal (3A, 3B e 3C)
 5. Refinamento do briefing e da experiência de uso diário
 6. Development Studio, preservando o design já preparado pelo ChatGPT, só se as etapas anteriores estiverem concluídas e validadas
@@ -51,7 +51,7 @@ quantidade de agentes ou missões. O plano está no PR 1 do `jarvis-cortex`. Os 
 | v0.51.1 | Histórico de memórias, lixeira, revisão semanal e cofres autorizados (`EXECUTIVE-REVIEW.md`) | Sim | Testada com dados inventados; falta o perfil verdadeiro |
 | v0.51.2 | Notas pessoais fora da janela (`PERSONAL-NOTES.md`) | Sim | Testada com notas inventadas; falta o cofre verdadeiro |
 | v0.51.2.1 | O microfone não autoriza decisões por voz (`DECISIONS.md`) | Sim | Voz clássica testada com dados inventados; falta a conversa ao vivo |
-| v0.51.2.2 | Oito correções recuperadas do PR 12 | Não | - |
+| v0.51.2.2 | Oito correções recuperadas do PR 12 (`notas/v0.51.2.2.md`) | Com o PR 47 | Falta: microfone e conversa ao vivo |
 | v0.51.3 | Chat, chaves de API e autorizações de gasto no processo principal; sem contabilização, nenhum pedido pago | Não | - |
 | v0.51.4 | Objetivos com evidências e resultados | Não | - |
 | v0.51.5 | Motor de missões independente da interface | Não | - |

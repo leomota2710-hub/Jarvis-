@@ -137,11 +137,14 @@
     return m ? m[1] : '';
   }
   // Readings through one day, as [{ t: epoch ms, v }]. Columns are found by
-  // name, because Garmin describes them beside the rows.
+  // name, because Garmin describes them beside the rows. When it does and the name
+  // is not there, there is nothing to read: another column is another measure.
   function readings(rows, descriptors, indexKey, nameKey, wanted, range) {
     if (!Array.isArray(rows)) return [];
-    const at = (re, fallback) => { const d = (Array.isArray(descriptors) ? descriptors : []).find(x => x && re.test(String(x[nameKey] || ''))); return d && Number.isInteger(d[indexKey]) ? d[indexKey] : fallback; };
+    const named = Array.isArray(descriptors) && descriptors.length > 0;
+    const at = (re, usual) => { if (!named) return usual; const d = descriptors.find(x => x && re.test(String(x[nameKey] || ''))); return d && Number.isInteger(d[indexKey]) ? d[indexKey] : -1; };
     const ti = at(/^timestamp/i, 0), vi = at(wanted, 1);
+    if (ti < 0 || vi < 0) return [];
     const stamp = v => typeof v === 'number' ? v : typeof v === 'string' ? Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(v) ? v : v + 'Z') : NaN;
     return rows.filter(Array.isArray).map(r => ({ t: stamp(r[ti]), v: num(r[vi]) }))
       .filter(p => Number.isFinite(p.t) && p.v !== null && p.v >= range[0] && p.v <= range[1]).sort((a, b) => a.t - b.t);
@@ -149,10 +152,10 @@
   const heartReadings = d => readings(d && d.heartRateValues, d && d.heartRateValueDescriptors, 'index', 'key', /heart/i, [25, 240]);
   const batteryReadings = d => readings(d && d.bodyBatteryValuesArray, d && d.bodyBatteryValueDescriptorDTOList,
     'bodyBatteryValueDescriptorIndex', 'bodyBatteryValueDescriptorKey', /level/i, [0, 100]);
-  // Lower limits of zones 1 to 5: his running zones, else the general ones.
+  // Lower limits of zones 1 to 5: his running zones, else the general ones, never those of another sport.
   function zoneFloors(list, running) {
     const rows = unwrapList(list).filter(z => z && typeof z === 'object');
-    const z = (running && rows.find(r => r.sport === 'RUNNING')) || rows.find(r => r.sport === 'DEFAULT') || rows[0];
+    const z = (running && rows.find(r => r.sport === 'RUNNING')) || rows.find(r => r.sport === 'DEFAULT') || rows.find(r => !r.sport);
     const f = z ? [1,2,3,4,5].map(n => pick(z, ['zone' + n + 'Floor'], [30, 240])) : [];
     return f.length === 5 && f.every((v, i) => v !== null && (!i || v > f[i - 1])) ? f : null;
   }
@@ -251,31 +254,54 @@
   function monday(now) {
     const d=new Date(now||Date.now()); d.setDate(d.getDate()-((d.getDay()+6)%7));return isoDate(d);
   }
+  // A time as Garmin writes it, without its zone mark, or '' when no calendar or clock has it.
+  function clockTime(v) {
+    const m = /^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d)(:\d\d)?(?:\.\d+)?(?:Z|\+00:?00)?$/.exec(typeof v === 'string' ? v : ''); if (!m) return '';
+    const full = m[1] + 'T' + m[2] + (m[3] || ':00'), d = new Date(full + 'Z');
+    return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 19) === full ? m[1] + 'T' + m[2] + (m[3] || '') : '';
+  }
+  const localDay = a => { const day = typeof a?.startTimeLocal === 'string' ? a.startTimeLocal.slice(0, 10) : ''; return clockTime(day + 'T00:00') ? day : ''; };
+  // Is there an activity whose local day is not known and may fall between two dates?
+  // Local clocks run from 12 hours behind GMT to 14 ahead.
+  function undated(rows, kind, from, to) {
+    return rows.some(a => {
+      if (!a || a.isParent || localDay(a) || !kind.test(String(a.activityType?.typeKey || '').toLowerCase())) return false;
+      const gmt = clockTime(a.startTimeGMT); if (!gmt) return true;
+      const t = Date.parse(gmt + 'Z'), day = hours => new Date(t + hours * 3600000).toISOString().slice(0, 10);
+      return day(-12) <= to && day(14) >= from;
+    });
+  }
+  const RUN = /running|^run$/, STRENGTH = /strength_training|^strength$/;
   function performanceData(activities, vo2, now) {
     const date=monday(now), end=isoDate(now||Date.now());
-    const rows=Array.isArray(activities)?activities.filter(a=>a&&typeof a.startTimeLocal==='string'&&!a.isParent):null;
+    const rows=Array.isArray(activities)?activities.filter(a=>a&&localDay(a)&&!a.isParent):null;
+    const lost=kind=>rows!==null&&undated(activities,kind,date,end);
     const valid=rows?.filter(a=>a.startTimeLocal.slice(0,10)>=date&&a.startTimeLocal.slice(0,10)<=end)||[];
     const type=a=>String(a.activityType?.typeKey||'').toLowerCase();
     const running=valid.filter(a=>/running|^run$/.test(type(a)));
     const strength=valid.filter(a=>/strength_training|^strength$/.test(type(a)));
-    const complete=rows!==null&&running.every(a=>num(a.distance)!==null&&a.distance>=0);
-    const latest=rows?.slice().sort((a,b)=>b.startTimeLocal.localeCompare(a.startTimeLocal))[0]||null;
+    const complete=rows!==null&&!lost(RUN)&&running.every(a=>num(a.distance)!==null&&a.distance>=0);
+    const latest=rows?.filter(a=>clockTime(a.startTimeLocal)).sort((a,b)=>b.startTimeLocal.localeCompare(a.startTimeLocal))[0]||null;
+    // One that may be newer, on a day nobody knows: then none is called the latest.
+    // The same when the day is known but its hour is not one a clock has.
+    const since=latest?localDay(latest):'',hourless=rows?.some(a=>!clockTime(a.startTimeLocal)&&localDay(a)>=since);
+    const newest=rows&&(hourless||undated(activities,/./,since,end))?null:latest,gym=rows&&!lost(STRENGTH);
     const history=unwrapList(vo2).map(a=>a?.generic).filter(a=>a&&typeof a.calendarDate==='string').map(a=>({date:a.calendarDate,vo2:pick(a,['vo2MaxPreciseValue','vo2MaxValue'],[5,100])})).filter(a=>a.vo2!==null).sort((a,b)=>a.date.localeCompare(b.date));
     const days=[];for(let i=0;i<7;i++){const d=new Date(date+'T12:00:00');d.setDate(d.getDate()+i);const k=isoDate(d);if(k>end)break;days.push({date:k,km:complete?running.filter(a=>a.startTimeLocal.slice(0,10)===k).reduce((s,a)=>s+a.distance/1000,0):null});}
-    return {weekStart:date,runKm:complete?running.reduce((s,a)=>s+a.distance/1000,0):null,strengthDays:rows?new Set(strength.map(a=>a.startTimeLocal.slice(0,10))).size:null,strengthSessions:rows?strength.length:null,latest,history,days};
+    return {weekStart:date,runKm:complete?running.reduce((s,a)=>s+a.distance/1000,0):null,strengthDays:gym?new Set(strength.map(a=>a.startTimeLocal.slice(0,10))).size:null,strengthSessions:gym?strength.length:null,latest:newest,incomplete:lost(RUN)||lost(STRENGTH),history,days};
   }
   // His running and strength between two dates, both included. A figure Garmin did
   // not send for every run is null: a total with a gap in it is not a total.
   function trainingBetween(rows, from, to) {
     const type = a => String(a.activityType?.typeKey || '').toLowerCase(), on = a => a.startTimeLocal.slice(0, 10);
-    const all = rows.filter(a => a && typeof a.startTimeLocal === 'string' && !a.isParent && on(a) >= from && on(a) <= to);
+    const all = rows.filter(a => a && localDay(a) && !a.isParent && on(a) >= from && on(a) <= to);
     const runs = all.filter(a => /running|^run$/.test(type(a)));
-    const total = (key, least) => runs.every(a => num(a[key]) !== null && a[key] >= least) ? runs.reduce((s, a) => s + a[key], 0) : null;
+    const lost = undated(rows, RUN, from, to), total = (key, least) => !lost && runs.every(a => num(a[key]) !== null && a[key] >= least) ? runs.reduce((s, a) => s + a[key], 0) : null;
     const metres = total('distance', 0), seconds = total('duration', 1), beats = runs.length && seconds && total('averageHR', 30) !== null
       ? runs.reduce((s, a) => s + a.averageHR * a.duration, 0) / seconds : null;
-    return { from, to, runs: runs.length, km: metres === null ? null : metres / 1000, seconds,
+    return { from, to, runs: lost ? null : runs.length, km: metres === null ? null : metres / 1000, seconds,
       pace: metres > 0 && seconds ? seconds / (metres / 1000) : null, heart: beats, longestKm: metres === null ? null : Math.max(0, ...runs.map(a => a.distance)) / 1000,
-      strengthDays: new Set(all.filter(a => /strength_training|^strength$/.test(type(a))).map(on)).size };
+      strengthDays: undated(rows, STRENGTH, from, to) ? null : new Set(all.filter(a => /strength_training|^strength$/.test(type(a))).map(on)).size };
   }
   // This week so far against the same days of last week, and all of last week.
   function compareWeeks(rows, now) {
@@ -287,9 +313,9 @@
   const paceText = s => { const n = Math.round(s); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
   function weekWords(w) {
     const one = n => Math.round(n * 10) / 10;
-    return { from: w.from, to: w.to, runs: w.runs, km: w.km === null ? 'unknown' : one(w.km), minutes: w.seconds === null ? 'unknown' : Math.round(w.seconds / 60),
+    return { from: w.from, to: w.to, runs: w.runs === null ? 'unknown' : w.runs, km: w.km === null ? 'unknown' : one(w.km), minutes: w.seconds === null ? 'unknown' : Math.round(w.seconds / 60),
       pace_per_km: w.pace ? paceText(w.pace) : 'unknown', average_heart_rate: w.heart ? Math.round(w.heart) : 'unknown',
-      longest_run_km: w.longestKm === null ? 'unknown' : one(w.longestKm), strength_days: w.strengthDays };
+      longest_run_km: w.longestKm === null ? 'unknown' : one(w.longestKm), strength_days: w.strengthDays === null ? 'unknown' : w.strengthDays };
   }
   function weeksForVoice(weeks, connected) {
     if (!weeks) return { ok: false, opened: 'health panel', error: connected ? 'Garmin did not return his activities, so there is no comparison.' : 'Garmin is not connected.' };
@@ -305,11 +331,15 @@
       : 'This week: ' + n(a.km) + ' km in ' + a.runs + (a.runs === 1 ? ' run' : ' runs') + pace(a) + '. The same days last week: ' + n(b.km) + ' km' + pace(b) + '.';
   }
   // His runs of the last months, newest first. What Garmin did not send is null.
+  // gmt: only the GMT time came. It is kept as it is: the hour on his watch is not known.
+  // unsure: a local time without its zone and an instant in GMT stand so close that nobody
+  // can tell which came first. They are listed by what is written, and the screen says so.
   function readRuns(rows) {
-    return (Array.isArray(rows) ? rows : []).filter(a => a && typeof a.startTimeLocal === 'string' && !a.isParent && /^\d{1,20}$/.test(String(a.activityId)) && /running|^run$/.test(String(a.activityType?.typeKey || '').toLowerCase()))
-      .sort((a, b) => b.startTimeLocal.localeCompare(a.startTimeLocal)).map(a => {
+    const local = a => clockTime(a.startTimeLocal), gmt = a => clockTime(a.startTimeGMT), instant = a => gmt(a) || local(a), at = a => Date.parse(instant(a) + 'Z');
+    return (Array.isArray(rows) ? rows : []).filter(a => a && instant(a) && !a.isParent && /^\d{1,20}$/.test(String(a.activityId)) && /running|^run$/.test(String(a.activityType?.typeKey || '').toLowerCase()))
+      .sort((a, b) => instant(b).localeCompare(instant(a))).map((a, _i, all) => {
         const metres = pick(a, ['distance'], [1, 1000000]), seconds = pick(a, ['duration'], [1, 1000000]);
-        return { id: String(a.activityId), start: a.startTimeLocal.replace(' ', 'T'), km: metres === null ? null : metres / 1000, seconds, pace: metres && seconds ? seconds / (metres / 1000) : null,
+        return { id: String(a.activityId), start: local(a) || instant(a), gmt: !local(a), unsure: all.some(b => !gmt(a) !== !gmt(b) && Math.abs(at(a) - at(b)) <= 14 * 3600000), km: metres === null ? null : metres / 1000, seconds, pace: metres && seconds ? seconds / (metres / 1000) : null,
           heart: pick(a, ['averageHR'], [30, 240]), climb: pick(a, ['elevationGain'], [0, 20000]) };
       });
   }
