@@ -32,6 +32,7 @@ await jarvisAPI.cortex.context({ reader, query, agent, vaultPath })
 | `agent` | Só as notas da lista daquele agente e as entregas anteriores dele. `Builder` e `Senior Dev` também leem o cofre técnico | 6.000 |
 
 A v0.50.0 acrescenta o leitor `mission` e as decisões do fundador a cada leitor: veja `DECISIONS.md`.
+O leitor `mission` também recebe, em até 900 caracteres, as memórias locais aprovadas e os objetivos que tocam o objetivo da missão, para a recomendação servir ao fundador. Vale para qualquer agente. Nunca vai o que fala de saúde ou dinheiro (`privacyOf`), nem nota do cofre. O texto entra marcado como informação, e uma busca que repita um trecho dele é recusada.
 
 Regras:
 

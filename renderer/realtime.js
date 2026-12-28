@@ -270,6 +270,8 @@
     }
 
     get muted() { return this._muted; }
+    // Nobody is talking and nothing is on its way: he may be told something now.
+    get free() { return this.connected && this.state === 'listening' && !this._userSpeaking && !this._activeResponseId && !this._playing; }
     get connected() { return !!this._dc && this._dc.readyState === 'open'; }
 
     // UI callbacks must never break the voice state machine.

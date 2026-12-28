@@ -1,0 +1,68 @@
+# Voz presa em "Speaking" e entregas curtas dos agentes
+
+Regras lidas em: `8d20597` (reconferidas na `main` 72b85ca)
+
+**Quem:** Claude. **PR:** ver o número no GitHub. **Base:** PR 48 (`abf1897`), sobre a `main` 72b85ca.
+
+## O que aconteceu
+
+Na v0.51.2.2, o Scout terminou uma pesquisa, um texto enorme abriu no chat e o JARVIS ficou em "Speaking", sem som. São dois defeitos separados:
+
+1. **A trava.** Na conversa ao vivo, o app só saía de "Speaking" quando a OpenAI avisava que o som tinha acabado. Sem esse aviso, não havia prazo. Na voz clássica, "Speaking" aparecia antes de existir som, uma leitura congelada podia esperar 3 minutos e uma voz do Mac travada era tentada de novo com outros nomes. O botão "Stop conversation" aparece nos dois modos, então ele não diz qual falhou.
+2. **O texto enorme.** A entrega punha até 3.500 caracteres no chat e nunca era falada.
+
+Os PRs 48 e 50 não corrigem nenhum dos dois. O 48 só usa a voz do Mac quando a leitura não confere com o texto.
+
+**A causa exata no Mac do Leonardo não está provada.** O que está provado é que a falta do aviso de fim deixa o app preso, e que agora não deixa mais.
+
+## O que muda e por quê
+
+Primeiro commit, só a trava:
+
+- Ao vivo, o app mede a cada segundo o som que chega. Com 6 segundos sem som, volta a ouvir. Se nada foi ouvido, a voz do Mac lê a resposta com o microfone fechado, e a conversa continua. Duas respostas mudas seguidas passam a conversa para a voz clássica. Onde não dá para medir, vale um prazo pelo tamanho do texto.
+- Na clássica, "Speaking" só aparece com som. Antes, aparece "Preparando a voz…". Leitura congelada por 8 segundos passa para a voz do Mac. A voz do Mac também tem prazo.
+
+Segundo commit, as entregas:
+
+- No chat: até cinco linhas e o botão "Abrir a entrega completa", que já existia. Nada abre sozinho.
+- Em voz: a conclusão, o motivo e o próximo passo, em no máximo 60 palavras. Espera o Leonardo terminar de falar e depois volta a ouvir.
+- O resumo é escrito no mesmo pedido que faz o trabalho, sem pedido pago a mais, e passa pela mesma revisão. Se faltar ou vier quebrado, o app usa as primeiras linhas do próprio trabalho.
+- As recomendações usam a Ficha, as decisões e, agora, as memórias aprovadas e os objetivos ligados ao assunto (`CORTEX.md`).
+- O texto completo continua no histórico da conversa, como antes, para as próximas perguntas.
+
+## O que não muda
+
+Design, autorizações, teto de gastos, revisão das entregas e a linha de vídeo. O que toca saúde ou dinheiro continua fora do histórico do chat e é lido só pela voz do Mac. O que ninguém conferiu nunca é lido.
+
+## Arquivos
+
+`renderer/realtime.js`, `renderer/app.js`, `renderer/commander.js`, `renderer/voice.js`, `renderer/calling.js`, `system-voice.js`, `voice-log.js`, `cortex/gate.js`, `CORTEX.md` e testes.
+
+## Provas
+
+- **Executado por mim, no Linux:** `npm test`, 630 de 630. `npm run test:app`, 12 de 12 roteiros, dois novos: `voice-stuck` (som real de WebRTC dentro do app) e `agent-delivery`. Os testes da trava falham no código anterior.
+- **Só o Mac prova:** microfone, voz ao vivo da OpenAI, voz do Mac e a saída de som. Uma saída errada ou muda no próprio Mac não é detectada: para o app, o som saiu.
+- **Não rodou:** as novas instruções de resumo com a IA real, porque é pago. As respostas gravadas de `npm run agents` cobrem as instruções antigas, que não mudaram. O app acrescenta o pedido do resumo por cima.
+
+## Teste no Mac, com dados inventados
+
+1. Inicie a conversa e diga: "Pede pro Scout pesquisar tênis de corrida para iniciantes". Esperado: até cinco linhas no chat, fala curta e o botão do relatório.
+2. Pergunte logo depois: "E qual é o mais barato?". Esperado: ele responde normalmente.
+3. Repita o passo 1 com a voz ao vivo desligada em Settings.
+4. Clique em "Abrir a entrega completa". Esperado: o relatório inteiro.
+
+Se travar, a linha `silent` ou `failed` em `voice-log.txt` diz o que houve.
+
+## Riscos e como voltar atrás
+
+- Enquanto a voz do Mac lê uma resposta ao vivo, o microfone fica fechado: para interromper, use o botão.
+- A entrega falada na conversa ao vivo é uma resposta paga curta, dentro do teto.
+- Uma memória que cita valor ou saúde não chega aos agentes, mesmo quando ajudaria.
+- Voltar atrás: reverter os commits. O segundo pode sair sem o primeiro.
+
+## Para o revisor
+
+1. Um "Speaking" sem fim é possível em algum caminho?
+2. Uma resposta que está sendo ouvida pode ser cortada?
+3. O leitor `mission` com memórias e objetivos respeita os limites de privacidade?
+4. Algum texto de saúde, dinheiro ou não conferido chega a uma voz de IA?
