@@ -6,13 +6,14 @@ Cada entrega tem PR próprio em rascunho, revisão independente e OK dele para e
 ## Ordem atual (27/12/2026)
 
 1. Engineering Foundation, sem mudança no app (na `main`, PR 44)
-2. Proteção da `main` e dos backups
-3. v0.51.2.2: correções recuperadas do PR 12 (PR 47)
+2. Proteção da `main` e dos backups (ativa)
+3. v0.51.2.2: correções recuperadas do PR 12 (na `main`, PR 47)
 4. v0.51.2.3: leituras em voz alta iguais ao texto, em todo o app (PR 48)
-5. v0.51.3: chat, chaves e autorizações de gasto no processo principal (3A, 3B e 3C). A 3C reúne a voz única em um ponto só
-6. Primeira etapa do novo briefing, com os cartões atuais. O plano está no PR 4 do `jarvis-cortex`
-7. Operational Readiness: cinco dias de uso real
-8. Development Studio, preservando o design já preparado pelo ChatGPT, só se as etapas anteriores estiverem concluídas e validadas
+5. Uso diário: A, respostas sobre o dia (PR 49), e B, interrupção, eco e tempos da voz (PR 50). O briefing simplificado é opcional: só entra se couber sem atrasar o teste
+6. Corte na noite de 29/12 e Operational Readiness: cinco dias de uso real, de 30/12 a 03/01, com o que estiver aprovado. Nenhuma função nova entra nesse período
+7. v0.51.3: chat, chaves e autorizações de gasto no processo principal (3A, 3B e 3C). A 3C reúne a voz única em um ponto só. Até lá valem os limites de hoje
+8. Primeira etapa completa do novo briefing. O plano está no PR 4 do `jarvis-cortex`
+9. Development Studio, preservando o design já preparado pelo ChatGPT, só se as etapas anteriores estiverem concluídas e validadas
 
 **Voz única (decisão do Leonardo, 27/12/2026):** uma só voz natural da OpenAI, a Cedar original, em todo o JARVIS, com o mesmo timbre em português e inglês e a configuração em um só lugar. A voz do Mac continua como alternativa gratuita. A ElevenLabs fica de fora por enquanto, e nenhum limite de gasto aumenta.
 
@@ -24,7 +25,7 @@ As entregas v0.51.4 a v0.51.10 não foram canceladas. O lugar delas será defini
 
 | Quando | O que acontece |
 | --- | --- |
-| 28 e 29/12/2026 | Construção, na ordem acima. Parte da terça-feira, 29/12, fica para testes reais no Mac |
+| 28 e 29/12/2026 | Construção dos itens 4 e 5, sem função nova depois da noite de 28/12. A terça-feira, 29/12, é só para testes no Mac e correções |
 | 30/12/2026 a 03/01/2027 | Operational Readiness: cinco dias de uso real |
 | 03/01/2027 | Relatório do Leonardo para o Claude e o ChatGPT, avaliação conjunta e próximas prioridades |
 
@@ -57,7 +58,7 @@ quantidade de agentes ou missões. O plano está no PR 1 do `jarvis-cortex`. Os 
 | v0.51.1 | Histórico de memórias, lixeira, revisão semanal e cofres autorizados (`EXECUTIVE-REVIEW.md`) | Sim | Testada com dados inventados; falta o perfil verdadeiro |
 | v0.51.2 | Notas pessoais fora da janela (`PERSONAL-NOTES.md`) | Sim | Testada com notas inventadas; falta o cofre verdadeiro |
 | v0.51.2.1 | O microfone não autoriza decisões por voz (`DECISIONS.md`) | Sim | Voz clássica testada com dados inventados; falta a conversa ao vivo |
-| v0.51.2.2 | Oito correções recuperadas do PR 12 (`notas/v0.51.2.2.md`) | Com o PR 47 | Falta: microfone e conversa ao vivo |
+| v0.51.2.2 | Oito correções recuperadas do PR 12 (`notas/v0.51.2.2.md`) | Sim | Falta: microfone e conversa ao vivo |
 | v0.51.2.3 | Leituras em voz alta conferidas com o texto (`notas/v0.51.2.3.md`) | Com o PR 48 | Falta ouvir a voz verdadeira |
 | v0.51.3 | Chat, chaves de API e autorizações de gasto no processo principal; sem contabilização, nenhum pedido pago | Não | - |
 | v0.51.4 | Objetivos com evidências e resultados | Não | - |
