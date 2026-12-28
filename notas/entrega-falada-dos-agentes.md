@@ -2,7 +2,7 @@
 
 Regras lidas em: `8d20597` (reconferidas na `main` 72b85ca)
 
-**Quem:** Claude. **PR:** ver o número no GitHub. **Base:** PR 48 (`abf1897`), sobre a `main` 72b85ca.
+**Quem:** Claude. **PR:** o desta branch. **Base:** PR 48 (`39b5256`), sobre a `main` 72b85ca.
 
 ## O que aconteceu
 
@@ -28,6 +28,7 @@ Segundo commit, as entregas:
 - Em voz: a conclusão, o motivo e o próximo passo, em no máximo 60 palavras. Espera o Leonardo terminar de falar e depois volta a ouvir.
 - O resumo é escrito no mesmo pedido que faz o trabalho, sem pedido pago a mais, e passa pela mesma revisão. Se faltar ou vier quebrado, o app usa as primeiras linhas do próprio trabalho.
 - As recomendações usam a Ficha, as decisões e, agora, as memórias aprovadas e os objetivos ligados ao assunto (`CORTEX.md`).
+- Ao começar a gravar, uma entrega que está sendo lida pelo Mac para na hora.
 - O texto completo continua no histórico da conversa, como antes, para as próximas perguntas.
 
 ## O que não muda

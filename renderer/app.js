@@ -4916,16 +4916,17 @@ function askChoice(m){
 }
 // ---- A delivery aloud: short, once, and only when nobody is talking ----
 // It waits for him to finish and for the reply under way. What waits too long stays on the screen only.
-const toTell=[];let telling=false;
+const toTell=[];let telling=false,tellingNow=false;
 function tellAloud(item){toTell.push({...item,at:Date.now()});void tellNext();}
 async function tellNext(){
  if(telling)return;telling=true;
  try{while(toTell.length){
   if(toTell.length>2){const pt=toTell[0].lang==='pt',n=toTell.length;toTell.splice(0,n,{lang:toTell[0].lang,at:Date.now(),text:pt?n+' entregas dos agentes estão prontas na tela.':n+' deliveries from the agents are ready on the screen.'});}
   const x=toTell[0],over=Date.now()-x.at>300000||showcaseState.active||JarvisLockIn.active();
-  if(over||await tellNow(x).catch(err=>{console.warn('Delivery not read:',err&&err.message);return true;}))toTell.shift();
-  else await new Promise(r=>setTimeout(r,500));
- }}finally{telling=false;}
+  tellingNow=true;
+  if(over||await tellNow(x).catch(err=>{console.warn('Delivery not read:',err&&err.message);return true;})){toTell.shift();tellingNow=false;}
+  else{tellingNow=false;await new Promise(r=>setTimeout(r,500));}
+ }}finally{telling=tellingNow=false;}
 }
 // False: not now. x: {text, lang, mac, more}. more: what he may ask about next, for the live conversation.
 async function tellNow(x){
@@ -5727,6 +5728,8 @@ let materialiseGen = 0;
 function dispatchShowcase(action) {
   const wasActive = showcaseState.active;
   showcaseState = JarvisShowcase.reduce(showcaseState, action);
+  // A delivery of his being read is not for the camera.
+  if (!wasActive && showcaseState.active && tellingNow && (speakingNow || liveMac)) stopSpeaking();
   // Scenes are exclusive both ways: entering showcase from the
   // floating mini window expands first (captions/HUD need the
   // full window; mini CSS would hide the showcase bar/demo).
