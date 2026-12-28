@@ -175,6 +175,7 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     }
     if (action === 'company-context') return { ok: true, card: context() };
     if (action === 'company-task-start') return taskStart(p);
+    if (action === 'company-task-open') return holds.has(p?.id) ? { ok: true } : fail('not-found');
     if (action === 'company-task-finish') return taskFinish(p);
     if (action === 'company-spend') return charge(p);
     if (action === 'company-item-save') return saveItem(p);
