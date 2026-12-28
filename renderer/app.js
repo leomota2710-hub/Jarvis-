@@ -1412,7 +1412,7 @@ async function startRealtime(called) {
       },
       onState: (state) => {
         if (!realtimeActive || realtimeClient !== client) return;
-        window.JarvisCalling?.state(client, state);
+        window.JarvisCalling?.state(client, state); webCheck();
         const map = { listening: ['listening', 'Listening, ' + addressName()], thinking: ['thinking', 'Thinking'],
           speaking: ['speaking', 'Speaking'], connecting: ['thinking', 'Connecting…'],
           reconnecting: ['thinking', 'Reconnecting…'], error: ['idle', 'Voice error'] };
@@ -1638,7 +1638,7 @@ async function startRealtime(called) {
         if (realtimeClient !== client) return;
         const was = realtimeActive;
         realtimeActive = false; realtimeClient = null; pendingRealtimeUser = null; councilAckLang = null; officeAckLang = null; captureAckLang = null; bridgeAckLang = null;
-        setRealtimeDuck(false);
+        setRealtimeDuck(false); webCheck();
         setTalk('🎙 Talk'); setOrb('idle', 'Systems online');
         if (!was) return;
         const futile = err && (err.status === 401 || err.status === 429 ||
@@ -1654,12 +1654,12 @@ async function startRealtime(called) {
       }
     });
     realtimeClient = client;
-    realtimeActive = true;
+    realtimeActive = true; webCheck();
     setRealtimeDuck(true); // open mic + spoken replies: bed stays ducked
     try { await client.connect(); }
     catch (err) { /* onFallback already reported once; just tidy state */
       if (realtimeClient === client && realtimeActive) {
-        realtimeActive = false; realtimeClient = null; setRealtimeDuck(false);
+        realtimeActive = false; realtimeClient = null; setRealtimeDuck(false); webCheck();
         setTalk('🎙 Talk'); setOrb('idle', 'Systems online');
       }
     }
@@ -2976,8 +2976,16 @@ function webReader() {
   return b && !b.demo ? { id: b.provider + ' ' + b.model, name: b.label + ' (' + b.model + ')' } : { id: 'google', name: 'Google' };
 }
 const webAsked = () => !!pendingConfirm && pendingConfirm.intent.type === 'research';
+// The conversation a search was asked in: the live one and its connection, or none, with what was stopped
+// and recorded until then. A search in preparation, or a card with no answer yet, belongs to it alone.
+const webTalk = () => { const client = realtimeActive ? realtimeClient : null; return { client, session: client?.session, stops: voiceStops, films: filmed }; };
+const webSame = o => { const now = webTalk(); return !showcaseState.active && Object.keys(now).every(k => now[k] === o[k]); };
+function webCheck() { if (webAsked() && !webSame(pendingConfirm.intent.talk)) dropWeb('talk'); }
 // The question goes with the moment: he stopped, went on to something else, or let it wait.
-function dropWeb(why) { if (webAsked()) void settleConfirm(false, why); }
+function dropWeb(why) {
+  if (why !== 'old') confirmQueue = confirmQueue.filter(q => q.intent.type !== 'research'); // nor the ones waiting behind it
+  if (webAsked()) void settleConfirm(false, why);
+}
 // The words that would leave the Mac, ready to be changed, and who receives them.
 function webCard(intent, body) {
   const pt = intent.lang === 'pt', to = webReader(), ai = to.id !== 'google';
@@ -3016,9 +3024,10 @@ async function runIntent(intent, opts) {
     return { ok: false, error: line };
   }
   if (intent.type === 'research' && !intent.ready && !showcaseState.active) {
-    const n = turnNo, said = liveTurn, stops = voiceStops, asks = await prepareWeb(intent);
-    // Stopped, recording or on to something else while his memory was read.
-    if (n !== turnNo || said !== liveTurn || stops !== voiceStops || showcaseState.active) return { ok: false, status: 'dropped' };
+    intent.talk = opts?.talk || webTalk();
+    const n = turnNo, said = liveTurn, asks = webSame(intent.talk) ? await prepareWeb(intent) : null;
+    // Stopped, on to something else, or in another conversation, connection or recording since he asked.
+    if (n !== turnNo || said !== liveTurn || !webSame(intent.talk)) return { ok: false, status: 'dropped' };
     if (asks) {
       const kept = intent.lang === 'pt' ? 'Pedi um detalhe antes de pesquisar.' : 'I asked for a detail before searching.';
       addMsg('assistant', asks.show, null, { captionText: kept }); remember('assistant', kept);
@@ -3105,6 +3114,7 @@ function showConfirmCard(intent, opts) {
         ? (pt ? ' — atenção: escrita no cofre desligada em Settings, isto vai falhar'
               : ' — warning: vault writing is off in Settings, this will fail')
         : '');
+  if (intent.type === 'research') intent.talk = intent.talk || webTalk();
   const field = intent.type === 'research' && !showcaseState.active ? webCard(intent, body) : null;
   const row = document.createElement('div');
   row.className = 'confirmRow';
@@ -3148,6 +3158,7 @@ async function settleConfirm(confirmed, replaced) {
     const words = field ? field.value.trim() : '', clean = JarvisBrain.redactSecrets(words), pt = intent.lang === 'pt';
     if (words.length < 2) confirmed = false;
     else if (showcaseState.active) { confirmed = false; replaced = 'camera'; }
+    else if (!webSame(intent.talk)) { confirmed = false; replaced = 'talk'; }
     else if (Date.now() - at > WEB_LIVES) { confirmed = false; replaced = 'old'; }
     // Not what he saw: it is shown as it would go, and asked again.
     else if (clean !== words) again = pt ? 'Tirei da frase algo que parece uma chave ou senha. Confira antes de enviar.' : 'I took out something that looks like a key or password. Check it before it goes.';
@@ -3213,6 +3224,8 @@ async function settleConfirm(confirmed, replaced) {
   if (web && replaced !== 'talk' && webKept.length && wanted()) webMark = history.at(-1);
   history = history.slice(-60); store.set('history', history);
   if (again) { showConfirmCard(Object.assign(intent, { note: again }), opts); if (opts && opts.voice && !opts.quiet) await speak(again + ' ' + WEB_ASK[pt ? 0 : 1], true); return; }
+  // A search that waited its turn does not come up in another conversation.
+  confirmQueue = confirmQueue.filter(q => q.intent.type !== 'research' || webSame(q.intent.talk));
   const next = replaced === true ? null : confirmQueue.shift();
   if (next) showConfirmCard(next.intent, next.opts);
   if (opts && opts.voice && !opts.quiet && !late && !(typeof replaced === 'string')) await speak((speakLine || line) + (next && pendingConfirm && !showcaseState.active
@@ -3602,7 +3615,7 @@ async function dayTurn(text, opts) {
 let lateNightSaid = false;
 const origAsk = ask;
 ask = async function (text, opts) {
-  turnNo++; noteSaid(text);
+  turnNo++; noteSaid(text); opts = { ...opts, talk: webTalk() };
   if (webAsked() && !JarvisIntents.parseConfirmReply(text, true)) dropWeb('talk'); // the yes is only for what is being asked now
   // A pending question ("How long?" / "Search for what?") owns the
   // next reply if it answers it; otherwise it lapses, never traps.

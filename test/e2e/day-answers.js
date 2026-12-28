@@ -140,6 +140,24 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
     assert.equal(await page('calls.length'), n + (stage === 'reading' ? 1 : 0), at + ': nothing new is paid'); assert.equal(await page('uses.length') - used, stage === 'reading' ? 1 : 0, at + ': what had already gone is counted');
     assert.ok(!/Resposta inventada/.test(JSON.stringify(await page('told')) + await last()), at); assert.equal(await page('webKept.length'), 0, at); await page(`if(showcaseState.active)dispatchShowcase({type:'exit'});allow=allowWas;JarvisBrain.callBrainRouted=brainWas2;true`);
   }
+  // The same before his yes: while his memory is read, and with the card already open.
+  await page(`window.projWas=webProjects;window.cards=()=>[...document.querySelectorAll('.confirmCard')];window.openCard=()=>cards().filter(c=>!c.classList.contains('confirmed')&&!c.classList.contains('cancelled')).length;confirmQueue=[];if(pendingConfirm)settleConfirm(false);true`);
+  Object.assign(ends, { 'another began': 'realtimeClient={...live,session:0}' });
+  for (const from of ['live', 'chat']) for (const [how, end] of Object.entries(from === 'live' ? ends : { began: 'stopSpeaking(true);realtimeActive=true;realtimeClient=live', filmed: ends.filmed, 'filmed and over': ends['filmed and over'], stopped: 'stopSpeaking()' })) for (const stage of ['preparing', 'open', 'queued']) {
+    const at = from + ', ' + stage + ', ' + how, n = await page('calls.length'), a = asked.length;
+    await page(`realtimeActive=${from === 'live'};realtimeClient=realtimeActive?live:null;told.length=0;window.mem=null;webProjects=${stage === 'preparing' ? 'async()=>{await new Promise(x=>{mem=x});return projWas()}' : 'projWas'};true`);
+    const shown = await page('cards().length');
+    await page(`window.one={batch:{}};window.done=(async()=>{${stage === 'queued' ? `await runIntent({type:'research',query:'tema um',lang:'pt'},{quiet:true,batch:one.batch});` : ''}return runIntent({type:'research',query:'tema preso',lang:'pt'},{quiet:true,batch:one.batch})})();true`); await wait(60);
+    assert.equal(await page('openCard()'), stage === 'preparing' ? 0 : 1, at + ': as it was');
+    await page(end + ';true'); if (stage === 'preparing') { assert.equal(await page('!!mem'), true); await page('mem();true'); assert.equal((await page('done')).status, 'dropped', at); }
+    // Said or pressed in what came after: there is nothing to say yes to.
+    await page(`settleConfirm(true);cards().at(-1)?.querySelector('.confirmYes')?.click();true`); await wait(60); if (from === 'live' && how === 'again') await page(`ask('sim');true`); await wait(40);
+    assert.equal(await page('openCard()'), 0, at + ': no card left'); assert.equal(await page('cards().length'), shown + (stage === 'preparing' ? 0 : 1), at + ': none came up'); assert.equal(asked.length, a, at); if (how !== 'again') assert.equal(await page('calls.length'), n, at);
+    await page(`if(showcaseState.active)dispatchShowcase({type:'exit'});webProjects=projWas;true`);
+  }
+  // And one that is still his goes on as before.
+  await page(`realtimeActive=true;realtimeClient=live;runIntent({type:'research',query:'tema bom',lang:'pt'},{quiet:true});true`); await wait(60); assert.equal(await page('openCard()'), 1); await page('settleConfirm(false);true');
+  console.log('ok: before his yes too: a search being prepared, on the card or waiting its turn ends with its conversation, its connection or a recording');
   await page('recordUsage=useWas;true').catch(() => {});
   console.log('ok: a search already approved ends with its conversation, its connection or a recording, at any stage; what had gone is counted and not shown');
   await page('realtimeActive=false;realtimeClient=null;webAckLang=null;voiceRead="";true');
