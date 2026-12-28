@@ -29,6 +29,7 @@
     reference: ['Falta o vídeo: mande o link, escolha o arquivo ou cole a transcrição.', 'The video is missing: send the link, choose the file or paste the transcript.'],
     interrupted: ['O app foi fechado durante a missão.', 'The app was closed during the mission.'], cancelled: ['Você parou a missão.', 'You stopped the mission.'],
     unavailable: ['Indisponível. Confira a chave do Claude e a gravação de memória em Settings.', 'Unavailable. Check the Claude key and memory writing in Settings.'],
+    schedule: ['O agendamento de ordens não está disponível. Nada começou.', 'Order scheduling is not available. Nothing started.'],
     invalid: ['Confira o texto. Senhas e chaves não são aceitas.', 'Check the text. Passwords and keys are not accepted.'], duplicate: ['Já existe um igual.', 'There is already one like it.'],
     limit: ['O limite de registros foi atingido. Exclua alguns antigos.', 'The record limit was reached. Delete some old ones.'], busy: ['Aguarde o trabalho atual terminar.', 'Wait for the current work to finish.'],
     'active-jobs': ['Este agente ainda tem tarefas abertas.', 'This agent still has open tasks.'], 'referenced-or-running': ['Em andamento, ou usada por outra tarefa.', 'Running, or used by another task.']

@@ -2204,6 +2204,7 @@ document.querySelectorAll('[data-hands]').forEach(b =>
 let pendingConfirm = null; // {intent, card, buttons}
 let confirmQueue = []; // further cards of the same request, shown one at a time
 let pendingPrompt = null; // {kind:'timer'|'search', label, lang} — Jarvis just asked
+let pendingSchedule = null; // {goal, lang, at, hint} — a future order asked for a clock
 let activeTimers = [];
 let timerInterval = null;
 let lastTrainingVerdict = null, lastGarminLines = null;
@@ -3398,6 +3399,17 @@ ask = async function (text, opts) {
       await runIntent(answered, opts);
       return;
     }
+  }
+  // A future order that still needs a clock owns the next reply. It never starts it.
+  if (pendingSchedule && Date.now() - (pendingSchedule.at || 0) > 120000) pendingSchedule = null;
+  if (pendingSchedule && typeof JarvisCompany !== 'undefined' && JarvisCompany.scheduleHold) {
+    const held = pendingSchedule; pendingSchedule = null;
+    const hold = JarvisCompany.scheduleHold(held.goal, new Date(), { lang: held.lang, timeReply: text });
+    addMsg('user', text); remember('user', text);
+    if (hold.reason === 'ask-time') pendingSchedule = { goal: held.goal, lang: held.lang, at: Date.now(), hint: hold.when };
+    if (hold.line) { addMsg('assistant', hold.line); remember('assistant', hold.line); }
+    if (hold.line && opts && opts.voice) await speak(hold.line, true);
+    return;
   }
   // A pending confirm card owns exact yes/no replies (voice too).
   if (pendingConfirm && typeof JarvisIntents !== 'undefined') {
@@ -4654,6 +4666,11 @@ async function refreshCompanyAgents(){if(coreAllowed()){const r=await mnemonicCa
 // p: {to,goal,lang,model,budget,force,confirmed,over}.
 async function giveOrder({file,transcript,onRead,...p}){
  if(!claudeReady())return {ok:false,error:'unavailable'};
+ // Last gate: a future or ambiguous order is not created, even from the card.
+ if(!p.line&&!p.exception&&typeof JarvisCompany!=='undefined'&&JarvisCompany.scheduleHold){
+  const hold=JarvisCompany.scheduleHold(p.goal,new Date(),{lang:p.lang==='pt'?'pt':'en',decision:'yes'});
+  if(!hold.start)return {ok:false,error:'schedule',missing:hold.line};
+ }
  // A step of the video line has its order in the store.
  // An exception repeats the order that asked, and the store takes its words from there.
  if(!p.line&&!p.exception)p={...p,lang:JarvisCompany.orderLang(p.goal,p.lang)};
@@ -4997,6 +5014,14 @@ async function runOrder(o,lang,terms={}){
  if(o.type==='deliveries'){void openDeliveries(lang);return {ok:true,line:pt?'Aqui estão as entregas'+sir+'.':'Here are the deliveries'+sir+'.'};}
  // Cutting a video is work for the Editor's own desk, not for a paid mission.
  if(o.type==='order'&&o.to==='editor'&&window.JarvisVideo?.open&&JarvisVideo.detect(o.goal)){await JarvisVideo.open();return {ok:true,line:JarvisVideo.line(false)};}
+ // Future and ambiguous orders stop here. Scheduling is not available, so nothing starts and nothing is stored.
+ if(o.type==='order'&&typeof JarvisCompany!=='undefined'&&JarvisCompany.scheduleHold){
+  const hold=JarvisCompany.scheduleHold(o.goal,terms.now||new Date(),{lang,decision:o.approved?'yes':o.scheduleDecision,timeReply:o.timeReply});
+  if(!hold.start){
+   if(hold.reason==='ask-time')pendingSchedule={goal:o.goal,lang,at:Date.now(),hint:hold.when};
+   return {ok:false,waiting:hold.reason==='ask-time',askTime:hold.reason==='ask-time',line:hold.line};
+  }
+ }
  if(o.type==='answer'){void answerQuestion(o.answer);return {ok:true,line:''};}
  if(o.type==='status'){
   const r=await mnemonicCall('core-list');if(!r.ok)return {ok:false,line:pt?'A memória local não abriu.':'Local memory did not open.'};
