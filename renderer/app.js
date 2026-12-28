@@ -3225,7 +3225,7 @@ function confirmAnswer(text) {
 // Where something asked by live voice came from. What ends later is told to that turn only:
 // not to another conversation, not after he stopped or went on, and not into a recording.
 // A recording is a boundary for good: what was asked before one is not wanted during it or after it.
-const sameTape = o => o.films === filmed || (o.filming && o.films + 1 === filmed);
+const sameTape = o => (o.films === filmed && (o.filming || !showcaseState.active)) || (o.filming && o.films + 1 === filmed);
 const liveSame = o => !!o.client && realtimeActive && realtimeClient === o.client && o.session === o.client.session && sameTape(o);
 const liveOrigin = () => { const client = realtimeActive ? realtimeClient : null; return { client, said: liveTurn, turn: client?.turn, session: client?.session, stops: voiceStops, filming: showcaseState.active, films: filmed }; };
 const liveNow = o => liveSame(o) && o.said === liveTurn && o.turn === o.client.turn && !o.client.userBusy && o.stops === voiceStops;
