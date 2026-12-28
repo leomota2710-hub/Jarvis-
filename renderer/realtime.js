@@ -250,7 +250,7 @@
       this._closed = true; this._connecting = false; this._fallbackSent = false; this._greetSent = false;
       this._activeResponseId = null; this._assistantItemId = null;
       this._speakingSince = null; this._playing = null; this._said = ''; this._speakingOver = false; this._userPartial = ''; this._asstPartial = '';
-      this._attempt = 0;
+      this._attempt = 0; this._session = 0;
       this._seenUserDone = new Set(); this._seenAsstDone = new Set();
       // By reply, for as long as this client lives: a late event may come at any time,
       // and an id is a few bytes in a conversation of at most an hour or so.
@@ -266,6 +266,8 @@
 
     // He is speaking right now.
     get userBusy() { return this._turnOpen; }
+    // Counted up each time a connection goes: what one asked for is not wanted by the next.
+    get session() { return this._session; }
     get connected() { return !!this._dc && this._dc.readyState === 'open'; }
 
     // UI callbacks must never break the voice state machine.
@@ -800,7 +802,7 @@
     }
 
     _teardownTransport(stopMic) {
-      this._trackGeneration++; this._voiceEffect?.dispose(); this._voiceEffect=null;
+      this._session++; this._trackGeneration++; this._voiceEffect?.dispose(); this._voiceEffect=null;
       if (this._disconnectTimer) { clearTimeout(this._disconnectTimer); this._disconnectTimer = null; }
       try { if (this._dc) this._dc.close(); } catch {}
       try { if (this._pc) this._pc.close(); } catch {}

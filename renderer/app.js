@@ -1458,6 +1458,16 @@ async function startRealtime(called) {
             });
             return;
           }
+          // Going on from a search, as in the chat. The voice is told what was shown, while it is still his turn.
+          const on = pendingConfirm || pendingPrompt ? null : webFollowing(clean);
+          if (on) {
+            pendingRealtimeUser = null; webAckLang = lang2(); const said = liveTurn, session = client.session;
+            void webFollow(clean, { quiet: true }, on).then(r => {
+              if (realtimeActive && realtimeClient === client && client.session === session && liveTurn === said && !showcaseState.active)
+                client.injectContext('App result for what he asked about the earlier search: ' + JSON.stringify(r).slice(0, 1500));
+            });
+            return;
+          }
           const sc = (typeof JarvisShowcase !== 'undefined') ? inReplyLanguage(JarvisShowcase.detectCommand(clean)) : null;
           const wt = (!sc && typeof JarvisWatchtower !== 'undefined')
             ? inReplyLanguage(JarvisWatchtower.detectCommand(clean)) : null;
@@ -1581,9 +1591,11 @@ async function startRealtime(called) {
           const wasCaptureAck = !!captureAckLang;
           councilAckLang = null; officeAckLang = null; captureAckLang = null; bridgeAckLang = null;
           if (webAckLang) pendingRealtimeUser = null;
+          const onWeb = !!webAckLang || (!!webMark && history.at(-1) === webMark); // his own reply does not change the subject
           history.push({ role: 'assistant', content: webAckLang ? WEB_DONE[webAckLang === 'pt' ? 0 : 1] :
             (wasCaptureAck && JarvisBrain.redactSecrets)
               ? JarvisBrain.redactSecrets(clean) : clean });
+          if (onWeb) webMark = history.at(-1);
           history = history.slice(-40); store.set('history', history);
           if (pendingRealtimeUser && settings.writeMemory && settings.vaultPath &&
               window.jarvisAPI && window.jarvisAPI.appendJournal) {
@@ -2618,7 +2630,7 @@ async function executeIntent(intent) {
           const answer = JarvisPower.ensureCitations(
             JarvisPower.cleanResearchAnswer(
               JarvisBrain.redactSecrets(r.text)), safeSources, intent.lang);
-          keepWeb({ query: safeQuery, answer, sources: safeSources });
+          if (!intent.base) keepWeb({ query: safeQuery, answer, sources: safeSources }); // a comparison is not one more search to compare
           return { ok: true, long: true, sources: safeSources, privateResult: true,
             detail: answer + (intent.base ? (pt ? '\nSem pesquisa nova, a partir de respostas anteriores. ' : '\nNo new search, from earlier answers. ') : '') + (pt ? '\nConsultado em ' : '\nLooked up on ') + new Date().toLocaleString(pt ? 'pt-BR' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) + (fetched.snippetOnly
               ? (pt ? '\n\n(Apenas excertos de pesquisa — as páginas não abriram.)'
@@ -2934,7 +2946,7 @@ const WEB_MORE = ['Posso responder com a pesquisa que já fizemos, sem pesquisar
 const WEB_TALK = ['Continuei a conversa sobre uma pesquisa. O texto ficou só na tela.', 'I went on about a search. The text stayed on the screen only.'];
 // What was said and what was found, for "isso", "o outro" and "compare": in this window's memory
 // only, never written anywhere nor added to what goes to an AI.
-let webSaid = [], webKept = [], webMark = null;
+let webSaid = [], webKept = [], webMark = null, filmed = 0; // filmed: each start and each end of a recording
 function noteSaid(text) { if (!showcaseState.active && text) webSaid = [String(text).slice(0, 300), ...webSaid].slice(0, 8); }
 function keepWeb(found) { if (showcaseState.active) return; noteSaid(found.query); webKept = [found, ...webKept.filter(w => w.query !== found.query)].slice(0, 4); }
 // What a search needs to know from here: his projects, and what he approved or decided about them.
@@ -3148,9 +3160,10 @@ async function settleConfirm(confirmed, replaced) {
     intent.about = safe;
   }
   if (field) for (const x of [field, field.about, field.tick]) if (x) x.disabled = true;
-  const live = realtimeActive ? realtimeClient : null, said = liveTurn;
-  const turn = turnNo, stops = voiceStops, wanted = intent.wanted = () => stops === voiceStops && !showcaseState.active;
-  // Nothing paid begins for something he has left behind.
+  const live = realtimeActive ? realtimeClient : null, said = liveTurn, session = live?.session, films = filmed;
+  const turn = turnNo, stops = voiceStops, wanted = intent.wanted = () => stops === voiceStops && films === filmed && !showcaseState.active && (!live || (realtimeActive && realtimeClient === live && live.session === session));
+  // Ended with its conversation, its connection or a recording, even one already over: a yes given
+  // before is worth nothing after it. And nothing paid begins for something he has left behind.
   intent.mine = () => turn === turnNo && (!live || said === liveTurn);
   pendingConfirm = null;
   if (replaced === true) confirmQueue = [];
@@ -3528,14 +3541,24 @@ async function dayData(q, lang) {
 }
 // "E o outro?", "compare com o anterior", "qual é melhor para o meu projeto?", right after an answer
 // from the internet. What was already found is used again; nothing is searched or paid before his yes.
-async function webFollow(text, opts) {
-  if (!webKept.length || !webMark || history.at(-1) !== webMark) return false;
-  const f = JarvisWebContext.follow(text); if (!f || (f.type === 'more' && (JarvisIntents.parseIntent(text) || readOrder(text)))) return false;
+// Whether these words go on from a search, and from which. After another subject only a search he
+// names is meant; "compare" alone is asked about, and the rest is not taken from the conversation.
+function webFollowing(text) {
+  if (showcaseState.active || !webKept.length) return null;
+  const right = !!webMark && history.at(-1) === webMark, named = JarvisWebContext.named(text, webKept.map(w => w.query)), f = JarvisWebContext.follow(text, named.length > 0);
+  if (!f || (f.type === 'more' && (JarvisIntents.parseIntent(text) || readOrder(text)))) return null;
+  if (!right && !named.length) return f.type === 'compare' && webKept.length > 1 ? { type: 'unclear' } : null;
+  return { type: f.type, named };
+}
+async function webFollow(text, opts, f = webFollowing(text)) {
+  if (!f) return false;
   const lang = lang2(), pt = lang === 'pt', voice = opts && opts.voice && !opts.quiet;
   addMsg('user', text); remember('user', WEB_TALK[pt ? 0 : 1]);
-  const tellHere = async (show, say, mark) => { addMsg('assistant', show, null, { captionText: WEB_TALK[pt ? 0 : 1] }); remember('assistant', WEB_TALK[pt ? 0 : 1]); if (mark) webMark = history.at(-1); if (voice) await speak(say, true); return true; };
+  const tellHere = async (show, say, mark) => { addMsg('assistant', show, null, { captionText: WEB_TALK[pt ? 0 : 1] }); remember('assistant', WEB_TALK[pt ? 0 : 1]); if (mark) webMark = history.at(-1); if (voice) await speak(say, true); return { ok: true, result: say }; };
+  if (f.type === 'unclear') { const two = webKept.slice(0, 2).map(w => '"' + w.query + '"').join(pt ? ' e ' : ' and '); return tellHere(pt ? 'Comparar o quê? As últimas pesquisas foram ' + two + '. Diga "compare os dois" se for isso.' : 'Compare what? The last searches were ' + two + '. Say "compare them both" if that is it.', pt ? 'Comparar o quê? As últimas pesquisas estão na tela.' : 'Compare what? The last searches are on the screen.', true); }
+  if (f.named.length) webKept = [...f.named.map(i => webKept[i]), ...webKept.filter((_w, i) => !f.named.includes(i))];
   if (f.type === 'other' && webKept.length > 1) {
-    webKept = [webKept[1], webKept[0], ...webKept.slice(2)];
+    webKept = f.named.length ? webKept : [webKept[1], webKept[0], ...webKept.slice(2)];
     const w = webKept[0];
     return tellHere((pt ? 'Da pesquisa "' : 'From the search "') + w.query + '":\n' + w.answer, w.answer.split('\n').filter(Boolean).slice(0, 3).join(' ').slice(0, 900), true);
   }
@@ -3547,7 +3570,7 @@ async function webFollow(text, opts) {
   const r = await runIntent({ type: 'research', query: text.trim().replace(/[?.!]+$/, ''), lang, follow: true, base: webKept.slice(0, f.type === 'more' ? 1 : 2) }, opts);
   // He was asked which project: his next words may still go on from here.
   if (r?.status === 'needs_detail') webMark = history.at(-1);
-  return true;
+  return r || true;
 }
 // Returns true when it was one of these questions and it was dealt with.
 async function dayTurn(text, opts) {
@@ -5892,6 +5915,7 @@ let materialiseGen = 0;
 function dispatchShowcase(action) {
   const wasActive = showcaseState.active;
   showcaseState = JarvisShowcase.reduce(showcaseState, action);
+  if (wasActive !== showcaseState.active) filmed++;
   if (!wasActive && showcaseState.active && (readingHis || heldTurns.some(t => t.his))) stopSpeaking();
   if (!wasActive && showcaseState.active) dropWeb('camera');
   // Scenes are exclusive both ways: entering showcase from the
