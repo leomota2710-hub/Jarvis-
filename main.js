@@ -17,20 +17,59 @@ ipcMain.on('profile:read', e => {
 });
 let credentialStore;
 function credentials() { return credentialStore || (credentialStore = createCredentialStore(safeStorage, app.getPath('userData'))); }
+const { configured } = require('./provider-ops');
+const { migrateCredentials } = require('./credential-migrate');
+let credentialsBlocked = false;
+function credentialStatus(exists, values) {
+  return { ok: true, exists, configured: configured(values) };
+}
 ipcMain.handle('credentials:load', async e => {
   if (!isOurSender(e)) return { ok: false };
   try {
-    const { exists, values: { mailUser, mailPassword, calendarUrl, ...values } } = await credentials().load();
-    return { ok: true, exists, values };
+    const { exists, values } = await credentials().load();
+    return credentialStatus(exists, values);
   } catch { return { ok: false }; }
 });
 ipcMain.handle('credentials:save', async (e, values) => {
   if (!isOurSender(e)) return { ok: false };
-  // The window never holds the mail password or the calendar address, so they are put back here.
+  // The window may send a new AI, Google or Garmin key only to save or replace it. The reply never includes the value.
   try {
-    const { mailUser, mailPassword, calendarUrl } = (await credentials().load()).values;
-    await credentials().save({ ...values, mailUser, mailPassword, calendarUrl }); sentinel().forget('health'); return { ok: true };
+    const current = (await credentials().load()).values;
+    const next = { ...current };
+    const clear = values && values.clear && typeof values.clear === 'object' ? values.clear : {};
+    for (const name of ['meta', 'anthropic', 'openai', 'google', 'garmin']) {
+      if (clear[name] === true) next[name] = '';
+      else if (typeof values?.[name] === 'string' && values[name].trim()) next[name] = values[name].trim();
+    }
+    await credentials().save(next); sentinel().forget('health');
+    const saved = await credentials().load();
+    credentialsBlocked = false;
+    return credentialStatus(saved.exists, saved.values);
   } catch { return { ok: false }; }
+});
+ipcMain.handle('credentials:migrate', async (e, residue) => {
+  if (!isOurSender(e)) return { ok: false };
+  try {
+    const result = await migrateCredentials(credentials(), residue);
+    credentialsBlocked = result.ok !== true;
+    return result;
+  } catch { credentialsBlocked = true; return { ok: false, error: 'unavailable' }; }
+});
+let providerOps;
+function providers() {
+  if (!providerOps) providerOps = require('./provider-ops').createProviderOps({
+    loadCredentials: () => credentials().load(),
+    holdOpen: id => { try { return memoryStore().dispatch('company-task-open', { id }); } catch { return { ok: false }; } },
+    spendRoom: () => { try { const c = memoryStore().dispatch('company-get'); return c.ok ? { ok: true, left: c.left } : { ok: false }; } catch { return { ok: false }; } }
+  });
+  return providerOps;
+}
+ipcMain.handle('provider:do', async (e, op, payload) => {
+  if (!isOurSender(e)) return { ok: false, error: 'refused' };
+  if (credentialsBlocked) return { ok: false, error: 'blocked' };
+  if (typeof op !== 'string') return { ok: false, error: 'invalid' };
+  try { return await providers().run(op, payload); }
+  catch { return { ok: false, error: 'unavailable' }; }
 });
 // Gmail, read-only (mail-reader.js). Off until he connects it in Settings.
 const mail = require('./mail-reader');

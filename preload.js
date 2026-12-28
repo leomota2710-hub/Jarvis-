@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   localProfile: () => ipcRenderer.sendSync('profile:read'),
   loadCredentials: () => ipcRenderer.invoke('credentials:load'),
   saveCredentials: (values) => ipcRenderer.invoke('credentials:save', values),
+  migrateCredentials: (residue) => ipcRenderer.invoke('credentials:migrate', residue),
+  provider: (op, payload) => ipcRenderer.invoke('provider:do', op, payload),
   mnemonic: (action, payload) => ipcRenderer.invoke('mnemosyne:action', action, payload),
   executive: {
     review: (payload) => ipcRenderer.invoke('executive:review', payload),
