@@ -19,7 +19,7 @@ Atualizado em 28/12/2026, sobre a `main` `72b85ca`, no último commit do PR 48.
 - Oito correções recuperadas do PR 12, cada uma com teste de regressão. [Nota](notas/v0.51.2.2.md).
 - **Até a v0.51.3,** nenhuma ordem ao próprio JARVIS sai pela voz ao vivo, por decisão do Leonardo. No chat e na voz clássica, sim.
 - O JARVIS não agenda ordens: "só amanhã" espera um sim e, depois dele, começa na hora.
-- **No Mac do Leonardo, 28/12:** passaram os passos 1, 2, 3, 5 e 6 da nota. No passo 4, a missão terminou, mas o JARVIS ficou preso em "Speaking". A correção tem PR próprio.
+- **No Mac do Leonardo, 28/12, validação parcial:** um roteiro de seis passos enviado na conversa do projeto, que não é o da nota. Ele relatou cinco certos. No outro, uma missão pedida por voz terminou, mas o JARVIS ficou preso em "Speaking". **A trava continua aberta,** com correção em PR próprio, e o modo de voz usado não foi confirmado.
 - **Exceção do Leonardo, só para esse commit:** o merge não esperou `edit` e `update`, sem máquina no GitHub. **Não é regra.** A validação continua pendente.
 
 **Antes delas:** v0.51.2.1 (PR 43, merge `8e21905`) e Engineering Foundation (PR 44, merge `242c4a3`). As duas entraram sem `edit` e `update`, por exceção do Leonardo só para aqueles commits. **Não é regra.** [Registro](https://github.com/leomota2710-hub/Jarvis-/pull/43#issuecomment-8119564296). A validação continua pendente.
@@ -36,12 +36,13 @@ Atualizado em 28/12/2026, sobre a `main` `72b85ca`, no último commit do PR 48.
 
 ## A seguir, nesta ordem
 
-1. **Uso diário A e B** (PRs 49 e 50), antes da v0.51.3, por decisão do Leonardo em 27/12/2026. O briefing simplificado só se houver tempo.
-2. **v0.51.3.** Chat, chaves de API e autorizações de gasto no processo principal, em três entregas: 3A autorizações, 3B texto, 3C voz e chaves. O contrato da 3A está no PR 1 do `jarvis-cortex`, aprovado tecnicamente no `4ef6e81`. Começa depois do uso diário. A 3C reúne a voz única, a Cedar original, em um ponto só.
-3. **Primeira etapa do novo briefing,** com os cartões atuais. O design não muda até o fim dos cinco dias de uso.
-4. **Development Studio,** com o design já preparado pelo ChatGPT, só se as etapas anteriores estiverem concluídas e validadas.
+1. **Uso diário A e B** (PRs 49 e 50), por decisão do Leonardo em 27/12/2026. O briefing simplificado é opcional: só entra se couber sem atrasar o teste.
+2. **Corte e cinco dias de uso real,** de 30/12 a 03/01, com o que estiver aprovado na `main`. O que ficar em branch não faz parte do uso real, e nenhuma função nova entra nesse período.
+3. **v0.51.3.** Chat, chaves de API e autorizações de gasto no processo principal, em três entregas: 3A autorizações, 3B texto, 3C voz e chaves. O contrato da 3A está no PR 1 do `jarvis-cortex`, aprovado tecnicamente no `4ef6e81`. A 3C reúne a voz única, a Cedar original, em um ponto só. Até lá valem os limites de hoje.
+4. **Primeira etapa completa do novo briefing.** O design não muda até o fim dos cinco dias de uso.
+5. **Development Studio,** com o design já preparado pelo ChatGPT, só se as etapas anteriores estiverem concluídas e validadas.
 
-**Calendário decidido pelo Leonardo em 27/12/2026:** construção em 28 e 29/12; Operational Readiness, cinco dias de uso real, de 30/12 a 03/01, com uma versão estável e as melhorias em branches separadas; relatório dele e novas prioridades em 03/01. Nenhum critério de segurança, teste ou autorização diminui por causa das datas. Detalhe no [ROADMAP](ROADMAP.md).
+**Calendário decidido pelo Leonardo em 27/12/2026:** construção em 28/12; testes no Mac e correções em 29/12; Operational Readiness, cinco dias de uso real, de 30/12 a 03/01, com uma versão estável e as melhorias em branches separadas; relatório dele e novas prioridades em 03/01. Nenhum critério de segurança, teste ou autorização diminui por causa das datas. Detalhe no [ROADMAP](ROADMAP.md).
 
 ## PRs antigos abertos
 

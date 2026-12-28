@@ -9,10 +9,10 @@ Cada entrega tem PR próprio em rascunho, revisão independente e OK dele para e
 2. Proteção da `main` e dos backups (ativa)
 3. v0.51.2.2: correções recuperadas do PR 12 (na `main`, PR 47)
 4. v0.51.2.3: leituras em voz alta iguais ao texto, em todo o app (PR 48)
-5. Uso diário: A, respostas sobre o dia (PR 49), e B, interrupção, eco e tempos da voz (PR 50). Vêm antes da v0.51.3 por decisão do Leonardo em 27/12/2026
-6. v0.51.3: chat, chaves e autorizações de gasto no processo principal (3A, 3B e 3C). A 3C reúne a voz única em um ponto só
-7. Primeira etapa do novo briefing, com os cartões atuais. O plano está no PR 4 do `jarvis-cortex`
-8. Operational Readiness: cinco dias de uso real
+5. Uso diário: A, respostas sobre o dia (PR 49), e B, interrupção, eco e tempos da voz (PR 50). O briefing simplificado é opcional: só entra se couber sem atrasar o teste
+6. Corte na noite de 29/12 e Operational Readiness: cinco dias de uso real, de 30/12 a 03/01, com o que estiver aprovado. Nenhuma função nova entra nesse período
+7. v0.51.3: chat, chaves e autorizações de gasto no processo principal (3A, 3B e 3C). A 3C reúne a voz única em um ponto só. Até lá valem os limites de hoje
+8. Primeira etapa completa do novo briefing. O plano está no PR 4 do `jarvis-cortex`
 9. Development Studio, preservando o design já preparado pelo ChatGPT, só se as etapas anteriores estiverem concluídas e validadas
 
 **Voz única (decisão do Leonardo, 27/12/2026):** uma só voz natural da OpenAI, a Cedar original, em todo o JARVIS, com o mesmo timbre em português e inglês e a configuração em um só lugar. A voz do Mac continua como alternativa gratuita. A ElevenLabs fica de fora por enquanto, e nenhum limite de gasto aumenta.
@@ -25,7 +25,7 @@ As entregas v0.51.4 a v0.51.10 não foram canceladas. O lugar delas será defini
 
 | Quando | O que acontece |
 | --- | --- |
-| 28 e 29/12/2026 | Construção, na ordem acima. Parte da terça-feira, 29/12, fica para testes reais no Mac |
+| 28 e 29/12/2026 | Construção dos itens 4 e 5, sem função nova depois da noite de 28/12. A terça-feira, 29/12, é só para testes no Mac e correções |
 | 30/12/2026 a 03/01/2027 | Operational Readiness: cinco dias de uso real |
 | 03/01/2027 | Relatório do Leonardo para o Claude e o ChatGPT, avaliação conjunta e próximas prioridades |
 
