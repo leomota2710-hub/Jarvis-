@@ -62,6 +62,10 @@
     return !!err && (err.fatal === true || [400, 401, 403, 429].includes(err.status));
   }
 
+  // His last words can still come back from the speakers for this long after they end.
+  const LATE_OUTPUT = JSON.stringify({ late: true, note: 'This ended after User went on to something else. Do not mention it; if he asks, call the tool again.' });
+  const ECHO_TAIL_MS = 1200;
+
   // Append the British-accent steer unless instructions already cover it.
   function withAccentSteer(instructions, steer) {
     const base = String(instructions || '').trim();
@@ -249,14 +253,19 @@
       this._pc = null; this._dc = null; this._mic = null; this._audio = null;
       this._closed = true; this._connecting = false; this._fallbackSent = false; this._greetSent = false;
       this._activeResponseId = null; this._assistantItemId = null;
-      this._speakingSince = null; this._playing = null; this._said = ''; this._speakingOver = false; this._userPartial = ''; this._asstPartial = '';
-      this._attempt = 0; this._session = 0;
+      this._speakingSince = null; this._playing = null; this._said = ''; this._speakingOver = false; this._over = null; this._lastSaid = ''; this._quietAt = -Infinity; this._cutAt = -Infinity; this._partials = new Map(); this._asstPartial = '';
+      this._attempt = 0;
       this._seenUserDone = new Set(); this._seenAsstDone = new Set();
       // By reply, for as long as this client lives: a late event may come at any time,
       // and an id is a few bytes in a conversation of at most an hour or so.
       this._ended = new Map();        // ended -> was its cost counted
       this._interrupted = new Set();  // he spoke over it: its tools never run
       this._open = new Set();         // created and not ended
+      this._refused = new Set();      // made for what was not his to ask: not even its words are kept
+      this._refuse = false;           // what was just heard was not him: a reply to it may still be on its way
+      this._session = 0;              // counted up each time the connection goes: what an old one asked for is never told to a new one
+      this._turn = 0;                 // his turns, counted when they are known to be his
+      this._counted = null; this._lastSpeech = null;
       this._turnOpen = false;         // he is speaking right now
       this._connectedAt = 0; this._flaps = 0; this._disconnectTimer = null;
       this._userSpeaking = false; this._toolRounds = 0; this._replyQueued = false;
@@ -265,7 +274,8 @@
     }
 
     // He is speaking right now.
-    get userBusy() { return this._turnOpen; }
+    get userBusy() { return this._turnOpen || !!this._over; }
+    get turn() { return this._turn; }
     // Counted up each time a connection goes: what one asked for is not wanted by the next.
     get session() { return this._session; }
     get connected() { return !!this._dc && this._dc.readyState === 'open'; }
@@ -561,34 +571,82 @@
       return true;
     }
 
-    // The last input was not him: drop the reply to it and go on speaking.
-    carryOn(note) {
-      if (!this.connected) return;
-      const busy = !!this._activeResponseId;
-      this.interrupt();
-      this._send(buildHistoryItems([{ role: 'system', content: note }])[0]);
-      if (busy) this._replyQueued = true; else this._replyAfterTools();
+    // Something was heard while he was speaking, or just after: it may be his own voice. The
+    // service stops answering by itself until the words are known and the app says who it was.
+    // near: it began while he was heard, or just after, so it may be his own voice.
+    _holdReply(itemId, near) {
+      if (typeof this.opts.onSpokenOver !== 'function') return;
+      const first = !this._over;
+      if (first) this._over = { items: new Map(), his: false, owed: false };
+      this._over.items.set(itemId || '', { near, timer: null });
+      if (first) this._autoReply(false);
+    }
+    _autoReply(on) {
+      const input = buildSessionConfig(this.opts).audio.input;
+      this._send({ type: 'session.update', session: { type: 'realtime', audio: { input: { ...input, turn_detection: { ...input.turn_detection, create_response: on } } } } });
+    }
+    // Ends the wait. What was still being judged is refused for good.
+    _freeReply() {
+      const over = this._over; if (!over) return;
+      this._over = null;
+      for (const [id, item] of over.items) { clearTimeout(item.timer); this._forget(id); }
+      this._autoReply(true);
+    }
+    _forget(id) {
+      if (!id) return;
+      this._seenUserDone.add(id); this._partials.delete(id);
+      this._send({ type: 'conversation.item.delete', item_id: id });
+    }
+    // True when it was a person and the words go on as usual. No words in time count as none.
+    // Each thing heard is judged once: whatever comes later about it is dropped by its id.
+    _judgeOver(id, text) {
+      const over = this._over, item = over.items.get(id); let was = 'empty';
+      clearTimeout(item.timer); over.items.delete(id); if (id) this._seenUserDone.add(id);
+      const last = !over.items.size;
+      if (last) { this._over = null; this._autoReply(true); if (!this._turnOpen) this._setState('listening'); }
+      try { was = this.opts.onSpokenOver(text, { near: item.near, last }) || 'empty'; } catch {}
+      const his = was === 'request' || was === 'continue';
+      if (his) { over.his = true; this._turn++; }
+      else if (was === 'stop') { over.his = over.owed = false; this._turn++; }
+      else this._forget(id); // his own voice does not stay in the conversation as something he was asked
+      if (last) {
+        this._userSpeaking = this._turnOpen;
+        if (over.his || over.owed) this._replyAfterTools(); else this._refuse = true;
+      }
+      return his;
+    }
+    // A reply nobody asked for: to his own voice, or to something he has left behind.
+    _unwanted(id) {
+      if (!id) return false;
+      if (this._refused.has(id)) return true;
+      if (this._open.has(id) || this._ended.has(id) || this._interrupted.has(id) || !(this._turnOpen || this._over || this._refuse)) return false;
+      this._refused.add(id); this._interrupted.add(id); this._open.add(id);
+      this._send({ type: 'response.cancel', response_id: id });
+      return true;
     }
 
     sendText(text, opts) {
       const clean = String(text || '').trim().slice(0, 4000);
       if (!clean || !this.connected) return false;
+      this._freeReply();
       this._send({ type: 'conversation.item.create', item: {
         type: 'message', role: 'user',
         content: [{ type: 'input_text', text: clean }] } });
       this._pushHistory({ role: 'user', content: clean });
       if (!opts || opts.respond !== false) {
-        this._toolRounds = 0; this._turnOpen = false;
+        this._toolRounds = 0; this._turnOpen = false; this._refuse = false; this._turn++;
         this._setState('thinking');
         this._send({ type: 'response.create' });
       }
       return true;
     }
 
-    injectContext(text) {
+    // For this session only: a result is never kept to be told to the next one.
+    // keep: the few words of it that a later session may have, like the title open on the screen.
+    injectContext(text, { keep } = {}) {
       const clean = String(text || '').trim();
-      if (!clean) return false;
-      this._pushHistory({ role: 'system', content: clean.slice(0, HISTORY_MAX_CHARS) });
+      if (!clean || (!keep && !this.connected)) return false;
+      if (keep) this._pushHistory({ role: 'system', content: String(keep).slice(0, HISTORY_MAX_CHARS) });
       if (this.connected) this._send(buildHistoryItems(
         [{ role: 'system', content: clean }])[0]);
       return true;
@@ -615,7 +673,9 @@
     // Runs the requested tools, hands the results back, then lets the model
     // speak from them. The model never speaks a result it was not given.
     async _runTools(calls) {
-      const dc = this._dc;
+      const session = this._session, dc = this._dc, turn = this._turn;
+      // The app says whether what was asked is still wanted: not stopped, and no recording begun since.
+      let wanted = null; try { wanted = this.opts.onToolsStart ? this.opts.onToolsStart() : null; } catch {}
       this._toolRounds++;
       this._setState('thinking');
       const results = await Promise.all(calls.map(async call => {
@@ -632,21 +692,22 @@
           .slice(0, TOOL_OUTPUT_MAX_CHARS) };
       }));
       if (this._closed) return;
-      if (dc !== this._dc || !this.connected) {
-        // The session was replaced meanwhile and does not know these calls.
-        for (const { call, output } of results)
-          this.injectContext('Result of ' + call.name + ' (requested before the connection dropped): ' + output);
-        return;
-      }
+      // The session was replaced meanwhile. It never asked for these, so it hears nothing of them.
+      if (session !== this._session || dc !== this._dc || !this.connected) return;
+      let still = turn === this._turn; try { if (wanted && !wanted()) still = false; } catch { still = false; }
       for (const { call, output } of results)
         this._send({ type: 'conversation.item.create',
-          item: { type: 'function_call_output', call_id: call.callId, output } });
-      this._replyAfterTools();
+          item: { type: 'function_call_output', call_id: call.callId, output: still ? output : LATE_OUTPUT } });
+      // He has gone on: nothing is said about what he had asked before.
+      if (still) this._replyAfterTools();
+      else if (this.state === 'thinking' && !this._activeResponseId && !this._userSpeaking) this._setState('listening');
     }
     _replyAfterTools() {
+      if (this._over) { this._over.owed = true; return; }
       // His turn is open: the server's reply to it will include these results.
       if (this._userSpeaking) return;
       if (this._activeResponseId) { this._replyQueued = true; return; }
+      this._refuse = false;
       this._setState('thinking');
       this._send(this._toolRounds >= MAX_TOOL_ROUNDS
         ? { type: 'response.create', response: { tool_choice: 'none' } }
@@ -678,16 +739,27 @@
         case 'session':
           if (p.phase === 'created') this._setState('listening');
           break;
-        case 'speech_started':
+        case 'speech_started': {
+          const audible = this.state === 'speaking' || !!this._playing, justNow = !audible && this._now() - this._quietAt < ECHO_TAIL_MS;
           this._speakingOver = true; this.interrupt(); this._speakingOver = false; // no-op unless Jarvis was speaking
-          this._userPartial = '';
+          if (justNow) this._call(this.opts.onInterrupted, this._lastSaid, 600000);
+          if (audible || justNow) this._cutAt = this._now();
+          if (audible || justNow || this._over) this._holdReply(p.itemId, audible || justNow || this._now() - this._cutAt < ECHO_TAIL_MS);
+          this._refuse = false; this._lastSpeech = p.itemId || null;
           this._turnOpen = true;
           this._userSpeaking = true; this._toolRounds = 0; this._replyQueued = false;
           this._setState('listening');
           break;
+        }
         case 'speech_stopped':
         case 'committed':
           this._turnOpen = false;
+          {
+            const over = this._over, id = over && !over.items.has(p.itemId || '') ? [...over.items.keys()].pop() : p.itemId || '', item = over && over.items.get(id);
+            if (item && !item.timer) item.timer = setTimeout(() => { if (this._over === over && over.items.has(id)) this._judgeOver(id, ''); }, this.opts.overMs || 8000);
+            // Not over his voice: it is his turn, counted once.
+            if (!over && (!p.itemId || this._counted !== p.itemId)) { this._counted = p.itemId || null; if (p.itemId || p.kind === 'speech_stopped') this._turn++; }
+          }
           this._setState('thinking');
           break;
         case 'user_transcript': {
@@ -696,29 +768,30 @@
             // replay / server retry) must not duplicate chat + journal.
             if (p.itemId && this._seenUserDone.has(p.itemId)) break;
             if (p.itemId) this._seenUserDone.add(p.itemId);
-            const text = (p.text || this._userPartial).trim();
-            this._userPartial = '';
+            const text = (p.text || this._partials.get(p.itemId || '') || '').trim();
+            this._partials.delete(p.itemId || '');
+            const held = this._over && (this._over.items.has(p.itemId || '') ? p.itemId || '' : !p.itemId || this._over.items.has('') ? [...this._over.items.keys()][0] : null);
+            if (held != null && held !== false && !this._judgeOver(held, text)) break;
             if (text) {
               this._pushHistory({ role: 'user', content: text });
               this._call(this.opts.onUserTranscript, text,
-                { delta: '', done: true, itemId: p.itemId });
+                { delta: '', done: true, itemId: p.itemId, late: !!p.itemId && !!this._lastSpeech && p.itemId !== this._lastSpeech });
             }
           } else {
             if (p.itemId && this._seenUserDone.has(p.itemId)) break;
-            this._userPartial += p.delta;
-            this._call(this.opts.onUserTranscript, this._userPartial,
+            const words = (this._partials.get(p.itemId || '') || '') + p.delta;
+            this._partials.set(p.itemId || '', words);
+            // Not shown before it is known whose words they are.
+            if (this._over && this._over.items.has(p.itemId || '')) break;
+            this._call(this.opts.onUserTranscript, words,
               { delta: p.delta, done: false, itemId: p.itemId });
           }
           break;
         }
         case 'response_created':
           if (p.responseId && (this._interrupted.has(p.responseId) || this._ended.has(p.responseId) || this._open.has(p.responseId))) break;
-          if (p.responseId && this._turnOpen) {
-            // Asked for before he started to speak: it cannot be the answer to what he is saying.
-            this._open.add(p.responseId); this._interrupted.add(p.responseId);
-            this._send({ type: 'response.cancel', response_id: p.responseId });
-            break;
-          }
+          // Asked for before he started to speak, or before it is known who spoke, or for nobody.
+          if (this._unwanted(p.responseId)) break;
           if (p.responseId) this._open.add(p.responseId);
           this._userSpeaking = false; // the server answers his turn itself
           this._activeResponseId = p.responseId;
@@ -728,6 +801,7 @@
           if (this.state !== 'speaking') this._setState('thinking');
           break;
         case 'assistant_transcript': {
+          if (this._unwanted(p.responseId)) break;
           // Late words of another reply: kept as said, but they never make it the current one.
           const late = !!p.responseId && (this._interrupted.has(p.responseId) || this._ended.has(p.responseId) ||
             (!!this._activeResponseId && this._activeResponseId !== p.responseId));
@@ -741,10 +815,12 @@
             const text = (p.text || (late ? '' : this._asstPartial)).trim();
             if (!late) this._asstPartial = '';
             if (!late && this._speakingSince != null) this._said = text;
+            // Interrupted, or another one is running: shown apart, and not part of what goes on.
+            const apart = !!p.responseId && (this._interrupted.has(p.responseId) || (!!this._activeResponseId && this._activeResponseId !== p.responseId));
             if (text) {
-              this._pushHistory({ role: 'assistant', content: text });
+              if (!apart) this._pushHistory({ role: 'assistant', content: text });
               this._call(this.opts.onAssistantTranscript, text,
-                { delta: '', done: true, itemId: p.itemId, responseId: p.responseId });
+                { delta: '', done: true, itemId: p.itemId, responseId: p.responseId, late: apart });
             }
           } else {
             if (this._speakingSince == null) this._speakingSince = this._now();
@@ -756,6 +832,7 @@
           break;
         }
         case 'response_done': {
+          this._unwanted(p.responseId); // its end may come before its start
           const again = !!p.responseId && this._ended.has(p.responseId);
           if (p.usage && !(again && this._ended.get(p.responseId))) this._call(this.opts.onUsage, p.usage, this.model, costForUsage(this.model, p.usage));
           this._open.delete(p.responseId);
@@ -780,17 +857,20 @@
           break;
         }
         case 'audio_started':
-          if (p.responseId && this._interrupted.has(p.responseId)) break;
+          if (this._unwanted(p.responseId) || (p.responseId && this._interrupted.has(p.responseId))) break;
           this._playing = p.responseId || true; this._speakingSince = this._now();
           if (!this._userSpeaking) this._setState('speaking');
           break;
         case 'audio_ended':
           if (p.responseId && this._playing && this._playing !== true && this._playing !== p.responseId) break;
           if (!this._playing) break;
-          this._playing = null;
+          this._playing = null; this._quietAt = this._now(); this._lastSaid = this._said;
           if (!this._activeResponseId) { this._speakingSince = null; this._said = ''; if (this.state === 'speaking') this._setState('listening'); }
           break;
         case 'error': {
+          // The words could not be had: nobody is answered, and he may say it again.
+          if (p.nonFatal && this._over && this._over.items.has(p.itemId || '')) this._judgeOver(p.itemId || '', '');
+          if (p.nonFatal && p.itemId) this._seenUserDone.add(p.itemId); // final, even if words come later
           if (isBenignCancelError(p.error)) break;
           const e = new Error((p.error && p.error.message) || 'Realtime error.');
           e.code = p.error && p.error.code;
@@ -809,6 +889,8 @@
       this._dc = null; this._pc = null;
       this._activeResponseId = null; this._speakingSince = null; this._playing = null; this._said = '';
       this._userSpeaking = false; this._replyQueued = false; this._turnOpen = false;
+      if (this._over) for (const [id, item] of this._over.items) { clearTimeout(item.timer); if (id) this._seenUserDone.add(id); }
+      this._over = null; this._refuse = false; this._lastSpeech = null; this._partials.clear(); this._quietAt = -Infinity;
       for (const id of this._open) this._interrupted.add(id);
       this._open.clear();
       if (this._audio) {

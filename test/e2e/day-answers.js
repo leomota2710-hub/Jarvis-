@@ -206,7 +206,8 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
   assert.deepEqual([...new Set(read.map(x => x[1]))], [await page('JarvisVoice.normalizeVoiceProfile(settings.realtimeVoiceName)')]); assert.deepEqual(await page('mac'), []); assert.equal(await page('asks'), 0, 'inside the ceiling nothing is asked');
   await page('window.broken=true;cloud=[];true'); await say('como eu dormi?', true); assert.equal((await page('mac')).join(' '), (await page('cloud')).map(x => x[0]).join(' '), 'the Mac reads the same words'); assert.ok((await page('mac')).length);
   await page('window.broken=false;mac=[];play=()=>new Promise(x=>{currentAudioSettle=x});window.pend=ask("como eu dormi?",{voice:true});true'); await wait(500); assert.equal(await page('speakingNow&&readingHis'), true);
-  await page('dispatchShowcase({type:"enter"}); true'); await page('pend.then(()=>true)'); assert.equal(await page('speakingNow'), false, 'recording stops it'); assert.deepEqual(await page('mac'), []); await page('dispatchShowcase({type:"exit"}); speak=fakeSpeak; true');
+  await page('dispatchShowcase({type:"enter"}); true'); await page('pend.then(()=>true)'); assert.equal(await page('speakingNow'), false, 'recording stops it'); assert.deepEqual(await page('mac'), []); await page('dispatchShowcase({type:"exit"});heldTurns.push({his:true,gen:-1});dispatchShowcase({type:"enter"});true'); assert.equal(await page('heldTurns.length'), 0, 'nor is it kept to go on later');
+  await page('dispatchShowcase({type:"exit"}); speak=fakeSpeak; true');
   console.log('ok: his usual voice reads his day, without titles or senders; the Mac steps in if it fails, and recording stops it');
   assert.deepEqual(problems, []); console.log('DAY ANSWERS OK'); app.exit(0);
 })().catch(e => { console.error('DAY ANSWERS FAILED', e && e.stack || e, problems); app.exit(1); });

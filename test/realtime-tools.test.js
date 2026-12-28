@@ -53,10 +53,10 @@ const call = (id, over) => ({ type: 'response.done', response: Object.assign({ i
   for (let i = 0; i < R.MAX_TOOL_ROUNDS; i++) { x.emit(call('l' + i)); await tick(); await tick(); }
   assert.deepEqual(x.dc.sent.at(-1), { type: 'response.create', response: { tool_choice: 'none' } });
 
-  // A dropped session does not know the call: the result becomes context.
+  // A dropped session does not know the call: it is told nothing, and nothing is kept for it.
   x = setup({ onToolCall: () => new Promise(r => { done = r; }) });
   x.emit(call('r8')); await tick(); const next = setup({}).dc; x.c._dc = next; done({ ok: true }); await tick(); await tick();
-  assert.equal(next.sent.length, 1); assert.equal(next.sent[0].item.role, 'system');
+  assert.equal(next.sent.length, 0); assert.deepEqual(x.c.history, []);
 
   // Language change reaches the open session.
   x = setup({}); assert.ok(x.c.updateInstructions('Speak Portuguese. British.'));
