@@ -33,7 +33,7 @@ app.on('window-all-closed', () => { // on the Mac too, where the app would stay 
   const r = await page(`(async()=>{const o=[];for(const n of vaultNow.map)o.push((await notesCall('open',{id:n.id})).error||'opened');const held=JSON.stringify(vaultNow);return {notes:vaultNow.map.length,refused:o.filter(x=>x==='person').length,whole:typeof jarvisAPI.readVault!=='undefined'||held.includes('PRIVATELINE')}})()`);
   const ok = r.notes === 9 && r.refused === 9 && !r.whole;
   if (voice) {
-    const set = await page(`(async()=>{await credentialsReady;const c=await mnemonicCall('company-settings',{ceiling:0.2});if(!c.ok)return false;settings.keys.openai=${JSON.stringify(key)};settings.realtimeVoice=false;settings.speakReplies=false;settings.interruptible=false;return (await paidRoom(0.1))==='ok'})()`);
+    const set = await page(`(async()=>{await credentialsReady;const c=await mnemonicCall('company-settings',{ceiling:0.2, dailyCeiling: 100});if(!c.ok)return false;settings.keys.openai=${JSON.stringify(key)};settings.realtimeVoice=false;settings.speakReplies=false;settings.interruptible=false;return (await paidRoom(0.1))==='ok'})()`);
     if (!set) throw Error('the spending ceiling was not set: nothing was spent');
   }
   await page(`addMsg('assistant',${JSON.stringify('**TEST WINDOW.** An invented vault. Your own notes are not open' + (voice ? '. The voice is paid, up to $0.20.' : ', and nothing is spent.'))});renderMemoryPanel('en')`);

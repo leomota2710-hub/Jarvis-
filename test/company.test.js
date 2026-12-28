@@ -37,7 +37,7 @@ test('card text, leaks and ceiling', () => {
   assert.match(P.manualText(card), /Brazilian Portuguese, never European/); assert.doesNotMatch(P.cardText(card, ''), /Slept/); assert.match(P.cardText(card, 'performance'), /Slept/); assert.equal(P.cardText({ ...card, enabled: false }, ''), '');
   assert.equal(P.leaks('bakers of Springfield', card, 'find bakers'), true); assert.equal(P.leaks('bakers of Springfield', card, 'find bakers in Springfield'), false);
   assert.equal(P.leaks('finish the long mountain race', card, 'x'), true); assert.equal(P.leaks('mountain race training', card, 'x'), false);
-  assert.deepEqual([P.meter(0, 5).state, P.meter(100, 10).state, P.meter(100, 81).state, P.meter(100, 100).state], ['off', 'ok', 'near', 'full']); assert.equal(P.meter(100, 130).left, 0);
+  assert.deepEqual([P.meter(0, 5).state, P.meter(0, 0).left, P.meter(100, 10).state, P.meter(100, 81).state, P.meter(100, 100).state], ['full', 0, 'ok', 'near', 'full']); assert.equal(P.meter(100, 130).left, 0);
 });
 test('storage: private import once, never replacing what he wrote', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'company-test-')), file = path.join(dir, 'company.json'), db = M.createStore(dir), c = (...a) => db.dispatch(...a);
@@ -48,7 +48,7 @@ test('storage: private import once, never replacing what he wrote', () => {
     assert.equal(db.company.importFile(file).added, 1); assert.equal(db.company.importFile(file).skipped, 'done');
     const other = fs.mkdtempSync(path.join(os.tmpdir(), 'company-test-')), fresh = M.createStore(other); fs.writeFileSync(file, JSON.stringify({ manual: ['line one', 'line two'] }));
     try { fresh.company.importFile(file); assert.equal(fresh.dispatch('company-get').settings.manual, 'line one\nline two'); } finally { fresh.close(); fs.rmSync(other, { recursive: true, force: true }); }
-    const got = c('company-get'); assert.equal(got.settings.manual, 'mine'); assert.equal(got.settings.ceiling, 100); assert.equal(got.left, 100); assert.equal(got.items.length, 1);
+    const got = c('company-get'); assert.equal(got.settings.manual, 'mine'); assert.equal(got.settings.ceiling, 100); assert.equal(got.settings.dailyCeiling, 0); assert.equal(got.blocked, true); assert.equal(got.left, 0); assert.equal(got.items.length, 1);
     assert.equal(c('company-item-save', { kind: 'rule', text: 'three videos a week' }).error, 'duplicate'); assert.equal(c('company-settings', { ceiling: -1 }).error, 'invalid');
     assert.equal(c('company-item-save', { ...got.items[0], share: false }).ok, true); assert.equal(c('company-context').card.items.length, 0);
     assert.equal(c('company-item-remove', { id: got.items[0].id }).ok, true); assert.ok(db.exportData().tables.company_items);
@@ -64,7 +64,7 @@ test('the building shows who really works, and voice orders are checked', () => 
 test('a mission whose worker broke is closed, so the queue goes on', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'company-test-')), db = M.createStore(dir), c = (...a) => db.dispatch(...a);
   try {
-    c('company-settings', { ceiling: 100 });
+    c('company-settings', { ceiling: 100 , dailyCeiling: 100});
     const order = { goal: 'write a short script', lang: 'en', to: 'writer', model: 'claude-sonnet-5-6', budget: 0.5, confirmed: true, queue: true };
     const { mission } = c('core-mission-create', order), next = c('core-mission-create', order).mission;
     assert.equal(next.status, 'queued'); assert.equal(c('core-mission-close', { id: mission.id, runToken: 'x' }).ok, false);

@@ -23,7 +23,7 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
     JarvisBrain.claudeMessage=async({body})=>{sent.push(body);const once=body.system.includes('One exception, confirmed'),t=body.output_config.format
       ?JSON.stringify({approved:true,feedback:'Good.',blocked:'none',asks:once?'none':'D1',protects:'none'}):once?'EXCEPTIONMARK script':'QUESTIONMARK you decided no discounts. Alternative: bring a friend.';
       return {data:{stop_reason:'end_turn',content:[{type:'text',text:t}]},usage:{inputTokens:10,outputTokens:10},costUsd:0.001};};
-    await mnemonicCall('company-settings',{ceiling:50});
+    await mnemonicCall('company-settings',{ceiling:50, dailyCeiling: 100});
   })()`);
   const said = `document.querySelector('#messages').textContent`, list = `mnemonicCall('core-list')`, press = t => page(`(()=>{const b=[...document.querySelectorAll('#messages .orderChoices button')].filter(b=>b.textContent===${JSON.stringify(t)}).at(-1);if(!b)throw Error('no button');b.click();})()`);
   await page(`runOrder({type:'order',to:'writer',label:'Writer',goal:'Write a script that offers 50% off the class'},'en')`);

@@ -20,7 +20,7 @@ async function work(c, line, says, extra = {}) {
 const get = c => c('core-list').lines[0];
 
 test('step by step: a gate after each one, and approved work goes on by itself', () => open(async c => {
-  c('company-settings', { ceiling: 100 });
+  c('company-settings', { ceiling: 100 , dailyCeiling: 100});
   const { line } = c('core-line-create', { idea: 'Por que a disciplina vence', source: 'scout', lang: 'pt' }), decide = (step, m, p) => c('core-line-decide', { id: line.id, step, missionId: m.id, ...p });
   let r = await work(c, line.id, 'RESEARCH'); assert.equal(r.m.tasks[0].agent.id, 'scout'); assert.match(r.m.goal, /Por que a disciplina vence/); assert.doesNotMatch(r.prompt, /ANOTHER VIDEO/);
   // Before his decision nothing else can start, whatever the screen asks for.
@@ -40,7 +40,7 @@ test('step by step: a gate after each one, and approved work goes on by itself',
   assert.equal(c('core-mission-remove', { id: r.m.id }).error, 'referenced-or-running'); assert.equal(c('core-line-remove', { id: line.id }).ok, true); assert.equal(c('core-mission-remove', { id: r.m.id }).ok, true);
 }));
 test('reopening a step sends the later ones back, and keeps his correction', () => open(async c => {
-  c('company-settings', { ceiling: 100 });
+  c('company-settings', { ceiling: 100 , dailyCeiling: 100});
   const { line } = c('core-line-create', { idea: 'Disciplina e desejo', source: 'scout', lang: 'pt' }), ids = [];
   for (const says of ['R', 'S', 'E']) { const r = await work(c, line.id, says.repeat(9)); ids.push(r.m.id); c('core-line-decide', { id: line.id, step: ids.length - 1, missionId: r.m.id, accept: true, ...(says === 'S' ? { text: 'MY OWN SCRIPT' } : {}) }); }
   assert.equal(c('core-line-decide', { id: line.id, step: 1, missionId: ids[1], accept: false, note: 'mais curto' }).ok, true);
@@ -48,10 +48,10 @@ test('reopening a step sends the later ones back, and keeps his correction', () 
   assert.match((await work(c, line.id, 'S2 S2 S2')).prompt, /<previous>\nMY OWN SCRIPT/);
 }));
 test('a paused company, a full ceiling, a stopped step and a missing reference', () => open(async c => {
-  c('company-settings', { ceiling: 100, paused: true });
+  c('company-settings', { ceiling: 100, paused: true , dailyCeiling: 100});
   const { line } = c('core-line-create', { idea: 'Uma ideia qualquer', source: 'scout', lang: 'pt' }), start = p => c('core-mission-create', { line: line.id, model: SONNET, budget: 0.5, auto: true, ...p });
-  assert.equal(start().error, 'paused'); c('company-settings', { paused: false, ceiling: 0 }); assert.equal(start().error, 'approval'); c('company-settings', { ceiling: 0.1 }); assert.equal(start().error, 'ceiling');
-  c('company-settings', { ceiling: 100 }); const { mission } = start(); assert.equal(start({ queue: true }).error, 'state', 'one mission per step');
+  assert.equal(start().error, 'paused'); c('company-settings', { paused: false, ceiling: 0 }); assert.equal(start().error, 'blocked'); c('company-settings', { ceiling: 0.1 , dailyCeiling: 100}); assert.equal(start().error, 'ceiling');
+  c('company-settings', { ceiling: 100 , dailyCeiling: 100}); const { mission } = start(); assert.equal(start({ queue: true }).error, 'state', 'one mission per step');
   assert.equal(c('core-line-remove', { id: line.id }).error, 'referenced-or-running');
   c('core-mission-close', { id: mission.id, runToken: mission.runToken }); assert.equal(L.stateOf(get(c), 0, c('core-list').missions), 'failed'); assert.equal(start().ok, true);
   c('core-line-create', { idea: 'Do vídeo de fora', source: 'argos', lang: 'pt', url: 'https://youtu.be/abc' }); const argos = get(c);
@@ -82,7 +82,7 @@ test('the two new agents: names, teams, what they read and what they never do', 
   assert.deepEqual(P.parseOrder('Pipeline: a disciplina vence', Core.DEFAULTS), { type: 'line', idea: 'a disciplina vence' }); assert.equal(P.parseOrder('Linha de produção: a disciplina vence', Core.DEFAULTS).type, 'line'); assert.equal(P.parseOrder('pipeline: x', Core.DEFAULTS), null); assert.equal(P.parseOrder('the pipeline is broken', Core.DEFAULTS), null);
 });
 test('figures count only what was saved, and survive a deletion without the text', () => open(async c => {
-  c('company-settings', { ceiling: 100 });
+  c('company-settings', { ceiling: 100 , dailyCeiling: 100});
   const empty = c('core-figures', { since: '' }); assert.deepEqual([empty.missions, empty.average, empty.minutes, empty.agents.length, empty.teams.length], [0, null, null, 0, 0]);
   const order = p => c('core-mission-create', { goal: 'Pesquise o SEGREDO', lang: 'pt', model: SONNET, budget: 0.5, auto: true, ...p }).mission;
   const m = order({ to: 'scout' }); assert.equal(c('core-mission-verdict', { id: m.id, accept: true }).error, 'state', 'nothing to judge yet');
@@ -98,17 +98,17 @@ test('figures count only what was saved, and survive a deletion without the text
   assert.equal(F.ofMission({ id: 'o', status: 'done', created: 'a', finished: 'c', tasks: [{ agent: { id: 'scout' }, started: 'b' }] }).started, 'b');
 }));
 test('deleted text is gone from the figures table', () => open((c, db) => {
-  c('company-settings', { ceiling: 100 }); const m = c('core-mission-create', { goal: 'Pesquise o SEGREDO', to: 'scout', lang: 'pt', model: SONNET, budget: 0.5, auto: true }).mission;
+  c('company-settings', { ceiling: 100 , dailyCeiling: 100}); const m = c('core-mission-create', { goal: 'Pesquise o SEGREDO', to: 'scout', lang: 'pt', model: SONNET, budget: 0.5, auto: true }).mission;
   c('core-mission-close', { id: m.id, runToken: m.runToken }); c('core-mission-remove', { id: m.id }); const out = JSON.stringify(db.exportData().tables); assert.doesNotMatch(out, /SEGREDO/); assert.match(out, /core_figures/);
 }));
 test('a reloaded window leaves no step running for ever', () => open(async c => {
-  c('company-settings', { ceiling: 100 }); const { line } = c('core-line-create', { idea: 'Uma ideia qualquer', source: 'scout', lang: 'pt' });
+  c('company-settings', { ceiling: 100 , dailyCeiling: 100}); const { line } = c('core-line-create', { idea: 'Uma ideia qualquer', source: 'scout', lang: 'pt' });
   const { mission } = c('core-mission-create', { line: line.id, model: SONNET, budget: 0.5, auto: true }); c('core-mission-save', { mission: { ...mission, inFlight: 0.1 } });
   assert.equal(c('core-recover').ok, true); const m = c('core-list').missions[0]; assert.deepEqual([m.status, m.error, m.held], ['interrupted', 'interrupted', 0.1]);
   assert.equal(L.stateOf(get(c), 0, [m]), 'failed'); assert.equal(c('core-mission-create', { line: line.id, model: SONNET, budget: 0.5, auto: true }).mission.status, 'running');
 }));
 test('the video goes on by itself, and his one approval at the end counts for all of it', () => open(async c => {
-  c('company-settings', { ceiling: 100 }); const { line } = c('core-line-create', { idea: 'Por que a disciplina vence', source: 'scout', lang: 'pt' }), go = () => c('core-line-advance', { id: line.id }), list = () => c('core-list');
+  c('company-settings', { ceiling: 100 , dailyCeiling: 100}); const { line } = c('core-line-create', { idea: 'Por que a disciplina vence', source: 'scout', lang: 'pt' }), go = () => c('core-line-advance', { id: line.id }), list = () => c('core-list');
   assert.equal(go().error, 'state', 'nothing to pass yet');
   for (const says of ['RESEARCH', 'SCRIPT ONE', 'EDIT PLAN']) { await work(c, line.id, says); assert.equal(L.needs(get(c), list().missions, false), 'stopped'); assert.equal(go().ok, true); assert.equal(go().error, 'state'); }
   await work(c, line.id, 'PACKAGE'); assert.equal(L.needs(get(c), list().missions, false), 'review'); assert.equal(go().error, 'state', 'the end is his');
@@ -118,7 +118,7 @@ test('the video goes on by itself, and his one approval at the end counts for al
   assert.equal(decide(3, { accept: true }).ok, true); assert.equal(L.finished(get(c)), true); assert.equal(c('core-figures', { since: '' }).accepted, 4); assert.ok(get(c).steps.every(s => !s.approved.auto));
 }));
 test('it stops before the end only for a real problem, or when he asks to see every step', () => open(async c => {
-  c('company-settings', { ceiling: 100 }); const { line } = c('core-line-create', { idea: 'Uma citação de Sêneca', source: 'scout', lang: 'pt' }), go = () => c('core-line-advance', { id: line.id }), need = () => { const r = c('core-list'); return L.needs(get(c), r.missions, r.stepwise); };
+  c('company-settings', { ceiling: 100 , dailyCeiling: 100}); const { line } = c('core-line-create', { idea: 'Uma citação de Sêneca', source: 'scout', lang: 'pt' }), go = () => c('core-line-advance', { id: line.id }), need = () => { const r = c('core-list'); return L.needs(get(c), r.missions, r.stepwise); };
   let r = await work(c, line.id, 'QUOTE', { verdict: { approved: true, feedback: 'Fine.', blocked: 'none', asks: '', problem: 'The quotation has no work.' } });
   assert.deepEqual([r.m.status, r.m.tasks[0].problem, need(), go().error], ['partial', 'The quotation has no work.', 'problem', 'state']);
   c('core-line-decide', { id: line.id, step: 0, missionId: r.m.id, accept: false, note: 'sem citação' }); assert.equal(need(), 'stopped');
@@ -130,7 +130,7 @@ test('it stops before the end only for a real problem, or when he asks to see ev
 }));
 
 test('a step that waits on a decision, or that is blocked, stops the line', () => open(async c => {
-  c('company-settings', { ceiling: 100 }); const { line } = c('core-line-create', { idea: 'Uma aula com desconto', source: 'scout', lang: 'pt' }), go = () => c('core-line-advance', { id: line.id }), need = () => { const r = c('core-list'); return L.needs(get(c), r.missions, r.stepwise); };
+  c('company-settings', { ceiling: 100 , dailyCeiling: 100}); const { line } = c('core-line-create', { idea: 'Uma aula com desconto', source: 'scout', lang: 'pt' }), go = () => c('core-line-advance', { id: line.id }), need = () => { const r = c('core-list'); return L.needs(get(c), r.missions, r.stepwise); };
   let r = await work(c, line.id, 'POISON', { verdict: { approved: false, feedback: 'x', blocked: 'safety', asks: '', problem: '' } });
   assert.deepEqual([r.m.report, r.m.error, need(), go().error], ['', 'blocked', 'failed', 'state']);
   const m = { status: 'partial', report: 'x', error: '', against: 'Decided', tasks: [{ status: 'rejected', problem: '' }], id: 'a' }; assert.equal(L.needs({ at: 0, steps: L.STEPS.map(() => ({ missions: ['a'], past: [] })) }, [m], false), 'problem');

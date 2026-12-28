@@ -112,6 +112,7 @@ function createAgentCore(db,cleanText,company){
    if(material==='')return fail('invalid');
    if(!reference&&Commander.needsReference(agents().find(a=>a.id===p.to)))return fail('reference');
    // Inside the monthly ceiling he set, a mission needs no separate approval.
+   if(company.blocked())return fail('blocked');
    if(company.paused())return fail('paused');
    const left=company.left(),allowed=p.confirmed===true||(p.auto===true&&company.auto());
    if(!allowed||!Commander.MODELS.includes(p.model)||!Commander.budgetsFor(p.model).includes(p.budget))return fail('approval');
@@ -129,6 +130,7 @@ function createAgentCore(db,cleanText,company){
   if(action==='core-mission-start'){
    const m=missions().find(m=>m.id===p?.id),left=company.left();
    if(!m||m.status!=='queued')return fail('state');
+   if(company.blocked())return fail('blocked');
    if(company.paused())return fail('paused');
    if(p.confirmed!==true&&!(p.auto===true&&company.auto()))return fail('approval');
    if([...jobs(),...missions()].some(x=>x.status==='running'))return fail('busy');
@@ -158,6 +160,7 @@ function createAgentCore(db,cleanText,company){
    if(![next.spent,next.held,after].every(money)||next.spent<old.spent||next.held<old.held||saved.status!=='running'&&after!==0)return fail('invalid');
    if(after>0&&after!==before){
     const left=company.left();
+    if(company.blocked())return fail('blocked');
     if(company.paused())return fail('paused');
     if(before||next.spent!==old.spent||next.held!==old.held||next.spent+next.held+after>budget+1e-8||!over&&left!==null&&after>left+1e-8)return fail('ceiling');
    }
@@ -178,6 +181,7 @@ function createAgentCore(db,cleanText,company){
   if(action==='core-start'){
    if(j.status!=='queued')return fail('state');
    if([...jobs(),...missions()].some(x=>x.status==='running'))return fail('busy');
+   if(company.blocked())return fail('blocked');
    if(company.paused())return fail('paused');
    if(company.left()===0)return fail('ceiling');
    if(p.confirmed!==true||!Core.PROVIDERS.includes(p.provider)||typeof p.model!=='string'||p.model.length>100||Brain.normalizeModel(p.provider,p.model)!==p.model)return fail('approval');

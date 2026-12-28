@@ -25,7 +25,7 @@ app.on('window-all-closed', () => app.exit(0)); // on the Mac too, where the app
       :firm?'INVENTED ANSWER. You decided to keep no personal data of students online, because a small studio cannot protect it. Alternative: a paper register.'
       :'INVENTED ANSWER. You decided no discounts on classes, because regular students felt cheated. Alternative: bring a friend for free.';
       return {data:{stop_reason:'end_turn',content:[{type:'text',text:t}]},usage:{inputTokens:0,outputTokens:0},costUsd:0};};
-    await mnemonicCall('company-settings',{ceiling:50});
+    await mnemonicCall('company-settings',{ceiling:50, dailyCeiling: 100});
     const asked=async(n)=>{for(let i=0;i<100&&[...document.querySelectorAll('#messages .orderChoices button')].filter(b=>b.textContent==='Change the decision').length<n;i++)await new Promise(x=>setTimeout(x,200));};
     addMsg('assistant','**TEST WINDOW.** Invented studio, invented decisions, invented Claude. Nothing is spent and your memory is not open.');
     held=[{kind:'decision',id:'d2',revision:'r2',firm:true,text:FIRM}];await runOrder({type:'order',to:'builder',label:'Builder',goal:'Store the phone of each student online'},'en');await asked(1);

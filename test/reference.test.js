@@ -65,6 +65,7 @@ test('Argos is never planned into a mission that has no reference', () => {
 test('storage: no reference, no mission; and the reference cannot change while it runs', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'argos-test-')), db = M.createStore(dir), c = (...a) => db.dispatch(...a);
   try {
+    assert.equal(c('company-settings', { ceiling: 10, dailyCeiling: 10 }).ok, true);
     const p = { goal: 'Analisar a referência', lang: 'pt', to: 'argos', model: MODEL, budget: 0.5, confirmed: true };
     assert.equal(c('core-mission-create', p).error, 'reference'); assert.equal(c('core-mission-create', { ...p, reference: { title: 'only a title' } }).error, 'reference');
     const m = c('core-mission-create', { ...p, reference: { source: 'text', speech: 'what was said', heard: 'given' } }).mission; assert.equal(m.reference.speech, 'what was said');

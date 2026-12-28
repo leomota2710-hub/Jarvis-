@@ -21,7 +21,7 @@ const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-m
     JarvisBrain.claudeMessage=async({body})=>{const reading=body.system===JarvisUnderstand.SYSTEM;if(reading)reads++;
       const t=reading?JSON.stringify({actions:[{do:'order_agent',what:'pesquisar tênis de corrida',when:'',to:window.to}]}):body.output_config.format?JSON.stringify({approved:true,feedback:'Good.',blocked:'none',asks:'none',protects:'none'}):'Invented delivery.';
       return {data:{stop_reason:'end_turn',content:[{type:'text',text:t}]},usage:{inputTokens:10,outputTokens:10},costUsd:0.001};};
-    await mnemonicCall('company-settings',{ceiling:50});await refreshCompanyAgents();
+    await mnemonicCall('company-settings',{ceiling:50, dailyCeiling: 100});await refreshCompanyAgents();
   })()`);
   const count = () => page(`mnemonicCall('core-list').then(r=>r.missions.length)`), say = t => page(`ask(${JSON.stringify(t)}).then(()=>true)`), card = () => page('!!pendingConfirm');
   let reads = 0;

@@ -14,8 +14,18 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
   const fail = error => ({ ok: false, error });
   const items = () => db.prepare('SELECT data FROM company_items ORDER BY rowid').all().map(r => JSON.parse(r.data));
   const settings = () => {
-    const r = db.prepare('SELECT data FROM company_settings WHERE id=1').get(), saved = r ? JSON.parse(r.data) : {};
+    const r = db.prepare('SELECT data FROM company_settings WHERE id=1').get();
+    const saved = r ? JSON.parse(r.data) : {};
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw Error('Invalid company settings');
     return { ...START, ...saved, business: { ...Company.emptyBusiness(), ...saved.business } };
+  };
+  const validCeiling = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1000;
+  const limits = () => {
+    try {
+      const s = settings();
+      if (!validCeiling(s.ceiling) || !validCeiling(s.dailyCeiling)) return { ok: false };
+      return { ok: true, ceiling: s.ceiling, dailyCeiling: s.dailyCeiling, blocked: s.ceiling === 0 || s.dailyCeiling === 0 };
+    } catch { return { ok: false }; }
   };
   const write = data => db.prepare('INSERT INTO company_settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(JSON.stringify(data));
   const month = () => Company.monthKey(now());
@@ -45,15 +55,19 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     try { db.prepare('INSERT INTO company_reconcile VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING').run(id, usd, reason, now().toISOString()); } catch {}
   }
   const left = () => {
-    const s = settings(), limits = [Company.meter(s.ceiling, spent()).left, Company.meter(s.dailyCeiling, dailySpent()).left].filter(n => n !== null);
-    return limits.length ? Math.min(...limits) : null;
+    try {
+      const lim = limits();
+      if (!lim.ok || lim.blocked) return 0;
+      return Math.min(Company.meter(lim.ceiling, spent()).left, Company.meter(lim.dailyCeiling, dailySpent()).left);
+    } catch { return 0; }
   };
+  const blocked = () => { try { const lim = limits(); return !lim.ok || lim.blocked; } catch { return true; } };
   const paused = () => settings().paused === true;
   // Off: the video line runs to the end and he approves once.
   const stepwise = () => settings().stepwise === true;
-  // His monthly ceiling is his standing approval for the AI use that fits in it:
-  // agents, chat, research and voice all count toward it.
-  const auto = () => settings().ceiling > 0;
+  // Positive daily and monthly limits are his standing approval for the AI use that fits:
+  // agents, chat, research and voice all count toward them. Zero blocks paid use.
+  const auto = () => { const lim = limits(); return lim.ok === true && lim.blocked !== true; };
   // Every paid request outside the missions shares the ceilings. The estimate is charged
   // before the request and corrected after it; if the app dies, it stays charged.
   // use: his own conversation, which the pause of the agents does not stop.
@@ -67,8 +81,9 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     const reserve = byPrice ? p.usd : Brain.intelligence.costFor(String(p.model || ''), { inputTokens: p.inputTokens, outputTokens: p.outputTokens });
     return guarded(() => {
       const started = tx(() => {
+        if (blocked()) return fail('blocked');
         const room = left();
-        if (room !== null && (room <= 0 || reserve > room) && !(p.confirmed === true && p.over === true)) return fail('ceiling');
+        if ((room <= 0 || reserve > room) && !(p.confirmed === true && p.over === true)) return fail('ceiling');
         if (p.confirmed !== true && (!auto() || reserve === null)) return fail('approval');
         spend(reserve);
         return { ok: true, id: crypto.randomUUID(), usd: reserve || 0, month: month(), day: day() };
@@ -122,7 +137,6 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
       return fail('unavailable');
     }
   }
-  const validCeiling = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1000;
   function cleanLong(value, max) {
     if (typeof value !== 'string') return null;
     const s = value.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
@@ -168,10 +182,13 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     } catch (err) { db.exec('ROLLBACK'); throw err; }
     return { ok: true, added };
   }
-  return { importFile, spend, left, paused, stepwise, auto, dispatch(action, p = {}) {
+  return { importFile, spend, left, paused, stepwise, auto, blocked, dispatch(action, p = {}) {
     if (action === 'company-get') {
-      const s = settings(), usd = spent();
-      return { ok: true, items: items(), settings: s, projects: sources.projects(), allowed: sources.allowed(), spent: usd, dailySpent: dailySpent(), ...Company.meter(s.ceiling, usd), left: left() };
+      try {
+        const s = settings(), usd = spent(), room = left(), lim = limits();
+        const meter = Company.meter(validCeiling(s.ceiling) ? s.ceiling : 0, usd);
+        return { ok: true, items: items(), settings: s, projects: sources.projects(), allowed: sources.allowed(), spent: usd, dailySpent: dailySpent(), ...meter, state: !lim.ok || room <= 0 ? 'full' : meter.state, left: room, blocked: !lim.ok || lim.blocked, limitsOk: lim.ok };
+      } catch { return fail('unavailable'); }
     }
     if (action === 'company-context') return { ok: true, card: context() };
     if (action === 'company-task-start') return taskStart(p);
@@ -181,7 +198,8 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     if (action === 'company-item-save') return saveItem(p);
     if (action === 'company-item-remove') return db.prepare('DELETE FROM company_items WHERE id=?').run(String(p?.id || '')).changes ? { ok: true } : fail('not-found');
     if (action === 'company-settings') {
-      const s = settings(), next = { ...s };
+      let s; try { s = settings(); } catch { return fail('unavailable'); }
+      const next = { ...s };
       for (const k of ['enabled', 'projects', 'paused', 'stepwise']) if (p?.[k] !== undefined) { if (typeof p[k] !== 'boolean') return fail('invalid'); next[k] = p[k]; }
       for (const k of ['ceiling', 'dailyCeiling']) if (p?.[k] !== undefined) { if (!validCeiling(p[k])) return fail('invalid'); next[k] = p[k]; }
       if (p?.manual !== undefined) { const m = cleanManual(p.manual); if (m === null) return fail('invalid'); next.manual = m; }

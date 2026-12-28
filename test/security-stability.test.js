@@ -6,14 +6,14 @@ const model='claude-sonnet-5-6',order={goal:'Write a short fictional script',to:
 function fixture(fn){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'jarvis-security-'));try{return fn(dir);}finally{fs.rmSync(dir,{recursive:true,force:true});}
 }
-test('negative orders are not parsed; without a monthly ceiling every mission needs approval',()=>fixture(dir=>{
+test('negative orders are not parsed; a monthly limit of zero blocks every mission',()=>fixture(dir=>{
  assert.equal(C.parseOrder('Eu gostaria que o Editor não fizesse nada ainda',Core.DEFAULTS),null);
  assert.equal(C.parseOrder('I want the Editor to not do this',Core.DEFAULTS),null);
  const s=M.createStore(dir),c=(...a)=>s.dispatch(...a);
  try{
   c('company-settings',{ceiling:0,dailyCeiling:1});
-  assert.equal(c('core-mission-create',{...order,confirmed:false,auto:true}).error,'approval');
-  c('company-settings',{ceiling:5});
+  assert.equal(c('core-mission-create',{...order,confirmed:true,over:true}).error,'blocked');
+  c('company-settings',{ceiling:5, dailyCeiling: 100});
   const first=c('core-mission-create',order).mission,queued=c('core-mission-create',order).mission;
   assert.equal(queued.status,'queued');
   assert.equal(c('core-mission-save',{mission:{...first,status:'done',spent:0.4}}).ok,true);
@@ -49,6 +49,7 @@ test('persistent reservation survives process restart and consumes budget',()=>f
 test('pause blocks new reservations, but settling an already sent request is allowed',()=>fixture(dir=>{
  const s=M.createStore(dir),c=(...a)=>s.dispatch(...a);
  try{
+  c('company-settings',{ceiling:1,dailyCeiling:1});
   const m=c('core-mission-create',order).mission;
   assert.equal(c('core-mission-save',{mission:{...m,inFlight:0.1}}).ok,true);
   c('company-settings',{paused:true});
@@ -60,7 +61,7 @@ test('pause blocks new reservations, but settling an already sent request is all
 test('single job respects cost ceiling even if remaining amount is positive',()=>fixture(dir=>{
  const s=M.createStore(dir),c=(...a)=>s.dispatch(...a);
  try{
-  c('company-settings',{dailyCeiling:0.00001});
+  c('company-settings',{ceiling:1,dailyCeiling:0.00001});
   const j=c('core-job-create',{agentId:'editor',task:'Plan a fictional video',lang:'en'}).job;
   assert.equal(c('core-start',{id:j.id,provider:'anthropic',model,confirmed:true}).error,'ceiling');
  }finally{s.close();}
@@ -183,40 +184,39 @@ function paidApp(dir,{answers=[],brains=['anthropic'],now=()=>new Date(2026,11,2
 const inApp=(fn,opts)=>()=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),'jarvis-paid-'));const app=paidApp(dir,opts);return Promise.resolve(fn(app)).finally(()=>{app.store.close();fs.rmSync(dir,{recursive:true,force:true});});};
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,a+' is not '+b);
 test('inside the monthly ceiling nothing is asked, and the real cost is what counts',inApp(async app=>{
- app.set({ceiling:100});await app.ask();const h=await app.chat();await app.context.settle(h,0.01);
+ app.set({ceiling:100, dailyCeiling:100});await app.ask();const h=await app.chat();await app.context.settle(h,0.01);
  assert.equal(app.asked.length,0);assert.equal(app.calls,1);near(app.spent(),0.03);
 }));
-test('without a ceiling a request asks first, and a no sends nothing',inApp(async app=>{
- await assert.rejects(app.ask(),/cancelled before sending/);assert.equal(app.calls,0);assert.equal(app.spent(),0);
- app.answers.push(true);await app.ask();assert.equal(app.calls,1);assert.equal(app.asked.length,2);near(app.spent(),0.02);
+test('a limit of zero blocks a paid request, even if he would say yes',inApp(async app=>{
+ app.answers.push(true);await assert.rejects(app.ask(),/cancelled before sending/);assert.equal(app.calls,0);assert.equal(app.spent(),0);assert.equal(app.asked.length,0);
 }));
 test('above the ceiling it always asks, saying so; the chat then goes on until the next day',async()=>{
  let day=25;await inApp(async app=>{
-  app.set({ceiling:0.01});await assert.rejects(app.ask(),/cancelled/);assert.match(app.asked[0],/ABOVE THE AI SPENDING CEILING/);assert.equal(app.calls,0);
+  app.set({ceiling:0.01, dailyCeiling:100});await assert.rejects(app.ask(),/cancelled/);assert.match(app.asked[0],/ABOVE THE AI SPENDING CEILING/);assert.equal(app.calls,0);
   assert.equal(await app.chat(),null);app.answers.push(true);assert.ok((await app.chat()).ok);assert.ok((await app.chat()).ok);assert.equal(app.asked.length,3);
   day=26;assert.equal(await app.chat(),null);assert.equal(app.asked.length,4);assert.match(app.asked[3],/ABOVE/);
  },{now:()=>new Date(2026,11,day,10)})();
 });
 test('a brain with no known price still asks, once per opening, and again when the brains change',inApp(async app=>{
- app.set({ceiling:100});app.brain={provider:'meta',model:'muse-spark-1.3',label:'Muse'};app.brains=['meta'];
+ app.set({ceiling:100, dailyCeiling:100});app.brain={provider:'meta',model:'muse-spark-1.3',label:'Muse'};app.brains=['meta'];
  app.answers.push(true);assert.ok((await app.chat()).ok);assert.ok((await app.chat()).ok);assert.equal(app.asked.length,1);
  app.brains=['meta','openai'];assert.equal(await app.chat(),null);assert.equal(app.asked.length,2);
 }));
 test('a refused request costs nothing, an uncertain one stays charged',inApp(async app=>{
- app.set({ceiling:100});app.reply=async()=>{throw Object.assign(Error('no'),{status:401});};await assert.rejects(app.ask());assert.equal(app.spent(),0);
+ app.set({ceiling:100, dailyCeiling:100});app.reply=async()=>{throw Object.assign(Error('no'),{status:401});};await assert.rejects(app.ask());assert.equal(app.spent(),0);
  app.reply=async()=>{throw Error('lost');};await assert.rejects(app.ask());assert.ok(app.spent()>0);
 }));
 test('if local storage does not open, the paid request does not start',inApp(async app=>{
  app.broken=true;assert.equal(await app.chat(),null);assert.equal(app.asked.length,0);app.answers.push(true);assert.equal(await app.chat(),null);assert.equal(app.calls,0);assert.equal(app.spent(),0);
 }));
 test('a voice conversation starts without a question inside the ceiling only',inApp(async app=>{
- assert.equal(await app.context.approveVoice(()=>'Start?'),null);app.set({ceiling:100});assert.equal((await app.context.approveVoice(()=>'Start?')).over,false);assert.equal(app.asked.length,1);
- app.set({ceiling:0.05});app.answers.push(true);assert.equal((await app.context.approveVoice(()=>'Start?')).over,true);assert.match(app.asked[1],/ABOVE/);
+ assert.equal(await app.context.approveVoice(()=>'Start?'),null);assert.equal(app.asked.length,0);app.set({ceiling:100, dailyCeiling:100});assert.equal((await app.context.approveVoice(()=>'Start?')).over,false);assert.equal(app.asked.length,0);
+ app.set({ceiling:0.05, dailyCeiling:100});app.answers.push(true);assert.equal((await app.context.approveVoice(()=>'Start?')).over,true);assert.match(app.asked[0],/ABOVE/);
 }));
 test('live voice counts toward the ceiling, and the pause stops agents but not his chat',()=>fixture(dir=>{
  const s=M.createStore(dir),c=(...a)=>s.dispatch(...a);
  try{
-  c('company-settings',{ceiling:1,paused:true});near(c('company-spend',{usd:0.4}).left,0.6);
+  c('company-settings',{ceiling:1,paused:true, dailyCeiling: 100});near(c('company-spend',{usd:0.4}).left,0.6);
   for(const usd of [-1,NaN,'1',21,undefined])assert.equal(c('company-spend',{usd}).error,'invalid');
   assert.equal(c('company-task-start',{usd:0.1}).error,'paused');const h=c('company-task-start',{use:true,usd:0.1});assert.ok(h.ok);
   assert.equal(c('company-task-start',{use:true,usd:0.6}).error,'ceiling');assert.equal(c('company-task-start',{use:true,usd:0.6,confirmed:true}).error,'ceiling');
@@ -226,7 +226,7 @@ test('live voice counts toward the ceiling, and the pause stops agents but not h
 test('founder choice: inside the monthly ceiling missions start alone, above it only with an explicit yes',()=>fixture(dir=>{
  const s=M.createStore(dir),c=(...a)=>s.dispatch(...a),auto={...order,confirmed:false,auto:true};
  try{
-  c('company-settings',{ceiling:1});
+  c('company-settings',{ceiling:1, dailyCeiling: 100});
   const m=c('core-mission-create',auto).mission;assert.equal(m.status,'running');
   assert.equal(c('core-mission-save',{mission:{...m,status:'done',spent:0.5}}).ok,true);
   const last=c('core-mission-create',auto).mission,wait=c('core-mission-create',auto).mission;assert.equal(wait.status,'queued');
@@ -242,8 +242,8 @@ test('founder choice: inside the monthly ceiling missions start alone, above it 
 test('founder choice: chat agent tasks share the ceilings and the pause',()=>fixture(dir=>{
  let s=M.createStore(dir);const c=(...a)=>s.dispatch(...a),task={model,inputTokens:10000,outputTokens:10000};
  try{
-  assert.equal(c('company-task-start',task).error,'approval');
-  c('company-settings',{ceiling:1});
+  assert.equal(c('company-task-start',task).error,'blocked');
+  c('company-settings',{ceiling:1, dailyCeiling: 100});
   const a=c('company-task-start',task),held=c('company-get').spent;assert.ok(a.ok&&held>0);
   assert.equal(c('company-task-finish',{id:a.id,cost:0.01}).ok,true);assert.ok(Math.abs(c('company-get').spent-0.01)<1e-9);assert.ok(Math.abs(c('company-get').dailySpent-0.01)<1e-9);
   assert.equal(c('company-task-finish',{id:a.id,cost:0}).error,'not-found');
@@ -260,7 +260,7 @@ test('founder choice: his projects reach the missions again, unless he turns the
 }));
 test('a broken spend record does not start live voice',inApp(async app=>{
  app.broken=true;assert.equal(await app.context.approveVoice(()=>'Start?'),null);assert.equal(app.asked.length,0);
- app.set({ceiling:100});assert.equal(await app.context.paidRoom(0.1),'unavailable');
+ app.set({ceiling:100, dailyCeiling:100});assert.equal(await app.context.paidRoom(0.1),'unavailable');
 }));
 function liveCharge(call){
  const source=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8'),start=source.indexOf('async function chargeLive'),end=source.indexOf('function stopRealtime',start);
@@ -286,7 +286,7 @@ test('a spend write that cannot be saved blocks the paid reservation',()=>fixtur
  const {DatabaseSync}=require('node:sqlite'),{createCompany}=require('../company-store');
  const db=new DatabaseSync(':memory:'),company=createCompany(db,s=>s,{allowed:()=>true,projects:()=>[]});
  try{
-  company.dispatch('company-settings',{ceiling:1});
+  company.dispatch('company-settings',{ceiling:1, dailyCeiling: 100});
   db.exec('PRAGMA query_only=ON');
   assert.equal(company.dispatch('company-task-start',{use:true,usd:0.1}).error,'unavailable');
   db.exec('PRAGMA query_only=OFF');
@@ -303,7 +303,7 @@ test('a failed finish keeps the reserve, and a retry does not charge twice',()=>
  const {DatabaseSync}=require('node:sqlite'),{createCompany}=require('../company-store');
  const file=path.join(dir,'spend.sqlite'),db=new DatabaseSync(file),company=createCompany(db,s=>s,{allowed:()=>true,projects:()=>[]});
  try{
-  company.dispatch('company-settings',{ceiling:1});
+  company.dispatch('company-settings',{ceiling:1, dailyCeiling: 100});
   const hold=company.dispatch('company-task-start',{use:true,usd:0.2});assert.ok(hold.ok);
   const restore=failSql(db,sql=>sql.includes('UPDATE company_spend'));
   assert.equal(company.dispatch('company-task-finish',{id:hold.id,cost:0.05}).error,'unavailable');
@@ -321,7 +321,7 @@ test('a live charge with the same id is stored once, including after a failed wr
  const {DatabaseSync}=require('node:sqlite'),{createCompany}=require('../company-store');
  const db=new DatabaseSync(':memory:'),company=createCompany(db,s=>s,{allowed:()=>true,projects:()=>[]}),id='live-charge-01';
  try{
-  company.dispatch('company-settings',{ceiling:1});
+  company.dispatch('company-settings',{ceiling:1, dailyCeiling: 100});
   const restore=failSql(db,sql=>sql.includes('INSERT INTO company_spend'));
   assert.equal(company.dispatch('company-spend',{usd:0.3,id}).error,'unavailable');
   restore();
@@ -335,7 +335,7 @@ test('a live charge with the same id is stored once, including after a failed wr
 test('two processes cannot reserve past the monthly ceiling',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'jarvis-security-'));
  try{
-  const s=M.createStore(dir);s.dispatch('company-settings',{ceiling:0.1});s.close();
+  const s=M.createStore(dir);s.dispatch('company-settings',{ceiling:0.1, dailyCeiling: 100});s.close();
   const {spawn}=require('node:child_process'),store=require.resolve('../company-store'),file=path.join(dir,'mnemosyne','memory-v1.sqlite');
   const run=()=>new Promise((resolve,reject)=>{
    const child=spawn(process.execPath,['-e','const {DatabaseSync}=require("node:sqlite");const {createCompany}=require(process.argv[1]);const db=new DatabaseSync(process.argv[2]);db.exec("PRAGMA busy_timeout=3000");const c=createCompany(db,s=>s,{allowed:()=>true,projects:()=>[]});const r=c.dispatch("company-task-start",{use:true,usd:0.06});db.close();process.stdout.write(JSON.stringify(r));',store,file]);

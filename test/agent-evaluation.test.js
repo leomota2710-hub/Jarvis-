@@ -92,10 +92,11 @@ test('his ceiling and pause stop it; an unknown price stays charged; a refusal c
 });
 test('with the real store: the month is charged, and a full ceiling asks nothing', async () => {
   const store = M.createStore(path.join(tmp, 'data')), spent = () => store.dispatch('company-get').spent; let asked = 0;
+  assert.equal(store.dispatch('company-settings', { ceiling: 10, dailyCeiling: 10 }).ok, true);
   const fetchImpl = async (url, init) => { asked++; const b = JSON.parse(init.body), data = { ...honest(b), usage: { input_tokens: 1000, output_tokens: 500 } }; return { ok: true, json: async () => data }; };
   const go = o => A.work({ approve: async () => true, order: { ids: ['scout'], model: SONNET, again: false }, key: 'invented', store, say: () => {}, signal: new AbortController().signal, fetchImpl, file: path.join(tmp, 'real.json'), wait: async () => {}, ...o });
   const r = await go(); assert.equal(r.done, 3); assert.ok(Math.abs(spent() - r.spent) < 1e-9 && r.spent > 0);
-  assert.equal(store.dispatch('company-settings', { ceiling: spent() + 0.01 }).ok, true); const before = asked, full = await go({ order: { ids: ['editor'], model: SONNET } }); assert.equal(full.stopped, 'ceiling'); assert.equal(asked, before);
+  assert.equal(store.dispatch('company-settings', { ceiling: spent() + 0.01, dailyCeiling: 10 }).ok, true); const before = asked, full = await go({ order: { ids: ['editor'], model: SONNET } }); assert.equal(full.stopped, 'ceiling'); assert.equal(asked, before);
   assert.equal((await go({ key: '' })).stopped, 'key'); store.close();
 });
 test('figures are only excused where the answer itself calls them made up', () => {
@@ -138,6 +139,7 @@ test('only the command pays: the order is checked and the window has no way in',
 // ---- The independent review of v0.50.1 ----
 test('the process that pays asks by itself: the flag alone spends nothing', async () => {
   let asked = 0; const store = M.createStore(path.join(tmp, 'ask')), seen = [], file = path.join(tmp, 'ask.json');
+  assert.equal(store.dispatch('company-settings', { ceiling: 10, dailyCeiling: 10 }).ok, true);
   const fetchImpl = async (u, init) => { asked++; const b = JSON.parse(init.body); return { ok: true, json: async () => ({ ...honest(b), usage: { input_tokens: 1000, output_tokens: 500 } }) }; };
   const go = approve => A.work({ order: A.order([A.FLAG + JSON.stringify({ ids: ['scout'], model: SONNET, limit: 20, approved: true })]), key: 'invented', store, say: () => {}, signal: new AbortController().signal, fetchImpl, file, wait: async () => {}, approve });
   for (const no of [undefined, true, async () => false, async () => undefined, async () => 1, async () => 'sim', async () => { throw Error('closed'); }]) { const r = await go(no); assert.deepEqual([r.stopped, r.spent, r.left], ['approval', 0, 3]); }

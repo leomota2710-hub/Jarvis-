@@ -39,6 +39,9 @@ function createProviderOps({ loadCredentials, holdOpen, spendRoom, fetchImpl, We
     if (typeof holdId !== 'string' || !holdId) return fail('spend');
     const open = holdOpen(holdId);
     if (!open || open.ok !== true) return fail('spend');
+    const room = typeof spendRoom === 'function' ? spendRoom() : { ok: false };
+    if (!room || room.ok !== true) return fail('spend');
+    if (room.blocked === true) return fail('blocked');
     return null;
   }
   function keyOf(values, name) {
@@ -125,6 +128,7 @@ function createProviderOps({ loadCredentials, holdOpen, spendRoom, fetchImpl, We
         if (!apiKey) return fail('nokey');
         const room = typeof spendRoom === 'function' ? spendRoom() : { ok: false };
         if (!room || room.ok !== true) return fail('spend');
+        if (room.blocked === true) return fail('blocked');
         if (room.left !== null && room.left <= 0 && p.over !== true) return fail('ceiling');
         if (room.left === null && p.approved !== true) return fail('approval');
         const body = Realtime.buildClientSecretBody({

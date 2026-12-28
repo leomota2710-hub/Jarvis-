@@ -73,7 +73,7 @@ test('paid provider calls need an open spend hold, and mocked chat still answers
   const creds = createCredentialStore(fakeStorage(), dir);
   await creds.save(FAKE);
   const memory = M.createStore(dir);
-  memory.dispatch('company-settings', { ceiling: 5 });
+  memory.dispatch('company-settings', { ceiling: 5, dailyCeiling: 5 });
   const seen = [];
   const ops = createProviderOps({
     loadCredentials: () => creds.load(),
@@ -112,7 +112,7 @@ test('mocked Garmin, Google and live-voice opening stay in the main process', as
   const ops = createProviderOps({
     loadCredentials: () => creds.load(),
     holdOpen: () => ({ ok: true }),
-    spendRoom: () => ({ ok: true, left: null }),
+    spendRoom: () => ({ ok: true, left: null, blocked: false }),
     fetchImpl: async (url, init) => {
       calls.push(String(url));
       const href = String(url);
@@ -154,6 +154,7 @@ test('a provider error is returned without the key', async () => {
   const ops = createProviderOps({
     loadCredentials: () => creds.load(),
     holdOpen: () => ({ ok: true }),
+    spendRoom: () => ({ ok: true, left: 5, blocked: false }),
     fetchImpl: async () => { throw new Error('upstream failed for ' + FAKE.openai); }
   });
   try {
@@ -172,6 +173,7 @@ test('mocked voice, vision and Garmin runs stay in the main process', async () =
   const ops = createProviderOps({
     loadCredentials: () => creds.load(),
     holdOpen: () => ({ ok: true }),
+    spendRoom: () => ({ ok: true, left: 5, blocked: false }),
     fetchImpl: async (url, init) => {
       const href = String(url);
       if (href.includes('realtime/client_secrets')) return voice.fetchImpl(url, init);

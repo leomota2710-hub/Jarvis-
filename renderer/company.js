@@ -98,10 +98,13 @@
   }
 
   const monthKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-  // Warns at 80% of the monthly ceiling; at the ceiling nothing new starts.
+  // A limit of zero blocks paid use. It is not an unlimited ceiling.
+  // Warns at 80% of a positive ceiling; at the ceiling nothing new starts.
   function meter(ceiling, spent) {
-    const left = ceiling > 0 ? Math.max(0, ceiling - spent) : null;
-    return { left, state: left === null ? 'off' : left <= 0 ? 'full' : spent >= ceiling * 0.8 ? 'near' : 'ok' };
+    if (typeof ceiling !== 'number' || !Number.isFinite(ceiling) || ceiling < 0) return { left: 0, state: 'full' };
+    if (ceiling === 0) return { left: 0, state: 'full' };
+    const left = Math.max(0, ceiling - spent);
+    return { left, state: left <= 0 ? 'full' : spent >= ceiling * 0.8 ? 'near' : 'ok' };
   }
 
   // ---- Orders from the chat. Every agent, director and JARVIS answers to a name. ----

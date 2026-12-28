@@ -5,6 +5,7 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'core-test-'));let db;
 (async()=>{
  try{
  db=M.createStore(dir);const c=(...args)=>db.dispatch(...args);
+ assert.equal(c('company-settings',{ceiling:10,dailyCeiling:10}).ok,true);
  const cfg={name:'Social Media',mission:'Create original captions',output:'Three short captions'};
  assert.equal(c('core-agent-create',{...cfg,mission:'password: fake'}).ok,false);
  const custom=c('core-agent-create',cfg);assert.equal(custom.ok,true);

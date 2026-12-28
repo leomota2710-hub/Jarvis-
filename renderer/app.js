@@ -844,7 +844,7 @@ async function speak(text, force, turnOpts) {
     // voice takes over instead of a question, unless he already agreed to go on.
     const room=cloudKey?await paidRoom(JarvisVoice.speechCost(String(text).length)):'';
     if (!await stillMine(turn)) return;
-    let paidOff=room==='unavailable'||(room==='ceiling'&&!overApproved());
+    let paidOff=room==='unavailable'||room==='blocked'||(room==='ceiling'&&!overApproved());
     if(room==='ceiling'&&!overApproved()&&!freeVoice)noteCeilingVoice();
     if(unasked&&room==='approval'&&!inVoiceSession)paidOff=true;
     else if(room==='approval'&&!inVoiceSession&&!freeVoice&&!(turnOpts?.chat&&chatApproved===chatScope())){
@@ -2272,11 +2272,12 @@ function textUse(brain, parts, maxTokens) {
   return { use: true, model: brain.model, inputTokens: Math.ceil(size / 2) + 12000,
     outputTokens: brain.provider === 'anthropic' ? JarvisBrain.claudeMaxTokens(maxTokens) : (maxTokens || 4000) };
 }
-// 'ok' inside the ceiling, 'ceiling' above it, 'approval' when there is none, 'unavailable' when the spend record cannot be read.
+// 'ok' inside the ceiling, 'ceiling' above it, 'blocked' when a limit is zero, 'unavailable' when the spend record cannot be read.
 async function paidRoom(usd) {
   const c = await mnemonicCall('company-get');
-  if (!c.ok) return 'unavailable';
-  return c.left !== null && c.left < usd ? 'ceiling' : c.settings.ceiling > 0 ? 'ok' : 'approval';
+  if (!c.ok || c.limitsOk === false) return 'unavailable';
+  if (c.blocked === true || c.settings.ceiling === 0 || c.settings.dailyCeiling === 0) return 'blocked';
+  return c.left !== null && c.left < usd ? 'ceiling' : 'ok';
 }
 const costOfUse = use => use.usd ?? JarvisIntelligence.costFor(use.model, use);
 const overLine = () => lastLang === 'pt' ? 'ACIMA DO TETO de gasto com IA. ' : 'ABOVE THE AI SPENDING CEILING. ';
@@ -2342,7 +2343,7 @@ function approveTurn(text, opts, over) {
 // Starting a voice conversation: nothing to ask inside the ceiling.
 async function approveVoice(question) {
   const room=await paidRoom(0.1);
-  if(room==='unavailable')return null;
+  if(room==='unavailable'||room==='blocked')return null;
   if(room==='ok')return {over:false};
   return confirm((room==='ceiling'?overLine():'')+question())?{over:room==='ceiling'}:null;
 }
