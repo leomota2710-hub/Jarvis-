@@ -132,3 +132,46 @@ test('the main process refuses a paid call when the limit is blocked', async () 
     assert.equal(called, 0);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('live voice rechecks the budget before the answer and before the next reply', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-budget-'));
+  const key = crypto.randomBytes(32);
+  const store = createCredentialStore({
+    isEncryptionAvailable: () => true,
+    encryptString: text => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', key, iv); const data = Buffer.concat([c.update(text), c.final()]); return Buffer.concat([iv, c.getAuthTag(), data]); },
+    decryptString: bytes => { const d = crypto.createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12)); d.setAuthTag(bytes.subarray(12, 28)); return Buffer.concat([d.update(bytes.subarray(28)), d.final()]).toString(); }
+  }, dir);
+  await store.save({ openai: 'sk-fictional-budget-openai-key-01' });
+  let room = { ok: true, left: 5, blocked: false };
+  const calls = [];
+  const ops = createProviderOps({
+    loadCredentials: () => store.load(),
+    holdOpen: () => ({ ok: true }),
+    holdUse: () => ({ ok: true, usd: 1 }),
+    spendRoom: () => room,
+    fetchImpl: async (url) => {
+      calls.push(String(url));
+      if (String(url).includes('client_secrets')) return { ok: true, status: 200, json: async () => ({ value: 'ephemeral-fictional-secret' }) };
+      return { ok: true, status: 200, text: async () => 'v=0 mocked-answer' };
+    }
+  });
+  try {
+    const opened = await ops.run('realtime-open', { model: 'gpt-realtime-2.1-mini', voice: 'cedar', instructions: 'hello', approved: true });
+    assert.equal(opened.ok, true);
+    assert.equal(calls.length, 1);
+    room = { ok: true, left: 0, blocked: true };
+    const answered = await ops.run('realtime-answer', { id: opened.result.id, sdp: 'v=0 offer' });
+    assert.equal(answered.error, 'blocked');
+    assert.equal(calls.length, 1);
+    room = { ok: true, left: 5, blocked: false };
+    const again = await ops.run('realtime-open', { model: 'gpt-realtime-2.1-mini', voice: 'cedar', instructions: 'hello', approved: true });
+    assert.equal(again.ok, true);
+    const linked = await ops.run('realtime-answer', { id: again.result.id, sdp: 'v=0 offer' });
+    assert.equal(linked.ok, true);
+    const before = calls.length;
+    room = { ok: true, left: 0, blocked: true };
+    const next = await ops.run('realtime-ready', { id: again.result.id });
+    assert.equal(next.error, 'blocked');
+    assert.equal(calls.length, before);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

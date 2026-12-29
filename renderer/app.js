@@ -1420,6 +1420,19 @@ async function startRealtime(called) {
         client.sessionId = opened.id;
         return { sdp: answered.sdp, model: opened.model };
       },
+      beforeResponse: async () => {
+        if (!client.sessionId) return false;
+        try { await providerCall('realtime-ready', { id: client.sessionId }); return true; }
+        catch (err) {
+          if (realtimeActive && realtimeClient === client) {
+            stopRealtime(true);
+            addMsg('assistant', err?.code === 'blocked'
+              ? (lastLang === 'pt' ? 'Parei a conversa ao vivo' + sirWord() + ': o limite de gasto está bloqueado.' : 'I stopped the live conversation' + sirWord() + ': the spending limit is blocked.')
+              : (lastLang === 'pt' ? 'Parei a conversa ao vivo' + sirWord() + ': o gasto não pôde ser conferido de novo.' : 'I stopped the live conversation' + sirWord() + ': spending could not be checked again.'));
+          }
+          return false;
+        }
+      },
       voice: JarvisVoice.normalizeVoiceProfile(settings.realtimeVoiceName),
       // Direct WebRTC output: avoid a silent Web Audio graph on Intel Macs.
       greet: called ? false : activationGreeting(),

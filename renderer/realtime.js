@@ -501,7 +501,7 @@
       if (this.opts.greet && !this._greetSent) {
         this._greetSent = true;
         const line = typeof this.opts.greet === 'string' ? this.opts.greet.slice(0,200) : 'At your service, Sir.';
-        this._send({type:'response.create',response:{instructions:'Speak only this brief activation greeting, naturally: '+line}});
+        this._response({type:'response.create',response:{instructions:'Speak only this brief activation greeting, naturally: '+line}});
       }
     }
 
@@ -543,6 +543,15 @@
     _send(obj) {
       if (this._dc && this._dc.readyState === 'open')
         this._dc.send(JSON.stringify(obj));
+    }
+
+    // A reply can start a charge. The app rechecks the budget before that step.
+    _response(obj) {
+      if (typeof this.opts.beforeResponse !== 'function') { this._send(obj); return; }
+      Promise.resolve(this.opts.beforeResponse()).then(ok => {
+        if (ok === true && this.connected && !this._closed) this._send(obj);
+        else if (ok !== true) this.disconnect();
+      }).catch(() => { try { this.disconnect(); } catch {} });
     }
 
     interrupt() {
@@ -590,7 +599,7 @@
       if (!opts || opts.respond !== false) {
         this._toolRounds = 0; this._turnOpen = false;
         this._setState('thinking');
-        this._send({ type: 'response.create' });
+        this._response({ type: 'response.create' });
       }
       return true;
     }
@@ -658,7 +667,7 @@
       if (this._userSpeaking) return;
       if (this._activeResponseId) { this._replyQueued = true; return; }
       this._setState('thinking');
-      this._send(this._toolRounds >= MAX_TOOL_ROUNDS
+      this._response(this._toolRounds >= MAX_TOOL_ROUNDS
         ? { type: 'response.create', response: { tool_choice: 'none' } }
         : { type: 'response.create' });
     }

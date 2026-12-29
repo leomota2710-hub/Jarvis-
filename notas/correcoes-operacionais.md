@@ -66,3 +66,9 @@ Conferir o commit deste PR depois do push.
 Uma reserva aberta autorizava qualquer chamada paga, de novo, enquanto o hold existisse. Agora a reserva nomeia a operação e o valor. Cada operação nomeada vale uma vez. Um valor diferente do reservado é recusado. A reserva de missão em US$ 0 continua abrindo `claude` ou `brain`, uma vez, e não compra outra chamada. A leitura de vídeo pode usar `claude` e `transcribe` no mesmo hold, porque as duas operações foram nomeadas juntas.
 
 O teste novo em `test/credential-isolation.test.js` falhou antes desta correção e passou depois, junto com `test/budget-control.test.js`, `test/security-stability.test.js` e `test/task-scheduling.test.js`.
+
+## Voz ao vivo confere o orçamento de novo
+
+A abertura da sessão já lia o limite. A resposta SDP e a resposta seguinte não liam de novo. Agora cada um desses passos confere autorização e orçamento no processo principal. Se o limite estiver bloqueado, a sessão para e nenhum pedido novo sai.
+
+O teste novo em `test/budget-control.test.js` falhou antes e passou depois. `test/realtime.test.js` e `test/realtime-tools.test.js` também passaram.

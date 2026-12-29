@@ -9,7 +9,7 @@ const Reference = require('./renderer/reference');
 const Realtime = require('./renderer/realtime');
 
 const PAID = new Set(['brain-routed', 'brain', 'vision', 'claude', 'transcribe', 'speak', 'youtube']);
-const OPS = new Set([...PAID, 'garmin-health', 'garmin-runs', 'garmin-run-file', 'realtime-open', 'realtime-answer', 'realtime-close']);
+const OPS = new Set([...PAID, 'garmin-health', 'garmin-runs', 'garmin-run-file', 'realtime-open', 'realtime-answer', 'realtime-ready', 'realtime-close']);
 const AI = ['meta', 'anthropic', 'openai', 'google', 'garmin'];
 
 function configured(values) {
@@ -50,6 +50,15 @@ function createProviderOps({ loadCredentials, holdOpen, holdUse, spendRoom, fetc
   function keyOf(values, name) {
     const key = values && values[name];
     return typeof key === 'string' && key ? key : '';
+  }
+  // Live voice is priced after the reply. Each step that can start a charge reads the budget again.
+  function liveRoom(grant) {
+    const room = typeof spendRoom === 'function' ? spendRoom() : { ok: false };
+    if (!room || room.ok !== true) return fail('spend');
+    if (room.blocked === true) return fail('blocked');
+    if (room.left !== null && room.left <= 0 && grant?.over !== true) return fail('ceiling');
+    if (room.left === null && grant?.approved !== true) return fail('approval');
+    return null;
   }
 
   async function run(op, payload) {
@@ -129,11 +138,11 @@ function createProviderOps({ loadCredentials, holdOpen, holdUse, spendRoom, fetc
       if (op === 'realtime-open') {
         const apiKey = keyOf(values, 'openai');
         if (!apiKey) return fail('nokey');
-        const room = typeof spendRoom === 'function' ? spendRoom() : { ok: false };
-        if (!room || room.ok !== true) return fail('spend');
-        if (room.blocked === true) return fail('blocked');
-        if (room.left !== null && room.left <= 0 && p.over !== true) return fail('ceiling');
-        if (room.left === null && p.approved !== true) return fail('approval');
+        const grant = { over: p.over === true, approved: p.approved === true };
+        const denied = liveRoom(grant);
+        if (denied) return denied;
+        const again = liveRoom(grant);
+        if (again) return again;
         const body = Realtime.buildClientSecretBody({
           model: p.model, voice: p.voice, instructions: p.instructions, vad: p.vad, eagerness: p.eagerness,
           noiseReduction: p.noiseReduction, transcriptionModel: p.transcriptionModel, accentSteer: p.accentSteer, tools: p.tools
@@ -142,16 +151,25 @@ function createProviderOps({ loadCredentials, holdOpen, holdUse, spendRoom, fetc
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.value) return fail('provider', { status: res.status, detail: scrub(data.error && data.error.message, [apiKey]) });
         const id = crypto.randomUUID();
-        sessions.set(id, { secret: data.value, model: p.model });
+        sessions.set(id, { secret: data.value, model: p.model, over: grant.over, approved: grant.approved });
         return { ok: true, result: { id, model: typeof p.model === 'string' ? p.model : Realtime.MODELS[0] } };
       }
       if (op === 'realtime-answer') {
         const session = sessions.get(p.id);
         if (!session || typeof p.sdp !== 'string' || !p.sdp) return fail('invalid');
+        const denied = liveRoom(session);
+        if (denied) { sessions.delete(p.id); return denied; }
         const res = await fetchFn(Realtime.CALLS_URL, { method: 'POST', headers: { authorization: 'Bearer ' + session.secret, 'content-type': 'application/sdp' }, body: p.sdp });
         const answer = await res.text();
         if (!res.ok) return fail('provider', { status: res.status });
         return { ok: true, result: { sdp: answer } };
+      }
+      if (op === 'realtime-ready') {
+        const session = sessions.get(p.id);
+        if (!session) return fail('invalid');
+        const denied = liveRoom(session);
+        if (denied) { sessions.delete(p.id); return denied; }
+        return { ok: true };
       }
       if (op === 'realtime-close') {
         sessions.delete(p.id);
