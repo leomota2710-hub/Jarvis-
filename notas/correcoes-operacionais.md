@@ -95,3 +95,26 @@ No Mac, os cinco roteiros passaram depois desta correção. O CI do Linux ainda 
 
 - **Executado por mim:** Node v22.24.0. `npm test`: 617 testes, 617 passaram, 0 falharam, 0 pulados, 0 cancelados. `npm run test:app`: 10 de 10 roteiros, no Mac, com dados inventados.
 - **Não rodou:** CI deste commit, até o push; microfone e voz reais no Mac do Leonardo; chamadas pagas.
+
+## Reserva de US$ 0 ligada à missão ou ao trabalho
+
+Uma reserva de US$ 0 autorizava `claude` ou `brain` sem missão e sem trabalho no processo principal. Agora essa reserva só abre se a missão em curso já reservou o custo, ou se o trabalho do agente já tem a sua reserva, com o mesmo `runToken`. Uma reserva genérica de US$ 0 é recusada. A conferência se repete no uso.
+
+O teste novo em `test/credential-isolation.test.js` falhou antes e passou depois.
+
+## A escolha de uma chave não descarta a outra
+
+Se uma chave conflita e outra existe só no Local Storage, a escolha do conflito não bastava. A segunda chave não ia para o cofre, e a migração mesmo assim podia devolver sucesso. Agora cada chave restante é gravada e conferida no cofre antes do sucesso. Sem essa confirmação, a cópia local fica.
+
+O teste novo em `test/credential-isolation.test.js` falhou antes e passou depois.
+
+## Voz ao vivo paga pausada
+
+`buildSessionConfig` deixa `create_response` ligado no VAD do servidor e no VAD semântico, e a transcrição de entrada também fica ligada. O servidor pode responder e transcrever, e isso pode gerar cobrança, sem a conferência que o app faz antes de um `response.create` pedido por ele. Não há, neste caminho, uma autorização anterior a cada transcrição: o áudio já chega ao provedor. Por isso a voz ao vivo paga fica pausada. O processo principal não abre a sessão. O app diz o motivo. O chat e a leitura em voz continuam. A pausa não pede uma decisão nova de arquitetura: o pedido autorizou pausar o modo pago afetado.
+
+O teste novo em `test/budget-control.test.js` falhou antes e passou depois.
+
+## Provas desta correção final
+
+- **Executado por mim:** Node v22.24.0, no código de `9cabf9054280ce65f34e656e1d7d2aaecc71486d`. `npm test`: 620 testes, 620 passaram, 0 falharam, 0 pulados, 0 cancelados. `npm run test:app`: 10 de 10 roteiros, no Mac, com dados inventados. Os três testes novos falharam antes da correção correspondente e passaram depois.
+- **Não rodou:** CI deste commit, até o push; microfone e voz reais no Mac do Leonardo; chamadas pagas.
