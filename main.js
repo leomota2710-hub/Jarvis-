@@ -60,6 +60,7 @@ function providers() {
   if (!providerOps) providerOps = require('./provider-ops').createProviderOps({
     loadCredentials: () => credentials().load(),
     holdOpen: id => { try { return memoryStore().dispatch('company-task-open', { id }); } catch { return { ok: false }; } },
+    holdUse: (id, op, usd) => { try { return memoryStore().dispatch('company-task-use', { id, op, usd }); } catch { return { ok: false }; } },
     spendRoom: () => { try { const c = memoryStore().dispatch('company-get'); return c.ok ? { ok: true, left: c.left, blocked: c.blocked === true || c.limitsOk === false } : { ok: false }; } catch { return { ok: false }; } }
   });
   return providerOps;

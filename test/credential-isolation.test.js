@@ -78,6 +78,7 @@ test('paid provider calls need an open spend hold, and mocked chat still answers
   const ops = createProviderOps({
     loadCredentials: () => creds.load(),
     holdOpen: id => memory.dispatch('company-task-open', { id }),
+    holdUse: (id, op, usd) => memory.dispatch('company-task-use', { id, op, usd }),
     spendRoom: () => ({ ok: true, left: 5 }),
     fetchImpl: async (url, init) => {
       seen.push({ url: String(url), auth: init.headers.authorization || init.headers['x-api-key'] || '' });
@@ -88,7 +89,7 @@ test('paid provider calls need an open spend hold, and mocked chat still answers
     const denied = await ops.run('brain', { provider: 'anthropic', model: 'claude-sonnet-5-6', history: [{ role: 'user', content: 'hello' }] });
     assert.equal(denied.error, 'spend');
     assert.equal(seen.length, 0);
-    const hold = memory.dispatch('company-task-start', { use: true, usd: 0.01 });
+    const hold = memory.dispatch('company-task-start', { use: true, usd: 0.01, ops: ['brain'] });
     assert.equal(hold.ok, true);
     const answered = await ops.run('brain', { holdId: hold.id, provider: 'anthropic', model: 'claude-sonnet-5-6', history: [{ role: 'user', content: 'hello' }] });
     assert.equal(answered.ok, true);
@@ -104,6 +105,57 @@ test('paid provider calls need an open spend hold, and mocked chat still answers
   } finally { memory.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('one open reservation authorizes only its operation, once, and a zero mission hold cannot buy another call', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-cred-'));
+  const creds = createCredentialStore(fakeStorage(), dir);
+  await creds.save(FAKE);
+  const memory = M.createStore(dir);
+  memory.dispatch('company-settings', { ceiling: 5, dailyCeiling: 5 });
+  let calls = 0;
+  const ops = createProviderOps({
+    loadCredentials: () => creds.load(),
+    holdOpen: id => memory.dispatch('company-task-open', { id }),
+    holdUse: (id, op, usd) => memory.dispatch('company-task-use', { id, op, usd }),
+    spendRoom: () => ({ ok: true, left: 5, blocked: false }),
+    fetchImpl: async () => {
+      calls++;
+      return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: 'mocked reply' }], usage: { input_tokens: 3, output_tokens: 2 } }) };
+    }
+  });
+  try {
+    const unbound = memory.dispatch('company-task-start', { use: true, usd: 0.01 });
+    assert.equal(unbound.ok, true);
+    const loose = await ops.run('brain', { holdId: unbound.id, provider: 'anthropic', model: 'claude-sonnet-5-6', history: [{ role: 'user', content: 'hello' }] });
+    assert.equal(loose.error, 'spend');
+    assert.equal(calls, 0);
+    const hold = memory.dispatch('company-task-start', { use: true, usd: 0.01, ops: ['brain'] });
+    assert.equal(hold.ok, true);
+    const first = await ops.run('brain', { holdId: hold.id, provider: 'anthropic', model: 'claude-sonnet-5-6', history: [{ role: 'user', content: 'hello' }] });
+    assert.equal(first.ok, true);
+    assert.equal(calls, 1);
+    const again = await ops.run('brain', { holdId: hold.id, provider: 'anthropic', model: 'claude-sonnet-5-6', history: [{ role: 'user', content: 'again' }] });
+    assert.equal(again.error, 'spend');
+    const other = await ops.run('speak', { holdId: hold.id, text: 'Hello Sir.', voice: 'cedar' });
+    assert.equal(other.error, 'spend');
+    assert.equal(calls, 1);
+    const dear = memory.dispatch('company-task-start', { use: true, usd: 0.01, ops: ['brain'] });
+    const over = await ops.run('brain', { holdId: dear.id, usd: 0.05, provider: 'anthropic', model: 'claude-sonnet-5-6', history: [{ role: 'user', content: 'costly' }] });
+    assert.equal(over.error, 'spend');
+    assert.equal(calls, 1);
+    const mission = memory.dispatch('company-task-start', { use: true, usd: 0, confirmed: true, ops: ['claude'] });
+    assert.equal(mission.ok, true);
+    const spoken = await ops.run('speak', { holdId: mission.id, text: 'Hello Sir.', voice: 'cedar' });
+    assert.equal(spoken.error, 'spend');
+    assert.equal(calls, 1);
+    const kept = await ops.run('claude', { holdId: mission.id, body: { model: 'claude-sonnet-5-6', max_tokens: 16, messages: [{ role: 'user', content: 'hello' }] } });
+    assert.equal(kept.ok, true);
+    assert.equal(calls, 2);
+    const againMission = await ops.run('claude', { holdId: mission.id, body: { model: 'claude-sonnet-5-6', max_tokens: 16, messages: [{ role: 'user', content: 'again' }] } });
+    assert.equal(againMission.error, 'spend');
+    assert.equal(calls, 2);
+  } finally { memory.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('mocked Garmin, Google and live-voice opening stay in the main process', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-cred-'));
   const creds = createCredentialStore(fakeStorage(), dir);
@@ -112,6 +164,7 @@ test('mocked Garmin, Google and live-voice opening stay in the main process', as
   const ops = createProviderOps({
     loadCredentials: () => creds.load(),
     holdOpen: () => ({ ok: true }),
+    holdUse: () => ({ ok: true, usd: 1 }),
     spendRoom: () => ({ ok: true, left: null, blocked: false }),
     fetchImpl: async (url, init) => {
       calls.push(String(url));
@@ -154,6 +207,7 @@ test('a provider error is returned without the key', async () => {
   const ops = createProviderOps({
     loadCredentials: () => creds.load(),
     holdOpen: () => ({ ok: true }),
+    holdUse: () => ({ ok: true, usd: 1 }),
     spendRoom: () => ({ ok: true, left: 5, blocked: false }),
     fetchImpl: async () => { throw new Error('upstream failed for ' + FAKE.openai); }
   });
@@ -173,6 +227,7 @@ test('mocked voice, vision and Garmin runs stay in the main process', async () =
   const ops = createProviderOps({
     loadCredentials: () => creds.load(),
     holdOpen: () => ({ ok: true }),
+    holdUse: () => ({ ok: true, usd: 1 }),
     spendRoom: () => ({ ok: true, left: 5, blocked: false }),
     fetchImpl: async (url, init) => {
       const href = String(url);

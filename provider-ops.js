@@ -23,7 +23,7 @@ function scrub(text, secrets) {
 }
 function fail(error, extra) { return { ok: false, error, ...extra }; }
 
-function createProviderOps({ loadCredentials, holdOpen, spendRoom, fetchImpl, WebSocketImpl } = {}) {
+function createProviderOps({ loadCredentials, holdOpen, holdUse, spendRoom, fetchImpl, WebSocketImpl } = {}) {
   const sessions = new Map();
   const runs = new Map();
   const fetchFn = fetchImpl || global.fetch;
@@ -35,13 +35,16 @@ function createProviderOps({ loadCredentials, holdOpen, spendRoom, fetchImpl, We
   function publicError(err, values) {
     return scrub(err && err.message ? err.message : err, AI.map(k => values && values[k]).concat([...(sessions.values())].map(s => s.secret), [...runs.values()].map(r => r.token)));
   }
-  async function paid(holdId) {
+  async function paid(holdId, op, usd) {
     if (typeof holdId !== 'string' || !holdId) return fail('spend');
-    const open = holdOpen(holdId);
+    const open = typeof holdOpen === 'function' ? holdOpen(holdId) : null;
     if (!open || open.ok !== true) return fail('spend');
     const room = typeof spendRoom === 'function' ? spendRoom() : { ok: false };
     if (!room || room.ok !== true) return fail('spend');
     if (room.blocked === true) return fail('blocked');
+    const declared = typeof usd === 'number' ? usd : open.usd;
+    const used = typeof holdUse === 'function' ? holdUse(holdId, op, declared) : null;
+    if (!used || used.ok !== true) return fail('spend');
     return null;
   }
   function keyOf(values, name) {
@@ -53,7 +56,7 @@ function createProviderOps({ loadCredentials, holdOpen, spendRoom, fetchImpl, We
     if (!OPS.has(op)) return fail('invalid');
     const p = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
     if (PAID.has(op)) {
-      const blocked = await paid(p.holdId);
+      const blocked = await paid(p.holdId, op, p.usd);
       if (blocked) return blocked;
     }
     let values;

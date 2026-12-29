@@ -119,6 +119,7 @@ test('the main process refuses a paid call when the limit is blocked', async () 
   const ops = createProviderOps({
     loadCredentials: () => store.load(),
     holdOpen: () => ({ ok: true }),
+    holdUse: () => ({ ok: true, usd: 1 }),
     spendRoom: () => ({ ok: true, left: 0, blocked: true }),
     fetchImpl: async () => { called++; return { ok: true, status: 200, json: async () => ({}) }; }
   });

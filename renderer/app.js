@@ -734,7 +734,7 @@ async function clipWords(frames) {
   try {
     const blob = new Blob([JarvisReadAloud.pcmToWav(frames)], { type: 'audio/wav' });
     const seconds = (blob.size - 44) / 2 / JarvisBargeIn.RATE;
-    const hold = await allow({ use: true, usd: JarvisVoice.transcribeCost('', seconds) }, over => !over || overApproved());
+    const hold = await allow({ use: true, usd: JarvisVoice.transcribeCost('', seconds), ops: ['transcribe'] }, over => !over || overApproved());
     if (!hold) return '';
     const r = await metered(hold, async () => providerCall('transcribe', { holdId: hold.id, bytes: new Uint8Array(await blob.arrayBuffer()), type: blob.type, timeoutMs: 15000 }), x => JarvisVoice.transcribeCost(x.modelUsed, seconds));
     recordUsage('transcription', r.modelUsed, r.usage ? JarvisIntelligence.parseUsage('openai', { usage: r.usage }) : null, JarvisVoice.transcribeCost(r.modelUsed, seconds));
@@ -874,7 +874,7 @@ async function speak(text, force, turnOpts) {
     for (const chunk of chunks) {
       if (!await stillMine(turn)) return; // superseded or User tapped stop
       turn.now = (turn.now + ' ' + chunk).slice(-2000); turn.left--;
-      const hold = key ? await allow({ use: true, usd: JarvisVoice.speechCost(chunk.length) }, over => !over || overApproved()) : null;
+      const hold = key ? await allow({ use: true, usd: JarvisVoice.speechCost(chunk.length), ops: ['speak'] }, over => !over || overApproved()) : null;
       if (hold && !await stillMine(turn)) { await settle(hold, 0); return; }
       if (key && !hold && !localVoice.enabled) noteCeilingVoice();
       if (hold || localVoice.enabled) {
@@ -897,7 +897,7 @@ async function speak(text, force, turnOpts) {
             turn.again = true; voiceLog('retry', err.message);
             await new Promise(next => setTimeout(next, 400));
             if (!await stillMine(turn)) return;
-            const second = await allow({ use: true, usd: JarvisVoice.speechCost(chunk.length) }, over => !over || overApproved());
+            const second = await allow({ use: true, usd: JarvisVoice.speechCost(chunk.length), ops: ['speak'] }, over => !over || overApproved());
             if (!second) throw err;
             if (!await stillMine(turn)) { await settle(second, 0); return; }
             r = await read(second);
@@ -1053,7 +1053,7 @@ async function ask(text, opts) {
       history=history.filter(m=>m!==userTurn);addMsg('assistant','Secure storage could not confirm the saved keys. This request was not sent.');setOrb('idle','Systems online');return;
     }
     const selected=JarvisBrain.chooseBrain(text,settings);
-    const hold=selected.demo?null:await allow(textUse(selected,[brainHistory(),notes]),over=>approveTurn(text,opts,over));
+    const hold=selected.demo?null:await allow({...textUse(selected,[brainHistory(),notes]),ops:['brain-routed']},over=>approveTurn(text,opts,over));
     if(!selected.demo&&!hold){
       history=history.filter(m=>m!==userTurn);addMsg('assistant','Request cancelled before sending.');setOrb('idle','Systems online');return;
     }
@@ -1260,7 +1260,7 @@ async function finishRecording() {
   recChunks = [];
   try {
     const key = JarvisBrain.normalizeKeys(settings.keys).keys.openai;
-    const hold=await allow({use:true,usd:JarvisVoice.transcribeCost('',seconds)},over=>!over||overApproved()||approveChat('',true));
+    const hold=await allow({use:true,usd:JarvisVoice.transcribeCost('',seconds),ops:['transcribe']},over=>!over||overApproved()||approveChat('',true));
     if(!hold)throw new Error(JarvisHQ.errorText('ceiling',lastLang));
     let r;try {r = await metered(hold,async()=>providerCall('transcribe',{ holdId: hold.id, bytes: new Uint8Array(await blob.arrayBuffer()), type: blob.type }),x=>JarvisVoice.transcribeCost(x.modelUsed,seconds));} catch(err){recordUsage('transcription','unknown',null,null);throw err;}
     recordUsage('transcription',r.modelUsed,r.usage?JarvisIntelligence.parseUsage('openai',{usage:r.usage}):null,JarvisVoice.transcribeCost(r.modelUsed,seconds));
@@ -2367,7 +2367,7 @@ async function approvedRoutedBrain(o) {
   if (credentialBlocked) throw Object.assign(new Error('blocked'), { code: 'blocked' });
   const selected=JarvisBrain.chooseBrain(o.text,o.task?{...o.settings,__taskOverride:o.task}:o.settings);
   if(selected.demo)return JarvisBrain.callBrainRouted(o);
-  const use=textUse(selected,[o.history,o.vaultNotes],o.maxTokens),hold=await allow(use,over=>approveRequest(selected,use,over));
+  const use={...textUse(selected,[o.history,o.vaultNotes],o.maxTokens),ops:['brain-routed']},hold=await allow(use,over=>approveRequest(selected,use,over));
   if(!hold)throw notSent();
   return metered(hold,()=>providerCall('brain-routed',{ holdId: hold.id, text:o.text, settings:{ mode:o.settings?.mode, models:o.settings?.models, personality:o.settings?.personality, formalPersona:o.settings?.formalPersona, replyLanguage:o.settings?.replyLanguage, greatMen:o.settings?.greatMen, __taskOverride:o.task }, history:o.history, vaultNotes:o.vaultNotes, maxTokens:o.maxTokens, task:o.task }),r=>r.costUsd);
 }
@@ -2376,7 +2376,7 @@ async function agentTaskBrain(o) {
   const selected=JarvisBrain.chooseBrain(o.text,{...o.settings,__taskOverride:o.task});
   if(selected.demo)return JarvisBrain.callBrainRouted(o);
   const size=new TextEncoder().encode(JSON.stringify([o.history,o.vaultNotes])).length;
-  const ask={model:selected.model,inputTokens:size+12000,outputTokens:selected.provider==='anthropic'?JarvisBrain.claudeMaxTokens(o.maxTokens):o.maxTokens};
+  const ask={model:selected.model,inputTokens:size+12000,outputTokens:selected.provider==='anthropic'?JarvisBrain.claudeMaxTokens(o.maxTokens):o.maxTokens,ops:['brain-routed']};
   let hold=await mnemonicCall('company-task-start',ask);
   if(hold.error==='approval'||hold.error==='ceiling'){
     const over=hold.error==='ceiling',pt=lastLang==='pt',most=JarvisIntelligence.costFor(ask.model,ask);
@@ -2574,7 +2574,7 @@ async function executeIntent(intent) {
             ? 'sem cérebro de visão ligado (Claude ou ChatGPT em Settings) — não capturei nada'
             : 'no vision brain connected (Claude or ChatGPT in Settings) — nothing captured' };
         // The card already asked about the picture; money is asked about only outside the ceiling.
-        const use=textUse(visionBrain,[intent.question],1024),hold=await allow(use,over=>approveRequest(visionBrain,use,over));
+        const use={...textUse(visionBrain,[intent.question],1024),ops:['vision']},hold=await allow(use,over=>approveRequest(visionBrain,use,over));
         if(!hold)
           return {ok:false,detail:pt?'Captura cancelada.':'Capture cancelled.'};
         const cap = await window.jarvisAPI.captureScreen();
@@ -3371,7 +3371,7 @@ async function understandTurn(text, opts, found = {}) {
   setOrb('thinking', 'Thinking');
   // Reading a request is a paid call, under the same ceiling as the chat.
   const paid = JarvisUnderstand.worthAsking(text) && JarvisBrain.connectedBrains(settings).length > 0;
-  const hold = paid ? await allow(textUse(readerBrain(text), [text], 700), over => approveTurn(text, opts, over)) : null;
+  const hold = paid ? await allow({...textUse(readerBrain(text), [text], 700),ops:[claudeReads()?'claude':'brain-routed']}, over => approveTurn(text, opts, over)) : null;
   const refused = paid && !hold;
   if (refused && !found.order && !found.guess) {
     addMsg('user', text); addMsg('assistant', 'Request cancelled before sending.');
@@ -4634,7 +4634,7 @@ function addMultiBrainReview(body, pt) {
     }));
     button.disabled = true;
     // The click is his order. A question comes only outside the ceiling, once for both.
-    const uses = selections.map(b => textUse(b, [task], 700)), prices = uses.map(costOfUse), answers = {};
+    const uses = selections.map(b => ({...textUse(b, [task], 700),ops:['brain']})), prices = uses.map(costOfUse), answers = {};
     const total = prices.includes(null) ? (pt ? 'desconhecido' : 'unknown') : JarvisIntelligence.formatCost(prices[0] + prices[1]);
     const approve = over => answers[over] ??= confirm((over ? overLine() : '') + (pt ? 'Enviar este texto para dois provedores de IA? Custo máximo estimado: ' : 'Send this text to two AI providers? Estimated maximum cost: ') + total);
     const holds = [];
@@ -4747,7 +4747,7 @@ async function watchLink(url,seconds,lang){
  const R=JarvisReference,pt=lang==='pt',apiKey=settings.googleKey;
  if(!apiKey)return {why:'nokey'};
  if(seconds>R.LIMITS.seconds)return {why:'long'};
- const most=R.youtubeCost(seconds),hold=await allow({usd:most},over=>confirm((over?overLine():'')+(pt?'Ler o vídeo antes da análise? Só o link vai para o Google. Custo máximo estimado: ':'Read the video before the analysis? Only the link goes to Google. Estimated maximum cost: ')+JarvisIntelligence.formatCost(most)));
+ const most=R.youtubeCost(seconds),hold=await allow({usd:most,ops:['youtube']},over=>confirm((over?overLine():'')+(pt?'Ler o vídeo antes da análise? Só o link vai para o Google. Custo máximo estimado: ':'Read the video before the analysis? Only the link goes to Google. Estimated maximum cost: ')+JarvisIntelligence.formatCost(most)));
  if(!hold)return {why:'refused'};
  const abort=new AbortController();taskAborts.add(abort);
  try{
@@ -4763,7 +4763,7 @@ async function readVideo(seen,lang){
  const R=JarvisReference,pt=lang==='pt',keys=JarvisBrain.normalizeKeys(settings.keys).keys,out={frames:0,scenes:'',speech:'',heard:'',silent:!!seen.audio?.silent};
  const talk=seen.audio&&!seen.audio.silent&&keys.openai,most=R.framesCost(seen.frames)+(talk?JarvisVoice.transcribeCost('',seen.audio.seconds):0);
  if(!most)return out;
- const hold=await allow({usd:most},over=>confirm((over?overLine():'')+(pt?'Ler o vídeo antes da análise? Imagens paradas vão para a Anthropic':'Read the video before the analysis? Still pictures go to Anthropic')+(talk?(pt?' e o áudio para a OpenAI':' and the audio to OpenAI'):'')+(pt?'. Custo máximo estimado: ':'. Estimated maximum cost: ')+JarvisIntelligence.formatCost(most)));
+ const hold=await allow({usd:most,ops:[...(seen.frames.length?['claude']:[]),...(talk?['transcribe']:[])]},over=>confirm((over?overLine():'')+(pt?'Ler o vídeo antes da análise? Imagens paradas vão para a Anthropic':'Read the video before the analysis? Still pictures go to Anthropic')+(talk?(pt?' e o áudio para a OpenAI':' and the audio to OpenAI'):'')+(pt?'. Custo máximo estimado: ':'. Estimated maximum cost: ')+JarvisIntelligence.formatCost(most)));
  if(!hold)return {why:'refused'};
  const abort=new AbortController();taskAborts.add(abort);
  const send=ms=>(u,init)=>window.fetch(u,{...init,signal:AbortSignal.any([abort.signal,AbortSignal.timeout(ms)])});
@@ -4874,7 +4874,7 @@ async function launchMission(mission,card){
    previous:list.ok?JarvisCommander.latestWork(list.missions.filter(x=>x.id!==mission.id),mission.to,Date.now()):'',
    save:async m=>{mark(m);const r=await mnemonicCall('core-mission-save',{mission:m});saved=r.ok;void refreshDock();return r;},
    request:async body=>{
-    const start=await mnemonicCall('company-task-start',{use:true,usd:0,confirmed:true,over:mission.over===true});
+    const start=await mnemonicCall('company-task-start',{use:true,usd:0,confirmed:true,over:mission.over===true,ops:['claude']});
     if(!start.ok||!start.id)throw Error('spend');
     let r;try{r=await providerCall('claude',{ holdId: start.id, body });await mnemonicCall('company-task-finish',{id:start.id,cost:0});}catch(err){await mnemonicCall('company-task-finish',{id:start.id,cost:0});throw err;}
     recordUsage('anthropic',body.model,r.usage,r.costUsd);return r;
@@ -5098,7 +5098,7 @@ function mountCompany(body,lang,opts){
     const abort=jobAbort=new AbortController();
     try {const done=await JarvisAgentCore.execute({id,provider:choice.provider,model:choice.model,onStart,signal:abort.signal,
       call:(action,payload)=>action==='core-finish'||coreWritable()?mnemonicCall(action,payload):Promise.resolve({ok:false}),
-      request:async prompt=>{const room=await mnemonicCall('company-get');if(!room?.ok)throw Error('spend');const start=await mnemonicCall('company-task-start',{use:true,usd:0,confirmed:true,over:room.left!==null&&room.left<=0});if(!start.ok||!start.id)throw Error('spend');try{const r=await providerCall('brain',{holdId:start.id,provider:choice.provider,model:choice.model,strictModel:true,maxTokens:JarvisAgentCore.MAX_OUTPUT,history:[{role:'user',content:prompt}],traits:settings.personality,formalPersona:settings.formalPersona,replyLanguage:settings.replyLanguage});await mnemonicCall('company-task-finish',{id:start.id,cost:0});return r;}catch(err){await mnemonicCall('company-task-finish',{id:start.id,cost:0});throw err;}},
+      request:async prompt=>{const room=await mnemonicCall('company-get');if(!room?.ok)throw Error('spend');const start=await mnemonicCall('company-task-start',{use:true,usd:0,confirmed:true,over:room.left!==null&&room.left<=0,ops:['brain']});if(!start.ok||!start.id)throw Error('spend');try{const r=await providerCall('brain',{holdId:start.id,provider:choice.provider,model:choice.model,strictModel:true,maxTokens:JarvisAgentCore.MAX_OUTPUT,history:[{role:'user',content:prompt}],traits:settings.personality,formalPersona:settings.formalPersona,replyLanguage:settings.replyLanguage});await mnemonicCall('company-task-finish',{id:start.id,cost:0});return r;}catch(err){await mnemonicCall('company-task-finish',{id:start.id,cost:0});throw err;}},
       record:r=>recordUsage(choice.provider,r.modelUsed||choice.model,r.usage,r.costUsd)
     });
     return done;} finally{if(jobAbort===abort)jobAbort=null;void nextInQueue();}

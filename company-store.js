@@ -73,11 +73,25 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
   // use: his own conversation, which the pause of the agents does not stop.
   // usd: the estimate itself, for voice, which is not priced per text token.
   const holds = new Map();
+  const PAID_OPS = new Set(['brain-routed', 'brain', 'vision', 'claude', 'transcribe', 'speak', 'youtube']);
+  const MISSION_OPS = new Set(['claude', 'brain']);
+  function namedOps(ops) {
+    if (ops === undefined) return null;
+    if (!Array.isArray(ops) || !ops.length || ops.length > 4) return false;
+    const left = {};
+    for (const op of ops) {
+      if (typeof op !== 'string' || !PAID_OPS.has(op) || left[op]) return false;
+      left[op] = 1;
+    }
+    return left;
+  }
   function taskStart(p) {
     if (p?.use !== true && paused()) return fail('paused');
     const n = v => Number.isInteger(v) && v >= 0;
     const byPrice = p?.usd !== undefined;
     if (byPrice ? !validCharge(p.usd) : !n(p?.inputTokens) || !n(p?.outputTokens)) return fail('invalid');
+    const uses = namedOps(p?.ops);
+    if (uses === false) return fail('invalid');
     const reserve = byPrice ? p.usd : Brain.intelligence.costFor(String(p.model || ''), { inputTokens: p.inputTokens, outputTokens: p.outputTokens });
     return guarded(() => {
       const started = tx(() => {
@@ -89,9 +103,19 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
         return { ok: true, id: crypto.randomUUID(), usd: reserve || 0, month: month(), day: day() };
       });
       if (!started.ok) return started;
-      holds.set(started.id, { usd: started.usd, month: started.month, day: started.day });
-      return { ok: true, id: started.id };
+      holds.set(started.id, { usd: started.usd, month: started.month, day: started.day, left: uses });
+      return { ok: true, id: started.id, usd: started.usd };
     });
+  }
+  // One reservation authorizes each named operation once, and only up to the amount reserved.
+  // A zero hold is the mission gate: it may open claude or brain, not another paid call.
+  function taskUse(p) {
+    const hold = holds.get(p?.id);
+    if (!hold || typeof p?.op !== 'string' || !hold.left || !hold.left[p.op]) return fail('spend');
+    if (!(hold.usd > 0) && !MISSION_OPS.has(p.op)) return fail('spend');
+    if (p.usd !== undefined && (typeof p.usd !== 'number' || !Number.isFinite(p.usd) || Math.abs(p.usd - hold.usd) > 1e-9)) return fail('spend');
+    hold.left[p.op] -= 1;
+    return { ok: true, usd: hold.usd };
   }
   function taskFinish(p) {
     const hold = holds.get(p?.id); if (!hold) return fail('not-found');
@@ -192,7 +216,8 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     }
     if (action === 'company-context') return { ok: true, card: context() };
     if (action === 'company-task-start') return taskStart(p);
-    if (action === 'company-task-open') return holds.has(p?.id) ? { ok: true } : fail('not-found');
+    if (action === 'company-task-open') return holds.has(p?.id) ? { ok: true, usd: holds.get(p.id).usd } : fail('not-found');
+    if (action === 'company-task-use') return taskUse(p);
     if (action === 'company-task-finish') return taskFinish(p);
     if (action === 'company-spend') return charge(p);
     if (action === 'company-item-save') return saveItem(p);

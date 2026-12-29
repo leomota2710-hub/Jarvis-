@@ -60,3 +60,9 @@ Conferir o commit deste PR depois do push.
 - Limite zero bloqueia a voz paga, avisa e não pergunta.
 - Os dez roteiros do app passam.
 - A janela não guarda o valor da chave inventada.
+
+## Reserva ligada à operação e ao custo
+
+Uma reserva aberta autorizava qualquer chamada paga, de novo, enquanto o hold existisse. Agora a reserva nomeia a operação e o valor. Cada operação nomeada vale uma vez. Um valor diferente do reservado é recusado. A reserva de missão em US$ 0 continua abrindo `claude` ou `brain`, uma vez, e não compra outra chamada. A leitura de vídeo pode usar `claude` e `transcribe` no mesmo hold, porque as duas operações foram nomeadas juntas.
+
+O teste novo em `test/credential-isolation.test.js` falhou antes desta correção e passou depois, junto com `test/budget-control.test.js`, `test/security-stability.test.js` e `test/task-scheduling.test.js`.
