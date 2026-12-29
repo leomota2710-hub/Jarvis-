@@ -1385,6 +1385,12 @@ async function startRealtime(called) {
   realtimeStarting = true;
   const gen = ++realtimeGen;
   try {
+    // Automatic replies and transcripts can charge before the budget is checked again.
+    const liveHeld = true;
+    if (liveHeld) {
+      addMsg('assistant', lastLang === 'pt' ? 'A conversa ao vivo paga está pausada' + sirWord() + ': uma resposta ou uma transcrição automática pode ser cobrada antes de eu conferir o gasto. O chat e a leitura em voz continuam.' : 'Paid live conversation is paused' + sirWord() + ': an automatic reply or transcript can be charged before I check spending. Chat and spoken reading stay available.');
+      return true;
+    }
     const rates=JarvisRealtime.PRICES,mini=rates[JarvisRealtime.MODELS[0]],full=rates[JarvisRealtime.MODELS[1]];
     const grant = await approveVoice(() => (lastLang === 'pt' ? 'Iniciar a conversa ao vivo paga? Preço do áudio por milhão de tokens: US$ ' : 'Start paid live voice? Listed audio prices per million tokens: $') + mini.audioIn + (lastLang === 'pt' ? ' entrada / US$ ' : ' input / $') + mini.audioOut + (lastLang === 'pt' ? ' saída (mini); reserva US$ ' : ' output (mini); fallback $') + full.audioIn + ' / ' + full.audioOut + '.');
     if (gen !== realtimeGen || !grant) return true;

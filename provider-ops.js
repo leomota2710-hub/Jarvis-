@@ -143,16 +143,8 @@ function createProviderOps({ loadCredentials, holdOpen, holdUse, spendRoom, fetc
         if (denied) return denied;
         const again = liveRoom(grant);
         if (again) return again;
-        const body = Realtime.buildClientSecretBody({
-          model: p.model, voice: p.voice, instructions: p.instructions, vad: p.vad, eagerness: p.eagerness,
-          noiseReduction: p.noiseReduction, transcriptionModel: p.transcriptionModel, accentSteer: p.accentSteer, tools: p.tools
-        });
-        const res = await fetchFn(Realtime.CLIENT_SECRETS_URL, { method: 'POST', headers: { authorization: 'Bearer ' + apiKey, 'content-type': 'application/json' }, body: JSON.stringify(body) });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.value) return fail('provider', { status: res.status, detail: scrub(data.error && data.error.message, [apiKey]) });
-        const id = crypto.randomUUID();
-        sessions.set(id, { secret: data.value, model: p.model, over: grant.over, approved: grant.approved });
-        return { ok: true, result: { id, model: typeof p.model === 'string' ? p.model : Realtime.MODELS[0] } };
+        // Server VAD can answer and transcribe before the app checks the budget again.
+        return fail('unavailable');
       }
       if (op === 'realtime-answer') {
         const session = sessions.get(p.id);

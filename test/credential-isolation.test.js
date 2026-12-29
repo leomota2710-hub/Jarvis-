@@ -190,11 +190,10 @@ test('mocked Garmin, Google and live-voice opening stay in the main process', as
     const refused = await ops.run('realtime-open', { model: 'gpt-realtime-2.1-mini', voice: 'cedar', instructions: 'hello' });
     assert.equal(refused.error, 'approval');
     const opened = await ops.run('realtime-open', { model: 'gpt-realtime-2.1-mini', voice: 'cedar', instructions: 'hello', approved: true });
-    assert.equal(opened.ok, true);
+    assert.equal(opened.ok, false);
+    assert.equal(opened.error, 'unavailable');
     assert.equal(JSON.stringify(opened).includes('ephemeral-fictional-secret'), false);
-    const answered = await ops.run('realtime-answer', { id: opened.result.id, sdp: 'v=0 offer' });
-    assert.equal(answered.result.sdp, 'v=0 mocked-answer');
-    assert.equal(JSON.stringify(answered).includes('ephemeral-fictional-secret'), false);
+    assert.equal(calls.some(url => url.includes('realtime/')), false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
