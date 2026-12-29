@@ -73,6 +73,14 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
   // use: his own conversation, which the pause of the agents does not stop.
   // usd: the estimate itself, for voice, which is not priced per text token.
   const holds = new Map();
+  // One zero hold per effective mission reservation or job reservation.
+  const zeroUsed = new Set();
+  function zeroKey(bind) {
+    if (!bind || typeof bind.token !== 'string' || !bind.token) return '';
+    if (typeof bind.mission === 'string' && Number.isInteger(bind.seq) && bind.seq > 0) return 'm:' + bind.mission + ':' + bind.token + ':' + bind.seq;
+    if (typeof bind.job === 'string' && bind.job) return 'j:' + bind.job + ':' + bind.token;
+    return '';
+  }
   const PAID_OPS = new Set(['brain-routed', 'brain', 'vision', 'claude', 'transcribe', 'speak', 'youtube']);
   function namedOps(ops) {
     if (ops === undefined) return null;
@@ -94,6 +102,8 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     const reserve = byPrice ? p.usd : Brain.intelligence.costFor(String(p.model || ''), { inputTokens: p.inputTokens, outputTokens: p.outputTokens });
     const bind = byPrice && p.usd === 0 ? zeroBind(p) : null;
     if (byPrice && p.usd === 0 && (!bind || !uses || Object.keys(uses).length !== 1 || !uses[bind.op])) return fail('spend');
+    const claim = bind ? zeroKey(bind) : '';
+    if (bind && (!claim || zeroUsed.has(claim))) return fail('spend');
     return guarded(() => {
       const started = tx(() => {
         if (blocked()) return fail('blocked');
@@ -105,6 +115,7 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
       });
       if (!started.ok) return started;
       holds.set(started.id, { usd: started.usd, month: started.month, day: started.day, left: uses, bind });
+      if (claim) zeroUsed.add(claim);
       return { ok: true, id: started.id, usd: started.usd };
     });
   }
@@ -120,7 +131,7 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     if (!hold || typeof p?.op !== 'string' || !hold.left || !hold.left[p.op]) return fail('spend');
     if (!(hold.usd > 0)) {
       const again = hold.bind && zeroBind({ ...hold.bind, runToken: hold.bind.token, ops: [p.op] });
-      if (!again || again.op !== p.op) return fail('spend');
+      if (!again || again.op !== p.op || zeroKey(again) !== zeroKey(hold.bind)) return fail('spend');
     }
     if (p.usd !== undefined && (typeof p.usd !== 'number' || !Number.isFinite(p.usd) || Math.abs(p.usd - hold.usd) > 1e-9)) return fail('spend');
     hold.left[p.op] -= 1;

@@ -122,7 +122,7 @@ function createAgentCore(db,cleanText,company){
    const busy=[...jobs(),...missions()].some(x=>x.status==='running');
    if(busy&&p.queue!==true)return fail('busy');
    if(missions().length>=100)return fail('limit');
-   const m={id:crypto.randomUUID(),goal,to:p.to||'',lang:p.lang,model:p.model,budget:p.budget,status:busy?'queued':'running',step:busy?'':'plan',approach:'',force:p.force===true,over,objection:'',betterGoal:'',...(exception?{exception}:{}),...(reference?{reference}:{}),...(material?{material}:{}),...(step?{line:{id:line.id,step:step.step},inputs:step.inputs,previous:step.previous}:{}),teams:[],tasks:[],report:'',spent:0,held:0,inFlight:0,commandCost:0,error:'',created:now(),started:busy?'':now(),finished:'',...(busy?{}:{runToken:crypto.randomUUID()})};
+   const m={id:crypto.randomUUID(),goal,to:p.to||'',lang:p.lang,model:p.model,budget:p.budget,status:busy?'queued':'running',step:busy?'':'plan',approach:'',force:p.force===true,over,objection:'',betterGoal:'',...(exception?{exception}:{}),...(reference?{reference}:{}),...(material?{material}:{}),...(step?{line:{id:line.id,step:step.step},inputs:step.inputs,previous:step.previous}:{}),teams:[],tasks:[],report:'',spent:0,held:0,inFlight:0,reserveSeq:0,commandCost:0,error:'',created:now(),started:busy?'':now(),finished:'',...(busy?{}:{runToken:crypto.randomUUID()})};
    atomic(()=>{put('core_missions',m);if(exception)put('core_exceptions',{id:exception.from,decision:exception.id,revision:exception.revision,mission:m.id,at:exception.at});if(line){line.steps[line.at].missions.push(m.id);put('core_lines',line);}});return {ok:true,mission:m};
   }
   if(action==='core-agents')return {ok:true,agents:agents()};
@@ -165,6 +165,8 @@ function createAgentCore(db,cleanText,company){
     if(before||next.spent!==old.spent||next.held!==old.held||next.spent+next.held+after>budget+1e-8||!over&&left!==null&&after>left+1e-8)return fail('ceiling');
    }
    saved.inFlight=after;
+   // A new in-flight amount is a new reservation. The window cannot rewind this count.
+   saved.reserveSeq=(old.reserveSeq||0)+(after>0&&before===0?1:0);
    return atomic(()=>{company.spend(next.spent+next.held-old.spent-old.held);
     if(saved.status==='running')saved.runToken=runToken;else delete saved.runToken;
     put('core_missions',saved);return {ok:true};});
@@ -221,8 +223,8 @@ function createAgentCore(db,cleanText,company){
   if (!token) return null;
   if (op === 'claude' && typeof p.mission === 'string') {
    const m = missions().find(m => m.id === p.mission);
-   if (!m || m.status !== 'running' || m.runToken !== token || !(m.inFlight > 0)) return null;
-   return { mission: m.id, token, op: 'claude' };
+   if (!m || m.status !== 'running' || m.runToken !== token || !(m.inFlight > 0) || !Number.isInteger(m.reserveSeq) || m.reserveSeq < 1) return null;
+   return { mission: m.id, token, op: 'claude', seq: m.reserveSeq };
   }
   if (op === 'brain' && typeof p.job === 'string') {
    const j = jobs().find(j => j.id === p.job);
