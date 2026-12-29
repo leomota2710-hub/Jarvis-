@@ -90,3 +90,8 @@ O teste novo em `test/task-scheduling.test.js` falhou antes e passou depois.
 Cortex, Decisions, Doubtful Orders, Exception e Voice passam a usar um cofre fictício só no ambiente de teste, como o roteiro de aprovação já fazia. A segurança de produção não muda. As afirmações dos roteiros ficam.
 
 No Mac, os cinco roteiros passaram depois desta correção. O CI do Linux ainda não rodou neste commit.
+
+## Provas desta rodada
+
+- **Executado por mim:** Node v22.24.0. `npm test`: 617 testes, 617 passaram, 0 falharam, 0 pulados, 0 cancelados. `npm run test:app`: 10 de 10 roteiros, no Mac, com dados inventados.
+- **Não rodou:** CI deste commit, até o push; microfone e voz reais no Mac do Leonardo; chamadas pagas.
