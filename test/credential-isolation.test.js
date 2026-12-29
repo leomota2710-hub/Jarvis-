@@ -143,16 +143,14 @@ test('one open reservation authorizes only its operation, once, and a zero missi
     assert.equal(over.error, 'spend');
     assert.equal(calls, 1);
     const mission = memory.dispatch('company-task-start', { use: true, usd: 0, confirmed: true, ops: ['claude'] });
-    assert.equal(mission.ok, true);
+    assert.equal(mission.ok, false);
+    assert.equal(mission.error, 'spend');
     const spoken = await ops.run('speak', { holdId: mission.id, text: 'Hello Sir.', voice: 'cedar' });
     assert.equal(spoken.error, 'spend');
     assert.equal(calls, 1);
     const kept = await ops.run('claude', { holdId: mission.id, body: { model: 'claude-sonnet-5-6', max_tokens: 16, messages: [{ role: 'user', content: 'hello' }] } });
-    assert.equal(kept.ok, true);
-    assert.equal(calls, 2);
-    const againMission = await ops.run('claude', { holdId: mission.id, body: { model: 'claude-sonnet-5-6', max_tokens: 16, messages: [{ role: 'user', content: 'again' }] } });
-    assert.equal(againMission.error, 'spend');
-    assert.equal(calls, 2);
+    assert.equal(kept.error, 'spend');
+    assert.equal(calls, 1);
   } finally { memory.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -257,6 +255,61 @@ test('mocked voice, vision and Garmin runs stay in the main process', async () =
     assert.equal(file.ok, true);
     assert.equal(JSON.stringify(file).includes('garmin-access-token-fictional'), false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a zero hold authorizes a paid call only for a running mission or job that already reserved it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-cred-'));
+  const creds = createCredentialStore(fakeStorage(), dir);
+  await creds.save(FAKE);
+  const memory = M.createStore(dir);
+  const Commander = require('../renderer/commander');
+  const Brain = require('../renderer/brain');
+  memory.dispatch('company-settings', { ceiling: 5, dailyCeiling: 5 });
+  let calls = 0;
+  const ops = createProviderOps({
+    loadCredentials: () => creds.load(),
+    holdOpen: id => memory.dispatch('company-task-open', { id }),
+    holdUse: (id, op, usd) => memory.dispatch('company-task-use', { id, op, usd }),
+    spendRoom: () => ({ ok: true, left: 5, blocked: false }),
+    fetchImpl: async () => {
+      calls++;
+      return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: 'mocked reply' }], usage: { input_tokens: 3, output_tokens: 2 }, choices: [{ message: { content: 'mocked reply' } }] }) };
+    }
+  });
+  try {
+    const loose = memory.dispatch('company-task-start', { use: true, usd: 0, confirmed: true, ops: ['claude'] });
+    assert.equal(loose.ok, false);
+    const invented = await ops.run('claude', { holdId: loose.id, body: { model: 'claude-sonnet-5-6', max_tokens: 16, messages: [{ role: 'user', content: 'hello' }] } });
+    assert.equal(invented.error, 'spend');
+    assert.equal(calls, 0);
+    const model = 'claude-sonnet-5-6';
+    const made = memory.dispatch('core-mission-create', { goal: 'Write a short fictional script', to: 'writer', lang: 'en', model, budget: Commander.budgetsFor(model)[0], confirmed: true });
+    assert.equal(made.ok, true);
+    assert.equal(made.mission.status, 'running');
+    const early = memory.dispatch('company-task-start', { use: true, usd: 0, confirmed: true, ops: ['claude'], mission: made.mission.id, runToken: made.mission.runToken });
+    assert.equal(early.ok, false);
+    assert.equal(memory.dispatch('core-mission-save', { mission: { ...made.mission, inFlight: 0.05 } }).ok, true);
+    const wrong = memory.dispatch('company-task-start', { use: true, usd: 0, confirmed: true, ops: ['claude'], mission: made.mission.id, runToken: 'not-the-run' });
+    assert.equal(wrong.ok, false);
+    const bound = memory.dispatch('company-task-start', { use: true, usd: 0, confirmed: true, ops: ['claude'], mission: made.mission.id, runToken: made.mission.runToken });
+    assert.equal(bound.ok, true);
+    const paid = await ops.run('claude', { holdId: bound.id, body: { model, max_tokens: 16, messages: [{ role: 'user', content: 'hello' }] } });
+    assert.equal(paid.ok, true);
+    assert.equal(calls, 1);
+    const job = memory.dispatch('core-job-create', { agentId: 'editor', task: 'Plan a fictional video', lang: 'en' }).job;
+    assert.equal(memory.dispatch('core-mission-save', { mission: { ...made.mission, status: 'done', inFlight: 0, spent: 0.01 } }).ok, true);
+    const provider = 'openai', jobModel = Brain.PROVIDERS.openai.models[0];
+    const started = memory.dispatch('core-start', { id: job.id, provider, model: jobModel, confirmed: true });
+    assert.equal(started.ok, true);
+    const jobHold = memory.dispatch('company-task-start', { use: true, usd: 0, confirmed: true, ops: ['brain'], job: job.id, runToken: started.runToken });
+    assert.equal(jobHold.ok, true);
+    const brain = await ops.run('brain', { holdId: jobHold.id, provider, model: jobModel, history: [{ role: 'user', content: 'hello' }] });
+    assert.equal(brain.ok, true);
+    assert.equal(calls, 2);
+    const forged = memory.dispatch('company-task-start', { use: true, usd: 0, confirmed: true, ops: ['brain'], job: job.id, runToken: 'not-the-run' });
+    assert.equal(forged.ok, false);
+    assert.equal(calls, 2);
+  } finally { memory.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('a vault value and a different local value are both kept until he chooses', async () => {

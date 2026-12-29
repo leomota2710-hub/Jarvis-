@@ -73,8 +73,9 @@ function createStore(dir,now=()=>new Date(),secureStorage=null){
  const about=require('./about-store').createAbout(db,cleanText,strategy);
  const prefs=()=>{const p=db.prepare('SELECT learn, context FROM preferences WHERE id=1').get();return {learn:!!p.learn,context:!!p.context};};
  // The company card reuses the projects and training he already recorded.
- const company=require('./company-store').createCompany(db,cleanText,{allowed:()=>prefs().context,projects:()=>about.lines()},now);
- const core=require('./agent-core-store').createAgentCore(db,cleanText,company);
+ let core;
+ const company=require('./company-store').createCompany(db,cleanText,{allowed:()=>prefs().context,projects:()=>about.lines(),paidHold:p=>core&&typeof core.paidHold==='function'?core.paidHold(p):null},now);
+ core=require('./agent-core-store').createAgentCore(db,cleanText,company);
  const list=()=>db.prepare('SELECT id,kind,text,status,source,created,updated FROM memories ORDER BY updated DESC,id').all();
  const fail=(error)=>({ok:false,error});
  const put=(payload,status,source)=>ledger.insert(payload||{},status,source);

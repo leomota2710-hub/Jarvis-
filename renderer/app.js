@@ -4888,7 +4888,7 @@ async function launchMission(mission,card){
    previous:list.ok?JarvisCommander.latestWork(list.missions.filter(x=>x.id!==mission.id),mission.to,Date.now()):'',
    save:async m=>{mark(m);const r=await mnemonicCall('core-mission-save',{mission:m});saved=r.ok;void refreshDock();return r;},
    request:async body=>{
-    const start=await mnemonicCall('company-task-start',{use:true,usd:0,confirmed:true,over:mission.over===true,ops:['claude']});
+    const start=await mnemonicCall('company-task-start',{use:true,usd:0,confirmed:true,over:mission.over===true,ops:['claude'],mission:mission.id,runToken:mission.runToken});
     if(!start.ok||!start.id)throw Error('spend');
     let r;try{r=await providerCall('claude',{ holdId: start.id, body });await mnemonicCall('company-task-finish',{id:start.id,cost:0});}catch(err){await mnemonicCall('company-task-finish',{id:start.id,cost:0});throw err;}
     recordUsage('anthropic',body.model,r.usage,r.costUsd);return r;
@@ -5112,7 +5112,7 @@ function mountCompany(body,lang,opts){
     const abort=jobAbort=new AbortController();
     try {const done=await JarvisAgentCore.execute({id,provider:choice.provider,model:choice.model,onStart,signal:abort.signal,
       call:(action,payload)=>action==='core-finish'||coreWritable()?mnemonicCall(action,payload):Promise.resolve({ok:false}),
-      request:async prompt=>{const room=await mnemonicCall('company-get');if(!room?.ok)throw Error('spend');const start=await mnemonicCall('company-task-start',{use:true,usd:0,confirmed:true,over:room.left!==null&&room.left<=0,ops:['brain']});if(!start.ok||!start.id)throw Error('spend');try{const r=await providerCall('brain',{holdId:start.id,provider:choice.provider,model:choice.model,strictModel:true,maxTokens:JarvisAgentCore.MAX_OUTPUT,history:[{role:'user',content:prompt}],traits:settings.personality,formalPersona:settings.formalPersona,replyLanguage:settings.replyLanguage});await mnemonicCall('company-task-finish',{id:start.id,cost:0});return r;}catch(err){await mnemonicCall('company-task-finish',{id:start.id,cost:0});throw err;}},
+      request:async(prompt,runToken)=>{const room=await mnemonicCall('company-get');if(!room?.ok)throw Error('spend');const start=await mnemonicCall('company-task-start',{use:true,usd:0,confirmed:true,over:room.left!==null&&room.left<=0,ops:['brain'],job:id,runToken});if(!start.ok||!start.id)throw Error('spend');try{const r=await providerCall('brain',{holdId:start.id,provider:choice.provider,model:choice.model,strictModel:true,maxTokens:JarvisAgentCore.MAX_OUTPUT,history:[{role:'user',content:prompt}],traits:settings.personality,formalPersona:settings.formalPersona,replyLanguage:settings.replyLanguage});await mnemonicCall('company-task-finish',{id:start.id,cost:0});return r;}catch(err){await mnemonicCall('company-task-finish',{id:start.id,cost:0});throw err;}},
       record:r=>recordUsage(choice.provider,r.modelUsed||choice.model,r.usage,r.costUsd)
     });
     return done;} finally{if(jobAbort===abort)jobAbort=null;void nextInQueue();}

@@ -214,6 +214,23 @@ function createAgentCore(db,cleanText,company){
   }
   return fail('invalid');
  }
+ // A zero hold may name only this running work, and only while its own reserve is open.
+ dispatch.paidHold = p => {
+  const op = Array.isArray(p?.ops) && p.ops.length === 1 ? p.ops[0] : typeof p?.op === 'string' ? p.op : '';
+  const token = typeof p?.runToken === 'string' ? p.runToken : typeof p?.token === 'string' ? p.token : '';
+  if (!token) return null;
+  if (op === 'claude' && typeof p.mission === 'string') {
+   const m = missions().find(m => m.id === p.mission);
+   if (!m || m.status !== 'running' || m.runToken !== token || !(m.inFlight > 0)) return null;
+   return { mission: m.id, token, op: 'claude' };
+  }
+  if (op === 'brain' && typeof p.job === 'string') {
+   const j = jobs().find(j => j.id === p.job);
+   if (!j || j.status !== 'running' || j.runToken !== token || !money(j.reserve)) return null;
+   return { job: j.id, token, op: 'brain' };
+  }
+  return null;
+ };
  return dispatch;
 }
 module.exports={createAgentCore};
