@@ -23,6 +23,7 @@ process.env.GIT_TERMINAL_PROMPT = '0'; process.env.HTTPS_PROXY = process.env.htt
 setTimeout(() => { console.error('TIMEOUT'); app.exit(3); }, 90000).unref?.();
 const problems = [];
 app.on('browser-window-created', (_e, win) => win.webContents.on('console-message', a => { if (a.level === 'error' && !/net::ERR|Failed to load resource/i.test(a.message)) problems.push(a.message); }));
+require('../helpers/granted').shareAll(path.join(base, 'data'));
 require('../../main.js');
 app.whenReady().then(async () => {
   while (!BrowserWindow.getAllWindows()[0]) await new Promise(r => setTimeout(r, 50));

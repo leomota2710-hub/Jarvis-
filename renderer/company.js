@@ -264,14 +264,14 @@
     // "Jarvis, prepare a plan" is for the company, unless he named somebody.
     return to === '' && words.includes('jarvis') && !all.some(n => n.to && has(n.name, (a, b) => a === b));
   }
-  // True when he named that recipient and the task holds what he said: most of
-  // its words, the same numbers, and no "not" or "without" lost on the way. A doubt is no order.
+  // True when he named that recipient and the task holds what he said: every
+  // one of its words, the same numbers, and no "not" or "without" lost on the way. A doubt is no order.
   function heard(said, order, agents) {
     if (!said || doubted(said, agents) || !named(said, order.to, agents)) return false;
     const spoken = tokens(said), task = tokens(order.goal), digits = list => [...new Set(list.filter(w => /^\d+$/.test(w)))].sort().join();
     if (digits(spoken) !== digits(task) || spoken.some(w => NEGATION.test(w)) !== task.some(w => NEGATION.test(w))) return false;
     const work = [...new Set(task)].filter(w => w.length > 2 && !/^\d+$/.test(w) && !FILLER.has(w) && !NEGATION.test(w));
-    return work.length > 0 && work.filter(w => spoken.some(s => alike(s, w))).length / work.length >= 0.6;
+    return work.length > 0 && work.every(w => spoken.some(s => alike(s, w)));
   }
 
   // A start time is not the subject of the work. "clima de amanhã" stays immediate;

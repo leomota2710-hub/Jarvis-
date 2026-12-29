@@ -78,10 +78,12 @@
       };
       const onAbort = () => settle(reject, aborted());
       // Idle timeout: long scripts are fine while audio keeps arriving.
-      const alive = () => { clearTimeout(timer); timer = setTimeout(() => settle(reject, failure('Voice reply timed out')), o.timeoutMs || 30000); };
+      // No reading takes longer than this, even if messages keep coming.
+      const end = Date.now() + Math.max(o.timeoutMs || 30000, 60000 + String(o.text || '').length * 150);
+      const alive = () => { clearTimeout(timer); timer = setTimeout(() => settle(reject, failure('Voice reply timed out')), Math.max(0, Math.min(o.timeoutMs || 30000, end - Date.now()))); };
       if (o.signal) o.signal.addEventListener('abort', onAbort);
       alive();
-      ws.onopen = () => { alive(); ws.send(JSON.stringify(responseFor(o.text))); };
+      ws.onopen = () => { if (done) return; alive(); ws.send(JSON.stringify(responseFor(o.text))); };
       ws.onerror = () => settle(reject, failure('Voice connection failed'));
       ws.onclose = () => settle(reject, failure('Voice connection closed early'));
       ws.onmessage = msg => {

@@ -59,7 +59,7 @@
       }
       // Outside the ceiling he is asked once, for the conversation; he then repeats the request.
       const free = await mine.room === 'ok';
-      let words = frames && free ? await clipWords([W.toPcm24(frames)]) : '';
+      let words = frames && free ? await clipWords([W.toPcm24(frames)], 'conversation') : '';
       const mistaken = words && !mine.sure && !W.named(words);
       if (W.spokenOnly(words)) words = '';
       await mine.live;

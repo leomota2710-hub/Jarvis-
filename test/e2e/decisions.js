@@ -25,13 +25,15 @@ dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path.join(ba
 setTimeout(() => { console.error('TIMEOUT'); app.exit(1); }, 90000);
 const problems = [];
 app.on('web-contents-created', (_e, wc) => wc.on('console-message', d => { if (d.level === 'error' && !/ERR_|Failed to load|net::/.test(d.message)) problems.push(d.message); }));
+require('../helpers/granted').shareAll(path.join(base, 'data'));
 require('../../main.js');
 app.whenReady().then(async () => {
   while (!BrowserWindow.getAllWindows()[0]) await new Promise(r => setTimeout(r, 100));
   const win = BrowserWindow.getAllWindows()[0], page = js => win.webContents.executeJavaScript(js, true), wait = ms => new Promise(r => setTimeout(r, ms));
   if (win.webContents.isLoading()) await new Promise(r => win.webContents.once('did-finish-load', r));
   await wait(1500);
-  await page(`store.set('dailyBriefing',false);settings.vaultPath=${JSON.stringify(vault)};settings.useVault=true;settings.writeMemory=true;tellWriting();settings.speak=false;0`);
+  // Fixed English replies, so that the same words can be expected for requests in both languages.
+  await page(`settings.replyLanguage='auto';store.set('dailyBriefing',false);settings.vaultPath=${JSON.stringify(vault)};settings.useVault=true;settings.writeMemory=true;tellWriting();settings.speak=false;0`);
   const does = (action, p, v = vault) => page(`jarvisAPI.decisions(${JSON.stringify(action)},${JSON.stringify({ ...p, vaultPath: v })})`);
   const last = () => page(`[...document.querySelectorAll('#messages > *')].at(-1).textContent`), dir = path.join(vault, 'Memory', 'decisions'), saved = () => fs.existsSync(dir) ? fs.readdirSync(dir).length : 0;
   // Code in the window alone, with nobody at the Mac.

@@ -213,7 +213,7 @@
     }
     const lastUser = [...(opts.history || [])].reverse()
       .find(m => m && m.role === 'user' && typeof m.content === 'string');
-    let system = systemPromptFor({
+    let system = (opts.anonymous === true ? basePromptFor : systemPromptFor)({
       traits: opts.traits != null ? opts.traits : opts.personality,
       formalPersona: opts.formalPersona,
       replyLanguage: opts.replyLanguage,
@@ -267,7 +267,7 @@
       if (!res.ok) { const e = new Error(res.status === 401 ? 'Claude rejected that key (401). Check the key in Settings — Jarvis auto-detects sk-ant- keys as Claude.' : 'Anthropic error ' + res.status + ': ' + ((data.error && data.error.message) || 'check key/model')); e.status = res.status; e.code = data.error && data.error.code; throw e; }
       const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
       const usage = intelligence ? intelligence.parseUsage('anthropic', data) : null;
-      return { ...limitNotice(text, data, opts.replyLanguage==='pt'||opts.replyLanguage==='pt-BR'?'pt':'en'), demo: false, usage,
+      return { ...limitNotice(text, data, ['pt','pt-BR','asked-pt','turn-pt'].includes(opts.replyLanguage)?'pt':'en'), demo: false, usage,
         costUsd: intelligence ? intelligence.costFor(opts.model, usage) : null };
     }
 
@@ -276,7 +276,8 @@
     const res = await fetchImpl(base + '/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + opts.apiKey },
-      body: JSON.stringify({ model: opts.model, messages: [{ role: 'system', content: system }, ...history], ...(opts.strictModel ? (opts.provider === 'openai' ? { max_completion_tokens: Math.min(700, opts.maxTokens || 700) } : { max_tokens: Math.min(700, opts.maxTokens || 700) }) : {}) })
+      body: JSON.stringify({ model: opts.model, messages: [{ role: 'system', content: system }, ...history], ...(opts.strictModel ? (opts.provider === 'openai' ? { max_completion_tokens: Math.min(700, opts.maxTokens || 700) } : { max_tokens: Math.min(700, opts.maxTokens || 700) })
+        : Number.isInteger(opts.capTokens) && opts.capTokens > 0 ? { [opts.provider === 'openai' ? 'max_completion_tokens' : 'max_tokens']: opts.capTokens } : {}) })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { const e = new Error(res.status === 401 ? BRAIN_NAMES[opts.provider] + ' rejected that key (401). Check the key in Settings — sk- keys are auto-detected as ChatGPT.' : (opts.provider === 'meta' ? 'Meta' : 'OpenAI') + ' error ' + res.status + ': ' + ((data.error && data.error.message) || 'check key/model')); e.status = res.status; e.code = data.error && data.error.code; throw e; }
@@ -413,7 +414,7 @@
     const r = await callBrain({
       provider: choice.provider, apiKey: normalizeKeys(opts.settings.keys).keys[choice.provider],
       model: choice.model, history: opts.history, vaultNotes: opts.vaultNotes, fetchImpl: opts.fetchImpl,
-      maxTokens: opts.maxTokens, systemExtra: opts.systemExtra, now: opts.now,
+      maxTokens: opts.maxTokens, systemExtra: opts.systemExtra, now: opts.now, capTokens: opts.capTokens, anonymous: opts.anonymous,
       personality: opts.traits != null ? opts.traits
         : opts.personality != null ? opts.personality
         : (opts.settings && opts.settings.personality),
@@ -506,7 +507,7 @@
             'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'
           },
           body: JSON.stringify({ model: brain.model, max_tokens: claudeMaxTokens(1024),
-            ...claudeEffort(brain.model), system: VISION_SYSTEM_PROMPT + nameLine(),
+            ...claudeEffort(brain.model), system: VISION_SYSTEM_PROMPT + (o.anonymous === true ? '' : nameLine()),
             messages: [{ role: 'user', content: [
               { type: 'image', source: { type: 'base64', media_type: mediaType, data: imageBase64 } },
               { type: 'text', text: prompt }
@@ -516,7 +517,7 @@
         res = await fetchImpl('https://api.openai.com/v1/chat/completions', {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + apiKey },
-          body: JSON.stringify({ model: brain.model, messages: [
+          body: JSON.stringify({ model: brain.model, ...(o.capTokens ? { max_completion_tokens: o.capTokens } : {}), messages: [
             { role: 'system', content: VISION_SYSTEM_PROMPT },
             { role: 'user', content: [
               { type: 'text', text: prompt },

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.bbci.co.uk https://*.bbc.co.uk https://*.foxnews.com https://*.nytimes.com https://*.nyt.com https://*.globo.com https://*.glbimg.com https://*.guim.co.uk https://*.standard.co.uk https://*.cnn.com https://*.cnn.io; font-src 'self'; connect-src https://api.anthropic.com https://api.openai.com wss://api.openai.com https://api.meta.ai https://generativelanguage.googleapis.com https://api.open-meteo.com https://personal.connectapi.garmin.com; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.bbci.co.uk https://*.bbc.co.uk https://*.foxnews.com https://*.nytimes.com https://*.nyt.com https://*.globo.com https://*.glbimg.com https://*.guim.co.uk https://*.standard.co.uk https://*.cnn.com https://*.cnn.io; font-src 'self'; connect-src 'none'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
 <title>Jarvis</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="command-center.css">
@@ -242,14 +242,13 @@
       <span class="row"><input id="vaultPath" type="text" placeholder="/Users/you/Documents/JarvisVault">
       <button type="button" id="pickVault">Choose…</button></span>
     </label>
-    <label class="check"><input type="checkbox" id="useVault" checked> Shared memory: include profile + briefing + agents + relevant note excerpts in every brain call</label>
+    <label class="check"><input type="checkbox" id="useVault" checked> Shared memory: let JARVIS read its notes. Excerpts go to a brain only for the categories allowed under Sharing permissions</label>
     <label class="check"><input type="checkbox" id="writeMemory" checked> Shared memory: journal each conversation to Memory/journal/ (all brains read it)</label>
-    <label class="check"><input type="checkbox" id="realtimeVoice" checked> Real-time voice (interruptible, can act in the app) — falls back to classic Talk if unavailable</label>
-    <label class="check"><input type="checkbox" id="interruptible" checked> Let me interrupt spoken replies — the microphone listens while JARVIS speaks; only what I say over him is sent for transcription</label>
+    <label class="check"><input type="checkbox" id="realtimeVoice" checked> Real-time voice (paused in this build). Switch this off to use classic Talk</label>
+    <label class="check"><input type="checkbox" id="interruptible" checked> Let me interrupt spoken replies — the microphone listens while JARVIS speaks; only what I say over him is sent for paid transcription, and only if allowed under Sharing permissions</label>
     <label>Voice, in English (British accent) and in Portuguese
       <span class="row"><select id="realtimeVoiceName">
-        <optgroup label="Women"><option value="marin">Marin</option><option value="coral">Coral</option><option value="sage">Sage</option><option value="shimmer">Shimmer</option></optgroup>
-        <optgroup label="Men"><option value="cedar">Cedar</option><option value="ash">Ash</option><option value="ballad">Ballad</option><option value="echo">Echo</option><option value="verse">Verse</option></optgroup>
+                <option value="cedar">Cedar</option>
       </select><button type="button" id="previewVoice">Hear it</button></span></label>
     <label class="check"><input type="checkbox" id="wakeWord"> Answer when I say “Jarvis” — while the app is open, the microphone listens for the name on this Mac only; nothing is sent before it is heard</label>
     <label>How easily the name is heard <span class="row"><select id="wakeSensitivity"><option value="low">Low: fewer false calls</option><option value="normal">Normal</option><option value="high">High: hears me from further away</option></select>
@@ -257,8 +256,11 @@
     <p class="hint" id="wakeTestStatus" aria-live="polite"></p>
     <label>End a live conversation after a silence of <select id="liveQuiet"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option></select></label>
     <label class="check"><input type="checkbox" id="deepVoice" checked> Cinematic voice — deeper pitch on classic audio, male voices only (live voice uses its natural timbre)</label>
-    <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud (deep voice if available)</label>
-    <fieldset id="localVoiceSettings">
+    <label class="check"><input type="checkbox" id="speakReplies"> Speak replies aloud with the paid Cedar voice (OpenAI)</label>
+    <fieldset id="sharingSettings"><legend>Sharing permissions</legend></fieldset>
+    <p class="hint" id="buildId"></p>
+    <p class="hint">Cedar is the only voice. When it is unavailable, over budget or not allowed, replies stay in writing. The local voice server is switched off.</p>
+    <fieldset id="localVoiceSettings" hidden style="display:none">
       <legend>Local voice (optional)</legend>
       <p class="hint">Use your own OpenAI-compatible voice server (e.g. VoiceStudio) for classic
       spoken replies instead of OpenAI TTS. Off by default; real-time voice is unchanged.
@@ -297,7 +299,8 @@
     <p class="hint" id="wakeMusicStatus" aria-live="polite"></p>
     <label>Reply language
       <select id="replyLanguage">
-        <option value="auto" selected>English — Portuguese only when I ask (English default, Portuguese in kind)</option>
+        <option value="adapt" selected>English first, then follow my language — English or Brazilian Portuguese</option>
+        <option value="auto">English — Portuguese only when I ask (English default, Portuguese in kind)</option>
         <option value="en-GB">British English (en-GB) — always, unless I ask otherwise</option>
         <option value="pt-BR">Brazilian Portuguese (pt-BR) — sempre, unless I ask otherwise</option>
       </select>
@@ -470,6 +473,7 @@
 <script src="figure.js"></script>
 <script src="loudness.js"></script>
 <script src="life-scenes.js"></script>
+<script src="sharing.js"></script>
 <script src="app.js"></script>
 <script src="presence.js"></script>
 <script src="scenes.js"></script>

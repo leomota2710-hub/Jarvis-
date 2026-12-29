@@ -19,6 +19,27 @@
     return String(s || '').toLowerCase().normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
   }
+  // Maps a span of folded text back to the original characters.
+  // Combining marks stay with their letter, including Unicode NFD.
+  function sliceByFold(raw, startF, endF) {
+    const s = String(raw || '');
+    let fi = 0, start = 0, end = s.length, seen = false;
+    for (let i = 0; i < s.length; i++) {
+      const piece = fold(s[i]);
+      if (!seen && fi >= startF) {
+        start = i;
+        while (start > 0 && !fold(s[start])) start--;
+        seen = true;
+      }
+      fi += piece.length;
+      if (fi >= endF) {
+        end = i + 1;
+        while (end < s.length && !fold(s[end])) end++;
+        break;
+      }
+    }
+    return s.slice(start, end);
+  }
   const STOP = new Set(('the a an and or of to in on for with is are was were be been ' +
     'what when where who how why which this that these those it its i you he she we they ' +
     'my your his her our their me him them us do does did done have has had will would can could should ' +
@@ -42,6 +63,170 @@
     if (sa.length >= 4 && sa === sb) return true;
     const n = Math.min(a.length, b.length);
     return n >= 5 && a.slice(0, 5) === b.slice(0, 5);
+  }
+  // Explicit recall only. Global search still uses wordMatch and scoreNote.
+  const RECALL_PAIR = { turquesa: 'turquoise', turquoise: 'turquesa', remo: 'rowing', rowing: 'remo' };
+  const RECALL_ACCESSORY = new Set(['uso', 'usa', 'use', 'using', 'used']);
+  const PROFILE_NOTE = /^Memory\/profile\.md$/i;
+  const ACCESSORY_SUFFIX = [
+    'that you are using', 'that i am using', 'that you used', 'that i used',
+    'that you use', 'that i use', 'que voce usa', 'que eu uso'
+  ];
+  function profileRecall(query) {
+    return /^(?:me|mim|myself)$/.test(fold(String(query || '').trim()).replace(/[?.!]+$/, ''));
+  }
+  function stripAccessorySuffix(query) {
+    const folded = fold(String(query || '').trim()).replace(/[?.!]+$/, '').trim();
+    for (const suffix of ACCESSORY_SUFFIX) {
+      if (folded === suffix) return '';
+      if (folded.endsWith(' ' + suffix)) return folded.slice(0, -(suffix.length + 1)).trim();
+    }
+    return folded;
+  }
+  function recallTerms(query) {
+    const tokens = [...new Set(tokenize(stripAccessorySuffix(query)))];
+    const content = tokens.filter(term => !RECALL_ACCESSORY.has(term));
+    return content.length ? tokens : [];
+  }
+  function recallLookups(query) {
+    const terms = recallTerms(query);
+    const out = terms.slice();
+    for (const term of terms) if (RECALL_PAIR[term] && !out.includes(RECALL_PAIR[term])) out.push(RECALL_PAIR[term]);
+    return out;
+  }
+  // 160 on voice and 900 in chat are limits of the original characters.
+  // Combining marks stay with their letter, so a decomposed note cannot
+  // grow past the limit and a cut cannot leave a bare accent.
+  function clipRecall(text, cap) {
+    const s = String(text || '');
+    const limit = Math.max(0, Number(cap) || 0);
+    if (s.length <= limit) return s;
+    let end = limit;
+    if (end > 0 && end < s.length) {
+      const code = s.charCodeAt(end - 1);
+      if (code >= 0xD800 && code <= 0xDBFF) end--;
+    }
+    while (end > 0 && end < s.length && /[\u0300-\u036f]/.test(s[end])) end--;
+    return s.slice(0, end);
+  }
+  function recallExcerpt(note, query, maxChars) {
+    const cap = Math.max(0, Number(maxChars) || 900);
+    const text = String(note && note.text || '').trim();
+    if (text.length <= cap) return text;
+    const folded = fold(text);
+    let hit = -1;
+    for (const term of recallLookups(query)) {
+      const at = folded.indexOf(term);
+      if (at >= 0 && (hit < 0 || at < hit)) hit = at;
+    }
+    // A vault note can match only on its path. The excerpt is still taken
+    // from the note text, and it still obeys the same character limit.
+    if (hit < 0) return clipRecall(text, cap);
+    // The match index is in folded text. Accents and combining marks make that
+    // index differ from the original string, so the window is mapped back.
+    const start = sliceByFold(text, 0, hit).length;
+    let from = Math.max(0, start - Math.floor(cap / 4));
+    if (from + cap > text.length) from = Math.max(0, text.length - cap);
+    while (from > 0 && /[\u0300-\u036f]/.test(text[from])) from--;
+    let end = Math.min(text.length, from + cap);
+    while (end > from && end < text.length && /[\u0300-\u036f]/.test(text[end])) end--;
+    return clipRecall(text.slice(from, end), cap);
+  }
+  function localRecallAnswer(text) {
+    return /^(?:Da mem[oó]ria partilhada|From the shared memory|H[aá] mais de uma mem[oó]ria|More than one memory matches|N[aã]o encontrei nada sobre isso na mem[oó]ria|I found nothing about that in the shared memory|N[aã]o consegui procurar nas suas notas|I could not look in your notes|Para eu procurar nas suas notas|For me to look in your notes)/.test(String(text || ''));
+  }
+  function recallQuestion(text) {
+    const hit = detectLocalIntent(text);
+    return !!(hit && hit.type === 'remember');
+  }
+  // The first Portuguese detector treated these as memory questions. Live routing
+  // no longer does, but a stored turn from that time must still stay private.
+  function previousRecallQuestion(text) {
+    const raw = String(text || '').trim();
+    if (!raw) return false;
+    const bare = stripRecallVocative(raw);
+    const candidates = bare === raw ? [raw] : [raw, bare];
+    for (const one of candidates) {
+      const t = fold(one);
+      const m = /^(?:what do you (?:remember|know) about|o que (?:(?:voce|tu) )?(?:lembra|lembras|sabe|sabes) (?:sobre|de)|(?:voce|tu) se lembra(?:s)? (?:de|do|da|dos|das)|lembras(?:-te)? (?:de|sobre))\s+(.+?)[?.!]*$/.exec(t);
+      if (!m) continue;
+      const argFold = m[1].trim();
+      if (argFold && argFold.length <= 60 &&
+          !/\b(why|should|buy|porque|devo|comprar|recommend)\b/.test(argFold))
+        return true;
+    }
+    return false;
+  }
+  // Old stored turns have no private flag. They stay in the saved history.
+  // Only the copy sent onward drops a recall question and the answer that followed it.
+  function shareableHistory(list) {
+    const out = [];
+    let hideAnswer = false;
+    for (const m of list || []) {
+      const userRecall = !!(m && m.role === 'user' && (m.private === true || recallQuestion(m.content) || previousRecallQuestion(m.content)));
+      const privateTurn = !m || m.private === true || userRecall ||
+        (m.role === 'assistant' && (hideAnswer || localRecallAnswer(m.content)));
+      hideAnswer = userRecall;
+      if (privateTurn || typeof m.content !== 'string') continue;
+      out.push({ role: m.role, content: m.content });
+    }
+    return out;
+  }
+  function recallAmbiguous(lang) {
+    return lang === 'pt'
+      ? 'Há mais de uma memória sobre isso, senhor. Diga o assunto com mais precisão.'
+      : 'More than one memory matches that, Sir. Please specify the subject.';
+  }
+  function localRecallNote(note) {
+    return !!(note && (note.local === true || note.kind === 'approved-local' || /^Mnemosyne(?: \(local\))?\//i.test(note.path || '')));
+  }
+  function recallTokens(note) {
+    const source = localRecallNote(note) ? (note.text || '') : ((note.path || '') + ' ' + (note.text || ''));
+    return fold(source).split(/[^a-z0-9]+/).filter(Boolean);
+  }
+  function termStrength(noteToken, queryTerm) {
+    if (noteToken === queryTerm || noteToken === RECALL_PAIR[queryTerm]) return 'strong';
+    if (wordMatch(noteToken, queryTerm)) return 'weak';
+    return '';
+  }
+  function noteTerm(note, queryTerm) {
+    let strong = false, weak = false;
+    for (const token of recallTokens(note)) {
+      const hit = termStrength(token, queryTerm);
+      if (hit === 'strong') strong = true;
+      else if (hit === 'weak') weak = true;
+    }
+    return { strong, weak };
+  }
+  function recallEligible(note, query) {
+    if (!note || profileRecall(query)) return false;
+    const terms = recallTerms(query);
+    if (!terms.length) return false;
+    let strong = false;
+    for (const term of terms) {
+      const hit = noteTerm(note, term);
+      if (!hit.strong && !hit.weak) return false;
+      if (hit.strong) strong = true;
+    }
+    return strong;
+  }
+  function recallSelect(notes, query, limit) {
+    const cap = Math.max(0, Number(limit) || 4);
+    if (profileRecall(query)) {
+      const note = (notes || []).find(n => n && PROFILE_NOTE.test(n.path || '') && String(n.text || '').trim());
+      return { rows: note ? [{ n: note, score: 1 }] : [], ambiguous: false, total: note ? 1 : 0, profile: note ? 'found' : 'missing' };
+    }
+    const terms = recallTerms(query);
+    if (!terms.length) return { rows: [], ambiguous: false, total: 0, reason: 'empty' };
+    const eligible = [];
+    for (const n of notes || []) {
+      if (!n || typeof n.text !== 'string' || /(^|\/)Templates\//i.test(n.path || '')) continue;
+      if (n.eligible !== true && !recallEligible(n, query)) continue;
+      eligible.push({ n, score: typeof n.score === 'number' ? n.score : scoreNote(n, terms) });
+    }
+    if (terms.length === 1 && eligible.length > 4) return { rows: [], ambiguous: true, total: eligible.length, reason: 'ambiguous' };
+    eligible.sort((a, b) => b.score - a.score);
+    return { rows: eligible.slice(0, cap), ambiguous: false, total: eligible.length };
   }
 
   // Score one note against query tokens: path/title hits weigh most,
@@ -393,7 +578,7 @@
   }
   function summariseTurns(turns, dateISO) {
     const lines = [];
-    for (const m of turns || []) {
+    for (const m of shareableHistory(turns)) {
       if (!m || typeof m.content !== 'string') continue;
       const text = basicRedact(m.content).replace(/\s+/g, ' ').trim();
       if (!text) continue;
@@ -412,16 +597,67 @@
   // ---- Deterministic local intents (no API call) ----
   // Returns {type, arg, lang} or null. Conservative: only clear
   // commands, so ordinary chat still reaches a brain.
-  function detectLocalIntent(text) {
+  function stripRecallVocative(raw) {
+    const t = fold(raw);
+    const voc = /^(?:(?:hey|ok|okay|oi|ola|ei|jarvis)(?:\s*[,:]|\s+))+/.exec(t);
+    if (!voc) return raw;
+    return sliceByFold(raw, voc[0].length, t.length).trim() || raw;
+  }
+  const PERSONAL_NOTES_CUE = /\b(?:nas minhas notas|das minhas notas|na minha memoria)\b/;
+  function stripSourceCue(arg) {
+    const folded = fold(arg);
+    const cue = /\s+(?:nas minhas notas|das minhas notas|na minha memoria)\s*$/.exec(folded);
+    return cue ? sliceByFold(arg, 0, cue.index).trim() : arg;
+  }
+  function topicWithDeterminer(argFold) {
+    return /^(?:o|a|os|as|um|uma|uns|umas)\b/.test(argFold);
+  }
+  function futureAction(argFold) {
+    return /^(?:me|te|nao)\b/.test(argFold) || /\b(?:avisar|lembrete)\b/.test(argFold);
+  }
+  // Clear personal recall only. The Jarvis prefix is accepted here and nowhere else.
+  function detectRecall(text) {
     const raw = String(text || '').trim();
+    if (!raw) return null;
     const t = fold(raw);
     const pt = /\b(lembra|lembras|memoria|briefing de hoje|sincroniza|abre|mostra|quanto custou|o que sabes|o que voce sabe)\b/.test(t);
     const lang = pt ? 'pt' : 'en';
+    const take = (hit, ptOnly) => {
+      const argFold = hit[1].trim();
+      const startF = hit[0].lastIndexOf(hit[1]);
+      let arg = sliceByFold(raw, startF, startF + hit[1].length).replace(/[?.!]+$/, '').trim();
+      arg = stripSourceCue(arg);
+      const clean = fold(arg);
+      if (!arg || argFold.length > 60) return null;
+      if (/\b(why|should|buy|porque|devo|comprar|recommend)\b/.test(clean)) return null;
+      if (/\b(?:e como|e por que|e porque|como funciona)\b/.test(clean)) return null;
+      if (ptOnly && futureAction(clean)) return null;
+      return { type: 'remember', arg, lang };
+    };
     let m;
-    if ((m = /^(?:what do you (?:remember|know) about|o que (?:sabes|voce sabe|lembras) (?:sobre|de)|lembras(?:-te)? (?:de|sobre))\s+(.+?)[?.!]*$/i.exec(raw)) &&
-        m[1].trim().length <= 60 &&
-        !/\b(why|should|buy|porque|devo|comprar|recommend)\b/i.test(m[1]))
-      return { type: 'remember', arg: m[1].trim(), lang };
+    if ((m = /^(?:what do you (?:remember|know) about)\s+(.+?)[?.!]*$/.exec(t))) return take(m, false);
+    // "O que você lembra de/sobre X" is a clear memory question, including a proper name.
+    if ((m = /^(?:o que (?:(?:voce|tu) )?(?:lembra|lembras) (?:sobre|de)|lembras(?:-te)? sobre)\s+(.+?)[?.!]*$/.exec(t)))
+      return take(m, true);
+    // "Se lembra do/da X" names a topic. "Se lembra de X" only recalls when X starts with a determiner.
+    if ((m = /^(?:(?:voce|tu) se lembra(?:s)? (?:do|da|dos|das))\s+(.+?)[?.!]*$/.exec(t)))
+      return take(m, true);
+    if ((m = /^(?:(?:voce|tu) se lembra(?:s)? de|lembras-te de)\s+(.+?)[?.!]*$/.exec(t)))
+      return topicWithDeterminer(m[1].trim()) ? take(m, true) : null;
+    // "Sabe sobre" is general knowledge unless he names his own notes. Generic "notas" is not enough.
+    if ((m = /^(?:o que (?:(?:voce|tu) )?(?:sabe|sabes) (?:sobre|de))\s+(.+?)[?.!]*$/.exec(t)) &&
+        PERSONAL_NOTES_CUE.test(t))
+      return take(m, true);
+    return null;
+  }
+  function detectLocalIntent(text) {
+    const raw = String(text || '').trim();
+    const t = fold(raw);
+    const recalled = detectRecall(raw) || (stripRecallVocative(raw) !== raw ? detectRecall(stripRecallVocative(raw)) : null);
+    if (recalled) return recalled;
+    const pt = /\b(lembra|lembras|memoria|briefing de hoje|sincroniza|abre|mostra|quanto custou|o que sabes|o que voce sabe)\b/.test(t);
+    const lang = pt ? 'pt' : 'en';
+    let m;
     // "Cortex: ..." leaves a technical message for the engineers, word for word.
     if ((m = /^cortex\s*[:,]\s*([\s\S]{8,4000})$/i.exec(raw)))
       return { type: 'cortex', arg: m[1].trim(), lang: /[ãõçáéíóúâêô]|\b(o|os|as|que|para|com|nao|uma?)\b/i.test(m[1]) ? 'pt' : 'en' };
@@ -444,15 +680,10 @@
   }
   // Local "what do you remember about X" answer from retrieval only.
   function rememberAnswer(notes, query, lang) {
-    const qTokens = [...new Set(tokenize(query))];
-    const matched = (notes || [])
-      .filter(n => n && typeof n.text === 'string' &&
-        !/(^|\/)Templates\//i.test(n.path || ''))
-      // A note of the vault comes from notes:search with its score, already cut.
-      .map(n => ({ n, score: typeof n.score === 'number' ? n.score : scoreNote(n, qTokens) }))
-      .filter(s => s.score > 0)
-      .sort((a, b) => b.score - a.score).slice(0, 4)
-      .map(s => ({ path: s.n.path, text: excerpt(s.n, qTokens, 900) }));
+    const qTokens = profileRecall(query) ? [] : recallTerms(query);
+    const chosen = recallSelect(notes, query, 4);
+    const matched = chosen.rows
+      .map(s => ({ path: s.n.path, text: recallExcerpt(s.n, query, 900) }));
     if (!matched.length)
       return lang === 'pt'
         ? 'Não encontrei nada sobre isso na memória partilhada, senhor. Se me disser, registo.'
@@ -460,13 +691,38 @@
     const head = lang === 'pt'
       ? 'Da memória partilhada, senhor:\n\n' : 'From the shared memory, Sir:\n\n';
     return head + matched.map(n =>
-      '**' + n.path + '**\n' + n.text.slice(0, 900)).join('\n\n');
+      '**' + n.path + '**\n' + clipRecall(n.text, 900)).join('\n\n');
+  }
+  function recallAssemble(vault, local, query, lang, voice) {
+    const terms = profileRecall(query) ? [] : recallTerms(query);
+    const vaultNotes = vault && Array.isArray(vault.rows) ? vault.rows : [];
+    const localNotes = local && Array.isArray(local.notes) ? local.notes : [];
+    const vaultTotal = vault && vault.ok !== false ? Number(vault.total) || vaultNotes.length : 0;
+    const localTotal = local && local.ok !== false ? Number(local.total) || localNotes.length : 0;
+    const cap = voice ? 160 : 900;
+    if ((vault && vault.ambiguous === true) || (local && local.ambiguous === true) ||
+        (terms.length === 1 && vaultTotal + localTotal > 4))
+      return recallAmbiguous(lang);
+    const quoted = vaultNotes.map(n => ({
+      path: n.path || ((n.folder ? n.folder + '/' : '') + n.title + '.md'),
+      text: recallExcerpt({ path: n.path, text: n.excerpt || n.snippet || n.text || '' }, query, cap),
+      score: n.score,
+      eligible: true
+    }));
+    const recalled = localNotes.map(n => ({
+      ...n,
+      text: recallExcerpt(n, query, cap),
+      eligible: true,
+      local: true
+    }));
+    return rememberAnswer([...recalled, ...quoted], query, lang);
   }
 
   const api = { STANDING_RULES, fold, tokenize, scoreNote, expandTokens, excerpt, buildContext,
     nowLine, classifyTask, routeTask, CHEAP, STRONG, PRICE_TABLE,
     parseUsage, costFor, formatCost, estimateMessageCost,
-    trimHistory, summariseTurns, detectLocalIntent, rememberAnswer };
+    trimHistory, summariseTurns, shareableHistory, detectLocalIntent, rememberAnswer,
+    profileRecall, recallTerms, recallEligible, recallSelect, recallAssemble, recallExcerpt, recallLookups };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisIntelligence = api;
 })(typeof window !== 'undefined' ? window : globalThis);

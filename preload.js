@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('jarvisAPI', {
   saveCredentials: (values) => ipcRenderer.invoke('credentials:save', values),
   migrateCredentials: (residue) => ipcRenderer.invoke('credentials:migrate', residue),
   provider: (op, payload) => ipcRenderer.invoke('provider:do', op, payload),
+  guard: (action, value) => ipcRenderer.invoke('guard:do', action, value),
   mnemonic: (action, payload) => ipcRenderer.invoke('mnemosyne:action', action, payload),
   executive: {
     review: (payload) => ipcRenderer.invoke('executive:review', payload),

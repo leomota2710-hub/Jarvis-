@@ -26,7 +26,7 @@ function fail(error, extra) { return { ok: false, error, ...extra }; }
 function createProviderOps({ loadCredentials, holdOpen, holdUse, spendRoom, fetchImpl, WebSocketImpl } = {}) {
   const sessions = new Map();
   const runs = new Map();
-  const fetchFn = fetchImpl || global.fetch;
+  const baseFetch = fetchImpl || global.fetch;
 
   async function secrets() {
     const loaded = await loadCredentials();
@@ -61,8 +61,10 @@ function createProviderOps({ loadCredentials, holdOpen, holdUse, spendRoom, fetc
     return null;
   }
 
-  async function run(op, payload) {
+  // `via` comes from the guard in this process, never from the window.
+  async function run(op, payload, via) {
     if (!OPS.has(op)) return fail('invalid');
+    const fetchFn = via?.fetchImpl || baseFetch;
     const p = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
     if (PAID.has(op)) {
       const blocked = await paid(p.holdId, op, p.usd);
@@ -80,7 +82,7 @@ function createProviderOps({ loadCredentials, holdOpen, holdUse, spendRoom, fetc
       if (op === 'brain') {
         const provider = p.provider;
         const apiKey = keyOf(values, provider);
-        if (!apiKey) return fail('nokey');
+        if (!apiKey || !Object.hasOwn(Brain.PROVIDERS, provider)) return fail('nokey');
         const result = await Brain.callBrain({ ...p, apiKey, fetchImpl: fetchFn });
         return { ok: true, result };
       }
@@ -106,7 +108,7 @@ function createProviderOps({ loadCredentials, holdOpen, holdUse, spendRoom, fetc
       if (op === 'speak') {
         const apiKey = keyOf(values, 'openai');
         if (!apiKey) return fail('nokey');
-        const result = await Voice.synthesizeSpeech({ ...p, apiKey, fetchImpl: fetchFn, WebSocketImpl });
+        const result = await Voice.synthesizeSpeech({ ...p, voice: Voice.TTS_VOICE, apiKey, fetchImpl: fetchFn, WebSocketImpl: via?.WebSocketImpl || WebSocketImpl, ...(via?.signal ? { signal: via.signal } : {}) });
         return { ok: true, result };
       }
       if (op === 'youtube') {

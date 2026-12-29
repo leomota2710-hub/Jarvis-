@@ -120,7 +120,7 @@ window.JarvisScenes = (() => {
   }
   async function showLife(name, opts) {
     const r = await go(name, {}, { by: opts && opts.voice ? 'voice' : 'text' });
-    return tell(r.ok === false ? r.error : r.summary || L('Na tela' + sirWord() + '.', 'On screen' + sirWord() + '.'), opts);
+    return tell(r.ok === false ? r.error : r.summary || L('Na tela' + sirWord() + '.', 'On screen' + sirWord() + '.'), opts, null, r.summary ? ['memories'] : []);
   }
   JarvisStage.define('goals', openGoals);
   JarvisStage.define('agents', openCompany);
@@ -174,7 +174,7 @@ window.JarvisScenes = (() => {
     const line = !r.ok ? r.error : r.km === undefined ? L('Na tela' + sirWord() + '. Os números ficam cobertos durante a gravação.', 'On screen' + sirWord() + '. The figures stay covered while you record.')
       : typeof r.km !== 'number' ? L('Sua corrida está na tela' + sirWord() + '.', 'Your run is on screen' + sirWord() + '.')
       : L(n(r.km) + ' km' + (r.pace_per_km === 'unknown' ? '' : ', a ' + r.pace_per_km + ' por quilômetro') + sirWord() + '. O resto está na tela.', n(r.km) + ' km' + (r.pace_per_km === 'unknown' ? '' : ', at ' + r.pace_per_km + ' per kilometre') + sirWord() + '. The rest is on screen.');
-    return tell(line, opts);
+    return tell(line, opts, null, r.ok && r.km !== undefined ? ['health', 'location'] : []);
   }
 
   // ---------- The spoken summary ----------
@@ -186,7 +186,7 @@ window.JarvisScenes = (() => {
     if (brief.key === key) { cinema.setScript(brief.lines); return brief.lines; }
     if (!items.length || storyBrain().demo || await paidRoom(.02) !== 'ok') return [];
     try {
-      const r = await powerBrainText(JarvisBrain.redactSecrets(JarvisCinema.briefPrompt(items, lastLang)), 700, { leoText: 'news' });
+      const r = await powerBrainText(JarvisBrain.redactSecrets(JarvisCinema.briefPrompt(items, lastLang)), 700, { leoText: 'news', recipe: { kind: 'headlines', links: items.map(n => n.link), lang: lastLang } });
       const lines = r && !r.demo ? JarvisCinema.readBrief(JarvisBrain.redactSecrets(r.text), items.length) : [];
       if (lines.length) { brief = { key, lines }; cinema.setScript(lines); }
       return lines;
@@ -209,7 +209,7 @@ window.JarvisScenes = (() => {
       // Other outlets enrich the report; they do not hold it up once the article was read.
       const found = read ? await within(8000, looking) : await looking;
       const mat = JarvisNewsStory.reportMaterial(item, page, found && found.ok ? found.sources : []);
-      const r = await powerBrainText(JarvisBrain.redactSecrets(JarvisNewsStory.storyPrompt(item, mat, lang, { report: true })), 1700, { leoText: item.title });
+      const r = await powerBrainText(JarvisBrain.redactSecrets(JarvisNewsStory.storyPrompt(item, mat, lang, { report: true })), 1700, { leoText: item.title, recipe: { kind: 'story', link: item.link, lang, report: true, others: !!(found && found.ok) } });
       if (!r || r.demo || !String(r.text || '').trim()) throw new Error(L('O cérebro não devolveu uma explicação.', 'The brain returned no explanation.'));
       const parsed = JarvisNewsStory.parseReport(JarvisBrain.redactSecrets(r.text), [item.title, item.description, mat.text, mat.others].filter(Boolean).join('\n'));
       const images = read && Array.isArray(page.images) ? page.images.filter(p => p.url !== item.image).slice(0, 4) : [];
@@ -270,11 +270,13 @@ window.JarvisScenes = (() => {
     setOrb('thinking', L('Reunindo o que chegou', 'Gathering what arrived'));
     const news = await missed(s), turn = Number(store.get('lockInTurn', 0)) || 0; store.set('lockInTurn', turn + 1);
     await within(3000, rested);
-    const line = JarvisLockIn.summary({ ms: s.ms, task: s.task, reminders: s.reminders, agents: s.agents, headlines: news.headlines, emails: news.emails, formal: settings.formalPersona, hidden, turn }, lang);
+    const facts = { ms: s.ms, task: s.task, reminders: s.reminders, agents: s.agents, headlines: news.headlines, emails: news.emails, formal: settings.formalPersona, hidden, turn }, line = JarvisLockIn.summary(facts, lang);
+    const off = hidden ? [] : await notShared(['reminders', 'memories', 'email'], 'voice'), may = c => !off.includes(c);
+    const aloud = off.length ? JarvisLockIn.summary({ ...facts, task: may('memories') ? s.task : '', agents: may('memories') ? s.agents : [], reminders: may('reminders') ? s.reminders : [], emails: may('email') ? news.emails : null }, lang) : line;
     setOrb('idle', recording() ? 'Showcase' : 'Systems online');
     if (timeUp) playChime();
     addMsg('assistant', line); remember('assistant', hidden || !s.reminders.length && !s.agents.length ? line : line.split('. ').slice(0, 2).join('. '));
-    if (!JarvisLockIn.active()) await speak(line, true, { unasked: !voice });
+    if (!JarvisLockIn.active()) await speak(aloud, true, { unasked: !voice, share: hidden ? [] : [s.reminders.length && 'reminders', (s.task || s.agents.length) && 'memories', news.emails && 'email'].filter(c => c && may(c)) });
     for (const run of s.later) { try { run(); } catch (err) { console.warn('Held item failed:', err); } }
     announceBridgeResults(); void refreshRinging();
     return { ok: true, opened: 'home', message: line };

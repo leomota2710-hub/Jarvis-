@@ -8,6 +8,8 @@ for (const d of fs.readdirSync(os.tmpdir())) if (/^jarvis-try-\w{6}$/.test(d)) t
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-try-'));
 fs.mkdirSync(path.join(base, 'data')); os.homedir = () => base; app.setPath('userData', path.join(base, 'data'));
 process.env.HTTPS_PROXY = process.env.https_proxy = 'http://127.0.0.1:9';
+global.fetch = async () => { throw Error('no network in this test'); }; // the main process reaches nothing either
+require('../helpers/granted').yesToMoney(require('electron').dialog);
 app.on('window-all-closed', () => app.exit(0)); // on the Mac too, where the app would stay open
 (async () => {
   require('../../main.js'); await app.whenReady();

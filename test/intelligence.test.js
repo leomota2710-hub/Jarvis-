@@ -80,7 +80,26 @@ assert.match(summary, /Conversation summary/);
 
 // Local intents
 assert.strictEqual(I.detectLocalIntent('what do you remember about Example project?').type, 'remember');
-assert.strictEqual(I.detectLocalIntent('o que sabes sobre o Example Mountain?').type, 'remember');
+assert.strictEqual(I.detectLocalIntent('What do you remember about me?').arg, 'me');
+assert.strictEqual(I.detectLocalIntent('What do you remember about me and my work?').arg, 'me and my work');
+assert.strictEqual(I.detectLocalIntent('What do you know about the invented cedar ledger?').arg, 'the invented cedar ledger');
+assert.strictEqual(I.detectLocalIntent('o que sabes sobre o Example Mountain?'), null);
+assert.strictEqual(I.detectLocalIntent('O que você lembra sobre o Example Mountain?').type, 'remember');
+assert.strictEqual(I.detectLocalIntent('O que voce sabe sobre o Example Mountain?'), null);
+assert.strictEqual(I.detectLocalIntent('Você se lembra de o Example Mountain?').type, 'remember');
+assert.strictEqual(I.detectLocalIntent('Jarvis, o que você lembra sobre o Example Mountain?').type, 'remember');
+assert.strictEqual(I.detectLocalIntent('O que você sabe sobre o cata-vento de papel inventado?'), null);
+assert.strictEqual(I.detectLocalIntent('Você se lembra de me avisar amanhã?'), null);
+assert.strictEqual(I.detectLocalIntent('Você se lembra de enviar o arquivo amanhã?'), null);
+assert.strictEqual(I.detectLocalIntent('Você se lembra de molhar a samambaia inventada amanhã?'), null);
+assert.strictEqual(I.detectLocalIntent('Você se lembra de não enviar o arquivo amanhã?'), null);
+assert.strictEqual(I.detectLocalIntent('Você se lembra do celular inventado?').arg, 'celular inventado');
+assert.strictEqual(I.detectLocalIntent('O que você lembra de César?').arg, 'César');
+assert.strictEqual(I.detectLocalIntent('O que você lembra sobre o Example Mountain nas minhas notas?').arg, 'o Example Mountain');
+assert.strictEqual(I.detectLocalIntent('O que você sabe sobre alocação na memória RAM?'), null);
+assert.strictEqual(I.detectLocalIntent('O que você sabe sobre música nas notas musicais?'), null);
+assert.strictEqual(I.detectLocalIntent('Jarvis, sync memory'), null);
+assert.strictEqual(I.detectLocalIntent('Jarvis, open projects'), null);
 assert.strictEqual(I.detectLocalIntent('sync memory').type, 'sync');
 assert.strictEqual(I.detectLocalIntent('sincroniza a memória').type, 'sync');
 assert.strictEqual(I.detectLocalIntent("today's briefing").type, 'briefing');

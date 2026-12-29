@@ -221,6 +221,6 @@ test('actionable project deadline and agent review still surface',()=>{
 test('local and realtime paths share exactly the selected output without raw panel details',()=>{
   const app=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8');
   assert.match(app,/spoken_text: built\.day\.text/);
-  assert.match(app,/const spokenBriefing = built\.day\.text/);
+  assert.match(app,/spokenBriefing = voiced\.text/); // the same selection, without what he did not allow
   assert.doesNotMatch(app,/Local review suggestion: /);
 });

@@ -54,11 +54,14 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
   function noteReconcile(id, usd, reason) {
     try { db.prepare('INSERT INTO company_reconcile VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING').run(id, usd, reason, now().toISOString()); } catch {}
   }
+  // Set by the main process only (guard/egress.js): open reservations of missions and jobs count too.
+  const strict = { on: false };
   const left = () => {
     try {
       const lim = limits();
       if (!lim.ok || lim.blocked) return 0;
-      return Math.min(Company.meter(lim.ceiling, spent()).left, Company.meter(lim.dailyCeiling, dailySpent()).left);
+      const open = strict.on ? Math.max(0, Number(sources.inFlight?.()) || 0) : 0;
+      return Math.max(0, Math.min(Company.meter(lim.ceiling, spent()).left, Company.meter(lim.dailyCeiling, dailySpent()).left) - open);
     } catch { return 0; }
   };
   const blocked = () => { try { const lim = limits(); return !lim.ok || lim.blocked; } catch { return true; } };
@@ -108,13 +111,13 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
       const started = tx(() => {
         if (blocked()) return fail('blocked');
         const room = left();
-        if ((room <= 0 || reserve > room) && !(p.confirmed === true && p.over === true)) return fail('ceiling');
+        if (!(strict.on && bind) && (room <= 0 || reserve > room) && !(p.confirmed === true && p.over === true)) return fail('ceiling');
         if (p.confirmed !== true && (!auto() || reserve === null)) return fail('approval');
         spend(reserve);
         return { ok: true, id: crypto.randomUUID(), usd: reserve || 0, month: month(), day: day() };
       });
       if (!started.ok) return started;
-      holds.set(started.id, { usd: started.usd, month: started.month, day: started.day, left: uses, bind });
+      holds.set(started.id, { usd: started.usd, month: started.month, day: started.day, left: uses, bind, agent: p?.use !== true, over: p.confirmed === true && p.over === true });
       if (claim) zeroUsed.add(claim);
       return { ok: true, id: started.id, usd: started.usd };
     });
@@ -150,6 +153,7 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
             db.prepare('UPDATE company_day_spend SET usd=max(0,usd+?) WHERE day=?').run(change, hold.day);
           }
         }
+        db.prepare("DELETE FROM company_reconcile WHERE id=? AND reason='finish'").run(String(p.id));
         return { ok: true };
       });
       holds.delete(p.id);
@@ -218,7 +222,8 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
       const s = settings(), manual = cleanManual(Array.isArray(data.manual) ? data.manual.join('\n') : data.manual);
       if (!s.manual && manual) s.manual = manual;
       for (const f of Company.BUSINESS) { const text = cleanLong(data.business?.[f.id], Company.LIMITS.field); if (!s.business[f.id] && text) s.business[f.id] = text; }
-      if (!s.ceiling && validCeiling(data.ceiling)) s.ceiling = data.ceiling;
+      // Raising a ceiling takes his yes on this Mac (guard/egress.js), never a file alone.
+      if (!strict.noImport && !s.ceiling && validCeiling(data.ceiling)) s.ceiling = data.ceiling;
       if (data.enabled === true) s.enabled = true;
       write(s);
       db.prepare('INSERT INTO company_imports VALUES(?,?)').run(hash, now().toISOString());
@@ -226,7 +231,25 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     } catch (err) { db.exec('ROLLBACK'); throw err; }
     return { ok: true, added };
   }
-  return { importFile, spend, left, paused, stepwise, auto, blocked, dispatch(action, p = {}) {
+  // Main process only. None of this is reachable through dispatch.
+  const ledger = {
+    strict() { strict.on = true; strict.noImport = true; },
+    hold(id) { const h = holds.get(id); return h ? { usd: h.usd, bind: h.bind, agent: h.agent, over: h.over, ops: Object.keys(h.left || {}) } : null; },
+    // The estimate made here is larger than what was reserved: the difference is reserved too, or nothing is sent.
+    raise(id, to, overMax = 0) {
+      return guarded(() => tx(() => {
+        const h = holds.get(id); if (!h || !(h.usd > 0) || !validCharge(to)) return fail('spend');
+        if (blocked()) return fail('blocked');
+        const more = to - h.usd; if (more <= 1e-12) return { ok: true, usd: h.usd };
+        if (more > left() + 1e-12 && !(h.over && to <= overMax + 1e-12)) return fail('ceiling');
+        db.prepare('INSERT INTO company_spend VALUES(?,?) ON CONFLICT(month) DO UPDATE SET usd=usd+excluded.usd').run(h.month, more);
+        db.prepare('INSERT INTO company_day_spend VALUES(?,?) ON CONFLICT(day) DO UPDATE SET usd=usd+excluded.usd').run(h.day, more);
+        h.usd = to; return { ok: true, usd: to };
+      }));
+    },
+    pending() { try { return db.prepare('SELECT count(*) AS n FROM company_reconcile').get().n; } catch { return 1; } }
+  };
+  return { importFile, spend, left, paused, stepwise, auto, blocked, ledger, dispatch(action, p = {}) {
     if (action === 'company-get') {
       try {
         const s = settings(), usd = spent(), room = left(), lim = limits();

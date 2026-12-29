@@ -54,7 +54,7 @@ const htmlSrc = fs2.readFileSync(path2.join(__dirname,'..','renderer','index.htm
 assert.ok(appSrc.includes("const nextGarmin = ($('#key-garmin')?.value || '').trim();") && appSrc.includes('await saveCredentials(nextKeys, nextGarmin, nextGoogle, clear)'),
   'saveSettings persists Garmin key');
 assert.ok(appSrc.includes("settings.garminKey = c.garmin ? 'configured' : '';"), 'garmin presence is recorded without the key');
-assert.ok(htmlSrc.includes('https://personal.connectapi.garmin.com'), 'CSP allows Garmin host');
+assert.ok(!htmlSrc.includes('https://personal.connectapi.garmin.com'), 'Garmin is reached by the main process only');
 // Sentinel honesty
 assert.ok(!G.healthLines({stress:-1,restingHr:0,hrvMs:0,sleepSeconds:17980},'en').join(' ').match(/-1|0 bpm|0 ms|4h60/),
   'no sentinel/rounding nonsense in health lines');

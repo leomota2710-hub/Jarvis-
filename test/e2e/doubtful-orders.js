@@ -13,7 +13,8 @@ process.env.HTTPS_PROXY = process.env.https_proxy = 'http://127.0.0.1:9';
 setTimeout(() => { console.error('TIMEOUT'); app.exit(1); }, 90000);
 const problems = []; app.on('web-contents-created', (_e, wc) => wc.on('console-message', d => { if (d.level === 'error' && !/ERR_|Failed to load|net::/.test(d.message)) problems.push(d.message); }));
 (async () => {
-  require('../../main.js'); await app.whenReady();
+  require('../helpers/granted').yesToMoney(require('electron').dialog);
+require('../../main.js'); await app.whenReady();
   while (!BrowserWindow.getAllWindows()[0]) await new Promise(x => setTimeout(x, 100));
   const win = BrowserWindow.getAllWindows()[0], page = js => win.webContents.executeJavaScript(js, true), wait = ms => new Promise(x => setTimeout(x, ms));
   if (win.webContents.isLoading()) await new Promise(x => win.webContents.once('did-finish-load', x)); await wait(1500);

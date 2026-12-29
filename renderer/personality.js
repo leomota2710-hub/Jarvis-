@@ -21,7 +21,7 @@
   ]);
   const TRAIT_KEYS = Object.freeze(TRAIT_DEFS.map(d => d.key));
 
-  const REPLY_LANGUAGES = Object.freeze(['auto', 'en-GB', 'pt-BR']);
+  const REPLY_LANGUAGES = Object.freeze(['auto', 'en-GB', 'pt-BR', 'adapt']);
   const DEFAULT_REPLY_LANGUAGE = 'auto';
   // Any input -> a valid reply language. Case/underscore variants and
   // bare 'en'/'pt' aliases are accepted; anything else (including
@@ -32,6 +32,7 @@
     const v = value.trim().toLowerCase().replace(/_/g, '-');
     if (v === 'en' || v === 'en-gb' || v === 'english') return 'en-GB';
     if (v === 'pt' || v === 'pt-br' || v === 'portuguese' || v === 'portugues') return 'pt-BR';
+    if (v === 'adapt' || v === 'asked-en' || v === 'asked-pt' || v === 'turn-en' || v === 'turn-pt') return v; // the last four only travel with one request
     return DEFAULT_REPLY_LANGUAGE; // 'auto' and everything unknown
   }
   function replyLanguageFromSettings(settings) {
@@ -286,7 +287,42 @@
     requestedLanguage = lang === 'pt' || lang === 'en' ? lang : null;
   }
   // The language replies must use right now: his request, then the pin.
+  // 'adapt': English first; replies follow the language he is using.
+  let followed = null;
+  const PORTUGUESE = new Set(('o os as do um uma uns umas de da das na nas nos num numa em e ou que qual quais quem quando onde porque por pra para com sem sobre ' +
+    'voce voces vc eu meu minha meus minhas seu sua seus suas isso isto esse essa este esta aquele aquela aqui ali agora hoje ontem amanha depois antes sempre nunca muito muita mais menos tambem ainda ja ' +
+    'nao sim sao estou esta somos tenho tem temos havia foi era seria pode posso podem quero queria preciso deve devo vou vai vamos fazer faz faca diga diz fale falar explique explica mostre mostra lembre lembra sei sabe ' +
+    'obrigado obrigada oi ola bom boa dia tarde noite favor coisas coisa gente entao bem mas ate pelo pela pelos pelas entre quanto quantos quantas horas tempo trabalho saber pro pros tudo bem abre abrir abra fecha fechar cancela cancelar minutos lembrete lembretes noticias novidades mostra mostrar pesquisa pesquise cria criar ajuda resumo pela manha semana gente ta').split(' '));
+  const ENGLISH = new Set(('open close set start good morning afternoon evening night news minutes reminder reminders search find help create read play check next week system up out off back will lets the an of and or to in on at for with without from about into is are am was were be been being have has had do does did can could would should will shall may might must ' +
+    'i you he she it we they me my your his her our their this that these those there here what which who whom whose when where why how ' +
+    'not yes please thanks thank hello hi hey now today tomorrow yesterday tell show give explain remember know think want need make let us some any more much very just also but if then than').split(' '));
+  const OPENERS = { pt: new Set('oi ola obrigado obrigada sim nao claro certo valeu beleza tudo voce'.split(' ')), en: new Set('hello hi hey thanks yes please sure what how'.split(' ')) };
+  // 'pt' | 'en' | null when there is too little to go on.
+  function detectLanguage(text) {
+    const raw = String(text || '').replace(/https?:\/\/\S+|`[^`]*`|"[^"]*"|“[^”]*”/g, ' ').slice(0, 600).toLowerCase();
+    const words = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/'s\b|n't\b/g, ' ').match(/[a-z]+/g) || [];
+    let pt = /[ãõç]/.test(raw) ? 2 : /[âêôáéíóú]/.test(raw) ? 1.5 : 0, en = /\b\w+'(?:t|re|ll|ve|m|d)\b/.test(raw) ? 1.5 : 0;
+    for (const w of words) {
+      if (PORTUGUESE.has(w)) pt += OPENERS.pt.has(w) ? 2 : 1; else if (/(?:cao|coes|mente|ando|endo|inho|inha)$/.test(w) && w.length > 5) pt += 1;
+      if (ENGLISH.has(w)) en += OPENERS.en.has(w) ? 2 : 1; else if (/(?:tion|ing|ght|ness)$/.test(w) && w.length > 4) en += 1;
+    }
+    if (Math.max(pt, en) < 2 || Math.abs(pt - en) < 2 || Math.max(pt, en) < 2 * Math.min(pt, en)) return null;
+    return pt > en ? 'pt' : 'en';
+  }
+  // In 'adapt', the language of this message when it is clear; an explicit request holds.
+  function followLanguage(text) {
+    const now = requestedLanguage ? null : detectLanguage(text);
+    if (now) followed = now;
+    return activeLanguage('adapt');
+  }
+  // What one request carries to the main process, which builds the prompt.
+  function wireLanguage(replyLanguage) {
+    const pin = normalizeReplyLanguage(replyLanguage);
+    if (requestedLanguage) return 'asked-' + requestedLanguage;
+    return pin === 'adapt' ? 'turn-' + (followed || 'en') : pin;
+  }
   function activeLanguage(replyLanguage) {
+    if (!requestedLanguage && normalizeReplyLanguage(replyLanguage) === 'adapt') return followed || 'en';
     return requestedLanguage ||
       (normalizeReplyLanguage(replyLanguage) === 'pt-BR' ? 'pt' : 'en');
   }
@@ -313,11 +349,15 @@
   }
 
   function languageLine(replyLanguage, spoken) {
+    const wired = /^(asked|turn)-(en|pt)$/.exec(replyLanguage || ''), asked = requestedLanguage || (wired && wired[1] === 'asked' ? wired[2] : null);
     const say = spoken ? 'Speak' : 'Reply', uses = spoken ? 'speaks' : 'writes';
-    if (requestedLanguage === 'pt')
+    if (asked === 'pt')
       return 'Reply language: User has asked for Portuguese. ' + say + ' in natural Brazilian Portuguese until he asks for English again. You still understand English.';
-    if (requestedLanguage === 'en')
+    if (asked === 'en')
       return 'Reply language: User has asked for English. ' + say + ' in British English even when User ' + uses + ' Portuguese, until he asks for Portuguese. You still understand Portuguese.';
+    if (wired && wired[1] === 'turn') return 'Reply language: ' + say + ' in ' + (wired[2] === 'pt' ? 'natural Brazilian Portuguese' : 'British English with British spelling') +
+      ', the language User is using now, unless he explicitly asks for another language in that request.';
+    if (replyLanguage === 'adapt') return 'Language: English by default. ' + say + ' in British English when User ' + uses + ' English and in natural Brazilian Portuguese when he ' + uses + ' Portuguese. Short or mixed messages keep the current language. An explicit request for a language always wins.';
     if (replyLanguage === 'en-GB')
       return 'Reply language: Replies are pinned to British English (en-GB) in Settings. ' +
         say + ' in British English even when User ' + uses + ' Portuguese, unless he explicitly asks for Portuguese or another language in that request — then follow his explicit request for that reply. You still understand Portuguese. Use British spelling.';
@@ -515,7 +555,7 @@
   const TTS_INSTRUCTIONS = buildTtsInstructions();
 
   const api = {
-    setRequestedLanguage, activeLanguage, detectLanguageRequest,
+    setRequestedLanguage, activeLanguage, detectLanguageRequest, detectLanguage, followLanguage, wireLanguage,
     DEFAULTS,
     TRAIT_DEFS,
     TRAIT_KEYS,
