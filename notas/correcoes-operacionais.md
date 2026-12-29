@@ -78,3 +78,9 @@ O teste novo em `test/budget-control.test.js` falhou antes e passou depois. `tes
 Se o cofre e o Local Storage têm valores diferentes, a migração não escolhe sozinha. Os dois valores ficam. A integração afetada fica bloqueada. O Mac pergunta se fica a chave do cofre ou a cópia local antiga, sem mostrar o valor. Sem essa escolha, nada é sobrescrito.
 
 O teste novo em `test/credential-isolation.test.js` falhou antes e passou depois. A suíte de credenciais passou.
+
+## Frases adiadas não autorizam começar agora
+
+Estas frases deixam de ser autorização imediata: “não agora”, “not now”, “quando eu confirmar”, “daqui a pouco”, “na próxima semana” e “amanhã, quando puder”. “Pesquise o clima de amanhã” continua imediata, porque a data é o assunto. Não há agendador novo. Nada é guardado para disparar depois.
+
+O teste novo em `test/task-scheduling.test.js` falhou antes e passou depois.

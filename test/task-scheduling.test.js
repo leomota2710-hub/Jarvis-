@@ -14,6 +14,15 @@ const now = new Date(2026, 11, 28, 9, 0); // Monday 09:00, local clock
 const goal = text => { const o = P.parseOrder(text, agents); return o && o.goal || text; };
 const hold = (text, opt) => P.scheduleHold(goal(text), now, Object.assign({ lang: 'pt' }, opt));
 
+test('deferred phrases are not immediate authorization, and a subject date still is', () => {
+  for (const t of ['Scout: Pesquise tênis, não agora.', 'Scout: Research shoes, not now.', 'Scout: Pesquise tênis quando eu confirmar.', 'Scout: Pesquise tênis daqui a pouco.', 'Scout: Pesquise tênis na próxima semana.', 'Scout: Pesquise tênis amanhã, quando puder.']) {
+    assert.notEqual(P.scheduleOf(goal(t), now).kind, 'now', t);
+    assert.equal(hold(t).start, false, t);
+  }
+  assert.equal(P.scheduleOf(goal('Scout: pesquise o clima de amanhã'), now).kind, 'now');
+  assert.equal(hold('Scout: pesquise o clima de amanhã').start, true);
+});
+
 test('immediate orders still start, including a subject that only mentions tomorrow', () => {
   for (const t of ['Scout: pesquise tênis', 'Scout: pesquise o clima de amanhã', 'Scout: pesquise os jogos de amanhã às 10', 'Scout: pesquise tênis, depois resuma', 'Scout: research shoes', 'Scout: find out what opens tomorrow', 'Scout: pesquise o que muda daqui a 2 horas']) {
     assert.equal(P.scheduleOf(goal(t), now).kind, 'now', t);

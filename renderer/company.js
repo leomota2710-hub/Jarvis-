@@ -314,8 +314,12 @@
   function scheduleOf(said, now) {
     const clockNow = now instanceof Date ? now : new Date(now == null ? Date.now() : now);
     const t = fold(said).replace(/\s+/g, ' ').trim();
-    if (!t || subjectMoment(t) || CONDITION.test(t)) return { kind: 'now' };
-    if (NOT_NOW.test(t) && !TIMEWORD.test(t) && !MEAL.test(t) && !OFFSET.test(t)) return { kind: 'now' };
+    if (!t) return { kind: 'now' };
+    // A date that belongs to the subject stays immediate. A pause, a condition,
+    // "daqui a pouco" or "próxima semana" is not authorization to start now.
+    const held = NOT_NOW.test(t) || CONDITION.test(t) || /\b(?:daqui a pouco|in a (?:bit|little while|moment)|proxima semana)\b/.test(t);
+    if (held) return { kind: 'ambiguous', ask: 'time' };
+    if (subjectMoment(t)) return { kind: 'now' };
     const meal = MEAL.exec(t);
     if (meal && !/\b(?:sobre|about|cardapio|menu)\b/.test(t)) return { kind: 'ambiguous', ask: 'time', hint: meal[0] };
     const off = OFFSET.exec(t);
@@ -377,6 +381,8 @@
       if (answered) when = answered;
     }
     if (when.kind === 'now') return { start: true, reason: 'now', when };
+    if (when.kind === 'ambiguous' && (NOT_NOW.test(fold(said)) || CONDITION.test(fold(said)) || /\b(?:daqui a pouco|in a (?:bit|little while|moment)|proxima semana)\b/.test(fold(said))))
+      return { start: false, reason: 'later', when, line: lang === 'pt' ? 'Isso não começa agora. Nada foi iniciado e nada foi guardado.' : 'This does not start now. Nothing was started and nothing was saved.' };
     if (when.kind === 'ambiguous')
       return { start: false, reason: 'ask-time', when, line: lang === 'pt' ? 'Esse horário é ambíguo. A que horas devo fazer isso? Nada começou.' : 'That time is ambiguous. What time should I do this? Nothing started.' };
     const shown = when.label[lang];
