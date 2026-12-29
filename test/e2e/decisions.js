@@ -2,7 +2,9 @@
 // His decisions inside the real app, with invented ones and a home folder of its own.
 // Keys are sent as real input, because the main process asks for them.
 //   electron test/e2e/decisions.js <new empty folder>
-const { app, BrowserWindow, dialog } = require('electron');
+const { app, BrowserWindow, dialog, safeStorage } = require('electron');
+// A test machine has no keychain: an invented one, only here.
+Object.assign(safeStorage, { isEncryptionAvailable: () => true, getSelectedStorageBackend: () => 'gnome_libsecret', encryptString: s => Buffer.from('v10' + s), decryptString: b => String(b).slice(3) });
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict'), { execFileSync } = require('node:child_process');
 const given = path.resolve(process.argv[process.argv.findIndex(a => a.endsWith('decisions.js')) + 1] || '');
 if (!given || fs.existsSync(given) && fs.readdirSync(given).length) { console.error('usage: decisions.js <new empty folder>'); process.exit(2); }

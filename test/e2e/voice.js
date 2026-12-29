@@ -2,7 +2,9 @@
 // Reading a reply aloud inside the real app, with an invented OpenAI in the page. Nothing
 // goes to the network and nothing is spent.
 //   electron test/e2e/voice.js <new empty folder>
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, safeStorage } = require('electron');
+// A test machine has no keychain: an invented one, only here.
+Object.assign(safeStorage, { isEncryptionAvailable: () => true, getSelectedStorageBackend: () => 'gnome_libsecret', encryptString: s => Buffer.from('v10' + s), decryptString: b => String(b).slice(3) });
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict');
 const base = path.resolve(process.argv[process.argv.findIndex(a => a.endsWith('voice.js')) + 1] || '');
 if (!base || fs.existsSync(base) && fs.readdirSync(base).length) { console.error('usage: voice.js <new empty folder>'); process.exit(2); }

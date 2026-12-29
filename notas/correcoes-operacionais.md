@@ -84,3 +84,9 @@ O teste novo em `test/credential-isolation.test.js` falhou antes e passou depois
 Estas frases deixam de ser autorização imediata: “não agora”, “not now”, “quando eu confirmar”, “daqui a pouco”, “na próxima semana” e “amanhã, quando puder”. “Pesquise o clima de amanhã” continua imediata, porque a data é o assunto. Não há agendador novo. Nada é guardado para disparar depois.
 
 O teste novo em `test/task-scheduling.test.js` falhou antes e passou depois.
+
+## Roteiros do app no processo principal
+
+Cortex, Decisions, Doubtful Orders, Exception e Voice passam a usar um cofre fictício só no ambiente de teste, como o roteiro de aprovação já fazia. A segurança de produção não muda. As afirmações dos roteiros ficam.
+
+No Mac, os cinco roteiros passaram depois desta correção. O CI do Linux ainda não rodou neste commit.

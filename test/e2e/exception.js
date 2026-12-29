@@ -2,7 +2,9 @@
 // An order that goes against a decision, in the real app with an invented Claude: it stops and asks,
 // waits, and only the button that says so allows one exception. Nothing is spent.
 //   electron test/e2e/exception.js <new empty folder>
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, safeStorage } = require('electron');
+// A test machine has no keychain: an invented one, only here.
+Object.assign(safeStorage, { isEncryptionAvailable: () => true, getSelectedStorageBackend: () => 'gnome_libsecret', encryptString: s => Buffer.from('v10' + s), decryptString: b => String(b).slice(3) });
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const base = path.resolve(process.argv[process.argv.findIndex(a => a.endsWith('exception.js')) + 1] || '');
 if (!base || fs.existsSync(base) && fs.readdirSync(base).length) { console.error('usage: exception.js <new empty folder>'); process.exit(2); }
