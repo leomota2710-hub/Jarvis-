@@ -16,23 +16,54 @@ function residueOf(raw) {
 function hasResidue(residue) {
   return FIELDS.some(name => residue && residue[name]);
 }
+function conflictsOf(before, incoming) {
+  return FIELDS.filter(name => {
+    const local = typeof incoming[name] === 'string' ? incoming[name] : '';
+    const vault = before.values && typeof before.values[name] === 'string' ? before.values[name] : '';
+    return !!local && !!vault && local !== vault;
+  });
+}
 async function migrateCredentials(store, residue) {
   const before = await store.load();
   const incoming = residue && typeof residue === 'object' ? residue : {};
+  const conflicts = conflictsOf(before, incoming);
+  if (conflicts.length) return { ok: false, error: 'conflict', conflicts };
   if (!before.exists && hasResidue(incoming)) {
     const next = { ...before.values };
     for (const name of FIELDS) if (typeof incoming[name] === 'string' && incoming[name] && !next[name]) next[name] = incoming[name];
     await store.save(next);
+  } else if (before.exists && hasResidue(incoming)) {
+    const next = { ...before.values };
+    let fill = false;
+    for (const name of FIELDS) if (typeof incoming[name] === 'string' && incoming[name] && !next[name]) { next[name] = incoming[name]; fill = true; }
+    if (fill) await store.save(next);
   }
   const after = await store.load();
   if (!after.exists && hasResidue(incoming)) return { ok: false, error: 'unconfirmed' };
   const confirmed = {};
   for (const name of FIELDS) {
     const wanted = typeof incoming[name] === 'string' ? incoming[name] : '';
-    confirmed[name] = !wanted || after.values[name] === wanted || (!!before.exists && !!after.values[name]);
+    confirmed[name] = !wanted || after.values[name] === wanted;
   }
   if (FIELDS.some(name => confirmed[name] !== true)) return { ok: false, error: 'unconfirmed', confirmed };
   return { ok: true, confirmed, configured: Object.fromEntries(FIELDS.map(name => [name, !!after.values[name]])) };
+}
+async function resolveCredentialConflict(store, residue, choices) {
+  const incoming = residue && typeof residue === 'object' ? residue : {};
+  const picked = choices && typeof choices === 'object' ? choices : {};
+  const before = await store.load();
+  const conflicts = conflictsOf(before, incoming);
+  if (!conflicts.length) return migrateCredentials(store, incoming);
+  if (conflicts.some(name => picked[name] !== 'vault' && picked[name] !== 'local')) return { ok: false, error: 'conflict', conflicts };
+  const next = { ...before.values };
+  for (const name of conflicts) if (picked[name] === 'local') next[name] = incoming[name];
+  await store.save(next);
+  const after = await store.load();
+  for (const name of conflicts) {
+    const wanted = picked[name] === 'local' ? incoming[name] : before.values[name];
+    if (after.values[name] !== wanted) return { ok: false, error: 'unconfirmed' };
+  }
+  return { ok: true, configured: Object.fromEntries(FIELDS.map(name => [name, !!after.values[name]])) };
 }
 function stripSecrets(settings) {
   const next = { ...(settings && typeof settings === 'object' ? settings : {}) };
@@ -40,4 +71,4 @@ function stripSecrets(settings) {
   return next;
 }
 
-module.exports = { FIELDS, residueOf, hasResidue, migrateCredentials, stripSecrets };
+module.exports = { FIELDS, residueOf, hasResidue, migrateCredentials, resolveCredentialConflict, stripSecrets };

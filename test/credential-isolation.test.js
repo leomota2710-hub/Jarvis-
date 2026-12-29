@@ -259,6 +259,30 @@ test('mocked voice, vision and Garmin runs stay in the main process', async () =
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('a vault value and a different local value are both kept until he chooses', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-cred-'));
+  const store = createCredentialStore(fakeStorage(), dir);
+  await store.save({ ...FAKE, openai: 'sk-fictional-openai-vault-0001' });
+  const residue = { openai: 'sk-fictional-openai-local-0001' };
+  const moved = await migrateCredentials(store, residue);
+  assert.equal(moved.ok, false);
+  assert.equal(moved.error, 'conflict');
+  assert.deepEqual(moved.conflicts, ['openai']);
+  assert.equal(JSON.stringify(moved).includes('sk-fictional-openai-vault-0001'), false);
+  assert.equal(JSON.stringify(moved).includes('sk-fictional-openai-local-0001'), false);
+  const kept = await store.load();
+  assert.equal(kept.values.openai, 'sk-fictional-openai-vault-0001');
+  assert.equal(residue.openai, 'sk-fictional-openai-local-0001');
+  const vault = await require('../credential-migrate').resolveCredentialConflict(store, residue, { openai: 'vault' });
+  assert.equal(vault.ok, true);
+  assert.equal((await store.load()).values.openai, 'sk-fictional-openai-vault-0001');
+  const local = await require('../credential-migrate').resolveCredentialConflict(store, residue, { openai: 'local' });
+  assert.equal(local.ok, true);
+  assert.equal((await store.load()).values.openai, 'sk-fictional-openai-local-0001');
+  assert.equal(JSON.stringify(local).includes('sk-fictional-openai-local-0001'), false);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('a failed vault write keeps the residue and does not report the secret', async () => {
   const residue = { openai: FAKE.openai, google: FAKE.google };
   const raw = { mode: 'auto', keys: { openai: FAKE.openai }, googleKey: FAKE.google, speakReplies: true };

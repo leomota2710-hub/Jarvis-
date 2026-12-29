@@ -73,6 +73,7 @@ async function initialiseCredentials() {
     if (pending) {
       if (!api.migrateCredentials) throw Error('unavailable');
       const moved = await api.migrateCredentials(residue);
+      if (moved?.error === 'conflict') { credentialBlocked = true; credentialStatus('Two different saved keys were found. Both copies were kept, and that integration stays blocked until you choose.'); throw Error('conflict'); }
       if (!moved?.ok) { credentialBlocked = true; throw Error('unconfirmed'); }
     }
     const result = await api.loadCredentials();

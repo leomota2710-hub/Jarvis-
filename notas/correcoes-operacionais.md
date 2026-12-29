@@ -72,3 +72,9 @@ O teste novo em `test/credential-isolation.test.js` falhou antes desta correçã
 A abertura da sessão já lia o limite. A resposta SDP e a resposta seguinte não liam de novo. Agora cada um desses passos confere autorização e orçamento no processo principal. Se o limite estiver bloqueado, a sessão para e nenhum pedido novo sai.
 
 O teste novo em `test/budget-control.test.js` falhou antes e passou depois. `test/realtime.test.js` e `test/realtime-tools.test.js` também passaram.
+
+## Duas chaves diferentes não se apagam
+
+Se o cofre e o Local Storage têm valores diferentes, a migração não escolhe sozinha. Os dois valores ficam. A integração afetada fica bloqueada. O Mac pergunta se fica a chave do cofre ou a cópia local antiga, sem mostrar o valor. Sem essa escolha, nada é sobrescrito.
+
+O teste novo em `test/credential-isolation.test.js` falhou antes e passou depois. A suíte de credenciais passou.

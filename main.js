@@ -18,8 +18,33 @@ ipcMain.on('profile:read', e => {
 let credentialStore;
 function credentials() { return credentialStore || (credentialStore = createCredentialStore(safeStorage, app.getPath('userData'))); }
 const { configured } = require('./provider-ops');
-const { migrateCredentials } = require('./credential-migrate');
+const { migrateCredentials, resolveCredentialConflict } = require('./credential-migrate');
 let credentialsBlocked = false;
+let conflictedKeys = new Set();
+const OP_KEYS = {
+  claude: ['anthropic'], vision: ['anthropic'], transcribe: ['openai'], speak: ['openai'], youtube: ['google'],
+  'garmin-health': ['garmin'], 'garmin-runs': ['garmin'], 'garmin-run-file': ['garmin'],
+  'realtime-open': ['openai'], 'realtime-answer': ['openai'], 'realtime-ready': ['openai'], 'brain-routed': ['meta', 'anthropic', 'openai']
+};
+function blockedIntegration(op, payload) {
+  const names = op === 'brain' ? [payload && payload.provider] : OP_KEYS[op] || [];
+  return names.some(name => conflictedKeys.has(name));
+}
+async function askCredentialChoice(conflicts) {
+  const choices = {};
+  for (const name of conflicts) {
+    const answer = await dialog.showMessageBox({
+      type: 'question', buttons: ['Keep the saved key', 'Use the older local copy', 'Decide later'],
+      defaultId: 2, cancelId: 2,
+      message: 'Two different keys were found for ' + name + '.',
+      detail: 'Both copies were kept. This integration stays blocked until you choose. The values are not shown.'
+    });
+    if (answer.response === 0) choices[name] = 'vault';
+    else if (answer.response === 1) choices[name] = 'local';
+    else return null;
+  }
+  return choices;
+}
 function credentialStatus(exists, values) {
   return { ok: true, exists, configured: configured(values) };
 }
@@ -51,7 +76,17 @@ ipcMain.handle('credentials:migrate', async (e, residue) => {
   if (!isOurSender(e)) return { ok: false };
   try {
     const result = await migrateCredentials(credentials(), residue);
+    if (result.error === 'conflict') {
+      conflictedKeys = new Set(result.conflicts);
+      credentialsBlocked = false;
+      const choices = await askCredentialChoice(result.conflicts);
+      if (!choices) return result;
+      const resolved = await resolveCredentialConflict(credentials(), residue, choices);
+      if (resolved.ok) conflictedKeys = new Set();
+      return resolved;
+    }
     credentialsBlocked = result.ok !== true;
+    if (result.ok) conflictedKeys = new Set();
     return result;
   } catch { credentialsBlocked = true; return { ok: false, error: 'unavailable' }; }
 });
@@ -69,6 +104,7 @@ ipcMain.handle('provider:do', async (e, op, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'refused' };
   if (credentialsBlocked) return { ok: false, error: 'blocked' };
   if (typeof op !== 'string') return { ok: false, error: 'invalid' };
+  if (blockedIntegration(op, payload)) return { ok: false, error: 'conflict' };
   try { return await providers().run(op, payload); }
   catch { return { ok: false, error: 'unavailable' }; }
 });
