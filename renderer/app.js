@@ -846,6 +846,7 @@ async function speak(text, force, turnOpts) {
     if (!await stillMine(turn)) return;
     let paidOff=room==='unavailable'||room==='blocked'||(room==='ceiling'&&!overApproved());
     if(room==='ceiling'&&!overApproved()&&!freeVoice)noteCeilingVoice();
+    if(room==='blocked'&&!freeVoice)noteBlockedVoice();
     if(unasked&&room==='approval'&&!inVoiceSession)paidOff=true;
     else if(room==='approval'&&!inVoiceSession&&!freeVoice&&!(turnOpts?.chat&&chatApproved===chatScope())){
       const p=JarvisRealtime.PRICES[JarvisRealtime.MODELS[0]];
@@ -880,7 +881,7 @@ async function speak(text, force, turnOpts) {
         try {
           // Local voice first when enabled; OpenAI fallback carries
           // fallbackNote. No key + local works = spoken, no key sent.
-          const began = Date.now(), read = paid => metered(paid, () => JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, apiKey: '', openaiSynthesize: hold ? () => providerCall('speak', { holdId: hold.id, text: chunk, voice: JarvisVoice.normalizeVoiceProfile(previewVoice || settings.realtimeVoiceName), instructions: voiceInstructions, personality: settings.personality, formalPersona: settings.formalPersona, replyLanguage: settings.replyLanguage, serious: turnOpts && turnOpts.serious !== undefined ? turnOpts.serious : undefined }) : undefined, signal: abort.signal,
+          const began = Date.now(), read = paid => metered(paid, () => JarvisVoice.synthesizeSpeechWithLocalFallback({ text: chunk, apiKey: '', openaiSynthesize: paid ? () => providerCall('speak', { holdId: paid.id, text: chunk, voice: JarvisVoice.normalizeVoiceProfile(previewVoice || settings.realtimeVoiceName), instructions: voiceInstructions, personality: settings.personality, formalPersona: settings.formalPersona, replyLanguage: settings.replyLanguage, serious: turnOpts && turnOpts.serious !== undefined ? turnOpts.serious : undefined }) : undefined, signal: abort.signal,
             localVoice, localSynthesize: localSynthesizeViaMain,
             voice: JarvisVoice.normalizeVoiceProfile(previewVoice || settings.realtimeVoiceName),
             instructions: voiceInstructions,
@@ -1057,7 +1058,7 @@ async function ask(text, opts) {
       history=history.filter(m=>m!==userTurn);addMsg('assistant','Request cancelled before sending.');setOrb('idle','Systems online');return;
     }
     voidFlow('Context prepared · requesting response');
-    const r = await metered(hold, () => providerCall('brain-routed', { holdId: hold.id, text, settings: { mode: settings.mode, models: settings.models, personality: settings.personality, formalPersona: settings.formalPersona, replyLanguage: settings.replyLanguage, greatMen: settings.greatMen }, history: brainHistory(), vaultNotes: notes, serious }), x => x.costUsd);
+    const r = await metered(hold, () => selected.demo ? JarvisBrain.callBrainRouted({ text, settings, history: brainHistory(), vaultNotes: notes, serious }) : providerCall('brain-routed', { holdId: hold.id, text, settings: { mode: settings.mode, models: settings.models, personality: settings.personality, formalPersona: settings.formalPersona, replyLanguage: settings.replyLanguage, greatMen: settings.greatMen }, history: brainHistory(), vaultNotes: notes, serious }), x => x.costUsd);
     voidFlow(r.demo?'Demo response ready':'Response received');
     if (r.modelUsed && r.fellBackFrom) {
       r.text += '\n\n(Model ' + r.fellBackFrom + ' unavailable; this reply used ' + r.modelUsed + '. Saved model unchanged.)';
@@ -2285,7 +2286,7 @@ const overLine = () => lastLang === 'pt' ? 'ACIMA DO TETO de gasto com IA. ' : '
 // Typed chat asks once each time the app opens; above the ceiling, once a day. It covers
 // messages, reading a command and reading the reply aloud. Kept in memory only, and
 // asked again if the connected brains or the voice change.
-let chatApproved = '', voiceOver = false, ceilingVoiceNoted = '';
+let chatApproved = '', voiceOver = false, ceilingVoiceNoted = '', blockedVoiceNoted = '';
 const chatScope = over => JSON.stringify([JarvisBrain.connectedBrains(settings).slice().sort(), readsAloudPaid(), hearsOver(), over ? localDateISO(new Date()) : '']);
 // He already agreed to go above the ceiling, in the chat today or for this voice session.
 const overApproved = () => chatApproved === chatScope(true) || (voiceOver && (classicStarting || voiceLoop.active));
@@ -2321,6 +2322,14 @@ function noteCeilingVoice() {
   ceilingVoiceNoted = today;
   addMsg('assistant', lastLang === 'pt' ? 'O teto de gasto com IA foi atingido' + sirWord() + ', então falo com a voz gratuita do Mac.'
     : 'The AI spending ceiling was reached' + sirWord() + ', so I am using the free Mac voice.');
+}
+function noteBlockedVoice() {
+  voiceLog('blocked');
+  const today = localDateISO(new Date());
+  if (blockedVoiceNoted === today) return;
+  blockedVoiceNoted = today;
+  addMsg('assistant', lastLang === 'pt' ? 'O limite diário ou mensal está em zero' + sirWord() + ', então o uso pago está bloqueado e falo com a voz gratuita do Mac.'
+    : 'The daily or monthly limit is zero' + sirWord() + ', so paid use is blocked and I am using the free Mac voice.');
 }
 function approveChat(text, over) {
   const scope=chatScope(over);

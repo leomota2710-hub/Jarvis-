@@ -4,8 +4,10 @@
 //   electron test/e2e/decisions.js <new empty folder>
 const { app, BrowserWindow, dialog } = require('electron');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict'), { execFileSync } = require('node:child_process');
-const base = path.resolve(process.argv[process.argv.findIndex(a => a.endsWith('decisions.js')) + 1] || '');
-if (!base || fs.existsSync(base) && fs.readdirSync(base).length) { console.error('usage: decisions.js <new empty folder>'); process.exit(2); }
+const given = path.resolve(process.argv[process.argv.findIndex(a => a.endsWith('decisions.js')) + 1] || '');
+if (!given || fs.existsSync(given) && fs.readdirSync(given).length) { console.error('usage: decisions.js <new empty folder>'); process.exit(2); }
+fs.mkdirSync(given, { recursive: true });
+const base = fs.realpathSync(given);
 const vault = path.join(base, 'personal'), cortex = path.join(base, 'technical'), strange = path.join(base, 'strange'), put = (root, rel, text) => { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
 put(vault, 'Memory/profile.md', '# Profile\nInvented person, PROFILEMARK.'); put(strange, 'secret.md', 'STRANGEMARK'); fs.mkdirSync(path.join(base, 'data')); fs.mkdirSync(cortex);
 put(base, 'file.md', '# Inventadas 2025\n\n## Treino\n| ID | Data | Decisão | Motivo |\n|---|---|---|---|\n| X01 | 03/02 | Correr no parque das garças | |\n| X02 | 04/02 | Nadar no lago de papel | Calma |\n\n## Finanças\n| ID | Data | Decisão | Motivo |\n|---|---|---|---|\n| X03 | 05/02 | Guardar moedas de brinquedo na poupança | |\n');

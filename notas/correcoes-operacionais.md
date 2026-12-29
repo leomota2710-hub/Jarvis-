@@ -1,0 +1,62 @@
+# Correções operacionais
+
+Regras lidas em: `72b85caa81111f1fc7111d9c76120bf66eb80487`
+
+**Quem:** Cursor. **PR:** 52. **Base:** `main` `72b85caa81111f1fc7111d9c76120bf66eb80487`.
+
+## O que muda e por quê
+
+Os roteiros do app ainda falavam com a janela como antes das quatro fases: chave na janela, cérebro e voz simulados na página, e teto zero tratado como pergunta. Com as chaves no processo principal e o limite zero bloqueando o uso pago, esses roteiros deixaram de exercitar o caminho real.
+
+Também havia duas regressões do próprio app, aprovadas pelo Leonardo:
+
+- Sem cérebro conectado, o chat em modo demo lia `hold.id` de um hold nulo.
+- Na voz, a segunda tentativa depois de uma queda reenviava o hold já fechado da primeira. O processo principal recusava com `spend`.
+
+Quando o limite diário ou mensal está em zero, a voz paga continua bloqueada e a voz do Mac pode ler. O app agora diz o motivo, no mesmo espírito do aviso de teto atingido. Não pergunta um sim que gastaria.
+
+## O que não muda
+
+- A versão continua `0.51.2.2`.
+- `HANDOFF.md`, `ROADMAP.md` e `CHANGELOG.md` ficam para o commit de entrada, quando este PR chegar a vez.
+- Limite zero continua bloqueando. A confirmação não libera gasto.
+- A janela continua sem receber o valor das chaves.
+- Hold fechado ou ausente continua recusado.
+- A recuperação de memória não entra neste PR.
+
+## Arquivos
+
+- `renderer/app.js`
+- `voice-log.js`
+- `test/credential-isolation.test.js`
+- `test/voice-log.test.js`
+- `test/e2e/agent-tests.js`
+- `test/e2e/doubtful-orders.js`
+- `test/e2e/voice.js`
+- `test/e2e/decisions.js`
+- `test/e2e/exception.js`
+- `test/e2e/sentinel.js`
+- `test/e2e/try-exception.js`
+- `test/e2e/try-notes.js`
+- `notas/correcoes-operacionais.md`
+
+## Provas
+
+- **Executado por mim:** no worktree, antes deste commit, Node v22.24.0. `npm test`: 613 testes, 613 passaram, 0 falharam, 0 pulados, 0 cancelados. `npm run test:app`: 10 de 10 roteiros. O teste de fonte da voz falhou antes da troca do hold e passou depois. O roteiro `voice` falhou antes do aviso de limite zero e passou depois.
+- **Só lido:** o processo principal recusa hold fechado ou ausente; `paidRoom` devolve `blocked` quando o limite diário ou mensal é zero.
+- **Só o Mac prova:** voz, microfone e funções nativas no Mac do Leonardo, com dados inventados. O roteiro local usou OpenAI inventada e a voz do Mac simulada no roteiro.
+- **Não rodou:** chamadas pagas; `npm run agents:record`; `npm run notes:try -- voice`; CI deste commit, até o push.
+
+## Riscos e como voltar atrás
+
+O aviso de limite zero aparece uma vez por dia, como o aviso de teto. A voz do Mac continua lendo. Para voltar, reverter este commit na branch. A `main` não muda.
+
+## Para o revisor
+
+Conferir o commit deste PR depois do push.
+
+- Chat sem chave responde em modo demo.
+- A segunda tentativa da voz usa o hold novo.
+- Limite zero bloqueia a voz paga, avisa e não pergunta.
+- Os dez roteiros do app passam.
+- A janela não guarda o valor da chave inventada.

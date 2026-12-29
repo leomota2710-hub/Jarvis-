@@ -231,6 +231,13 @@ test('renderer sources no longer read saved credential values', () => {
   assert.equal(app.includes("apiKey: key"), false);
   assert.match(app, /providerCall\('brain-routed'/);
   assert.match(app, /company-task-finish',\{id:start\.id,cost:0\}/);
+  const ask = app.slice(app.indexOf('async function ask('), app.indexOf('\nlet typingTimer'));
+  assert.match(ask, /selected\.demo\s*\?\s*JarvisBrain\.callBrainRouted/);
+  assert.match(ask, /holdId: hold\.id/);
+  const speak = app.slice(app.indexOf('async function speak('), app.indexOf('async function ask('));
+  assert.match(speak, /openaiSynthesize: paid \? \(\) => providerCall\('speak', \{ holdId: paid\.id/);
+  assert.equal(speak.includes('holdId: hold.id'), false);
+  assert.match(speak, /room==='blocked'&&!freeVoice\)noteBlockedVoice\(\)/);
   assert.match(preload, /provider: \(op, payload\) => ipcRenderer\.invoke\('provider:do', op, payload\)/);
   assert.equal(preload.includes('provider:do'), true);
   assert.equal(/ipcRenderer\.invoke\('fetch'/.test(preload), false);

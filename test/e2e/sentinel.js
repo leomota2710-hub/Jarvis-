@@ -35,7 +35,11 @@ app.whenReady().then(async () => {
   r = await page(`jarvisAPI.googleCalendar('connect',${JSON.stringify(secret)})`); assert.equal(r.error, 'format');
   r = await page(`jarvisAPI.googleCalendar('status')`); assert.equal(r.connected, false); console.log('ok: a wrong address is refused and not kept');
 
-  answer = 'BEGIN:VCALENDAR\r\n' + [['a', 'Consulta inventada', 12, 60], ['b', 'Ligacao inventada', 40, 60]].map(([id, title, at, len]) => `BEGIN:VEVENT\r\nUID:${id}\r\nDTSTART:${stamp(at)}\r\nDTEND:${stamp(at + len)}\r\nSUMMARY:${title}\r\nEND:VEVENT\r\n`).join('') + 'END:VCALENDAR\r\n';
+  // Keep both invented events on one local day, and the first inside the 15-minute notice, even across midnight.
+  const left = Math.floor((new Date(new Date().setHours(24, 0, 0, 0)) - Date.now()) / 60000);
+  const first = left > 14 ? 12 : Math.max(1, left > 1 ? left - 1 : 1), second = first + 2;
+  const eventDay = new Date(Date.now() + first * 60000), dayKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  answer = 'BEGIN:VCALENDAR\r\n' + [['a', 'Consulta inventada', first, 60], ['b', 'Ligacao inventada', second, 60]].map(([id, title, at, len]) => `BEGIN:VEVENT\r\nUID:${id}\r\nDTSTART:${stamp(at)}\r\nDTEND:${stamp(at + len)}\r\nSUMMARY:${title}\r\nEND:VEVENT\r\n`).join('') + 'END:VCALENDAR\r\n';
   await page(`$('#gcalAddress').value=${JSON.stringify(secret)};$('#gcalConnect').click();0`); await new Promise(r => setTimeout(r, 800));
   assert.match(await page(`$('#gcalStatus').textContent`), /Connected.*2 events/); assert.equal(await page(`$('#gcalAddress').value`), '');
   const disk = fs.readFileSync(path.join(base, 'data', 'credentials.v1.enc')); assert.ok(!disk.includes('private-0123')); assert.ok(!JSON.stringify(await page('jarvisAPI.loadCredentials()')).includes('private-0123')); console.log('ok: connected in Settings; the address is encrypted and never returns to the window');
@@ -48,8 +52,12 @@ app.whenReady().then(async () => {
   await page(`[...document.querySelectorAll('.sentinelSignal button')].find(b=>b.textContent==='Dispensar').click();0`); await new Promise(r => setTimeout(r, 400));
   assert.match(await text(), /Dispensados · 1/); await page(`[...document.querySelectorAll('.sentinelSignal button')].find(b=>b.textContent==='Trazer de volta').click();0`); await new Promise(r => setTimeout(r, 400)); assert.ok(!/Dispensados/.test(await text())); console.log('ok: dismiss and bring back');
 
-  await page(`renderCalendarPanel('pt')`); assert.match(await text(), /Consulta inventada[\s\S]*Google Calendar/); console.log('ok: Google events in the calendar screen');
-  const day = await page(`buildDay('pt',false).then(b=>b.day.sections.find(s=>s.id==='agenda').lines.join())`); assert.match(day, /Consulta inventada/); console.log('ok: and in the agenda of the briefing');
+  await page(`renderCalendarPanel('pt')`);
+  if (dayKey(eventDay) !== dayKey(new Date())) { await page(`document.querySelector('.calendarDay[aria-label="${dayKey(eventDay)}"]').click();0`); await new Promise(r => setTimeout(r, 200)); }
+  assert.match(await text(), /Consulta inventada[\s\S]*Google Calendar/); console.log('ok: Google events in the calendar screen');
+  const day = await page(`buildDay('pt',false).then(b=>b.day.sections.find(s=>s.id==='agenda').lines.join())`);
+  if (dayKey(eventDay) === dayKey(new Date())) assert.match(day, /Consulta inventada/); else assert.doesNotMatch(day, /Consulta inventada/);
+  console.log('ok: and in the agenda of the briefing');
 
   // The clock runs by itself once a minute.
   while (!shown.length) await new Promise(r => setTimeout(r, 500));
