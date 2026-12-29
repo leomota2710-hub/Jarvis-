@@ -57,11 +57,22 @@ async function resolveCredentialConflict(store, residue, choices) {
   if (conflicts.some(name => picked[name] !== 'vault' && picked[name] !== 'local')) return { ok: false, error: 'conflict', conflicts };
   const next = { ...before.values };
   for (const name of conflicts) if (picked[name] === 'local') next[name] = incoming[name];
+  // A key that exists only in the local copy is not part of the conflict. It still has to reach the vault before success.
+  for (const name of FIELDS) {
+    if (conflicts.includes(name)) continue;
+    const local = typeof incoming[name] === 'string' ? incoming[name] : '';
+    if (local && !next[name]) next[name] = local;
+  }
   await store.save(next);
   const after = await store.load();
   for (const name of conflicts) {
     const wanted = picked[name] === 'local' ? incoming[name] : before.values[name];
     if (after.values[name] !== wanted) return { ok: false, error: 'unconfirmed' };
+  }
+  for (const name of FIELDS) {
+    if (conflicts.includes(name)) continue;
+    const wanted = typeof incoming[name] === 'string' ? incoming[name] : '';
+    if (wanted && after.values[name] !== wanted) return { ok: false, error: 'unconfirmed' };
   }
   return { ok: true, configured: Object.fromEntries(FIELDS.map(name => [name, !!after.values[name]])) };
 }

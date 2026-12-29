@@ -336,6 +336,23 @@ test('a vault value and a different local value are both kept until he chooses',
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('resolving one conflict still migrates and confirms a second key that exists only locally', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-cred-'));
+  const store = createCredentialStore(fakeStorage(), dir);
+  await store.save({ ...FAKE, openai: 'sk-fictional-openai-vault-0001', anthropic: '' });
+  const residue = { openai: 'sk-fictional-openai-local-0001', anthropic: 'sk-ant-fictional-local-only-0001' };
+  const moved = await migrateCredentials(store, residue);
+  assert.equal(moved.error, 'conflict');
+  const resolved = await require('../credential-migrate').resolveCredentialConflict(store, residue, { openai: 'vault' });
+  const saved = await store.load();
+  assert.equal(resolved.ok, true);
+  assert.equal(saved.values.openai, 'sk-fictional-openai-vault-0001');
+  assert.equal(saved.values.anthropic, 'sk-ant-fictional-local-only-0001');
+  assert.equal(JSON.stringify(resolved).includes('sk-ant-fictional-local-only-0001'), false);
+  assert.equal(JSON.stringify(resolved).includes('sk-fictional-openai-local-0001'), false);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('a failed vault write keeps the residue and does not report the secret', async () => {
   const residue = { openai: FAKE.openai, google: FAKE.google };
   const raw = { mode: 'auto', keys: { openai: FAKE.openai }, googleKey: FAKE.google, speakReplies: true };
