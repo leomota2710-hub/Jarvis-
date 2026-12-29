@@ -118,3 +118,16 @@ O teste novo em `test/budget-control.test.js` falhou antes e passou depois.
 
 - **Executado por mim:** Node v22.24.0, no código de `9cabf9054280ce65f34e656e1d7d2aaecc71486d`. `npm test`: 620 testes, 620 passaram, 0 falharam, 0 pulados, 0 cancelados. `npm run test:app`: 10 de 10 roteiros, no Mac, com dados inventados. Os três testes novos falharam antes da correção correspondente e passaram depois.
 - **Não rodou:** CI deste commit, até o push; microfone e voz reais no Mac do Leonardo; chamadas pagas.
+
+## Uma reserva autoriza uma chamada
+
+Duas reservas de US$ 0, distintas, ligadas à mesma missão e à mesma reserva em curso, ainda podiam autorizar duas chamadas simuladas. O mesmo valia para dois holds do mesmo trabalho de agente.
+
+Agora cada reserva efetiva autoriza uma vez. Na missão, uma reserva nova só existe quando `inFlight` volta a zero e o passo seguinte grava um custo novo. No trabalho do agente, a reserva do `core-start` autoriza uma vez. Um hold antigo não usa a reserva seguinte.
+
+O teste novo em `test/credential-isolation.test.js` falhou antes e passou depois. A correção coube no caminho atual da reserva. Não foi preciso pausar as missões pagas.
+
+## Provas desta correção
+
+- **Executado por mim:** Node v22.24.0, no código de `d9c560b4a79eb0d48d7567554b96148e4e290264`. `npm test`: 621 testes, 621 passaram, 0 falharam, 0 pulados, 0 cancelados. `npm run test:app`: 10 de 10 roteiros, no Mac, com dados inventados. O teste novo falhou antes e passou depois. A inspeção do diff não achou chave, senha nem dado pessoal.
+- **Não rodou:** CI deste commit, até o push; microfone e voz reais no Mac do Leonardo; chamadas pagas.
