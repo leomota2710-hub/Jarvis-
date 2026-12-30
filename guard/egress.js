@@ -456,6 +456,9 @@ function createEgress({ store, privacy, makeOps, secrets, confirm, userName = ()
   const heardLines = Spoken.observe({ origins, get: raw, userName, views, workCats: m => workOf(m) });
   // What he said to the microphone in this session may come back in the answer to it.
   function heardWords(text) { origins.know(String(text || '').slice(0, 1500), [], 'said'); }
+  // Declared first: loading the saved headlines below already records their links.
+  const publics = [];
+  const publicText = () => publics.join('\n'), links = new Set();
   const titles = new Set(), known = [];
   function knowNews(items) {
     known.push(...items.filter(i => i && !titles.has(i.title)));
@@ -465,8 +468,6 @@ function createEgress({ store, privacy, makeOps, secrets, confirm, userName = ()
     while (titles.size > 300) titles.delete(titles.values().next().value);
   }
   knowNews(material.latest().items);
-  const publics = [];
-  const publicText = () => publics.join('\n'), links = new Set();
   function linkSeen(u) { if (typeof u === 'string') { links.add(u); if (links.size > 500) links.delete(links.values().next().value); } }
   function publicSeen(texts) { for (const t of texts) if (typeof t === 'string' && t) publics.push(t.slice(0, 12000)); while (publics.length > 80) publics.shift(); }
 

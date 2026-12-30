@@ -614,3 +614,11 @@ test('automatic model choice starts from the cheapest model and never rises to O
   assert.equal(Brain.chooseBrain('hello', { mode: 'auto', keys: { anthropic: KEYS.anthropic }, models }).model, 'claude-haiku-5-5');
   assert.equal(Brain.chooseBrain('why is the sky blue', { mode: 'auto', keys, models }).model, 'claude-sonnet-5-6');
 });
+
+// The next time the app opens, the headlines it saved are loaded while the guard is built.
+test('saved headlines do not stop the guard from being built again', () => {
+  const dir = folder();
+  require('../guard/compose').createMaterial(dir).headlines([{ title: 'Invented orchard opens a new gate', link: 'https://example.com/invented-orchard', source: 'Invented' }], Date.now());
+  const guard = createEgress({ dir, store: () => null, privacy: null, secrets: async () => ({}), makeOps: () => ({}) });
+  assert.equal(guard.mayLoad('https://example.com/not-a-picture'), false);
+});
