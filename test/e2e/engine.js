@@ -33,12 +33,15 @@ app.on('browser-window-created', (_e, win) => win.webContents.on('console-messag
   if (bad && !/net::ERR|Failed to load resource/i.test(text)) problems.push(text);
 }));
 // The app answers only 'unavailable' when the memory channel throws. Says why, and changes nothing else.
-const egress = require('../../guard/egress'), createEgress = egress.createEgress;
+const threw = (where, err) => note('memory channel threw in', where, err && err.code || '', err && err.stack || err);
+const says = (where, make) => (...a) => { try { return make(...a); } catch (err) { threw(where, err); throw err; } };
+const privacy = require('../../guard/privacy'); privacy.createPrivacy = says('createPrivacy', privacy.createPrivacy);
+const egress = require('../../guard/egress'), createEgress = says('createEgress', egress.createEgress);
 egress.createEgress = options => {
   const made = createEgress(options), dispatch = made.dispatch;
   made.dispatch = async (action, payload) => {
     try { return await dispatch(action, payload); }
-    catch (err) { if (action === 'list') note('memory list threw', err && err.code || '', err && err.stack || err); throw err; }
+    catch (err) { if (action === 'list') threw('list', err); throw err; }
   };
   return made;
 };
