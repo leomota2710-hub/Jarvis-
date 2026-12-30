@@ -16,7 +16,7 @@ A voz ao vivo paga segue pausada. Os limites, as reservas de gasto e as permiss�
 
 ## Arquivos
 
-O primeiro commit mexe em `renderer/app.js`, `renderer/index.html`, `renderer/styles.css`, `test/e2e/run.js` e `test/e2e/talk.js`. A correção da Mini View ajusta `renderer/styles.css`, registra o roteiro em `test/e2e/run.js` e acrescenta `test/e2e/mini.js`.
+O primeiro commit mexe em `renderer/app.js`, `renderer/index.html`, `renderer/styles.css`, `test/e2e/run.js` e `test/e2e/talk.js`. A correção da Mini View ajusta `renderer/styles.css`, registra o roteiro em `test/e2e/run.js` e acrescenta `test/e2e/mini.js`. A correção dos roteiros ajusta `test/e2e/mini.js` e `test/e2e/restart.js`.
 
 ## Validação
 
@@ -24,6 +24,20 @@ O primeiro commit mexe em `renderer/app.js`, `renderer/index.html`, `renderer/st
 - **Mac Intel, correção da Mini View.** macOS 13.7.5, Node 22.24.0 e Electron 45.8.2. Em sequência, `npm test` passou com 731 de 731, sem testes pulados ou cancelados. `npm run test:app` passou com 14 de 14, incluindo `mini` e `talk`. `node scripts/version.js check` confirmou `0.51.2.2` em todos os arquivos. Os três arquivos da correção foram conferidos byte a byte contra a cópia testada.
 - **Interação em 1× e 2×.** Em duas idas à Mini View por densidade, Talk, Full e o aviso ficaram visíveis. Uma verificação complementar clicou nos controles por coordenadas, rolou um aviso fictício longo com a roda do mouse e confirmou a volta do fundo e do avatar ao sair da Mini View.
 - **Ambiente e limites.** Os roteiros usaram perfil temporário, credenciais e microfone fictícios, renderização por software e sandbox externa do macOS, com a sandbox interna do Chromium desativada no launcher de testes. A sandbox externa bloqueou rede externa e acesso ao perfil e chaveiro pessoais. Foram feitas zero chamadas pagas. Microfone físico, voz ao vivo real e execução com a configuração nativa padrão neste Mac seguem como **não testados** nesta rodada.
+
+## Correção dos roteiros no GitHub Actions
+
+No commit `23487566d8be3a05a325c5df8f439b13538562b5`, `mini` e `restart` falharam no Linux. As causas estavam nos roteiros; o código do app não mudou.
+
+- **`mini`, abertura do dia.** O perfil novo roda a animação de abertura, que esconde a linha do Talk e ignora cliques nela. Com a máquina carregada, a medição acontecia antes do fim. O roteiro agora espera `JarvisAwaken.done`.
+- **`mini`, menu do Linux.** A barra de menu fica dentro da janela e deixa 333 dos 360 px. O roteiro a esconde, como no Mac, onde o menu fica fora da janela. A Mini View com menu no Linux não é coberta; o build do app é só para Mac.
+- **`restart`.** O teste subia o volume antes de o ouvinte receber o primeiro trecho de áudio. Agora espera o ouvinte medir o ambiente. A falha também ocorre em `742d5f1`.
+
+Nenhuma verificação foi alterada. **Executado pelo Claude:** Linux, Node 22.24.0, somente `mini` e `restart`, juntos, 2 de 2. **Não testado:** esses dois roteiros alterados no Mac.
+
+## Pendência futura
+
+Possível falha de reconhecimento de voz nos primeiros instantes: se uma fala de volume constante começa antes de o ouvinte receber o primeiro trecho de áudio, o volume dela vira o ruído de fundo e a interrupção não é percebida (`renderer/bargein.js`, `Ear.push`). Visto com microfone simulado; **não testado** com voz real. Fora do escopo deste PR.
 
 ## Para o revisor
 

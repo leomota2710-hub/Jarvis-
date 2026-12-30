@@ -23,12 +23,14 @@ app.whenReady().then(async () => {
   const win = BrowserWindow.getAllWindows()[0], page = code => win.webContents.executeJavaScript(code, true);
   const wait = ms => new Promise(r => setTimeout(r, ms));
   if (win.webContents.isLoading()) await new Promise(r => win.webContents.once('did-finish-load', r));
+  await page('JarvisAwaken.done.then(()=>true)'); // the first-open-of-the-day animation hides the Talk row
   await wait(1500);
   await page(`(async()=>{lastLang='pt';speak=async()=>{};window.confirm=()=>false;
     if(!await saveCredentials({openai:'sk-invented-openai-key-000001'}))throw Error('key');})()`);
   ipcMain.removeHandler('mic:request'); ipcMain.handle('mic:request', () => ({ ok: false, status: 'denied', appName: 'Jarvis' }));
   await page(`mnemonicCall('company-settings',{ceiling:50,dailyCeiling:100})`);
   const denied = (await page(`JarvisVoice.micDeniedMessage('denied','Jarvis')`)).slice(0, 25);
+  win.setMenuBarVisibility(false); // Linux draws the menu inside the 360 px; on the Mac it is outside the window
   win.webContents.debugger.attach('1.3');
 
   // What can be tapped or read: wholly inside the window, and nothing lies on top of its middle.
