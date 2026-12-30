@@ -50,6 +50,7 @@ app.whenReady().then(async () => {
   const keys = vault && await page('jarvisAPI.loadCredentials()');
   console.log('step: keys'); if (vault) assert.ok(keys.ok && keys.configured.openai === true && keys.configured.anthropic === true && keys.values === undefined, 'keys stay in the main process: ' + JSON.stringify({ ok: keys.ok, exists: keys.exists }));
   console.log('step: memory'); const kept = await page(`jarvisAPI.mnemonic('list')`);
+  assert.ok(kept?.ok === true && Array.isArray(kept.rows), 'memory list: ' + JSON.stringify({ ok: kept?.ok, error: kept?.error }));
   assert.deepEqual(kept.rows.map(r => r.text), [NOTE], 'memory readable');
   assert.equal(await page(`JSON.parse(localStorage.getItem('jarvis.engineTest')||'{}').event`), 'invented', 'window storage readable');
   const backup = await page(`jarvisAPI.mnemonic('backup-status')`);
