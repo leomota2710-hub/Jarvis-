@@ -16,7 +16,7 @@ A voz ao vivo paga segue pausada. Os limites, as reservas de gasto e as permiss�
 
 ## Arquivos
 
-O primeiro commit mexe em `renderer/app.js`, `renderer/index.html`, `renderer/styles.css`, `test/e2e/run.js` e `test/e2e/talk.js`. A correção da Mini View ajusta `renderer/styles.css`, registra o roteiro em `test/e2e/run.js` e acrescenta `test/e2e/mini.js`. A correção dos roteiros ajusta `test/e2e/mini.js` e `test/e2e/restart.js`.
+O primeiro commit mexe em `renderer/app.js`, `renderer/index.html`, `renderer/styles.css`, `test/e2e/run.js` e `test/e2e/talk.js`. A correção da Mini View ajusta `renderer/styles.css`, registra o roteiro em `test/e2e/run.js` e acrescenta `test/e2e/mini.js`. A correção dos roteiros ajusta `test/e2e/mini.js` e `test/e2e/restart.js`. A correção da guarda muda `guard/egress.js` e `test/guard.test.js`, e o diagnóstico muda `test/e2e/engine.js`.
 
 ## Validação
 
@@ -35,10 +35,33 @@ No commit `23487566d8be3a05a325c5df8f439b13538562b5`, `mini` e `restart` falhara
 
 Nenhuma verificação foi alterada. **Executado pelo Claude:** Linux, Node 22.24.0, somente `mini` e `restart`, juntos, 2 de 2. **Não testado:** esses dois roteiros alterados no Mac.
 
+## Guarda que quebrava na abertura seguinte
+
+**Causa.** Em `guard/egress.js`, a montagem da guarda carrega as manchetes salvas (`knowNews`), e isso registra os links em `links`, declarado só depois. Com manchetes salvas, `createEgress` lançava `ReferenceError: Cannot access 'links' before initialization`. Numa pasta nova não há manchetes, e nada falhava. Pela leitura do código, tudo o que passa por `providers()` falharia nas aberturas seguintes. No CI, o que se demonstrou foi a lista de memória respondendo `unavailable`. O trecho já estava na base `cursor/clean-publication-9fba`; a `main` não tem esse arquivo.
+
+**Correção.** `publics`, `publicText` e `links` passaram a ser declarados antes da chamada a `knowNews`. Só a ordem mudou: nenhuma regra de envio, permissão ou orçamento. `test/guard.test.js` ganhou uma regressão com uma manchete inventada.
+
+**Autorização.** A mudança em `guard/egress.js` foi além do pedido inicial, que era só de diagnóstico. O Leonardo a autorizou formalmente em 30/12/2026, depois da [revisão do ChatGPT](https://github.com/leomota2710-hub/Jarvis-/pull/53#pullrequestreview-6567921980) no `9e4aa27`. Não é OK de merge.
+
+**Diagnóstico.** `test/e2e/engine.js` confere `ok` e `rows` antes de ler a lista de memória e registra a exceção que o canal da memória descarta, relançando o erro. Isso fica só nesse roteiro isolado e não vai para o app.
+
+**Resultados no `9e4aa27ab2b3129005b4c9227a1f4a869402dd6c`.**
+
+- **Teste novo (Linux):** falhou antes da correção com o mesmo `ReferenceError` e passa depois; `test/guard.test.js`, 44 de 44.
+- **GitHub Actions:** 9 de 9 verificações. `npm test` 732 de 732, sem testes pulados ou cancelados; roteiros do app, 14 de 14.
+- **Motor no Mac Intel do GitHub:** quatro `ENGINE OK` (grava no Electron 39.8.10, lê duas vezes no 45.8.2 e volta ao 39.8.10), com dados fictícios. Na volta, o chaveiro pede a senha uma vez.
+
+**Limitações.**
+
+- O Mac do Leonardo, o microfone físico, a voz ao vivo real e o perfil real **não foram testados** neste código.
+- A regressão prova que a guarda volta a ser montada com manchetes salvas. Ela não faz uma chamada de IA depois disso.
+- O motor usa dados e chaves fictícios, num chaveiro criado para o teste.
+- Nenhuma chamada paga.
+
 ## Pendência futura
 
 Possível falha de reconhecimento de voz nos primeiros instantes: se uma fala de volume constante começa antes de o ouvinte receber o primeiro trecho de áudio, o volume dela vira o ruído de fundo e a interrupção não é percebida (`renderer/bargein.js`, `Ear.push`). Visto com microfone simulado; **não testado** com voz real. Fora do escopo deste PR.
 
 ## Para o revisor
 
-Conferir a visibilidade e a rolagem da Mini View, a restauração do fundo ao sair desse modo e a preservação da pausa, dos limites e das permissões. A revisão independente deve citar o novo commit publicado no PR 53.
+Conferir a visibilidade e a rolagem da Mini View, a restauração do fundo ao sair desse modo, a preservação da pausa, dos limites e das permissões, e a ordem das declarações em `guard/egress.js`. A revisão independente deve citar o último commit publicado no PR 53.
