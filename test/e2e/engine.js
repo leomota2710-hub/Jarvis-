@@ -32,6 +32,16 @@ app.on('browser-window-created', (_e, win) => win.webContents.on('console-messag
   const bad = a && a.level ? a.level === 'error' : level === 3, text = a && a.message || message;
   if (bad && !/net::ERR|Failed to load resource/i.test(text)) problems.push(text);
 }));
+// The app answers only 'unavailable' when the memory channel throws. Says why, and changes nothing else.
+const egress = require('../../guard/egress'), createEgress = egress.createEgress;
+egress.createEgress = options => {
+  const made = createEgress(options), dispatch = made.dispatch;
+  made.dispatch = async (action, payload) => {
+    try { return await dispatch(action, payload); }
+    catch (err) { if (action === 'list') note('memory list threw', err && err.code || '', err && err.stack || err); throw err; }
+  };
+  return made;
+};
 require('../../main.js');
 const FAKE = { openai: 'sk-test-not-a-real-key', anthropic: 'not-a-real-key-either' }, NOTE = 'Prefiro testar com dados inventados';
 app.whenReady().then(async () => {
