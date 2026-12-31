@@ -731,14 +731,15 @@ function createEgress({ store, privacy, makeOps, secrets, confirm, userName = ()
     }
     if (action === 'company-settings') {
       const now = raw('company-get'); if (!now.ok) return now;
-      const s = now.settings, n = k => typeof p[k] === 'number' && p[k] > (Number(s[k]) || 0) && p[k] <= 1000;
+      const limit = v => typeof v === 'number' && v > 0 && v <= 1000 ? v : 0;
+      const s = now.settings, n = k => typeof p[k] === 'number' && p[k] > limit(s[k]) && p[k] <= 1000;
       const raise = ['ceiling', 'dailyCeiling'].filter(n), resume = s.paused === true && p.paused === false;
       if (raise.length || resume) {
         if (!await yes({ kind: raise.length ? 'raise' : 'resume', month: p.ceiling ?? s.ceiling, day: p.dailyCeiling ?? s.dailyCeiling, resume })) return { ok: false, error: 'declined' };
         // Something else may have tightened meanwhile: only what he saw is applied.
         const again = raw('company-get'); if (!again.ok) return again;
         if (!resume && again.settings.paused !== s.paused) return { ok: false, error: 'stale' };
-        if (Object.keys(p).some(k => ['ceiling', 'dailyCeiling'].includes(k) && !raise.includes(k) && p[k] > again.settings[k])) return { ok: false, error: 'stale' };
+        if (Object.keys(p).some(k => ['ceiling', 'dailyCeiling'].includes(k) && !raise.includes(k) && p[k] > limit(again.settings[k]))) return { ok: false, error: 'stale' };
       }
       privacy.stale();
       return raw(action, p);

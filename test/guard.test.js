@@ -284,6 +284,31 @@ test('the window cannot raise a ceiling, approve overspending or declare a cost'
   assert.ok(Math.abs(v.money().spent - Brain.intelligence.costFor(JSON.parse(v.sent[0].body).model, { inputTokens: 1000, outputTokens: 500 })) < 1e-9);
 });
 
+const storedLimit = (w, key, value) => {
+  const db = new (require('node:sqlite').DatabaseSync)(path.join(w.dir, 'mnemosyne', 'memory-v1.sqlite'));
+  const data = JSON.parse(db.prepare('SELECT data FROM company_settings WHERE id=1').get().data);
+  db.prepare('UPDATE company_settings SET data=? WHERE id=1').run(JSON.stringify({ ...data, [key]: value })); db.close();
+};
+
+test('a limit is set over any stored value only with his yes', async () => {
+  for (const key of ['ceiling', 'dailyCeiling']) for (const bad of ['50', null, -1, 1001]) {
+    const w = setup(); storedLimit(w, key, bad);
+    assert.equal((await w.g.dispatch('company-settings', { [key]: 25 })).error, 'declined');
+    assert.equal(w.money().settings[key], bad); assert.equal(w.money().blocked, true); assert.equal(w.asked.length, 1);
+    w.yes = true;
+    assert.equal((await w.g.dispatch('company-settings', { [key]: 25 })).ok, true);
+    assert.equal(w.money().blocked, false); assert.equal(w.asked.length, 2);
+  }
+});
+
+test('a limit that changed while he was answering is not applied', async () => {
+  const w = setup(); w.yes = true;
+  const real = w.asked.push.bind(w.asked);
+  w.asked.push = q => { storedLimit(w, 'dailyCeiling', '50'); return real(q); };
+  assert.equal((await w.g.dispatch('company-settings', { ceiling: 200, dailyCeiling: 25 })).error, 'stale');
+  assert.equal(w.money().settings.dailyCeiling, '50'); assert.equal(w.money().settings.ceiling, 100);
+});
+
 test('a reservation too small is raised here or refused', async () => {
   const w = setup(), id = await w.hold('brain-routed', { usd: 0.000001 }); let during;
   w.net = async () => { during = w.money().spent; };
