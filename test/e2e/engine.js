@@ -32,6 +32,19 @@ app.on('browser-window-created', (_e, win) => win.webContents.on('console-messag
   const bad = a && a.level ? a.level === 'error' : level === 3, text = a && a.message || message;
   if (bad && !/net::ERR|Failed to load resource/i.test(text)) problems.push(text);
 }));
+// The app answers only 'unavailable' when the memory channel throws. Says why, and changes nothing else.
+const threw = (where, err) => note('memory channel threw in', where, err && err.code || '', err && err.stack || err);
+const says = (where, make) => (...a) => { try { return make(...a); } catch (err) { threw(where, err); throw err; } };
+const privacy = require('../../guard/privacy'); privacy.createPrivacy = says('createPrivacy', privacy.createPrivacy);
+const egress = require('../../guard/egress'), createEgress = says('createEgress', egress.createEgress);
+egress.createEgress = options => {
+  const made = createEgress(options), dispatch = made.dispatch;
+  made.dispatch = async (action, payload) => {
+    try { return await dispatch(action, payload); }
+    catch (err) { if (action === 'list') threw('list', err); throw err; }
+  };
+  return made;
+};
 require('../../main.js');
 const FAKE = { openai: 'sk-test-not-a-real-key', anthropic: 'not-a-real-key-either' }, NOTE = 'Prefiro testar com dados inventados';
 app.whenReady().then(async () => {
@@ -50,6 +63,7 @@ app.whenReady().then(async () => {
   const keys = vault && await page('jarvisAPI.loadCredentials()');
   console.log('step: keys'); if (vault) assert.ok(keys.ok && keys.configured.openai === true && keys.configured.anthropic === true && keys.values === undefined, 'keys stay in the main process: ' + JSON.stringify({ ok: keys.ok, exists: keys.exists }));
   console.log('step: memory'); const kept = await page(`jarvisAPI.mnemonic('list')`);
+  assert.ok(kept?.ok === true && Array.isArray(kept.rows), 'memory list: ' + JSON.stringify({ ok: kept?.ok, error: kept?.error }));
   assert.deepEqual(kept.rows.map(r => r.text), [NOTE], 'memory readable');
   assert.equal(await page(`JSON.parse(localStorage.getItem('jarvis.engineTest')||'{}').event`), 'invented', 'window storage readable');
   const backup = await page(`jarvisAPI.mnemonic('backup-status')`);

@@ -1183,6 +1183,9 @@ function setTalk(label) {
   b.title=readable==='Talk'?'Start voice conversation':readable;
 }
 let classicStarting=false,classicStartGen=0;
+// Why Talk did not start, beside the button: Full view hides the chat.
+function talkNotice(text){const n=$('#talkNotice');n.textContent=text;n.hidden=!text;}
+function talkWarn(text){addMsg('assistant',text);talkNotice(text);}
 function activationGreeting(){
   const pt=lastLang==='pt';
   return pt?(settings.formalPersona!==false?'À sua disposição, senhor.':'À sua disposição'+JarvisUser.you()+'.'):(settings.formalPersona!==false?'At your service, Sir.':'At your service'+JarvisUser.you()+'.');
@@ -1190,13 +1193,21 @@ function activationGreeting(){
 async function startClassicTalk(){
   if(classicStarting||voiceLoop.active||realtimeActive)return;
   classicStarting=true;const gen=++classicStartGen;
+  talkNotice('');
   const grant=await approveVoice(()=>lastLang==='pt'?'Iniciar a voz clássica? A OpenAI transcreve o microfone (cerca de US$ 0,0045 por minuto). Respostas e leitura em voz alta usam APIs pagas, se configuradas.':'Start classic voice? OpenAI transcribes the microphone (about $0.0045 a minute). Replies and reading aloud use paid APIs if configured.');
   if(gen!==classicStartGen)return;
-  if(!grant){classicStarting=false;if(!speakingNow)setOrb('idle','Systems online');return;}
+  if(!grant){
+    classicStarting=false;if(!speakingNow)setOrb('idle','Systems online');
+    const room=await paidRoom(0.1); // a refused question needs no notice; a blocked limit does
+    if(gen!==classicStartGen)return;
+    if(room==='blocked')talkWarn(lastLang==='pt'?'O limite diário ou mensal está em zero, então o uso pago está bloqueado e a voz não inicia. Nada foi gravado nem enviado.':'The daily or monthly limit is zero, so paid use is blocked and voice does not start. Nothing was recorded or sent.');
+    else if(room==='unavailable')talkWarn(lastLang==='pt'?'Não consegui ler os limites de gasto, então a voz não inicia. Nada foi gravado nem enviado.':'I could not read the spending limits, so voice does not start. Nothing was recorded or sent.');
+    return;
+  }
   if((await notShared(['audio'],'conversation')).length){
     if(gen!==classicStartGen)return;
     classicStarting=false;setOrb('idle','Systems online');
-    addMsg('assistant',lastLang==='pt'?'Para conversar por voz, permita o envio de áudio para transcrição em Settings > Permissões de compartilhamento. Nada foi gravado nem enviado.':'To talk by voice, allow audio for transcription in Settings > Sharing permissions. Nothing was recorded or sent.');
+    talkWarn(lastLang==='pt'?'Para conversar por voz, permita o envio de áudio para transcrição em Settings > Permissões de compartilhamento. Nada foi gravado nem enviado.':'To talk by voice, allow audio for transcription in Settings > Sharing permissions. Nothing was recorded or sent.');
     return;
   }
   if(gen!==classicStartGen)return;
@@ -1281,7 +1292,7 @@ async function finishRecording() {
   } catch (err) {
     transcribing = false;
     voiceLoop.fail();
-    addMsg('assistant', err.message);
+    talkWarn(err.message);
     setOrb('idle', 'Voice error — type instead'); setTalk('🎙 Talk');
   }
 }
@@ -1295,7 +1306,7 @@ async function startRecording() {
     if (perm && !perm.ok) {
       stopTracks(); // release the music duck
       voiceLoop.fail();
-      addMsg('assistant', JarvisVoice.micDeniedMessage(perm.status, perm.appName));
+      talkWarn(JarvisVoice.micDeniedMessage(perm.status, perm.appName));
       setOrb('idle', 'Mic blocked — see steps above'); setTalk('🎙 Talk');
       if (perm.status !== 'restricted' && window.jarvisAPI.openMicSettings)
         window.jarvisAPI.openMicSettings().catch(() => {});
@@ -1305,7 +1316,7 @@ async function startRecording() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
     stopTracks();
     voiceLoop.fail();
-    addMsg('assistant', 'Recording is not available in this build' + JarvisUser.you() + '. Type to me instead.');
+    talkWarn('Recording is not available in this build' + JarvisUser.you() + '. Type to me instead.');
     setTalk('🎙 Talk');
     return;
   }
@@ -1318,7 +1329,7 @@ async function startRecording() {
     stopTracks();
     voiceLoop.fail();
     const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
-    addMsg('assistant', denied
+    talkWarn(denied
       ? JarvisVoice.micDeniedMessage('denied', window.jarvisAPI ? 'Electron' : 'Jarvis')
       : 'Microphone error: ' + (err.message || err) + '. Type to me instead' + JarvisUser.you() + '.');
     setOrb('idle', 'Mic unavailable — type instead'); setTalk('🎙 Talk');
@@ -1335,7 +1346,7 @@ async function startRecording() {
   } catch (err) {
     stopTracks(); voiceLoop.fail(); setTalk('🎙 Talk');
     setOrb('idle', 'Mic unavailable — type instead');
-    addMsg('assistant', 'Microphone error: ' + (err.message || err) + '. Type to me instead' + JarvisUser.you() + '.');
+    talkWarn('Microphone error: ' + (err.message || err) + '. Type to me instead' + JarvisUser.you() + '.');
     return;
   }
   recorder.ondataavailable = (e) => { if (e.data && e.data.size) recChunks.push(e.data); };
@@ -1344,7 +1355,7 @@ async function startRecording() {
   try { recorder.start(); recStarted = Date.now(); } catch (err) {
     recorder = null; stopTracks(); voiceLoop.fail(); setTalk('🎙 Talk');
     setOrb('idle', 'Mic unavailable — type instead');
-    addMsg('assistant', 'Microphone error: ' + (err.message || err) + '. Type to me instead' + JarvisUser.you() + '.');
+    talkWarn('Microphone error: ' + (err.message || err) + '. Type to me instead' + JarvisUser.you() + '.');
     return;
   }
   voiceLoop.setPhase('listening');
@@ -1391,11 +1402,12 @@ async function startRealtime(called) {
   if (realtimeActive || realtimeStarting) return true; // double-tap guard
   realtimeStarting = true;
   const gen = ++realtimeGen;
+  talkNotice('');
   try {
     // Automatic replies and transcripts can charge before the budget is checked again.
     const liveHeld = true;
     if (liveHeld) {
-      addMsg('assistant', lastLang === 'pt' ? 'A conversa ao vivo paga está pausada' + sirWord() + ': uma resposta ou uma transcrição automática pode ser cobrada antes de eu conferir o gasto. O chat e a leitura em voz continuam.' : 'Paid live conversation is paused' + sirWord() + ': an automatic reply or transcript can be charged before I check spending. Chat and spoken reading stay available.');
+      talkWarn(lastLang === 'pt' ? 'A conversa ao vivo paga está pausada' + sirWord() + ': uma resposta ou uma transcrição automática pode ser cobrada antes de eu conferir o gasto. O chat e a leitura em voz continuam.' : 'Paid live conversation is paused' + sirWord() + ': an automatic reply or transcript can be charged before I check spending. Chat and spoken reading stay available.');
       return true;
     }
     const rates=JarvisRealtime.PRICES,mini=rates[JarvisRealtime.MODELS[0]],full=rates[JarvisRealtime.MODELS[1]];
@@ -1409,7 +1421,7 @@ async function startRealtime(called) {
       const perm = await window.jarvisAPI.requestMic().catch(() => null);
       if (gen !== realtimeGen) return true; // User stopped while we asked
       if (perm && !perm.ok) {
-        addMsg('assistant', JarvisVoice.micDeniedMessage(perm.status, perm.appName));
+        talkWarn(JarvisVoice.micDeniedMessage(perm.status, perm.appName));
         setOrb('idle', 'Mic blocked — see steps above'); setTalk('Talk');
         if (perm.status !== 'restricted' && window.jarvisAPI.openMicSettings)
           window.jarvisAPI.openMicSettings().catch(() => {});
@@ -1737,6 +1749,7 @@ function stopRealtime(quiet) {
   if (!quiet) addMsg('assistant', 'Voice conversation stopped, ' + addressName() + '. Tap Talk when you want me again.');
 }
 $('#talkBtn').addEventListener('click', async () => {
+  talkNotice('');
   if (realtimeActive || realtimeStarting) return stopRealtime();
   if (heldTurns.length && !voiceLoop.active) { stopSpeaking(); setTalk('Talk'); setOrb('idle', 'Systems online'); return; }
   if (classicStarting) return stopClassicStart();

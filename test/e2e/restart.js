@@ -117,7 +117,7 @@ async function interruption(page) {
       createScriptProcessor(){mic.node=node();this.t=setInterval(()=>mic.node.onaudioprocess?.({inputBuffer:{getChannelData:()=>new Float32Array(JarvisBargeIn.FRAME).fill(mic.level)}}),40);return mic.node;}
       close(){clearInterval(this.t);mic.node=null;return Promise.resolve();}};`);
   const start = async () => { voice.next = 48000 * 30; sent = []; await page(`window.ended=false;speak(${JSON.stringify(LONG)},true).then(()=>ended=true);`); await until(() => page('return !!currentAudio && currentAudio.currentTime > 0.1'), 'playback'); await wait(700); };
-  const talk = async said => { words = said; await page('mic.level=0.3'); await until(() => page(`return orb.className.includes('listening')`), 'the pause'); await wait(600); await page('mic.level=0.004'); };
+  const talk = async said => { words = said; await until(() => page('return ear?.job?.seen > 5'), 'the ear to measure the room'); await page('mic.level=0.3'); await until(() => page(`return orb.className.includes('listening')`), 'the pause'); await wait(600); await page('mic.level=0.004'); };
   const idle = () => page('return ended && !speakingNow && orb.className.includes("idle")');
 
   await grant('audio', 'conversation');
