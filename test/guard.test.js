@@ -352,6 +352,12 @@ test('the spoken briefing keeps only the allowed parts', () => {
   assert.deepEqual(none.share, []); assert.ok(!marks.some(m => none.text.includes(m)), none.text);
   const one = Sharing.briefing(input, { calendar: true }, Day.compose);
   assert.deepEqual(one.share, ['calendar']); assert.ok(one.text.includes('Agendamarker') && !one.text.includes('Remindmarker'));
+
+  // Before 04:00 only granted inbox and reminder content is spoken, even with calendar permission.
+  const night = Sharing.briefing({ ...input, now: new Date(2026, 11, 23, 2, 35).getTime() },
+    { calendar: true, email: true, reminders: true }, Day.compose);
+  assert.ok(night.text.includes('Mailmarker') && night.text.includes('Remindmarker'), night.text);
+  assert.ok(!night.text.includes('Agendamarker') && !night.text.includes('Healthmarker'), night.text);
 });
 
 test('the running commit can be named', () => {
@@ -393,7 +399,9 @@ test('health and reminder lines carry their category without a label from the wi
   assert.equal((await w.call('speak', { text: v.headline + '. ' + (v.lines[0] || '') })).ok, true);
 });
 
-test('the spoken briefing is composed outside the window from allowed sources only', async () => {
+test('the spoken briefing is composed outside the window from allowed sources only', async (t) => {
+  // This checks the daytime agenda policy, independent of the runner's clock.
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 23, 9) });
   const w = setup(), used = [];
   const src = { has: async () => true, health: async () => { used.push('health'); return LIVE; }, events: async () => { used.push('calendar'); return { ok: true, rows: null, source: { state: 'off' } }; },
     mail: async () => { used.push('mail'); return { ok: true, connected: true, importantCount: 1, unread: 1, important: [{ from: 'Invented Office', subject: 'Mailmarker' }] }; },
