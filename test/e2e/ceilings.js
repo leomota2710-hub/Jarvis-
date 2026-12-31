@@ -110,9 +110,24 @@ app.whenReady().then(async () => {
     assert.deepEqual(await page(`return ${inputs}.map(i=>i.value)`), ['', '']);
     await page(`mnemonicCall=realCall`); assert.deepEqual(await stored(), [1, 0.2]);
     console.log('ok: when the limits cannot be read, none is stated');
+    // While that one read is still out: the screen asks to be refreshed, the button is pressed again and the limits change.
+    await page(`window.sent=[];window.gets=0;window.realCall=mnemonicCall;window.gate=new Promise(r=>window.release=r);
+      mnemonicCall=async(a,p)=>{if(a==='company-settings')sent.push(p);if(a!=='company-get')return realCall(a,p);gets++;const r=await realCall(a,p);await gate;return r;}`);
+    await page(`const i=${inputs};i[0].value='9';i[1].value='0.40';document.querySelector('.hqMoneyBox button').click()`);
+    await until('return gets===1', 'the read after the refusal');
+    await page(`void hqView.refresh();document.querySelector('.hqMoneyBox button').click();await realCall('company-settings',{ceiling:0.5,dailyCeiling:0.1})`); await wait(300);
+    assert.equal(await page('return gets'), 1, 'no other read while the screen is put right'); assert.equal(await page('return sent.length'), 1, 'the second press sends nothing');
+    await page('release()');
+    await until(`return /US\\$ 0\\.50 a month, US\\$ 0\\.10 a day/.test(document.querySelector('.hqStatus').textContent)`, 'the warning to follow the newer read');
+    assert.deepEqual(await shown(), [0.5, 0.1]);
+    console.log('ok: fields and warning come from the same read, and follow the next one together');
+    await page(`mnemonicCall=async(a,p)=>a==='company-get'?{ok:false}:realCall(a,p);await hqView.refresh()`);
+    await until(`return /could not be confirmed/.test(document.querySelector('.hqStatus').textContent)`, 'the warning after a failed read');
+    assert.doesNotMatch(await status(), /Still in force/); await page('mnemonicCall=realCall');
+    console.log('ok: a later read that fails takes the figures out of the warning');
     await memory('writeMemory', false); await open();
     yes = true; await save('2.50', '0.40'); yes = false;
-    assert.equal(await status(), 'Ceilings saved.'); assert.equal(asked, 3, 'raising is still asked on the Mac');
+    assert.equal(await status(), 'Ceilings saved.'); assert.equal(asked, 4, 'raising is still asked on the Mac');
     console.log('ok: with memory writing off in Settings, a raise is asked and saved');
   }
   if (phase === '3') {
@@ -129,6 +144,13 @@ app.whenReady().then(async () => {
       `{ceiling:1001,dailyCeiling:0}`, `{ceiling:1,dailyCeiling:0.1,manual:'INVENTED'}`, `{ceiling:1,paused:true}`, `{enabled:true}`, `{projects:false}`, `{paused:true}`, `{stepwise:true}`, `{manual:'INVENTED'}`, `{business:{offer:'INVENTED'}}`,
       `Object.assign(Object.create({manual:'INVENTED'}),${PAIR})`, `Object.defineProperty(${PAIR},'manual',{value:'INVENTED'})`]) await refused('company-settings', payload);
     await refused('company-item-save', `{kind:'priority',scope:'all',text:'INVENTED'}`); await refused('company-item-remove', `{id:'invented'}`);
+    // A hidden property is dropped by the copy made for the main process, which would get an empty or partial order.
+    await page(`window.sent=[];window.realCall=mnemonicCall;mnemonicCall=async(a,p)=>{if(a==='company-settings')sent.push(p);return realCall(a,p)}`);
+    await refused('company-settings', `Object.defineProperties({},{ceiling:{value:1},dailyCeiling:{value:0.1}})`);
+    await refused('company-settings', `Object.defineProperty({ceiling:1},'dailyCeiling',{value:0.1})`);
+    assert.equal(await page('return sent.length'), 0, 'nothing empty or partial reaches the main process');
+    assert.deepEqual(await page(`const p=${PAIR};const r=await hqCall('company-settings',p);return [r.ok,sent.length,sent[0]!==p,sent[0]]`), [true, 1, true, { ceiling: 2.5, dailyCeiling: 0.4 }]);
+    await page('mnemonicCall=realCall');
     assert.deepEqual(await card(), before);
     console.log('ok: with memory writing off, only the complete pair gets through; nothing else of the card changes');
     await page(`showcaseState={...showcaseState,active:true}`); await refused('company-settings', PAIR); await page(`showcaseState={...showcaseState,active:false}`);

@@ -67,12 +67,12 @@
     const choose = (label, list, value) => { const [w, i] = field('select', label); for (const [v, t] of list) { const op = e('option', '', t); op.value = v; i.append(op); } i.value = value; return [w, i]; };
     const usd = n => 'US$ ' + n.toLocaleString(pt ? 'pt-BR' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const when = s => new Date(s).toLocaleString(pt ? 'pt-BR' : 'en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-    const say = (text, bad) => { status.textContent = text; status.classList.toggle('bad', !!bad); };
+    const say = (text, bad) => { notSaved = null; status.textContent = text; status.classList.toggle('bad', !!bad); };
     const markdown = text => { const d = e('div', 'hqText'); d.innerHTML = global.JarvisMarkdown.render(text); return d; };
     const STATUS = { queued: l('Na fila', 'Queued'), running: l('Em andamento', 'Under way'), done: l('Concluída', 'Complete'), partial: l('Com ressalvas', 'With reservations'), question: l('Precisa de você', 'Needs you'),
       failed: l('Falhou', 'Failed'), cancelled: l('Parada', 'Stopped'), interrupted: l('Interrompida', 'Interrupted') };
 
-    let data = { agents: [], jobs: [], missions: [], lines: [], stepwise: false }, card = null, tab = o.tab || 'hq', chosen = (o.order && o.order.to) || '', poll = 0, gen = 0, busy = false, stamp = '', later = false;
+    let data = { agents: [], jobs: [], missions: [], lines: [], stepwise: false }, card = null, tab = o.tab || 'hq', chosen = (o.order && o.order.to) || '', poll = 0, gen = 0, busy = false, stamp = '', later = false, notSaved = null, restoring = false, missed = false;
     const drafts = {}, opened = new Set(), offered = new Set(), terms = { model: '', budget: 0 };
     if (o.order) { drafts['order:' + chosen] = o.order.goal; drafts.video = o.order.file || null; }
     // except: the order that stopped at a decision, when he chose one exception for it.
@@ -87,10 +87,18 @@
     const tabButtons = TABS.map(([id, text]) => { const b = button(text, () => go(id), 'tab'); b.setAttribute('role', 'tab'); tabs.append(b); return [id, b]; });
     function go(id) { tab = id; say(''); paint(); }
 
+    // The warning of a save that failed states the ceilings of the card that was read, and follows the next ones.
+    const sayNotSaved = (why, c) => {
+      const known = !!c && c.ok === true && c.limitsOk === true;
+      const force = known ? l('Continuam: ', 'Still in force: ') + usd(c.settings.ceiling) + l(' por mês, ', ' a month, ') + usd(c.settings.dailyCeiling) + l(' por dia.', ' a day.') : l('Não foi possível confirmar os tetos em vigor.', 'The ceilings in force could not be confirmed.');
+      say([l('Tetos NÃO salvos.', 'Ceilings NOT saved.'), why, force].filter(Boolean).join(' '), true); notSaved = why;
+    };
     async function load() {
+      if (restoring) { missed = true; return; } // One read at a time while a failed save is put right.
       clearTimeout(poll);
       const n = ++gen, [r, c] = await Promise.all([o.call('core-list'), o.call('company-get')]);
       if (!root.isConnected || n !== gen) return;
+      if (notSaved !== null) sayNotSaved(notSaved, c);
       if (!r.ok || !c.ok) { view.replaceChildren(e('p', 'hqEmpty', l('A memória local não abriu.', 'Local memory did not open.')), button(l('Tentar de novo', 'Try again'), load)); return; }
       // A video that needs him opens by itself, once: closed by him, it stays closed.
       for (const x of r.lines) {
@@ -634,20 +642,27 @@
       const [dw, daily] = field('input', l('Teto por dia, em US$', 'Daily ceiling, in US$'), String(s.dailyCeiling ?? 0)); daily.type='number'; daily.min='0'; daily.max='1000'; daily.step='0.01'; daily.placeholder = '0';
       // What was not saved must not stay in the fields, where it looks saved until he leaves.
       const saveCeilings = async () => {
-        if (busy) return; // The answer to the first press is still to come.
-        // An erased or unreadable number reads as "", which Number() would turn into a zero he never typed.
-        const invalid = [ceiling, daily].some(i => !i.value || !i.validity.valid);
-        const r = invalid ? { ok: false } : await act('company-settings', { ceiling: Number(ceiling.value), dailyCeiling: Number(daily.value) }, l('Tetos salvos.', 'Ceilings saved.'));
-        if (r.ok || !root.isConnected) return;
-        // What is in force is read again: it may have changed since this card was painted.
-        const now = await o.call('company-get').catch(() => null);
-        if (!root.isConnected) return;
-        const known = !!now && now.ok === true && now.limitsOk === true;
-        ceiling.value = known ? String(now.settings.ceiling) : ''; daily.value = known ? String(now.settings.dailyCeiling) : '';
-        if (known) { stamp = ''; await load(); if (!root.isConnected) return; }
-        const why = invalid ? l('Preencha os dois campos com números de 0 a 1000, com até duas casas. Para bloquear o uso pago, digite 0.', 'Fill both fields with numbers from 0 to 1000, with at most two decimals. To block paid use, type 0.') : r.error === 'declined' ? l('Para aumentar um teto, escolha "Allow / Permitir" na pergunta do Mac.', 'To raise a ceiling, choose "Allow / Permitir" in the question from your Mac.') : r.error ? errorText(r.error, o.lang) : '';
-        const force = known ? l('Continuam: ', 'Still in force: ') + usd(now.settings.ceiling) + l(' por mês, ', ' a month, ') + usd(now.settings.dailyCeiling) + l(' por dia.', ' a day.') : l('Não foi possível confirmar os tetos em vigor.', 'The ceilings in force could not be confirmed.');
-        say([l('Tetos NÃO salvos.', 'Ceilings NOT saved.'), why, force].filter(Boolean).join(' '), true);
+        if (busy) return; // Held until the screen is right again, so a second press sends nothing.
+        busy = true;
+        try {
+          // An erased or unreadable number reads as "", which Number() would turn into a zero he never typed.
+          const invalid = [ceiling, daily].some(i => !i.value || !i.validity.valid);
+          say('');
+          const r = invalid ? { ok: false } : await o.call('company-settings', { ceiling: Number(ceiling.value), dailyCeiling: Number(daily.value) });
+          if (!root.isConnected) return;
+          if (r.ok) { say(l('Tetos salvos.', 'Ceilings saved.')); stamp = ''; await load(); return; }
+          // One read, made now, gives both the fields and the warning. Reads already on the way are dropped.
+          restoring = true; gen++; clearTimeout(poll);
+          const now = await o.call('company-get').catch(() => null);
+          restoring = false;
+          if (!root.isConnected) return;
+          const known = !!now && now.ok === true && now.limitsOk === true;
+          ceiling.value = known ? String(now.settings.ceiling) : ''; daily.value = known ? String(now.settings.dailyCeiling) : '';
+          stamp = '';
+          if (known) { card = now; paint(true); }
+          sayNotSaved(invalid ? l('Preencha os dois campos com números de 0 a 1000, com até duas casas. Para bloquear o uso pago, digite 0.', 'Fill both fields with numbers from 0 to 1000, with at most two decimals. To block paid use, type 0.') : r.error === 'declined' ? l('Para aumentar um teto, escolha "Allow / Permitir" na pergunta do Mac.', 'To raise a ceiling, choose "Allow / Permitir" in the question from your Mac.') : r.error ? errorText(r.error, o.lang) : '', now);
+          if (missed || [...data.jobs, ...data.missions].some(x => x.status === 'running')) { missed = false; await load(); }
+        } finally { busy = false; restoring = false; }
       };
       const keep = e('button', 'hqBtn', l('Salvar tetos', 'Save ceilings')); keep.type = 'submit'; money.noValidate = true; money.onsubmit = ev => { ev.preventDefault(); ceiling.blur(); daily.blur(); void saveCeilings(); };
       money.append(e('h4', '', l('Gasto estimado com IA neste mês', 'Estimated AI spending this month')), e('p', 'hqBig', usd(card.spent)), bar, e('p', 'hqNote', l('Zero bloqueia o uso pago. Um teto positivo conta agentes, chat, pesquisa e voz. Dentro do teto, o JARVIS trabalha sem perguntar; acima dele, pergunta. Limite ausente, inválido ou ilegível também bloqueia. ', 'Zero blocks paid use. A positive ceiling counts agents, chat, research and voice. Within the ceiling JARVIS works without asking; above it, it asks. A missing, invalid or unreadable limit also blocks. ') + l('Os valores são estimativas, não limites do provedor. A conta inclui o gasto já feito e as reservas ainda abertas.', 'The figures are estimates, not provider limits. The count includes spend already made and reservations still open.')), e('p','hqNote',l('Hoje: ', 'Today: ')+usd(card.dailySpent||0)), cw, dw, keep);

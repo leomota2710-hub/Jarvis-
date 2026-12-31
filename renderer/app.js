@@ -5148,10 +5148,12 @@ function mountCompany(body,lang,opts){
   call:async(action,payload)=>{
    // His spending limits are a setting, not memory: turning memory writing off does not lock them. A raise is still asked on the Mac.
    // Only the pair the Save ceilings button sends: nothing missing, nothing extra, both valid numbers.
-   const limits=action==='company-settings'&&!!payload&&Object.getPrototypeOf(payload)===Object.prototype&&Reflect.ownKeys(payload).length===2&&
-    ['ceiling','dailyCeiling'].every(k=>{const v=Object.getOwnPropertyDescriptor(payload,k)?.value;return Number.isFinite(v)&&v>=0&&v<=1000;});
+   // Enumerable too, or the copy made for the main process would drop them; and what is sent is a new object with the values checked here.
+   const pair=action==='company-settings'&&!!payload&&Object.getPrototypeOf(payload)===Object.prototype&&Reflect.ownKeys(payload).length===2&&
+    ['ceiling','dailyCeiling'].map(k=>{const d=Object.getOwnPropertyDescriptor(payload,k);return d?.enumerable&&Number.isFinite(d.value)&&d.value>=0&&d.value<=1000?d.value:null;});
+   const limits=!!pair&&!pair.includes(null);
    if(!coreAllowed()||(!limits&&!/^(core-list|core-figures|company-get)$/.test(action)&&!coreWritable()))return {ok:false,error:'off'};
-   const r=await mnemonicCall(action,payload);if(action.startsWith('core-agent'))void refreshCompanyAgents();if(action==='core-mission-remove')void refreshDock();return r;
+   const r=await mnemonicCall(action,limits?{ceiling:pair[0],dailyCeiling:pair[1]}:payload);if(action.startsWith('core-agent'))void refreshCompanyAgents();if(action==='core-mission-remove')void refreshDock();return r;
   },
   tests:()=>window.jarvisAPI?.agentTests?.(),
   providers:()=>JarvisBrain.connectedBrains(settings).map(provider=>({provider,model:settings.models[provider],label:JarvisBrain.BRAIN_NAMES[provider]})),

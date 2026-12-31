@@ -19,6 +19,15 @@ Correção: salvar só `ceiling` e `dailyCeiling` não depende da gravação de 
 - **P1:** a exceção aceitava objeto vazio ou parcial. Agora exige um objeto simples com exatamente `ceiling` e `dailyCeiling`, números de 0 a 1000.
 - **P2:** a validação do próprio formulário HTML impedia o aviso, e os campos voltavam ao valor de quando a tela foi desenhada. Agora a tela valida e explica, relê os limites depois de uma falha e, se não conseguir ler, não afirma nenhum valor. Um segundo clique com a pergunta aberta é ignorado.
 
+## Segunda revisão
+
+[Parecer](https://github.com/leomota2710-hub/Jarvis-/pull/56#pullrequestreview-6573985019) sobre `f4c2a06`, dois casos residuais.
+
+- **P1:** propriedades não enumeráveis passavam e sumiam na cópia para o processo principal. Agora são recusadas, e o que segue pela exceção é um objeto novo com os dois valores conferidos.
+- **P2:** o aviso e os campos vinham de leituras diferentes. Agora uma só leitura preenche os dois; outras leituras esperam, o botão fica protegido até o fim, e uma leitura posterior atualiza o aviso junto (ou retira os valores, se falhar).
+
+Regressões em `ceilings.js`. Com o `hq.js` anterior falha em "no other read while the screen is put right"; com só o `app.js` anterior, no payload não enumerável.
+
 ## O que não muda
 
 `main.js`, `guard/` e o banco. Aumentar um teto continua exigindo a pergunta do Mac. Zero continua bloqueando.
@@ -44,4 +53,4 @@ Mudança só na tela. Para voltar, reverter o PR.
 
 ## Para o revisor
 
-Conferir P1 e P2 no commit informado no PR.
+Conferir os dois casos residuais no commit informado no PR.
