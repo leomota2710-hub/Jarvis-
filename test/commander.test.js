@@ -141,6 +141,7 @@ test('searches are limited and only for agents that have the tool', async () => 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mission-test-')); after(() => fs.rmSync(dir, { recursive: true, force: true }));
 test('storage: authorisation, one at a time, fixed terms and restart', () => {
   let db = M.createStore(dir); const c = (...a) => db.dispatch(...a), p = { goal: 'Plan a mountain video', lang: 'pt', model: SONNET, budget: 0.5, confirmed: true };
+  assert.equal(c('company-settings', { ceiling: 1, dailyCeiling: 1 }).ok, true);
   assert.equal(c('core-mission-create', { ...p, confirmed: false }).error, 'approval'); assert.equal(c('core-mission-create', { ...p, budget: 50 }).error, 'approval');
   assert.equal(c('core-mission-create', { ...p, goal: 'my key is sk-ant-abcdefgh12345678' }).error, 'invalid');
   const job = c('core-job-create', { agentId: 'designer', task: 'Plan a thumbnail', lang: 'en' }).job, m = c('core-mission-create', p).mission;
@@ -158,7 +159,7 @@ test('storage: the queue keeps its terms, waits its turn and survives a restart'
   const at = fs.mkdtempSync(path.join(os.tmpdir(), 'queue-test-')); let db = M.createStore(at); const c = (...a) => db.dispatch(...a);
   try {
     const p = { goal: 'Plan a mountain video', lang: 'pt', model: SONNET, budget: 0.5, to: 'team:content', auto: true, queue: true };
-    assert.equal(c('core-mission-create', p).error, 'approval', 'no ceiling, no automatic start'); assert.equal(c('company-settings', { ceiling: 1 }).ok, true);
+    assert.equal(c('core-mission-create', p).error, 'blocked', 'zero limits block automatic start'); assert.equal(c('company-settings', { ceiling: 1 , dailyCeiling: 100}).ok, true);
     assert.equal(c('core-mission-create', { ...p, to: 'team:ghost' }).error, 'invalid'); assert.equal(c('core-mission-create', { ...p, to: 'ghost' }).error, 'invalid');
     const first = c('core-mission-create', p).mission, second = c('core-mission-create', p).mission;
     assert.equal(first.status, 'running'); assert.equal(second.status, 'queued'); assert.equal(second.runToken, undefined); assert.equal(c('core-mission-start', { id: second.id, confirmed:true }).error, 'busy');
@@ -280,6 +281,7 @@ test('only plain words from him allow an exception; silence, urgency or "do it a
 test('the store: an exception repeats the order that asked, once, and approves no money', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-exc-')); let db = M.createStore(dir); const c = (...a) => db.dispatch(...a);
   try {
+    assert.equal(c('company-settings', { ceiling: 10, dailyCeiling: 10 }).ok, true);
     const order = more => c('core-mission-create', { goal: 'Write a script that offers 50% off', to: 'writer', lang: 'en', model: SONNET, budget: 0.5, confirmed: true, ...more });
     const end = (m, more) => assert.equal(c('core-mission-save', { mission: { ...m, status: 'question', finished: '2026-12-26T10:00:00Z', ...more } }).ok, true);
     const conflict = { id: 'd1', revision: 'r-d1', exception: true, why: '' }, again = (id, more) => order({ exception: id, goal: undefined, ...more }), stop = more => { const m = order().mission; end(m, { against: RULE, conflict, ...more }); return m; };

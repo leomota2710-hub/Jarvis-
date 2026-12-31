@@ -7,6 +7,7 @@
   'use strict';
 
   const CHANGELOG = [
+    { date: '2026-12-31', title: 'v0.51.2.4 Operational Readiness — guarded daily use and Talk feedback' },
     { date: '2026-12-27', title: 'v0.51.2.2 Eight fixes: remarks are not orders, unclear recipients are asked about, and Garmin readings, live voice and listening are more reliable.' },
     { date: '2026-12-27', title: 'v0.51.2.1 Security fix: an open microphone no longer authorises a decision. Each one said aloud, and each answer to a contradiction, needs its own click or key from the last two minutes, and JARVIS says when it needs another.' },
     { date: '2026-12-27', title: 'v0.51.2 Your notes stay behind a door: the window no longer receives the vault. It gets titles and results already worked out, and the text of one note only when you click it. Nothing is read while you record.' },

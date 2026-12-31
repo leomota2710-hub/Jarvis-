@@ -623,7 +623,21 @@
       ...m.tasks.map(t => ({ ...base, id: m.id + ':' + t.n, agent: t.agent, task: t.task, status: t.status, cost: t.cost, result: t.result, started: t.started,
         parentIds: t.needs.length ? t.needs.map(n => m.id + ':' + n) : [m.id] }))];
   }
-  const api = { LIMITS, BUDGETS, MODELS, PLAYBOOK, cleanGoal, canSearch, needsReference, takesMaterial, cleanMaterial, splitMaterial, planPrompt, readPlan, readTeamPlan, planFormat, directors, agentSystem, taskPrompt, ceiling, reserve, budgetsFor, estimate, run, asJobs, defaultBudget, latestWork, checkedReport, unchecked, uncheckedText, decisionsIn, decisionNamed, readAnswer };
+  // The only output formats a mission request may carry. Labels depend on how many decisions are held, not on their words.
+  const reviewFormat = (kept = [], line = false) => asking(line ? LINE_REVIEW : REVIEW_FORMAT, kept);
+  function formatAllowed(kind, format, agents, line) {
+    if (format === undefined) return kind === 'agent' || kind === 'report';
+    const same = other => JSON.stringify(format) === JSON.stringify(other);
+    const held = n => Array.from({ length: n }, () => ({ text: 'x' }));
+    if (kind === 'check') return same(CHECK_FORMAT);
+    for (let n = 0; n <= 40; n++) {
+      const kept = held(n);
+      if (kind === 'review' && same(reviewFormat(kept, line))) return true;
+      if (kind === 'plan' && (same(planFormat(agents, kept)) || directors(agents).some(t => same(teamFormat(membersOf(t, agents), kept))))) return true;
+    }
+    return false;
+  }
+  const api = { ANSWER, CHECKER, WEB_TOOL, CHECK_FORMAT, LIMITS, BUDGETS, MODELS, PLAYBOOK, cleanGoal, canSearch, needsReference, takesMaterial, cleanMaterial, splitMaterial, planPrompt, readPlan, readTeamPlan, planFormat, teamFormat, reviewFormat, formatAllowed, directors, membersOf, agentSystem, taskPrompt, ceiling, reserve, budgetsFor, estimate, run, asJobs, defaultBudget, latestWork, checkedReport, unchecked, uncheckedText, decisionsIn, decisionNamed, readAnswer };
   if (node) module.exports = api;
   global.JarvisCommander = api;
 })(typeof window !== 'undefined' ? window : globalThis);

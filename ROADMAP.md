@@ -3,27 +3,24 @@
 Prioridades definidas pelo Leonardo. Estar na `main` não é o mesmo que estar confirmado no Mac dele: a tabela separa os dois.
 Cada entrega tem PR próprio em rascunho, revisão independente e OK dele para entrar. O estado do dia está em [HANDOFF.md](HANDOFF.md).
 
-## Ordem atual (27/12/2026)
+## Ordem atual (31/12/2026)
 
-1. Engineering Foundation, sem mudança no app (na `main`, PR 44)
-2. Proteção da `main` e dos backups
-3. v0.51.2.2: correções recuperadas do PR 12 (PR 47)
-4. v0.51.3: chat, chaves e autorizações de gasto no processo principal (3A, 3B e 3C)
-5. Refinamento do briefing e da experiência de uso diário
-6. Development Studio, preservando o design já preparado pelo ChatGPT, só se as etapas anteriores estiverem concluídas e validadas
+1. **Operational Readiness:** consolidar a versão de uso supervisionado (PR 54, v0.51.2.4), validar no Mac e registrar os dias efetivos de uso.
+2. **Security Foundation:** conferir a proteção da main e dos backups e concluir/validar a v0.51.3 (3A, 3B e 3C). Controles operacionais já estão no candidato; o contrato completo, a voz ao vivo e a segurança de uso irrestrito não estão aprovados.
+3. **Personal Intelligence:** memória, contexto pessoal, briefing e refinamento do uso diário; só iniciar entregas novas após as prioridades anteriores.
+4. **Development Studio:** preservar o design aprovado, iniciar somente depois das etapas anteriores e autorização específica.
 
-As entregas v0.51.4 a v0.51.10 não foram canceladas. O lugar delas será definido com as próximas prioridades, depois da Operational Readiness.
+Engineering Foundation (PR 44) e v0.51.2.2 (PR 47) já estão na main. O PR 52 é ancestral do candidato, o PR 53 foi integrado a ele. O PR 54 é o caminho único até a main; a v0.51.2.4 só vale na main depois do merge autorizado. O número distinto evita colisão com a versão 0.51.2.3 do PR 48, que não é a linha canônica. PRs 48–51 permanecem para reavaliação, sem merge automático. As entregas v0.51.4 a v0.51.10 não foram canceladas.
 
-## Calendário (decisão do Leonardo, 27/12/2026)
+## Calendário (decisão original de 27/12/2026)
 
 | Quando | O que acontece |
 | --- | --- |
-| 28 e 29/12/2026 | Construção, na ordem acima |
-| 30/12/2026 a 03/01/2027 | Operational Readiness: cinco dias de uso real |
-| 03/01/2027 | Relatório do Leonardo para o Claude e o ChatGPT, avaliação conjunta e próximas prioridades |
+| 28 e 29/12/2026 | Construção e correções |
+| 30/12/2026 a 03/01/2027 | Janela planejada de Operational Readiness |
+| 03/01/2027 | Relatório e avaliação conjunta, se houver dados suficientes |
 
-O calendário não reduz critério de segurança nem de teste, e nenhuma autorização é dispensada. O que não estiver concluído, revisado e
-autorizado até 29/12 fica em branch, e o uso real começa com a última versão aprovada.
+O calendário não reduz critérios de segurança, revisão, teste ou aprovação. O uso supervisionado depende da versão aprovada; se começar depois, registrar os dias realmente utilizados. Não marcar o ciclo como concluído por calendário.
 
 ## Operational Readiness
 
@@ -37,7 +34,7 @@ Cinco dias de uso real do JARVIS, para saber o que já funciona no dia a dia. O 
 - desempenho no Mac Intel;
 - facilidade de utilização diária.
 
-Nesse período ele usa uma versão estável, e as melhorias são feitas em branches separadas. As anotações ficam só com ele: aqui entram apenas
+Nesse período o uso é supervisionado: chat, briefing e Cedar dentro de orçamento e permissões; voz ao vivo paga e missões autônomas ficam fora. Ele usa uma versão estável, e as melhorias são feitas em branches separadas. As anotações ficam só com ele: aqui entram apenas
 conclusões técnicas. O detalhe está em `architecture/`, no `jarvis-cortex`.
 
 ## Executive Intelligence (v0.51)
@@ -51,8 +48,9 @@ quantidade de agentes ou missões. O plano está no PR 1 do `jarvis-cortex`. Os 
 | v0.51.1 | Histórico de memórias, lixeira, revisão semanal e cofres autorizados (`EXECUTIVE-REVIEW.md`) | Sim | Testada com dados inventados; falta o perfil verdadeiro |
 | v0.51.2 | Notas pessoais fora da janela (`PERSONAL-NOTES.md`) | Sim | Testada com notas inventadas; falta o cofre verdadeiro |
 | v0.51.2.1 | O microfone não autoriza decisões por voz (`DECISIONS.md`) | Sim | Voz clássica testada com dados inventados; falta a conversa ao vivo |
-| v0.51.2.2 | Oito correções recuperadas do PR 12 (`notas/v0.51.2.2.md`) | Com o PR 47 | Falta: microfone e conversa ao vivo |
-| v0.51.3 | Chat, chaves de API e autorizações de gasto no processo principal; sem contabilização, nenhum pedido pago | Não | - |
+| v0.51.2.2 | Oito correções recuperadas do PR 12 (`notas/v0.51.2.2.md`) | Sim, PR 47 | Falta: microfone e conversa ao vivo |
+| v0.51.2.4 | Consolidação operacional: PR 52, candidato e PR 53; melhorias de custos, privacidade, memória, idioma, Talk e Mini View | PR 54; depende do merge autorizado | PR 53: avisos verificados sem rede e ensaios isolados; SHA final/perfil e voz reais não testados |
+| v0.51.3 | Security Foundation: concluir e validar o contrato 3A, 3B e 3C, além dos controles operacionais já implementados | Não concluída | - |
 | v0.51.4 | Objetivos com evidências e resultados | Não | - |
 | v0.51.5 | Motor de missões independente da interface | Não | - |
 | v0.51.6 | Agente Memória, que só propõe | Não | - |

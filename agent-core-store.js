@@ -18,8 +18,12 @@ function createAgentCore(db,cleanText,company){
  const fail=error=>({ok:false,error}),now=()=>new Date().toISOString();
  const money=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
  const atomic=fn=>{db.exec('BEGIN IMMEDIATE');try{const r=fn();db.exec('COMMIT');return r;}catch(e){db.exec('ROLLBACK');throw e;}};
- const holdMission=m=>{const held=money(m.inFlight)?m.inFlight:0;company.spend(held);m.held=(m.held||0)+held;m.inFlight=0;};
- const holdJob=j=>{if(money(j.reserve)){company.spend(j.reserve);j.cost=null;j.unconfirmedCost=j.reserve;}delete j.reserve;};
+ // Dollars measured in the main process for one run. Null when this store is used without that meter.
+ let measured=null;
+ const owedOf=m=>{const v=measured&&measured(m.id,m.runToken,m.inFlight||0);return money(v)?Math.max(0,v-(m.spent||0)-(m.held||0)-(m.audit||0)):0;};
+ const holdMission=m=>{const held=Math.max(money(m.inFlight)?m.inFlight:0,owedOf(m));company.spend(held);m.held=(m.held||0)+held;m.inFlight=0;};
+ const jobCost=j=>measured?measured(j.id,j.runToken,j.reserve||0):null;
+ const holdJob=j=>{const v=jobCost(j);if(money(v)&&money(j.reserve)&&v>j.reserve)j.reserve=v;if(money(j.reserve)){company.spend(j.reserve);j.cost=null;j.unconfirmedCost=j.reserve;}delete j.reserve;};
  // A prior running state cannot imply a live worker after restart.
  const recover=()=>{for(const j of jobs())if(j.status==='running')atomic(()=>{holdJob(j);j.status='interrupted';j.finished=now();j.error='interrupted';delete j.runToken;put('core_jobs',j);});
  for(const m of missions())if(m.status==='running')atomic(()=>{holdMission(m);put('core_missions',closeMission(m));});};
@@ -112,6 +116,7 @@ function createAgentCore(db,cleanText,company){
    if(material==='')return fail('invalid');
    if(!reference&&Commander.needsReference(agents().find(a=>a.id===p.to)))return fail('reference');
    // Inside the monthly ceiling he set, a mission needs no separate approval.
+   if(company.blocked())return fail('blocked');
    if(company.paused())return fail('paused');
    const left=company.left(),allowed=p.confirmed===true||(p.auto===true&&company.auto());
    if(!allowed||!Commander.MODELS.includes(p.model)||!Commander.budgetsFor(p.model).includes(p.budget))return fail('approval');
@@ -121,7 +126,7 @@ function createAgentCore(db,cleanText,company){
    const busy=[...jobs(),...missions()].some(x=>x.status==='running');
    if(busy&&p.queue!==true)return fail('busy');
    if(missions().length>=100)return fail('limit');
-   const m={id:crypto.randomUUID(),goal,to:p.to||'',lang:p.lang,model:p.model,budget:p.budget,status:busy?'queued':'running',step:busy?'':'plan',approach:'',force:p.force===true,over,objection:'',betterGoal:'',...(exception?{exception}:{}),...(reference?{reference}:{}),...(material?{material}:{}),...(step?{line:{id:line.id,step:step.step},inputs:step.inputs,previous:step.previous}:{}),teams:[],tasks:[],report:'',spent:0,held:0,inFlight:0,commandCost:0,error:'',created:now(),started:busy?'':now(),finished:'',...(busy?{}:{runToken:crypto.randomUUID()})};
+   const m={id:crypto.randomUUID(),goal,to:p.to||'',lang:p.lang,model:p.model,budget:p.budget,status:busy?'queued':'running',step:busy?'':'plan',approach:'',force:p.force===true,over,objection:'',betterGoal:'',...(exception?{exception}:{}),...(reference?{reference}:{}),...(material?{material}:{}),...(step?{line:{id:line.id,step:step.step},inputs:step.inputs,previous:step.previous}:{}),teams:[],tasks:[],report:'',spent:0,held:0,inFlight:0,reserveSeq:0,commandCost:0,error:'',created:now(),started:busy?'':now(),finished:'',...(busy?{}:{runToken:crypto.randomUUID()})};
    atomic(()=>{put('core_missions',m);if(exception)put('core_exceptions',{id:exception.from,decision:exception.id,revision:exception.revision,mission:m.id,at:exception.at});if(line){line.steps[line.at].missions.push(m.id);put('core_lines',line);}});return {ok:true,mission:m};
   }
   if(action==='core-agents')return {ok:true,agents:agents()};
@@ -129,6 +134,7 @@ function createAgentCore(db,cleanText,company){
   if(action==='core-mission-start'){
    const m=missions().find(m=>m.id===p?.id),left=company.left();
    if(!m||m.status!=='queued')return fail('state');
+   if(company.blocked())return fail('blocked');
    if(company.paused())return fail('paused');
    if(p.confirmed!==true&&!(p.auto===true&&company.auto()))return fail('approval');
    if([...jobs(),...missions()].some(x=>x.status==='running'))return fail('busy');
@@ -156,13 +162,22 @@ function createAgentCore(db,cleanText,company){
    saved.sealed=[...(old.sealed||[]),...(Array.isArray(next.sealed)?next.sealed:[])].filter((s,i,all)=>s?.id&&s.revision&&all.findIndex(o=>o?.id===s.id&&o.revision===s.revision)===i);
    const before=old.inFlight??0, after=next.inFlight??0;
    if(![next.spent,next.held,after].every(money)||next.spent<old.spent||next.held<old.held||saved.status!=='running'&&after!==0)return fail('invalid');
+   const audit=measured&&money(old.audit)?old.audit:0;if(measured)delete saved.audit;
    if(after>0&&after!==before){
     const left=company.left();
+    if(company.blocked())return fail('blocked');
     if(company.paused())return fail('paused');
-    if(before||next.spent!==old.spent||next.held!==old.held||next.spent+next.held+after>budget+1e-8||!over&&left!==null&&after>left+1e-8)return fail('ceiling');
+    if(before||next.spent!==old.spent||next.held!==old.held||next.spent+next.held+audit+after>budget+1e-8||!over&&left!==null&&after>left+1e-8)return fail('ceiling');
    }
    saved.inFlight=after;
-   return atomic(()=>{company.spend(next.spent+next.held-old.spent-old.held);
+   // A new in-flight amount is a new reservation. The window cannot rewind this count.
+   saved.reserveSeq=(old.reserveSeq||0)+(after>0&&before===0?1:0);
+   // The figures the window reports never lower what this process measured.
+   const real=measured&&!(after>0)?measured(old.id,old.runToken,before):null;
+   // Kept apart, so that the next save of an honest worker is still accepted.
+   const gap=money(real)?real-(saved.spent+saved.held):0,due=Math.max(audit,gap>1e-9?gap:0);
+   if(due>0)saved.audit=due;
+   return atomic(()=>{company.spend(saved.spent+saved.held+due-old.spent-old.held-audit);
     if(saved.status==='running')saved.runToken=runToken;else delete saved.runToken;
     put('core_missions',saved);return {ok:true};});
   }
@@ -178,6 +193,7 @@ function createAgentCore(db,cleanText,company){
   if(action==='core-start'){
    if(j.status!=='queued')return fail('state');
    if([...jobs(),...missions()].some(x=>x.status==='running'))return fail('busy');
+   if(company.blocked())return fail('blocked');
    if(company.paused())return fail('paused');
    if(company.left()===0)return fail('ceiling');
    if(p.confirmed!==true||!Core.PROVIDERS.includes(p.provider)||typeof p.model!=='string'||p.model.length>100||Brain.normalizeModel(p.provider,p.model)!==p.model)return fail('approval');
@@ -195,6 +211,7 @@ function createAgentCore(db,cleanText,company){
     if(!value||value==='(empty reply)'||value.length>24000)return fail('invalid-result');
     j.result=value;j.status='review';j.cost=typeof p.cost==='number'&&Number.isFinite(p.cost)&&p.cost>=0?p.cost:null;
    }else{j.status='failed';j.error=['timeout','provider','empty','unavailable','truncated','cancelled'].includes(p.error)?p.error:'provider';if(money(p.cost))j.cost=p.cost;}
+   if(measured){const v=jobCost(j);j.cost=money(v)?v:null;}
    return atomic(()=>{if(money(j.cost)){company.spend(j.cost);delete j.reserve;}else holdJob(j);j.finished=now();delete j.runToken;put('core_jobs',j);return {ok:true,job:publicJob(j)};});
   }
   if(action==='core-review'){
@@ -210,6 +227,29 @@ function createAgentCore(db,cleanText,company){
   }
   return fail('invalid');
  }
+ // A zero hold may name only this running work, and only while its own reserve is open.
+ dispatch.paidHold = p => {
+  const op = Array.isArray(p?.ops) && p.ops.length === 1 ? p.ops[0] : typeof p?.op === 'string' ? p.op : '';
+  const token = typeof p?.runToken === 'string' ? p.runToken : typeof p?.token === 'string' ? p.token : '';
+  if (!token) return null;
+  if (op === 'claude' && typeof p.mission === 'string') {
+   const m = missions().find(m => m.id === p.mission);
+   if (!m || m.status !== 'running' || m.runToken !== token || !(m.inFlight > 0) || !Number.isInteger(m.reserveSeq) || m.reserveSeq < 1) return null;
+   return { mission: m.id, token, op: 'claude', seq: m.reserveSeq };
+  }
+  if (op === 'brain' && typeof p.job === 'string') {
+   const j = jobs().find(j => j.id === p.job);
+   if (!j || j.status !== 'running' || j.runToken !== token || !money(j.reserve)) return null;
+   return { job: j.id, token, op: 'brain' };
+  }
+  return null;
+ };
+ dispatch.guard={
+  meter(fn){measured=fn;},
+  inFlight(){let n=0;for(const j of jobs())if(j.status==='running'&&money(j.reserve))n+=j.reserve;for(const m of missions())if(m.status==='running'&&money(m.inFlight))n+=m.inFlight;return n;},
+  mission:id=>missions().find(m=>m.id===id)||null,job:id=>jobs().find(j=>j.id===id)||null,
+  missions,lines,agents
+ };
  return dispatch;
 }
 module.exports={createAgentCore};

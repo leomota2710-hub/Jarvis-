@@ -98,10 +98,13 @@
   }
 
   const monthKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-  // Warns at 80% of the monthly ceiling; at the ceiling nothing new starts.
+  // A limit of zero blocks paid use. It is not an unlimited ceiling.
+  // Warns at 80% of a positive ceiling; at the ceiling nothing new starts.
   function meter(ceiling, spent) {
-    const left = ceiling > 0 ? Math.max(0, ceiling - spent) : null;
-    return { left, state: left === null ? 'off' : left <= 0 ? 'full' : spent >= ceiling * 0.8 ? 'near' : 'ok' };
+    if (typeof ceiling !== 'number' || !Number.isFinite(ceiling) || ceiling < 0) return { left: 0, state: 'full' };
+    if (ceiling === 0) return { left: 0, state: 'full' };
+    const left = Math.max(0, ceiling - spent);
+    return { left, state: left <= 0 ? 'full' : spent >= ceiling * 0.8 ? 'near' : 'ok' };
   }
 
   // ---- Orders from the chat. Every agent, director and JARVIS answers to a name. ----
@@ -261,17 +264,134 @@
     // "Jarvis, prepare a plan" is for the company, unless he named somebody.
     return to === '' && words.includes('jarvis') && !all.some(n => n.to && has(n.name, (a, b) => a === b));
   }
-  // True when he named that recipient and the task holds what he said: most of
-  // its words, the same numbers, and no "not" or "without" lost on the way. A doubt is no order.
+  // True when he named that recipient and the task holds what he said: every
+  // one of its words, the same numbers, and no "not" or "without" lost on the way. A doubt is no order.
   function heard(said, order, agents) {
     if (!said || doubted(said, agents) || !named(said, order.to, agents)) return false;
     const spoken = tokens(said), task = tokens(order.goal), digits = list => [...new Set(list.filter(w => /^\d+$/.test(w)))].sort().join();
     if (digits(spoken) !== digits(task) || spoken.some(w => NEGATION.test(w)) !== task.some(w => NEGATION.test(w))) return false;
     const work = [...new Set(task)].filter(w => w.length > 2 && !/^\d+$/.test(w) && !FILLER.has(w) && !NEGATION.test(w));
-    return work.length > 0 && work.filter(w => spoken.some(s => alike(s, w))).length / work.length >= 0.6;
+    return work.length > 0 && work.every(w => spoken.some(s => alike(s, w)));
   }
 
-  const api = { heard, named, doubted, TEAMS, KINDS, SCOPES, LIMITS, BUSINESS, emptyBusiness, forMission, team, teamOf, cardText, manualText, leaks, monthKey, meter, fold, parseOrder, orderLang, label, roster };
+  // A start time is not the subject of the work. "clima de amanhã" stays immediate;
+  // "amanhã às 10" does not. The clock is injected so tests can freeze it.
+  const MEAL = /\b(?:depois do almoco|depois do jantar|depois da janta|depois do cafe(?: da manha)?|after lunch|after dinner|after breakfast)\b/;
+  const OFFSET = /\b(?:daqui a|in|em)\s+(\d+|uma?|duas|dois|tres|quatro|cinco|dez|one|two|three|four|five|ten|an?)\s+(minutos?|minutes?|horas?|hours?)\b/;
+  const NUM = { uma: 1, um: 1, duas: 2, dois: 2, tres: 3, quatro: 4, cinco: 5, dez: 10, a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, ten: 10 };
+  const DAYS = { domingo: 0, segunda: 1, terca: 2, quarta: 3, quinta: 4, sexta: 5, sabado: 6, sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 };
+  const CONDITION = /\b(?:se der tempo|if you have time|quando puder|when you can|se possivel|if possible|quando eu confirmar|when i confirm|ask me first|me pergunta antes)\b/;
+  const NOT_NOW = /\b(?:nao agora|agora nao|not now|ainda nao|not yet|nao faca ainda)\b/;
+  const TIMEWORD = /\b(?:amanha|tomorrow|depois|later|mais tarde|segunda|monday|terca|tuesday|quarta|wednesday|quinta|thursday|sexta|friday|sabado|saturday|domingo|sunday|noite|tonight|semana que vem|next week|not before|nao antes)\b|(?:as|at)\s*\d|\d{1,2}h\b/;
+  const pad = n => String(n).padStart(2, '0');
+  function subjectMoment(t) {
+    if (/\bdepois\s+(?:resum|pesquis|escrev|analis|mont|edit|fac|faz)/.test(t)) return true;
+    if (/\b(?:de|do|da|para|pra|for|of)\s+(?:amanha|tomorrow)\b/.test(t) && !/\b(?:so|somente|apenas|only)\s+(?:amanha|tomorrow)\b/.test(t) && !/(?:^|:\s*)(?:amanha|tomorrow)\b/.test(t)) return true;
+    if (/\b(?:plano|plan)\b/.test(t) && /\b(?:a partir de|from)\s+(?:segunda|monday)\b/.test(t)) return true;
+    if (/\b(?:abre|aberta|opens?)\b/.test(t) && /\b(?:segunda|monday|amanha|tomorrow)\b/.test(t)) return true;
+    if (/\bfrom monday to friday\b/.test(t) || /\bdepois d[oa]s?\s+(?:prova|30)\b/.test(t)) return true;
+    return false;
+  }
+  function clockOf(t) {
+    let m = t.match(/\b(\d{1,2})(?::(\d{2})|h(\d{2})?)?\s*(am|pm)\b/);
+    if (m) {
+      let h = +m[1]; const min = +(m[2] || m[3] || 0);
+      if (m[4] === 'pm' && h < 12) h += 12;
+      if (m[4] === 'am' && h === 12) h = 0;
+      return h > 23 || min > 59 ? null : { h, min, explicit: true };
+    }
+    m = t.match(/\b(?:as|at|pelas|depois das|after)\s*(\d{1,2})(?::(\d{2})|h(\d{2})?)?\b/) || t.match(/\b(\d{1,2})h(\d{2})?\b/) || t.match(/\b(\d{1,2}):(\d{2})\b/) || t.match(/\b(?:not before|nao antes d[ae]s?)\s+(\d{1,2})\b/);
+    if (!m) return null;
+    const h = +m[1], min = +(m[2] || m[3] || 0);
+    return h > 23 || min > 59 ? null : { h, min, explicit: h > 12 || /h|:/.test(m[0]) };
+  }
+  const atOn = (base, dayOffset, clock) => new Date(base.getFullYear(), base.getMonth(), base.getDate() + dayOffset, clock.h, clock.min, 0, 0);
+  function formatWhen(ms, lang) {
+    const d = new Date(ms);
+    return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + (lang === 'pt' ? ' às ' : ' at ') + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  const futureAt = at => ({ kind: 'future', at: at.getTime(), label: { pt: formatWhen(at.getTime(), 'pt'), en: formatWhen(at.getTime(), 'en') } });
+  function scheduleOf(said, now) {
+    const clockNow = now instanceof Date ? now : new Date(now == null ? Date.now() : now);
+    const t = fold(said).replace(/\s+/g, ' ').trim();
+    if (!t) return { kind: 'now' };
+    // A date that belongs to the subject stays immediate. A pause, a condition,
+    // "daqui a pouco" or "próxima semana" is not authorization to start now.
+    const held = NOT_NOW.test(t) || CONDITION.test(t) || /\b(?:daqui a pouco|in a (?:bit|little while|moment)|proxima semana)\b/.test(t);
+    if (held) return { kind: 'ambiguous', ask: 'time' };
+    if (subjectMoment(t)) return { kind: 'now' };
+    const meal = MEAL.exec(t);
+    if (meal && !/\b(?:sobre|about|cardapio|menu)\b/.test(t)) return { kind: 'ambiguous', ask: 'time', hint: meal[0] };
+    const off = OFFSET.exec(t);
+    if (off && !/\b(?:o que|what|sobre|about)\b/.test(t)) {
+      const n = NUM[off[1]] || +off[1];
+      if (!n) return { kind: 'ambiguous', ask: 'time' };
+      return futureAt(new Date(clockNow.getTime() + (/min/.test(off[2]) ? n * 60000 : n * 3600000)));
+    }
+    const timed = (postponed(t) && TIMEWORD.test(t)) || /\b(?:faz isso depois|do it later|do this later)\b/.test(t);
+    const bareClock = /\b(?:as|at)\s*\d/.test(t);
+    if (!timed && !bareClock) return { kind: 'now' };
+    const clock = clockOf(t);
+    let dayOffset = null;
+    if (/\b(?:depois de amanha|day after tomorrow)\b/.test(t)) dayOffset = 2;
+    else if (/\b(?:amanha|tomorrow)\b/.test(t)) dayOffset = 1;
+    else {
+      const day = t.match(/\b(domingo|segunda|terca|quarta|quinta|sexta|sabado|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/);
+      if (day) {
+        dayOffset = (DAYS[day[1]] - clockNow.getDay() + 7) % 7;
+        if (dayOffset === 0 && (!clock || atOn(clockNow, 0, clock) <= clockNow)) dayOffset = 7;
+      }
+    }
+    if (clock && dayOffset != null) {
+      const at = atOn(clockNow, dayOffset, clock);
+      return at <= clockNow ? { kind: 'ambiguous', ask: 'time', dayOffset } : futureAt(at);
+    }
+    if (clock && dayOffset == null) {
+      let at = atOn(clockNow, 0, clock);
+      if (at <= clockNow && clock.h <= 12 && !clock.explicit) return { kind: 'ambiguous', ask: 'time' };
+      if (at <= clockNow) at = atOn(clockNow, 1, clock);
+      return at <= clockNow ? { kind: 'ambiguous', ask: 'time' } : futureAt(at);
+    }
+    return { kind: 'ambiguous', ask: 'time', dayOffset };
+  }
+  function timeReplyOf(reply, now, hint) {
+    const t = fold(reply).replace(/\s+/g, ' ').trim();
+    if (/^(?:nao|no|cancela|cancelar|cancel|deixa)\b/.test(t)) return { cancel: true };
+    const clock = clockOf(t) || clockOf('as ' + t) || (/^\d{1,2}$/.test(t) ? { h: +t, min: 0, explicit: +t > 12 } : null);
+    if (!clock || clock.h > 23) return null;
+    let day = hint && hint.dayOffset != null ? hint.dayOffset : 0;
+    if (/\b(?:amanha|tomorrow)\b/.test(t)) day = 1;
+    let at = atOn(now instanceof Date ? now : new Date(now), day, clock);
+    const base = now instanceof Date ? now : new Date(now);
+    if (at <= base && day === 0 && clock.h <= 12 && !clock.explicit) return null;
+    if (at <= base && day === 0) at = atOn(base, 1, clock);
+    return at <= base ? null : futureAt(at);
+  }
+  // Future work never starts here. There is no order scheduler to record it.
+  function scheduleHold(said, now, opt) {
+    opt = opt || {};
+    const lang = opt.lang === 'en' ? 'en' : 'pt';
+    const clockNow = now instanceof Date ? now : new Date(now == null ? Date.now() : now);
+    if (opt.decision === 'no' || opt.decision === 'cancel')
+      return { start: false, reason: 'cancelled', line: lang === 'pt' ? 'Cancelado. Nada foi iniciado.' : 'Cancelled. Nothing was started.' };
+    let when = scheduleOf(said, clockNow);
+    if (when.kind === 'ambiguous' && opt.timeReply) {
+      const answered = timeReplyOf(opt.timeReply, clockNow, when);
+      if (answered && answered.cancel) return { start: false, reason: 'cancelled', when, line: lang === 'pt' ? 'Cancelado. Nada foi iniciado.' : 'Cancelled. Nothing was started.' };
+      if (answered) when = answered;
+    }
+    if (when.kind === 'now') return { start: true, reason: 'now', when };
+    if (when.kind === 'ambiguous' && (NOT_NOW.test(fold(said)) || CONDITION.test(fold(said)) || /\b(?:daqui a pouco|in a (?:bit|little while|moment)|proxima semana)\b/.test(fold(said))))
+      return { start: false, reason: 'later', when, line: lang === 'pt' ? 'Isso não começa agora. Nada foi iniciado e nada foi guardado.' : 'This does not start now. Nothing was started and nothing was saved.' };
+    if (when.kind === 'ambiguous')
+      return { start: false, reason: 'ask-time', when, line: lang === 'pt' ? 'Esse horário é ambíguo. A que horas devo fazer isso? Nada começou.' : 'That time is ambiguous. What time should I do this? Nothing started.' };
+    const shown = when.label[lang];
+    return { start: false, reason: 'unavailable', when, line: lang === 'pt'
+      ? 'Entendi para ' + shown + '. O agendamento de ordens não está disponível, então não comecei e não guardei a tarefa.'
+      : 'I understood ' + shown + '. Order scheduling is not available, so I did not start and did not save the task.' };
+  }
+
+  const api = { heard, named, doubted, TEAMS, KINDS, SCOPES, LIMITS, BUSINESS, emptyBusiness, forMission, team, teamOf, cardText, manualText, leaks, monthKey, meter, fold, parseOrder, orderLang, label, roster, scheduleOf, scheduleHold };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.JarvisCompany = api;
 })(typeof window !== 'undefined' ? window : globalThis);

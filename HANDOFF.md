@@ -1,60 +1,53 @@
 # Estado atual
 
-Só o que vale hoje, em até 150 linhas. Regras em [AGENTS.md](AGENTS.md), ordem em [ROADMAP.md](ROADMAP.md), detalhes de cada
-entrega em [notas/](notas/README.md) e [CHANGELOG.md](CHANGELOG.md). O HANDOFF antigo está em [docs/historico/](docs/historico/HANDOFF-2026-12-27.md).
+Só o que vale hoje, em até 150 linhas. Regras em [AGENTS.md](AGENTS.md), ordem em [ROADMAP.md](ROADMAP.md), detalhes em [notas/](notas/README.md) e [CHANGELOG.md](CHANGELOG.md). O HANDOFF anterior está no histórico Git da main em 72b85ca.
 
-Atualizado em 27/12/2026, sobre a `main` `8d20597`, no último commit do PR 47.
+Atualizado em 31/12/2026, no PR 54 sobre a main 72b85caa81111f1fc7111d9c76120bf66eb80487. O texto da v0.51.2.4 vale como estado da main somente após a integração autorizada do PR; até lá, a main continua na v0.51.2.2.
 
-## Na `main`
+## Consolidação operacional — v0.51.2.4
 
-**v0.51.2.2**, PR 47. Este texto entra na `main` junto com ela; antes do merge, vale a v0.51.2.1.
+[PR 54](https://github.com/leomota2710-hub/Jarvis-/pull/54), [nota](notas/consolidacao-operacional.md). Integra o PR 52 por ancestralidade, o candidato f10662d, o PR 53 e as correções posteriores. Versão 0.51.2.4 para não repetir a 0.51.2.3 do PR 48 divergente; não é a v0.51.3 planejada nem uma release publicada.
 
-- Oito correções recuperadas do PR 12, cada uma com teste de regressão: ordens duvidosas ou adiadas, destinatário confuso, relatórios por equipe, voz ao vivo, espera do microfone, Garmin e a virada do dia. [Nota](notas/v0.51.2.2.md).
-- **Até a v0.51.3,** nenhuma ordem ao próprio JARVIS sai pela voz ao vivo, por decisão do Leonardo. No chat e na voz clássica, sim.
-- O JARVIS não agenda ordens: "só amanhã" espera um sim e, depois dele, começa na hora.
-- **Pendente:** `edit` e `update` no Mac Intel, por falta de máquina no GitHub, e a conversa ao vivo no Mac do Leonardo.
+- Orçamento, reservas, credenciais e chamadas a provedores no processo principal; limite zero ou inválido bloqueia usos pagos. Compartilhamento de dados tem autorizações próprias.
+- Ordens futuras e duvidosas esperam autorização; não há agendador novo.
+- Busca de memória mais seletiva. Inglês inicial, adaptação ao português brasileiro, Cedar como única voz falada. Sem Cedar disponível ou orçamento, a resposta fica escrita.
+- Talk explica o bloqueio nas três visualizações; Mini View e inicialização da guarda estabilizadas.
+- **GO condicionado:** conversa, briefing e Cedar sob supervisão, dentro dos limites e permissões definidos pelo usuário. **NO-GO:** missões autônomas, voz ao vivo paga (pausada) e uso irrestrito. O contrato completo da v0.51.3 ainda não foi validado.
+- **Provas do candidato de código e6c5fa8:** 734/734 unitários, 14/14 roteiros, GitHub verde inclusive motor e vídeo Intel. O commit final de documentação/versão exige sua própria validação. O PR 53 teve validação isolada no Mac Intel e avisos verificados manualmente sem rede; isso não prova perfil real nem o SHA final.
+- Sem teste pago, mudança de teto real, acesso ao perfil verdadeiro ou alteração de backups neste PR.
 
-**v0.51.2.1**, PR 43, merge `8e2190528ce1dbf07d4d51146fd3a09931caba81`, do commit `78fd20d`.
+## Histórico imediatamente anterior
 
-- O microfone aberto não autoriza mais decisões por voz: cada mudança gasta um clique ou uma tecla. Contrato em `DECISIONS.md`.
-- O ChatGPT aprovou tecnicamente o `78fd20d`. Os 536 testes passam na `main`.
-- **Exceção do Leonardo, só para esse commit:** o merge não esperou os testes `edit` e `update` no Mac Intel do GitHub, que não conseguiu uma máquina. Ele se baseou nos testes anteriores aprovados, nos 536 testes atuais e na revisão independente, que confirmou não haver mudança no código do app. **Não é regra para outras versões.** [Registro](https://github.com/leomota2710-hub/Jarvis-/pull/43#issuecomment-8119564296).
-- **Pendente:** `edit` e `update` ainda não rodaram para a v0.51.2.1.
-
-**Engineering Foundation**, PR 44, merge `242c4a3dab5a847c0c8254f9b83c519dcd00034d`, do commit `169ea20`. A versão do app não mudou.
-
-- Regras em `AGENTS.md`, uma nota por PR, versão em um lugar só e o app real testado em todo PR. [Nota](notas/engineering-foundation.md).
-- O ChatGPT aprovou tecnicamente o `169ea20`. Os 560 testes e os nove roteiros passam na `main`.
-- **Exceção do Leonardo, só para esse commit:** o merge não esperou `edit` e `update`, parados por falta de máquina no GitHub. A validação continua pendente. **Não é regra.**
-
-## Em andamento
-
-| Trabalho | Quem | Situação |
-| --- | --- | --- |
-| Proteção da `main` e dos backups | Leonardo configura, Claude confere só lendo | Instruções enviadas em 27/12/2026 |
-| `edit` e `update` no Mac Intel | Claude | Pendentes para a v0.51.2.1, a Engineering Foundation e a v0.51.2.2. Esperam uma máquina do GitHub |
+- v0.51.2.2: PR 47, merge 72b85ca, oito correções com regressões; [nota](notas/v0.51.2.2.md).
+- v0.51.2.1: PR 43, merge 8e21905; clique/tecla por alteração de decisão; [DECISIONS.md](DECISIONS.md).
+- Engineering Foundation: PR 44, merge 242c4a3; regras e versionamento. As exceções do Leonardo para falta de runner Mac nos PRs 43/44 eram só para aqueles commits. Não se aplicam a esta entrega.
 
 ## A seguir, nesta ordem
 
-1. **Proteção da `main` e dos backups.** O Leonardo configura. Passo a passo no `jarvis-cortex`, em `playbooks/`. A chave extra da `main` só depois de um ensaio que prove que nenhuma IA consegue desligá-la.
-2. **v0.51.3.** Chat, chaves de API e autorizações de gasto no processo principal, em três entregas: 3A autorizações, 3B texto, 3C voz e chaves. O contrato da 3A está no PR 1 do `jarvis-cortex`, aprovado tecnicamente no `4ef6e81`. O Leonardo autorizou começar quando a v0.51.2.2 estiver na `main` e a proteção, confirmada.
-3. **Refinamento do briefing e do uso diário.** Desenho com o ChatGPT, código com o Claude. O que muda ainda será definido com o Leonardo.
-4. **Development Studio,** com o design já preparado pelo ChatGPT, só se as etapas anteriores estiverem concluídas e validadas.
+1. **Operational Readiness:** uso diário supervisionado da versão aprovada; relatório e decisão de próximos passos. Preservar os dados e manter o candidato único.
+2. **Security Foundation / v0.51.3:** conferir o contrato completo (3A, 3B e 3C) e os registros técnicos no Cortex; validar proteções, custo, credenciais, privacidade e voz antes de liberar mais funções. Não confundir a consolidação com a conclusão desta etapa.
+3. **Personal Intelligence:** memória privada, briefing e experiência diária; trabalho por PR, após estabilização, com aprovação própria.
+4. **Development Studio:** preservar o design já preparado; só iniciar após as etapas anteriores e autorização.
 
-**Calendário decidido pelo Leonardo em 27/12/2026:** construção em 28 e 29/12; Operational Readiness, cinco dias de uso real, de 30/12 a 03/01, com uma versão estável e as melhorias em branches separadas; relatório dele e novas prioridades em 03/01. Nenhum critério de segurança, teste ou autorização diminui por causa das datas. Detalhe no [ROADMAP](ROADMAP.md).
+Calendário anterior: 30/12/2026 a 03/01/2027 para uso diário, relatório em 03/01. Não reduz critérios; se o uso começar depois, registrar os dias efetivos, sem fingir que o período já foi cumprido.
 
-## PRs antigos abertos
+## PRs e branches
 
-| PR | O que fazer |
+| PR | Situação / ação |
 | --- | --- |
-| 12 | Não integrar a branch. Cada achado está respondido na [nota da v0.51.2.2](notas/v0.51.2.2.md). Fecha com o OK do Leonardo |
-| 14 | Texto guardado em [docs/historico/](docs/historico/PR-14-CINEMATIC-LOCK-IN.md). Pode ser fechado com o OK do Leonardo |
-| 36 | Plano guardado em [docs/historico/](docs/historico/PR-36-EXECUTIVE-INTELLIGENCE.md). Pode ser fechado com o OK do Leonardo |
-| 41 | Prioridade do Development Studio, resumida no ROADMAP. Continua aberto |
+| 54 | Integração do candidato à main; exige OK no SHA final |
+| 52 | Contido por ancestralidade; não fazer segundo merge. Fechar apenas após confirmar integração e OK |
+| 53 | Integrado ao candidato em e935dfa |
+| 48–51 | Linha divergente de refinamento diário; preservar e reavaliar, não fazer merge automático |
+| 12 | Achados tratados em parte na nota v0.51.2.2; não integrar a branch antiga |
+| 14, 36 | Histórico em docs/historico; fechamento com autorização |
+| 41 | Development Studio: permanece no roadmap, fora do escopo atual |
+
+A proteção da main e dos backups deve permanecer; nunca desativar proteções. Não apagar branches divergentes ou backups. Depois de confirmar a integração, classificar as branches ancestrais com conferência de SHA e sem reescrever histórico.
 
 ## O que ainda não foi provado
 
-- **No Mac do Leonardo:** conversa ao vivo (realtime), resposta a uma contradição por voz, o cofre verdadeiro com as notas isoladas, o aviso semanal real e o uso da revisão semanal com o perfil verdadeiro.
+- **No Mac do Leonardo:** conversa e microfone reais no código consolidado, chaveiro real na troca/volta do motor, resposta a contradição por voz, cofre verdadeiro, aviso semanal e revisão semanal com perfil verdadeiro. A conversa ao vivo paga está pausada e não deve ser ligada para o ensaio.
 - **Com IA ou contas reais:** a linha de vídeos até o fim, o Editor com uma gravação do iPhone, o Argos com a chave do Google, Community e Funnel, e as leituras novas da Garmin.
 - **Medidas que faltam:** custo real por hora de conversa, desempenho e temperatura no Mac Intel, eco dos alto-falantes.
 - **Falhas de segurança abertas:** só no `jarvis-cortex`, em `incidents/`.
@@ -65,6 +58,11 @@ v0.33.1 a v0.38.1, v0.40.x, v0.42.0, v0.42.1, v0.43.0 e v0.45.0 a v0.47.0, feita
 v0.48.1; e o Sentinel (v0.49.3). O que conferir em cada uma está no HANDOFF arquivado. As v0.39.0 e v0.41.0 foram revistas no PR 12.
 
 ## Manutenção futura
+
+- **Notificações do sistema:** recusa observada no Electron 45.8.2, investigação separada; não foi provada a causa.
+- **Voz:** reconhecimento nos primeiros instantes com áudio constante, observado no roteiro `restart`; falta teste real. O texto fica escrito se Cedar não estiver disponível. A voz local e a voz do Mac não são opções de leitura nesta versão.
+- **CI:** o roteiro `memory-review` apresentou uma falha intermitente anterior; conservar suas verificações e investigar se voltar a ocorrer.
+- **Contrato v0.51.3:** revisar diferenças entre a arquitetura de proteção atual e o contrato de gastos, texto, voz e chaves no Cortex. Não fechar falhas de segurança sem prova e registro privado.
 
 **Eco da voz**, em PR próprio, depois de medir com os alto-falantes do Mac. A investigação está na [nota da v0.51.2.2](notas/v0.51.2.2.md).
 
@@ -86,7 +84,8 @@ Outras:
 
 ## Para voltar atrás
 
+- Antes da consolidação, a main era `72b85caa81111f1fc7111d9c76120bf66eb80487` (v0.51.2.2); o candidato de código, `e6c5fa8376a12247e3e2e657deeb0410e25b655b`. Para reverter código, usar PR, sem reset ou restauração de dados pessoais.
 - Antes da v0.51.2.2, a `main` era `8d20597` (v0.51.2.1).
 - Antes da v0.51.2.1, a `main` era `ba6c5b5` (v0.51.2).
 - Branches guardadas, que nunca devem ser apagadas: `backup/v0.33.0`, `v0.33.1`, `v0.38.1`, `v0.47.0-before-neural-20261226`, `v0.48.1`, `v0.49.1-before-briefing-20261226`, `v0.49.2`, `v0.49.3-before-atlas-20261226`, `v0.49.5-before-briefing-20261226` e `v0.50.0`.
-- Pasta oficial no Mac: `~/Downloads/jarvis-main`. As mais antigas são histórico.
+- Pasta oficial pretendida no Mac: `~/Downloads/jarvis-main`. Antes de atualizar, verificar branch, SHA e alterações locais; não limpar worktrees nem substituir perfis ou cofres. A consolidação do GitHub não instala o build no Mac.

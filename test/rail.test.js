@@ -236,7 +236,7 @@ for (const id of ['rail', 'railWeather', 'railNews', 'railAgents',
   assert.ok(html.includes('id="' + id + '"'), 'rail id ' + id);
 assert.ok(html.indexOf('rail.js') < html.indexOf('app.js'));
 // CSP allows Open-Meteo only as the new host.
-assert.ok(html.includes('https://api.open-meteo.com'));
+assert.ok(html.includes("connect-src 'none';") && !html.includes('https://api.open-meteo.com'));
 assert.ok(!/connect-src[^"]*feeds\.bbci|connect-src[^"]*globo/.test(html),
   'news hosts stay out of renderer CSP (main-process fetch)');
 

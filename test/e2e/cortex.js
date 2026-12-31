@@ -2,7 +2,9 @@
 // The door to his memory inside the real app, with invented notes and a home folder
 // of its own. Nothing goes to the network: the technical vault has no reachable remote.
 //   electron test/e2e/cortex.js <new empty folder>
-const { app, BrowserWindow, dialog } = require('electron');
+const { app, BrowserWindow, dialog, safeStorage } = require('electron');
+// A test machine has no keychain: an invented one, only here.
+Object.assign(safeStorage, { isEncryptionAvailable: () => true, getSelectedStorageBackend: () => 'gnome_libsecret', encryptString: s => Buffer.from('v10' + s), decryptString: b => String(b).slice(3) });
 // This invented folder is no clone of a private repository, so the app asks once.
 dialog.showMessageBox = async () => ({ response: 0 });
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict'), { execFileSync } = require('node:child_process');
@@ -21,6 +23,7 @@ process.env.GIT_TERMINAL_PROMPT = '0'; process.env.HTTPS_PROXY = process.env.htt
 setTimeout(() => { console.error('TIMEOUT'); app.exit(3); }, 90000).unref?.();
 const problems = [];
 app.on('browser-window-created', (_e, win) => win.webContents.on('console-message', a => { if (a.level === 'error' && !/net::ERR|Failed to load resource/i.test(a.message)) problems.push(a.message); }));
+require('../helpers/granted').shareAll(path.join(base, 'data'));
 require('../../main.js');
 app.whenReady().then(async () => {
   while (!BrowserWindow.getAllWindows()[0]) await new Promise(r => setTimeout(r, 50));

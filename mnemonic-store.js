@@ -73,8 +73,9 @@ function createStore(dir,now=()=>new Date(),secureStorage=null){
  const about=require('./about-store').createAbout(db,cleanText,strategy);
  const prefs=()=>{const p=db.prepare('SELECT learn, context FROM preferences WHERE id=1').get();return {learn:!!p.learn,context:!!p.context};};
  // The company card reuses the projects and training he already recorded.
- const company=require('./company-store').createCompany(db,cleanText,{allowed:()=>prefs().context,projects:()=>about.lines()},now);
- const core=require('./agent-core-store').createAgentCore(db,cleanText,company);
+ let core;
+ const company=require('./company-store').createCompany(db,cleanText,{allowed:()=>prefs().context,projects:()=>about.lines(),paidHold:p=>core&&typeof core.paidHold==='function'?core.paidHold(p):null,inFlight:()=>core?.guard?core.guard.inFlight():0},now);
+ core=require('./agent-core-store').createAgentCore(db,cleanText,company);
  const list=()=>db.prepare('SELECT id,kind,text,status,source,created,updated FROM memories ORDER BY updated DESC,id').all();
  const fail=(error)=>({ok:false,error});
  const put=(payload,status,source)=>ledger.insert(payload||{},status,source);
@@ -93,6 +94,22 @@ function createStore(dir,now=()=>new Date(),secureStorage=null){
     out.push({path:'Mnemosyne (local)/'+r.kind+'/'+r.id,text,kind:'approved-local'});
   }
   return out;
+ }
+ function retrieveRecall(query,maxChars){
+  const empty={notes:[],ambiguous:false,total:0};
+  if(!prefs().context||typeof query!=='string'||I.profileRecall(query))return empty;
+  const rows=list().filter(r=>r.status==='approved').map((r,i)=>({r,note:{path:'local/'+i,text:r.text,local:true}}));
+  const chosen=I.recallSelect(rows.map(x=>x.note),query,5);
+  if(chosen.ambiguous)return {notes:[],ambiguous:true,total:chosen.total};
+  const byPath=new Map(rows.map(x=>[x.note.path,x.r]));
+  let used=0;const out=[],cap=Math.min(3000,Math.max(0,Number(maxChars)||2400));
+  for(const {n} of chosen.rows){
+    const r=byPath.get(n.path);if(!r)continue;
+    const text='User approved · '+r.kind+' · updated '+r.updated.slice(0,10)+'\n'+r.text;
+    if(used+text.length>cap)break;used+=text.length;
+    out.push({path:'Mnemosyne (local)/'+r.kind+'/'+r.id,text,kind:'approved-local'});
+  }
+  return {notes:out,ambiguous:false,total:chosen.total};
  }
  function dispatch(action,payload){
   safetyCopy();
@@ -126,8 +143,9 @@ function createStore(dir,now=()=>new Date(),secureStorage=null){
   if(action==='suggest'){if(!prefs().learn)return {ok:true,skipped:true};const r=candidate(payload?.text);return r&&!ledger.turnedDown(r.text)?put(r,'pending','user statement'):{ok:true,skipped:true};}
   // Adding, correcting, approving and removing are in executive/index.js, which asks for a person.
   if(action==='retrieve')return {ok:true,notes:retrieve(payload?.query,payload?.maxChars)};
+  if(action==='retrieve-recall'){const got=retrieveRecall(payload?.query,payload?.maxChars);return {ok:true,notes:got.notes,ambiguous:got.ambiguous===true,total:got.total};}
   return fail('invalid');
  }
- return {dispatch,reminders,about,company,ledger,weekly,exportData:()=>Backup.exportData(db,now()),recoverCopy:(file,destination)=>Sealed.recoverCopy(backupFolder,file,destination,secureStorage,file=>cleanCopy(file,ledger.erasedIds())),close:()=>db.close()};
+ return {dispatch,reminders,about,company,get work(){return core.guard;},ledger,weekly,exportData:()=>Backup.exportData(db,now()),recoverCopy:(file,destination)=>Sealed.recoverCopy(backupFolder,file,destination,secureStorage,file=>cleanCopy(file,ledger.erasedIds())),close:()=>db.close()};
 }
 module.exports={createStore,candidate,cleanText,TYPES};

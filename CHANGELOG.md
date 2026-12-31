@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## v0.51.2.4 — 31/12/2026 (ChatGPT, Claude e Cursor, PR 54)
+
+- **Operação:** consolidação do candidato operacional, sem liberação de missões autônomas.
+- **Gastos, credenciais e privacidade:** controles no processo principal, limites zero ou inválidos bloqueiam gasto, permissões de compartilhamento independentes.
+- **Ordens e memória:** instruções adiadas não iniciam trabalho imediato; busca local mais seletiva e adaptação do idioma.
+- **Voz:** Cedar é a voz falada; a voz ao vivo paga permanece pausada, e a resposta fica escrita quando Cedar não está disponível. O Talk informa o motivo nas três visualizações.
+- **Estabilidade:** Mini View, inicialização da guarda e roteiros do app aprimorados.
+- **Validação:** uso supervisionado, com limitações de perfil e voz reais; contrato completo da v0.51.3 continua pendente.
+
 ## v0.51.2.2 — 27/12/2026 (Claude, PR 47)
 
 - **Ordens:** comentário, dúvida, recusa, adiamento ou destinatário confuso não começa trabalho pago sem um sim. "Só amanhã" também espera: o JARVIS não agenda.

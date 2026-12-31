@@ -52,7 +52,7 @@ async function execute(opts){
  try{
   try{opts.onStart?.();}catch{}
   if(opts.signal?.aborted)return await finish({ok:false,error:'cancelled',cost:0});
-  const result=await opts.request(start.prompt);
+  const result=await opts.request(start.prompt,start.runToken);
   if(result&&!result.demo){try{opts.record?.(result);}catch{}}
   if(result?.truncated)return await finish({ok:false,error:'truncated',cost:result.costUsd});
   if(result?.refused)return await finish({ok:false,error:'provider',cost:result.costUsd});

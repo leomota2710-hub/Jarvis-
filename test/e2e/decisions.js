@@ -2,10 +2,14 @@
 // His decisions inside the real app, with invented ones and a home folder of its own.
 // Keys are sent as real input, because the main process asks for them.
 //   electron test/e2e/decisions.js <new empty folder>
-const { app, BrowserWindow, dialog } = require('electron');
+const { app, BrowserWindow, dialog, safeStorage } = require('electron');
+// A test machine has no keychain: an invented one, only here.
+Object.assign(safeStorage, { isEncryptionAvailable: () => true, getSelectedStorageBackend: () => 'gnome_libsecret', encryptString: s => Buffer.from('v10' + s), decryptString: b => String(b).slice(3) });
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict'), { execFileSync } = require('node:child_process');
-const base = path.resolve(process.argv[process.argv.findIndex(a => a.endsWith('decisions.js')) + 1] || '');
-if (!base || fs.existsSync(base) && fs.readdirSync(base).length) { console.error('usage: decisions.js <new empty folder>'); process.exit(2); }
+const given = path.resolve(process.argv[process.argv.findIndex(a => a.endsWith('decisions.js')) + 1] || '');
+if (!given || fs.existsSync(given) && fs.readdirSync(given).length) { console.error('usage: decisions.js <new empty folder>'); process.exit(2); }
+fs.mkdirSync(given, { recursive: true });
+const base = fs.realpathSync(given);
 const vault = path.join(base, 'personal'), cortex = path.join(base, 'technical'), strange = path.join(base, 'strange'), put = (root, rel, text) => { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
 put(vault, 'Memory/profile.md', '# Profile\nInvented person, PROFILEMARK.'); put(strange, 'secret.md', 'STRANGEMARK'); fs.mkdirSync(path.join(base, 'data')); fs.mkdirSync(cortex);
 put(base, 'file.md', '# Inventadas 2025\n\n## Treino\n| ID | Data | Decisão | Motivo |\n|---|---|---|---|\n| X01 | 03/02 | Correr no parque das garças | |\n| X02 | 04/02 | Nadar no lago de papel | Calma |\n\n## Finanças\n| ID | Data | Decisão | Motivo |\n|---|---|---|---|\n| X03 | 05/02 | Guardar moedas de brinquedo na poupança | |\n');
@@ -21,13 +25,15 @@ dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path.join(ba
 setTimeout(() => { console.error('TIMEOUT'); app.exit(1); }, 90000);
 const problems = [];
 app.on('web-contents-created', (_e, wc) => wc.on('console-message', d => { if (d.level === 'error' && !/ERR_|Failed to load|net::/.test(d.message)) problems.push(d.message); }));
+require('../helpers/granted').shareAll(path.join(base, 'data'));
 require('../../main.js');
 app.whenReady().then(async () => {
   while (!BrowserWindow.getAllWindows()[0]) await new Promise(r => setTimeout(r, 100));
   const win = BrowserWindow.getAllWindows()[0], page = js => win.webContents.executeJavaScript(js, true), wait = ms => new Promise(r => setTimeout(r, ms));
   if (win.webContents.isLoading()) await new Promise(r => win.webContents.once('did-finish-load', r));
   await wait(1500);
-  await page(`store.set('dailyBriefing',false);settings.vaultPath=${JSON.stringify(vault)};settings.useVault=true;settings.writeMemory=true;tellWriting();settings.speak=false;0`);
+  // Fixed English replies, so that the same words can be expected for requests in both languages.
+  await page(`settings.replyLanguage='auto';store.set('dailyBriefing',false);settings.vaultPath=${JSON.stringify(vault)};settings.useVault=true;settings.writeMemory=true;tellWriting();settings.speak=false;0`);
   const does = (action, p, v = vault) => page(`jarvisAPI.decisions(${JSON.stringify(action)},${JSON.stringify({ ...p, vaultPath: v })})`);
   const last = () => page(`[...document.querySelectorAll('#messages > *')].at(-1).textContent`), dir = path.join(vault, 'Memory', 'decisions'), saved = () => fs.existsSync(dir) ? fs.readdirSync(dir).length : 0;
   // Code in the window alone, with nobody at the Mac.

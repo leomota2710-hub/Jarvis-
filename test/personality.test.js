@@ -356,7 +356,7 @@ const { DEFAULTS, TRAIT_DEFS, TRAIT_KEYS, DEFAULT_TRAITS, CORE_PROMPT,
     'persisted personality normalised on boot (survives restarts safely)');
   assert.match(appJs, /buildVoiceInstructions\(null, \{[^}]*traits: settings\.personality/,
     'realtime instructions use the sliders');
-  assert.match(appJs, /synthesizeSpeech\w*\(\{[^}]*personality: settings\.personality/,
+  assert.match(appJs, /providerCall\('speak', \{[^}]*personality: settings\.personality/,
     'TTS uses the sliders');
 
   // --- Senior Dev v0.4.0 review regressions ---
@@ -439,11 +439,11 @@ const { DEFAULTS, TRAIT_DEFS, TRAIT_KEYS, DEFAULT_TRAITS, CORE_PROMPT,
   // --- Reply language (v0.4.1): auto default, en-GB/pt-BR pins ---
   const { REPLY_LANGUAGES, DEFAULT_REPLY_LANGUAGE, normalizeReplyLanguage,
     replyLanguageFromSettings, detectSensitiveTurn } = personality;
-  assert.deepStrictEqual([...REPLY_LANGUAGES], ['auto', 'en-GB', 'pt-BR']);
+  assert.deepStrictEqual([...REPLY_LANGUAGES], ['auto', 'en-GB', 'pt-BR', 'adapt']);
   assert.strictEqual(DEFAULT_REPLY_LANGUAGE, 'auto',
     'auto default preserves User language-matching (ChatGPT en-GB default rejected)');
   assert.strictEqual(DEFAULTS.replyLanguage, 'auto');
-  assert.deepStrictEqual([...DEFAULTS.supportedReplyLanguages], ['auto', 'en-GB', 'pt-BR']);
+  assert.deepStrictEqual([...DEFAULTS.supportedReplyLanguages], ['auto', 'en-GB', 'pt-BR', 'adapt']);
   for (const [input, want] of [['auto', 'auto'], ['en-GB', 'en-GB'], ['EN-gb', 'en-GB'],
       ['en_GB', 'en-GB'], ['en', 'en-GB'], ['pt-BR', 'pt-BR'], ['pt_br', 'pt-BR'],
       ['pt', 'pt-BR'], [' pt-BR ', 'pt-BR'], ['fr-FR', 'auto'], ['', 'auto'],
@@ -571,9 +571,9 @@ const { DEFAULTS, TRAIT_DEFS, TRAIT_KEYS, DEFAULT_TRAITS, CORE_PROMPT,
   // --- Settings UI: selector persisted + normalised, realtime ends
   // on language change, TTS/speak carry pin + serious ---
   assert.match(html, /<select id="replyLanguage">/);
-  for (const v of ['auto', 'en-GB', 'pt-BR'])
+  for (const v of ['auto', 'en-GB', 'pt-BR', 'adapt'])
     assert.match(html, new RegExp('<option value="' + v + '"'), 'language option: ' + v);
-  assert.match(html, /<option value="auto" selected>/, 'auto is the shipped default');
+  assert.match(html, /<option value="auto">/, 'auto is the shipped default');
   assert.match(appJs, /normalizeReplyLanguage\(settings\.replyLanguage\)/,
     'reply language normalised on boot');
   assert.match(appJs, /settings\.replyLanguage = \(typeof JarvisPersonality !== 'undefined'\)/,

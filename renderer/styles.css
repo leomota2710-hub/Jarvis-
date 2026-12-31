@@ -298,6 +298,9 @@ body.showcase #particleCanvas{transform:translate3d(var(--par-humanoid-x),var(--
 body.mini{-webkit-app-region:drag}
 body.mini header,body.mini #chatPanel,body.mini #panelView,body.mini #drawer,body.mini #rail{display:none!important}
 body.mini main{height:100vh;padding:8px;justify-content:center}
+body.mini #space{display:none}
+/* The Talk notice has to end inside the 360 px of Mini; a longer one scrolls. */
+body.mini #talkNotice{margin-top:0;padding-block:2px;max-height:96px;-webkit-app-region:no-drag}
 body.mini #orbWrap{transform:scale(.72);transform-origin:top center;margin:0}
 body.mini #miniExpandBtn{display:inline-block!important}
 body.mini #talkBtn,body.mini #miniExpandBtn{-webkit-app-region:no-drag}
@@ -525,6 +528,7 @@ main{gap:22px;padding:4px 20px 18px}
 #orbState{position:relative;z-index:4;font-size:15px;margin-top:4px;
   text-shadow:none}
 #talkRow{position:relative;z-index:4;margin-top:10px}
+#talkNotice{position:relative;z-index:4;flex:none;align-self:center;max-width:min(560px,100%);max-height:12em;overflow-y:auto;margin:6px auto 0;padding:6px 12px;border:1px solid var(--line);border-left:2px solid var(--edge);border-radius:8px;background:var(--surface);color:var(--text);font-size:12.5px;line-height:1.45;text-align:left;white-space:pre-line}
 #talkBtn{padding:9px 26px;background:linear-gradient(180deg,rgba(14,74,110,.55),rgba(8,47,73,.45));
   box-shadow:0 0 0 1px rgba(56,189,248,.12),0 6px 22px rgba(0,0,0,.35);
   transition:box-shadow .25s ease,background .25s ease}

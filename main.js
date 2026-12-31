@@ -17,20 +17,145 @@ ipcMain.on('profile:read', e => {
 });
 let credentialStore;
 function credentials() { return credentialStore || (credentialStore = createCredentialStore(safeStorage, app.getPath('userData'))); }
+const { configured } = require('./provider-ops');
+const { migrateCredentials, resolveCredentialConflict } = require('./credential-migrate');
+let credentialsBlocked = false;
+let conflictedKeys = new Set();
+const OP_KEYS = {
+  claude: ['anthropic'], vision: ['anthropic'], transcribe: ['openai'], speak: ['openai'], youtube: ['google'],
+  'garmin-health': ['garmin'], 'garmin-runs': ['garmin'], 'garmin-run-file': ['garmin'],
+  'realtime-open': ['openai'], 'realtime-answer': ['openai'], 'realtime-ready': ['openai'], 'brain-routed': ['meta', 'anthropic', 'openai']
+};
+function blockedIntegration(op, payload) {
+  const names = op === 'brain' ? [payload && payload.provider] : OP_KEYS[op] || [];
+  return names.some(name => conflictedKeys.has(name));
+}
+async function askCredentialChoice(conflicts) {
+  const choices = {};
+  for (const name of conflicts) {
+    const answer = await dialog.showMessageBox({
+      type: 'question', buttons: ['Keep the saved key', 'Use the older local copy', 'Decide later'],
+      defaultId: 2, cancelId: 2,
+      message: 'Two different keys were found for ' + name + '.',
+      detail: 'Both copies were kept. This integration stays blocked until you choose. The values are not shown.'
+    });
+    if (answer.response === 0) choices[name] = 'vault';
+    else if (answer.response === 1) choices[name] = 'local';
+    else return null;
+  }
+  return choices;
+}
+function credentialStatus(exists, values) {
+  return { ok: true, exists, configured: configured(values) };
+}
 ipcMain.handle('credentials:load', async e => {
   if (!isOurSender(e)) return { ok: false };
   try {
-    const { exists, values: { mailUser, mailPassword, calendarUrl, ...values } } = await credentials().load();
-    return { ok: true, exists, values };
+    const { exists, values } = await credentials().load();
+    return credentialStatus(exists, values);
   } catch { return { ok: false }; }
 });
 ipcMain.handle('credentials:save', async (e, values) => {
   if (!isOurSender(e)) return { ok: false };
-  // The window never holds the mail password or the calendar address, so they are put back here.
+  // The window may send a new AI, Google or Garmin key only to save or replace it. The reply never includes the value.
   try {
-    const { mailUser, mailPassword, calendarUrl } = (await credentials().load()).values;
-    await credentials().save({ ...values, mailUser, mailPassword, calendarUrl }); sentinel().forget('health'); return { ok: true };
+    const current = (await credentials().load()).values;
+    const next = { ...current };
+    const clear = values && values.clear && typeof values.clear === 'object' ? values.clear : {};
+    for (const name of ['meta', 'anthropic', 'openai', 'google', 'garmin']) {
+      if (clear[name] === true) next[name] = '';
+      else if (typeof values?.[name] === 'string' && values[name].trim()) next[name] = values[name].trim();
+    }
+    await credentials().save(next); sentinel().forget('health');
+    const saved = await credentials().load();
+    credentialsBlocked = false;
+    return credentialStatus(saved.exists, saved.values);
   } catch { return { ok: false }; }
+});
+ipcMain.handle('credentials:migrate', async (e, residue) => {
+  if (!isOurSender(e)) return { ok: false };
+  try {
+    const result = await migrateCredentials(credentials(), residue);
+    if (result.error === 'conflict') {
+      conflictedKeys = new Set(result.conflicts);
+      credentialsBlocked = false;
+      const choices = await askCredentialChoice(result.conflicts);
+      if (!choices) return result;
+      const resolved = await resolveCredentialConflict(credentials(), residue, choices);
+      if (resolved.ok) conflictedKeys = new Set();
+      return resolved;
+    }
+    credentialsBlocked = result.ok !== true;
+    if (result.ok) conflictedKeys = new Set();
+    return result;
+  } catch { credentialsBlocked = true; return { ok: false, error: 'unavailable' }; }
+});
+// Everything that goes to an AI provider, and every reservation of money, passes here (guard/).
+const sharing = require('./guard/questions');
+const askHere = async q => {
+  const o = sharing.question(q);
+  if (!o || !mainWin || mainWin.isDestroyed() || quiet.active('recording')) return false;
+  return (await dialog.showMessageBox(mainWin, o)).response === 1;
+};
+const mailTexts = rows => (rows || []).flatMap(r => [r.subject, r.from]).filter(t => t && t.split(/\s+/).length > 1);
+function watchedTexts() {
+  if (!sentinelNow) return [];
+  return [...mailTexts(sentinelNow.source('mail')?.rows).map(t => ['email', t]),
+    ...(sentinelNow.events() || []).map(r => ['calendar', r.title])];
+}
+let privacyNow, egressNow, runningBuild;
+const build = () => runningBuild ||= require('./guard/build-id').buildId(__dirname);
+function privacy() {
+  return privacyNow ||= require('./guard/privacy').createPrivacy({ dir: app.getPath('userData'), confirm: askHere,
+    sources: async () => {
+      const vaults = (await vaultAccess().scope()).paths.slice(0, 5), technical = await cortexRoot();
+      return sharing.privateSources({ store: memoryStore(), profile: localProfile, name: userName(), readVault, looksLike,
+        vaults: technical ? [...vaults, { path: technical, technical: true }] : vaults, extra: watchedTexts() });
+    } });
+}
+function providers() {
+  return egressNow ||= require('./guard/egress').createEgress({
+    dir: app.getPath('userData'), store: memoryStore, privacy: privacy(), confirm: askHere, userName, recording: () => quiet.active('recording'),
+    secrets: async () => (await credentials().load()).values,
+    makeOps: money => require('./provider-ops').createProviderOps({ loadCredentials: () => credentials().load(), ...money })
+  });
+}
+const outside = async check => { try { return await check(providers()); } catch { return { ok: false, detail: 'Refused' }; } };
+const noting = (r, fn) => { try { fn(providers(), r); } catch {} return r; };
+let weatherNow;
+const weather = () => weatherNow ||= require('./guard/compose').createWeather({ config: localProfile.weather, privacy: privacy() });
+const endWork = () => { try { egressNow?.release(); } catch {} };
+ipcMain.handle('guard:do', async (e, action, value) => {
+  if (!isOurSender(e)) return { ok: false, error: 'refused' };
+  const v = value && typeof value === 'object' ? value : {};
+  try {
+    switch (action) {
+      case 'list': return privacy().list();
+      case 'grant': return await privacy().grant(v.category, Array.isArray(v.purposes) ? v.purposes.slice(0, 8) : []);
+      case 'revoke': return privacy().revoke(v.category, v.purpose);
+      case 'check': return providers().check(v.categories, v.purpose);
+      case 'cancel': return egressNow ? egressNow.cancel(v.id) : { ok: true };
+      case 'previous': return providers().previous(String(v.id || ''));
+      case 'build': return { ok: true, ...build() };
+      case 'weather': return await weather().get(v.full === true, v.fresh === true);
+      case 'online': try { await fetch('https://api.openai.com/', { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(4000) }); return { ok: true }; } catch { return { ok: false }; }
+      case 'day': return await providers().day(v, {
+        weather: () => weather().day(), news: loadNews, mail: inboxNow, events: eventsNow,
+        has: async k => !credentialsBlocked && !conflictedKeys.has(k) && !!(await credentials().load()).values[k],
+        health: async () => { const had = providers().lastHealth(); if (had) return had; const r = await providers().run('garmin-health', { performance: true }); return r.ok ? r.result : { error: redactSecrets(String(r.detail || r.error || '')).slice(0, 160) }; },
+        view: async (purpose, vaultPath) => noting(await notes.view({ purpose, vaultPath }), (g, r) => g.viewed(purpose, vaultPath, r))
+      });
+      default: return { ok: false, error: 'invalid' };
+    }
+  } catch { return { ok: false, error: 'unavailable' }; }
+});
+ipcMain.handle('provider:do', async (e, op, payload) => {
+  if (!isOurSender(e)) return { ok: false, error: 'refused' };
+  if (credentialsBlocked) return { ok: false, error: 'blocked' };
+  if (typeof op !== 'string') return { ok: false, error: 'invalid' };
+  if (blockedIntegration(op, payload)) return { ok: false, error: 'conflict' };
+  try { return await providers().run(op, payload); }
+  catch { return { ok: false, error: 'unavailable' }; }
 });
 // Gmail, read-only (mail-reader.js). Off until he connects it in Settings.
 const mail = require('./mail-reader');
@@ -57,13 +182,18 @@ ipcMain.handle('mail:disconnect', async e => {
   try { await credentials().save({ ...(await credentials().load()).values, mailUser: '', mailPassword: '' }); sentinel().forget('mail'); return { ok: true }; }
   catch { return { ok: false, error: 'storage' }; }
 });
-ipcMain.handle('mail:check', async e => {
-  if (!isOurSender(e)) return { ok: false };
+const inboxNow = async () => {
   try {
     const v = (await credentials().load()).values;
     if (!v.mailUser || !v.mailPassword) return { ok: true, connected: false };
-    return { connected: true, ...await mail.readInbox({ user: v.mailUser, password: v.mailPassword }) };
+    const inbox = await mail.readInbox({ user: v.mailUser, password: v.mailPassword });
+    if (inbox.ok) privacy().observe('mail', 'email', mailTexts(inbox.important));
+    return { connected: true, ...inbox };
   } catch { return { ok: false, error: 'storage' }; }
+};
+ipcMain.handle('mail:check', async e => {
+  if (!isOurSender(e)) return { ok: false };
+  return inboxNow();
 });
 
 let mainWin = null, miniMode = false, fullBounds = null;
@@ -97,8 +227,9 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'renderer', 'index.html')); miniMode = false; fullBounds = null;
   fullWasMaximized = false; fullWasFullScreen = false;
   require('./slow-start').watch(win, options => dialog.showMessageBox(options));
-  win.webContents.on('did-start-loading', endQuiet);
-  win.on('closed', () => { endQuiet(); systemVoice.stop(); wakeHost.stop(); if (mainWin === win) mainWin = null; });
+  win.webContents.on('did-start-loading', () => { endQuiet(); endWork(); });
+  win.webContents.on('render-process-gone', endWork);
+  win.on('closed', () => { endQuiet(); endWork(); systemVoice.stop(); wakeHost.stop(); if (mainWin === win) mainWin = null; });
 }
 
 ipcMain.handle('window:setMini', async (e, on) => {
@@ -150,6 +281,11 @@ ipcMain.handle('window:setMini', async (e, on) => {
 function configureMediaPermissions() {
   const ses = session.defaultSession;
   const isOurRenderer = (url) => typeof url === 'string' && url.startsWith('file://');
+  // The window reaches no server by itself. The one exception is a news picture this process found.
+  ses.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (d, done) => {
+    let pass = false; try { pass = d.resourceType === 'image' && d.method === 'GET' && d.url.startsWith('https://') && providers().mayLoad(d.url); } catch {}
+    done({ cancel: !pass });
+  });
   // Audio only: Jarvis never needs the camera. If a request asks for
   // video, deny it even from our own renderer.
   const audioOnly = (details) => {
@@ -168,7 +304,8 @@ function micStatus() {
   try { return systemPreferences.getMediaAccessStatus('microphone'); }
   catch { return 'unknown'; }
 }
-ipcMain.handle('mic:request', async () => {
+ipcMain.handle('mic:request', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const appName = app.isPackaged ? app.getName() : 'Electron';
   if (process.platform !== 'darwin') return { ok: true, status: 'granted', appName };
   let status = micStatus();
@@ -179,21 +316,23 @@ ipcMain.handle('mic:request', async () => {
   return { ok: status === 'granted', status, appName };
 });
 // Read-only status for "system check": never prompts, never opens settings.
-ipcMain.handle('mic:status', async () => ({
+ipcMain.handle('mic:status', async (e) => !isOurSender(e) ? { ok: false, error: 'Refused' } : ({
   status: micStatus(),
   appName: app.isPackaged ? app.getName() : 'Electron',
-  version: app.getVersion()
+  version: app.getVersion(),
+  build: build().label
 }));
-ipcMain.handle('mic:openSettings', async () => {
+ipcMain.handle('mic:openSettings', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   if (process.platform !== 'darwin') return { ok: false };
   await electronShell.openExternal(
     'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone');
   return { ok: true };
 });
 
-// Local speech fallback when cloud audio or Electron synthesis is unavailable.
+// Cedar is the only voice. The Mac's own and the local server's stay silent here too.
 const systemVoice=require('./system-voice').createSystemVoice();
-ipcMain.handle('systemVoice:speak', (e,payload)=>isOurSender(e)?systemVoice.speak(payload):{ok:false});
+ipcMain.handle('systemVoice:speak', ()=>({ok:false,error:'cedar-only'}));
 ipcMain.handle('systemVoice:stop', e=>{if(!isOurSender(e))return {ok:false};systemVoice.stop();return {ok:true};});
 app.on('before-quit',()=>systemVoice.stop());
 
@@ -212,21 +351,9 @@ ipcMain.on('wake:stop', e => { if (isOurSender(e)) wakeHost.stop(); });
 app.on('before-quit', () => wakeHost.stop());
 
 const localVoice = require('./renderer/localvoice');
-ipcMain.handle('localVoice:tts', async (_e, payload) => {
-  try {
-    const { baseUrl, voice, text } = payload || {};
-    if (typeof text !== 'string' || !text.trim() || text.length > 4000)
-      return { ok: false, error: 'Invalid local voice text' };
-    const r = await localVoice.synthesizeLocalSpeech({
-      text, baseUrl, voice: typeof voice === 'string' ? voice : '' });
-    return { ok: true, provider: 'local', contentType: r.contentType,
-      audioBase64: Buffer.from(r.audio).toString('base64') };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err),
-      status: err && err.status ? err.status : null };
-  }
-});
+ipcMain.handle('localVoice:tts', async () => ({ ok: false, error: 'cedar-only' }));
 ipcMain.handle('localVoice:probe', async (_e, payload) => {
+  if (!isOurSender(_e)) return { ok: false, error: 'Refused' };
   try {
     const probe = await localVoice.probeLocalVoice({
       baseUrl: payload && payload.baseUrl });
@@ -242,7 +369,7 @@ ipcMain.handle('localVoice:probe', async (_e, payload) => {
 // G1/NYT secondary). The renderer cannot
 // supply a URL, so
 // this can never become a general fetch proxy; the renderer CSP
-// stays locked to the brain APIs + Open-Meteo. Each feed is
+// connects to nothing. Each feed is
 // time-boxed and size-capped; a dead feed is reported by name and
 // the rest still render. Only our own window may ask.
 const rail = require('./renderer/rail');
@@ -274,7 +401,9 @@ async function loadNews() {
     else failed.push(rail.NEWS_FEEDS[i].source);
   });
   const items = rail.mergeHeadlines(lists, 25);
-  return { ok: items.length > 0, items, failed, fetchedAt: Date.now(),
+  const fetchedAt = Date.now();
+  noting(items, g => g.headlines(items, fetchedAt));
+  return { ok: items.length > 0, items, failed, fetchedAt,
     error: items.length ? null : 'No headlines returned' };
 }
 ipcMain.handle('rail:news', async (e) => isOurSender(e) ? loadNews() : { ok: false, error: 'Refused', items: [] });
@@ -352,20 +481,21 @@ let mnemonicStore;
 function memoryStore() {
   if (!mnemonicStore) {
     mnemonicStore = require('./mnemonic-store').createStore(app.getPath('userData'),()=>new Date(),safeStorage);
+    mnemonicStore.company.ledger.strict();
     // His own projects and training, from a private file that is not in this folder.
     try { mnemonicStore.about.importFile(path.join(path.dirname(PROFILE_PATH), 'about.json')); } catch {}
     try { mnemonicStore.company.importFile(path.join(path.dirname(PROFILE_PATH), 'company.json')); } catch {}
   }
   return mnemonicStore;
 }
-ipcMain.handle('mnemosyne:action', (e, action, payload) => {
+ipcMain.handle('mnemosyne:action', async (e, action, payload) => {
   if (!isOurSender(e)) return {ok:false,error:'refused'};
   // An approved memory has one door only, with a person, the Mac's question and the decisions.
   if (action === 'add') return executive.memory('add', { text: payload?.text, type: payload?.kind, lang: payload?.lang, vaultPath: payload?.vaultPath });
   // Removing stays possible; writing anything new about him does not.
   if (!memoryWriting && ['suggest','reflection-save','strategy-save'].includes(action)) return {ok:false,error:'off'};
   try {
-    const r = memoryStore().dispatch(action,payload);
+    const r = await providers().dispatch(action,payload);
     if (typeof action === 'string' && action.startsWith('reminder-') && action !== 'reminder-list') reminderClock.arm();
     return r;
   }
@@ -381,7 +511,7 @@ ipcMain.handle('system:diagnostics',async e=>{
  if(!isOurSender(e))return {ok:false,error:'refused'};
  const D=require('./diagnostics');
  const result={ok:true,at:Date.now(),platform:process.platform,arch:process.arch,
-  version:app.getVersion(),metrics:D.summarizeMetrics(app.getAppMetrics()),gpu:null,secureStorage:false,
+  version:app.getVersion(),build:build(),metrics:D.summarizeMetrics(app.getAppMetrics()),gpu:null,secureStorage:false,
   configured:null,memory:null,agents:null};
  try{result.gpu=app.getGPUFeatureStatus()?.gpu_compositing||null;}catch{}
  try{result.secureStorage=require('./memory-sealed').available(safeStorage);result.configured=D.services((await credentials().load()).values);}catch{}
@@ -440,20 +570,21 @@ ipcMain.handle('sentinel:do', async (e, action, value) => {
   try {
     const s = sentinel();
     switch (action) {
-      case 'snapshot': s.setLang(value); return s.snapshot();
+      case 'snapshot': s.setLang(value); return noting(s.snapshot(), (g, r) => g.lines.sentinel(r));
       case 'refresh': await s.refresh(true); return s.snapshot();
       case 'answer': return s.act(String(value?.id || ''), value?.action);
       case 'prefs': { const r = s.setPrefs(value); reminderClock.arm(); return r; }
-      case 'calendar': { const ok = s.setCalendar(value); return { ok }; }
-      case 'events': {
-        const {values}=await credentials().load(),g=s.source('google');
-        const state=!values.calendarUrl||!s.prefs().enabled?'off':g.state;
-        return {ok:true,rows: state==='ok'||state==='stale'?s.events():null,source:{state,at:g.at||null,skipped:g.skipped||0}};
-      }
+      case 'calendar': { const ok = s.setCalendar(value); if (ok) privacy().observe('calendar', 'calendar', value.map(x => x?.title).filter(t => typeof t === 'string' && t.trim().split(/\s+/).length > 2)); return { ok }; }
+      case 'events': return await eventsNow();
       default: return { ok: false, error: 'refused' };
     }
   } catch { return { ok: false, error: 'unavailable' }; }
 });
+async function eventsNow() {
+  const s=sentinel(),{values}=await credentials().load(),g=s.source('google');
+  const state=!values.calendarUrl||!s.prefs().enabled?'off':g.state;
+  return {ok:true,rows: state==='ok'||state==='stale'?s.events():null,source:{state,at:g.at||null,skipped:g.skipped||0}};
+}
 // Google Calendar, read-only (sentinel/ical.js). The address never goes to the window.
 ipcMain.handle('gcal:do', async (e, action, value) => {
   if (!isOurSender(e)) return { ok: false, error: 'refused' };
@@ -478,7 +609,7 @@ const weeklyReview = () => weeklyJob ||= memoryStore().weekly.job({ waiting: () 
 const reminderClock = require('./reminder-scheduler').createScheduler({
   jobs: [{ next: () => sentinel().next(), tick: () => sentinel().tick() }, { next: () => weeklyReview().next(), tick: () => weeklyReview().tick() }],
   reminders: () => memoryStore().reminders, notify: note => quiet.gate(note, 'reminder'),
-  emit: rang => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('reminder:rang', rang); }
+  emit: rang => { if (mainWin && !mainWin.isDestroyed()) { noting(rang, g => g.lines.rang(rang)); mainWin.webContents.send('reminder:rang', rang); } }
 });
 // Only a finished countdown or the test button; both send short plain text.
 ipcMain.handle('mac:notify', (e, body, kind) => isOurSender(e) && typeof body === 'string' && body.trim()
@@ -528,6 +659,7 @@ ipcMain.handle('vault:appendJournal', async (e, payload) => {
   });
 });
 
+function filed(r) { return r?.ok && typeof r.file === 'string' ? noting(r, g => g.written(r.file)) : r; }
 ipcMain.handle('vault:appendInbox', async (e, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const { vaultPath, dateISO, entry } = payload || {};
@@ -537,7 +669,7 @@ ipcMain.handle('vault:appendInbox', async (e, payload) => {
     header: '# Inbox ' + dateISO + '\n',
     entry: typeof entry === 'string' ? redactSecrets(entry) : entry,
     entryPattern: /^\n- (?:\d{2}:\d{2} )?[^\n\r\0]{1,2100}\n$/
-  });
+  }).then(filed);
 });
 
 // Conversation summaries (v0.18): older chat turns summarised
@@ -561,7 +693,7 @@ ipcMain.handle('vault:appendNote', async (e, payload) => {
   const { vaultPath, kind, agent, dateISO, entry } = payload || {};
   const to = await vaultForWriting(vaultPath); if (to.error) return { ok: false, error: to.error };
   return appendVaultNote({ vaultPath: to.root, kind, agent, dateISO,
-    entry: typeof entry === 'string' ? redactSecrets(entry) : entry });
+    entry: typeof entry === 'string' ? redactSecrets(entry) : entry }).then(filed);
 });
 
 // The picture for the humanoid mode: one PNG that he picks, copied into the
@@ -613,6 +745,7 @@ ipcMain.handle('editor:pickVideo', async (e) => {
     filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'm4v', 'webm', 'mkv'] }] });
   if (r.canceled || !r.filePaths.length) return { ok: false, cancelled: true };
   pickedVideoPath = r.filePaths[0];
+  noting(null, g => g.pickedVideo({ name: path.basename(pickedVideoPath) }));
   let size = null;
   try { size = (await fs.stat(pickedVideoPath)).size; } catch { size = null; }
   return { ok: true, name: path.basename(pickedVideoPath), size };
@@ -631,9 +764,10 @@ ipcMain.handle('editor:probe', async (e) => {
     const d = parseFloat(pr.out);
     if (pr.ok && Number.isFinite(d)) duration = Math.round(d);
   }
-  return { ok: true, ffmpeg: ff.ok,
+  return noting({ ok: true, ffmpeg: ff.ok,
     ffmpegVersion: ff.ok ? ff.out.split('\n')[0].slice(0, 80) : null,
-    video: pickedVideoPath ? path.basename(pickedVideoPath) : null, duration };
+    video: pickedVideoPath ? path.basename(pickedVideoPath) : null, duration },
+    (g, r) => { if (r.video) g.pickedVideo({ name: r.video, duration, ffmpeg: r.ffmpeg, version: r.ffmpegVersion }); });
 });
 
 // The video editor (video/). The window sends choices, never paths: every file
@@ -663,7 +797,7 @@ ipcMain.handle('video:do', async (e, action, data) => {
       case 'asset': return await chosen(await pick('Choose the B-roll', 'Video or picture', [...films, ...stills]), f => v.setAsset(d.cue, f));
       case 'folder': return await chosen(await pick('Choose the folder with your B-roll'), f => v.setFolder(f));
       case 'music': return await chosen(await pick('Choose the music', 'Music', ['mp3', 'm4a', 'wav', 'aac', 'ogg', 'oga', 'flac', 'opus']), f => v.setMusic(f));
-      case 'search': return await v.search(d.kind === 'audio' ? 'audio' : 'image', d.query);
+      case 'search': { const no = await outside(g => g.webSearch(String(d.query || '').slice(0, 300))); if (no) return { ok: false, error: no.error, detail: no.detail }; return await v.search(d.kind === 'audio' ? 'audio' : 'image', d.query); }
       case 'choose': return await v.choose(d.n, d.cue);
       case 'preview': return await v.preview(d.t);
       case 'export': return await v.exportVideo();
@@ -746,6 +880,11 @@ const noteClicked = createPresence({ typed: 5000 }), noteTyped = createPresence(
 // Reading needs our window. Whatever changes a decision also needs a person at the Mac.
 ipcMain.handle('decisions:do', async (e, action, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'refused' };
+  const p = payload && typeof payload === 'object' ? payload : {};
+  return noting(await decide(e, action, payload), (g, r) => { if (r && (p.voice === true || action === 'list' && p.speak === true)) g.lines.decided(action, p, r); });
+});
+async function decide(e, action, payload) {
+  if (!isOurSender(e)) return { ok: false, error: 'refused' };
   if (quiet.active('recording')) return { ok: false, error: 'recording' };
   const p = payload && typeof payload === 'object' ? payload : {};
   const change = ['say', 'settle', 'settle-all', 'withdraw', 'import'].includes(action);
@@ -773,7 +912,7 @@ ipcMain.handle('decisions:do', async (e, action, payload) => {
       default: return { ok: false, error: 'invalid' };
     }
   } catch { return { ok: false, error: 'unavailable' }; }
-});
+}
 // The Executive Intelligence screen: weekly review, versions and bin (executive/index.js).
 const executive = require('./executive').createExecutive({
   store: memoryStore, presence, writing: () => memoryWriting, recording: () => quiet.active('recording'), rearm: () => reminderClock.arm(),
@@ -810,10 +949,27 @@ const notes = require('./notes').createNotes({
   clicked: () => noteClicked.take(false), typed: voice => noteTyped.take(voice), others: () => gate.log()
 });
 for (const what of ['map', 'open', 'search', 'view', 'log'])
-  ipcMain.handle('notes:' + what, (e, payload) => isOurSender(e) ? notes[what](payload) : { ok: false, error: 'refused' });
+  ipcMain.handle('notes:' + what, async (e, payload) => {
+    if (!isOurSender(e)) return { ok: false, error: 'refused' };
+    const r = await notes[what](payload);
+    if (what === 'search' && payload?.recall === true && Array.isArray(r?.rows)) {
+      // What was recalled here is recognised if the window asks for it to be read aloud.
+      const S = require('./renderer/sharing');
+      for (const n of r.rows) privacy().remember(n.excerpt || n.snippet || '', S.forRecall({ rows: [n] }, null, false), false);
+    }
+    if (what === 'search' && payload?.recall === true) noting(r, g => g.lines.recalledThere(payload.query, r));
+    if (what === 'view') noting(r, g => g.viewed(payload?.purpose, payload?.vaultPath, r));
+    return r;
+  });
 ipcMain.handle('cortex:context', async (e, request) => {
   if (!isOurSender(e)) return { ok: false, error: 'refused', notes: [] };
-  try { return await gate.context({ ...request, vaultPath: request?.vaultPath ? await vaultRoot(request.vaultPath) || '' : '' }); } catch { return { ok: false, error: 'unavailable', notes: [] }; }
+  try {
+    const vaultPath = request?.vaultPath ? await vaultRoot(request.vaultPath) || '' : '', r = await gate.context({ ...request, vaultPath });
+    // A decision about health or training also needs the health permission, however it is worded.
+    const bodily = new Set();
+    if (r?.notes?.some(n => n.kind === 'decision')) for (const d of (await decisions.list({ space: 'personal', vault: vaultPath || undefined })).rows) if (['health', 'training'].includes(d.area)) bodily.add(d.id);
+    return providers().context(request, r, bodily);
+  } catch { return { ok: false, error: 'unavailable', notes: [] }; }
 });
 ipcMain.handle('cortex:status', async (e, vaultPath) => {
   if (!isOurSender(e)) return { ok: false, error: 'refused' };
@@ -829,7 +985,7 @@ ipcMain.handle('cortex:handoff', async (e, text) => {
     const said = String(text || '').trim(), terms = cardTerms();
     const done = await records.write(root, { type: 'handoffs', author: 'leonardo', state: 'approved', origin: 'said to JARVIS', title: said.split(/\n|(?<=[.!?])\s/)[0].slice(0, 100), text: said }, { redact: redactSecrets, terms });
     if (!done.ok) return done;
-    const sent = await syncCortex().catch(() => null); return { ...done, sent: !!sent?.ok };
+    const sent = await syncCortex().catch(() => null); noting(done, g => g.lines.handoff(done.id)); return { ...done, sent: !!sent?.ok };
   } catch { return { ok: false, error: 'unavailable' }; }
 });
 
@@ -841,12 +997,14 @@ const hands = require('./hands');
 const run = (cmd, args) => new Promise(res => execFile(cmd, args, { timeout: 60000, maxBuffer: 4e6 },
   (err, stdout) => res({ ok: !err, out: String(stdout || '') })));
 
-ipcMain.handle('hands:systemInfo', async () => {
+ipcMain.handle('hands:systemInfo', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const [sw, df] = await Promise.all([run('/usr/bin/sw_vers', []), run('/bin/df', ['-k', '/'])]);
-  return { ok: true, macos: hands.parseSwVers(sw.out), chip: os.cpus()[0]?.model || os.arch(),
-    ramGB: Math.round(os.totalmem() / 1073741824), disk: hands.parseDf(df.out), user: os.userInfo().username };
+  return noting({ ok: true, macos: hands.parseSwVers(sw.out), chip: os.cpus()[0]?.model || os.arch(),
+    ramGB: Math.round(os.totalmem() / 1073741824), disk: hands.parseDf(df.out), user: os.userInfo().username }, (g, r) => { g.machine('sys', r); for (const l of ['en', 'pt']) g.written(floating.systemHealthCheck(r, l).detail); });
 });
-ipcMain.handle('hands:listApps', async () => {
+ipcMain.handle('hands:listApps', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const apps = [];
   for (const dir of hands.APP_DIRS()) {
     let names = []; try { names = (await fs.readdir(dir)).filter(n => n.endsWith('.app')).slice(0, 300); } catch {}
@@ -860,16 +1018,19 @@ ipcMain.handle('hands:listApps', async () => {
   }
   return { ok: true, apps: apps.sort((a, b) => b.sizeKB - a.sizeKB) };
 });
-ipcMain.handle('hands:largeFiles', async () => {
+ipcMain.handle('hands:largeFiles', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const home = os.homedir();
   const r = await run('/usr/bin/du', ['-sk', ...['Downloads','Documents','Desktop','Movies','Library/Caches'].map(d => path.join(home, d))]);
-  return { ok: true, items: hands.parseDu(r.out) };
+  return noting({ ok: true, items: hands.parseDu(r.out) }, (g, x) => g.machine('large', x.items));
 });
-ipcMain.handle('hands:loginItems', async () => {
+ipcMain.handle('hands:loginItems', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const r = await run('/usr/bin/osascript', ['-e', 'tell application "System Events" to get the name of every login item']);
-  return { ok: r.ok, items: hands.parseLoginItems(r.out) };
+  return noting({ ok: r.ok, items: hands.parseLoginItems(r.out) }, (g, x) => g.machine('login', x.items));
 });
-ipcMain.handle('hands:caches', async () => {
+ipcMain.handle('hands:caches', async (e) => {
+  if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const root = path.join(os.homedir(), 'Library', 'Caches');
   let names = []; try { names = (await fs.readdir(root)).slice(0, 200); } catch {}
   const items = [];
@@ -889,6 +1050,7 @@ ipcMain.handle('hands:openUrl', async (e, url) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const safe = intentsMain.validateUrl(url);
   if (!safe) return { ok: false, error: 'Only public https URLs' };
+  const no = await outside(g => g.link(safe)); if (no) return { ok: false, error: no.detail };
   await shell.openExternal(safe); return { ok: true };
 });
 ipcMain.handle('hands:openNamedApp', async (e, name) => {
@@ -953,22 +1115,27 @@ ipcMain.handle('hands:setVolume', async (e, payload) => {
   return r.ok ? { ok: true, level } : { ok: false, error: 'osascript refused the volume change' };
 });
 ipcMain.handle('hands:searchWeb', async (_e, q) => {
+  if (!isOurSender(_e)) return { ok: false, error: 'Refused' };
   if (typeof q !== 'string' || !q.trim() || q.length > 200) return { ok: false };
+  const no = await outside(g => g.webSearch(q.trim())); if (no) return { ok: false, error: no.detail };
   await shell.openExternal('https://www.google.com/search?q=' + encodeURIComponent(q.trim()));
   return { ok: true };
 });
 ipcMain.handle('hands:openApp', async (_e, p) => {
+  if (!isOurSender(_e)) return { ok: false, error: 'Refused' };
   if (!hands.isInstalledApp(p)) return { ok: false, error: 'Only apps in /Applications can be opened' };
   const err = await shell.openPath(p); return { ok: !err, error: err || undefined };
 });
 // Destructive: renderer must show exact target + confirmation first.
 // Re-validated here; Trash only (recoverable), never permanent delete.
 ipcMain.handle('hands:trashApp', async (_e, p) => {
+  if (!isOurSender(_e)) return { ok: false, error: 'Refused' };
   if (!hands.isTrashableApp(p)) return { ok: false, error: 'Refused: not a user-installed app in /Applications' };
   try { await shell.trashItem(p); return { ok: true, trashed: p }; }
   catch (err) { return { ok: false, error: String(err.message || err) }; }
 });
 ipcMain.handle('hands:trashCache', async (_e, p) => {
+  if (!isOurSender(_e)) return { ok: false, error: 'Refused' };
   if (!hands.isTrashableCache(p)) return { ok: false, error: 'Refused: not inside ~/Library/Caches' };
   try { await shell.trashItem(p); return { ok: true, trashed: p }; }
   catch (err) { return { ok: false, error: String(err.message || err) }; }
@@ -987,6 +1154,8 @@ ipcMain.handle('eyes:capture', async (e) => {
       error: 'Screen Recording permission is ' + status + ' for ' +
         (app.isPackaged ? app.getName() : 'Electron') +
         '. System Settings > Privacy & Security > Screen & System Audio Recording: enable it, then quit and reopen Jarvis.' };
+  // The card in the window is not proof: this process asks for itself before looking.
+  if (!await outside(g => g.mayCapture()).then(a => a === true)) return { ok: false, cancelled: true, error: 'Screen capture not approved.' };
   const primary = screen.getPrimaryDisplay();
   const scale = Math.min(1, 1600 / Math.max(1, primary.bounds.width));
   const thumbSize = {
@@ -1015,8 +1184,9 @@ ipcMain.handle('eyes:capture', async (e) => {
   if (size.width > 1600) img = img.resize({ width: 1600 });
   let buf = img.toPNG(), mediaType = 'image/png';
   if (buf.length > 5500000) { buf = img.toJPEG(80); mediaType = 'image/jpeg'; }
-  return { ok: true, permission: status, mediaType,
-    imageBase64: buf.toString('base64'),
+  const imageBase64 = buf.toString('base64');
+  try { providers().captured(imageBase64, mediaType); } catch {}
+  return { ok: true, permission: status, mediaType, imageBase64,
     width: img.getSize().width, height: img.getSize().height };
 });
 ipcMain.handle('eyes:openScreenSettings', async (e) => {
@@ -1029,6 +1199,7 @@ ipcMain.handle('eyes:openScreenSettings', async (e) => {
 ipcMain.handle('eyes:clipboard', async (e) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const text = String(await clipboard.readText() || '');
+  try { providers().clipboard(text); } catch {}
   return { ok: true, text: text.slice(0, 20000), truncated: text.length > 20000,
     chars: text.length };
 });
@@ -1090,6 +1261,20 @@ ipcMain.handle('research:fetch', async (e, payload) => {
   const query = payload && typeof payload.query === 'string'
     ? payload.query.trim().slice(0, 300) : '';
   if (query.length < 2) return { ok: false, error: 'Query too short', sources: [] };
+  const mission = typeof payload.mission === 'string' ? payload.mission.slice(0, 80) : '';
+  const no = await outside(g => g.webSearch(query, mission));
+  if (no) { if (mission) { try { providers().missionSearch(mission, query, []); } catch {} } return { ok: false, error: no.detail, refused: no.error, sources: [] }; }
+  return noting(seenOutside(await searchOutside(query)), (g, r) => {
+    if (mission) g.missionSearch(mission, query, r.ok ? r.sources : []);
+    else if (r.ok) g.searched(query, r.sources);
+  });
+});
+// Public text read here: quoting it back is not a leak.
+function seenOutside(r) {
+  try { const g = providers(), rows = r.sources || [r]; g.publicSeen(rows.flatMap(s => [s.title, s.text, s.page, s.about, s.speech])); rows.forEach(s => g.linkSeen(s.url)); } catch {}
+  return r;
+}
+async function searchOutside(query) {
   let results = [], engine = 'DuckDuckGo';
   const deadline = Date.now() + 60000; // whole research, not per hop
   try {
@@ -1125,13 +1310,14 @@ ipcMain.handle('research:fetch', async (e, payload) => {
         snippet: r.snippet || '', text: r.snippet || '' })) };
   }
   return { ok: true, engine, snippetOnly: false, sources };
-});
+}
 // A reference link for Argos: the public page and, on YouTube, its captions. No
 // video is downloaded and no login is used.
 ipcMain.handle('reference:read', async (e, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const Reference = require('./renderer/reference'), url = intentsMain.validateUrl(payload && payload.url);
   if (!url) return { ok: false, error: 'link' };
+  if (await outside(g => g.link(url))) return { ok: false, error: 'link' };
   const found = { ok: true, source: 'link', url, site: Reference.siteOf(url) }, deadline = Date.now() + 25000;
   try {
     const page = await fetchCapped(Reference.pageOf(url), 3000000, deadline), read = Reference.fromPage(page.text, url);
@@ -1141,18 +1327,20 @@ ipcMain.handle('reference:read', async (e, payload) => {
       if (speech) Object.assign(found, { speech, heard: 'captions' });
     }
   } catch { found.unreached = !found.title && !found.about; /* what was read so far is reported as it is */ }
-  return found;
+  try { providers().video(url, found.seconds); } catch {}
+  return seenOutside(found);
 });
 ipcMain.handle('research:page', async (e, payload) => {
   if (!isOurSender(e)) return { ok: false, error: 'Refused' };
   const url = intentsMain.validateUrl(payload && payload.url);
   if (!url) return { ok: false, error: 'Only public https URLs' };
+  const no = await outside(g => g.link(url)); if (no) return { ok: false, error: no.detail };
   try {
     const page = await fetchCapped(url, 900000, Date.now() + 25000);
     const ex = power.extractPage(page.text, page.url);
     if (!ex || !ex.text || ex.text.length < 40)
       return { ok: false, error: 'No readable text on that page (it may need JavaScript or a login)' };
-    return { ok: true, title: ex.title, url: page.url, text: ex.text.slice(0, 12000), images: power.extractImages(page.text, page.url) };
+    return noting(seenOutside({ ok: true, title: ex.title, url: page.url, text: ex.text.slice(0, 12000), images: power.extractImages(page.text, page.url) }), (g, r) => g.page(url, r));
   } catch (err) {
     return { ok: false, error: String((err && err.message) || err) };
   }
@@ -1174,6 +1362,7 @@ ipcMain.handle('hands:findFiles', async (e, payload) => {
   if (!r.ok && !r.out.trim())
     return { ok: false, error: 'Spotlight search failed', files: [] };
   const files = power.shapeFileResults(r.out.split('\n'), os.homedir());
+  if (files.length) noting(files, g => { g.delivered(files[0].name, ['memories']); for (const f of files.slice(0, 10)) g.delivered(f.rel, ['memories']); });
   return { ok: true, files, query: q };
 });
 ipcMain.handle('hands:media', async (e, payload) => {

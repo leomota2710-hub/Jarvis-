@@ -9,7 +9,10 @@
   const ERRORS = {
     budget: ['O limite de gasto da missão foi atingido.', 'The mission reached its spending limit.'],
     ceiling: ['O teto diário ou mensal de gasto com IA não tem espaço para isto.', 'The daily or monthly AI spending ceiling has no room for this.'],
+    blocked: ['O limite diário ou mensal está em zero, ou não pôde ser lido. Uso pago bloqueado.', 'The daily or monthly limit is zero, or could not be read. Paid use is blocked.'],
     paused: ['Agentes pausados. Retome manualmente em Settings.', 'Agents paused. Resume manually under Settings.'],
+    privacy: ['Esta ordem envolve dados pessoais. Permita o compartilhamento com Agentes em Settings.', 'This order involves personal data. Allow sharing with Agents in Settings.'],
+    declined: ['Não autorizado.', 'Not authorized.'],
     approval: ['Falta autorizar o gasto. Confirme na tela.', 'The cost needs approval. Confirm on screen.'],
     credit: ['A conta da Anthropic está sem créditos. Adicione créditos em console.anthropic.com e dê a ordem de novo.', 'The Anthropic account is out of credits. Add credits at console.anthropic.com and give the order again.'],
     rate: ['A Anthropic limitou os pedidos por agora. Tente de novo em alguns minutos.', 'Anthropic is limiting requests right now. Try again in a few minutes.'],
@@ -28,6 +31,7 @@
     reference: ['Falta o vídeo: mande o link, escolha o arquivo ou cole a transcrição.', 'The video is missing: send the link, choose the file or paste the transcript.'],
     interrupted: ['O app foi fechado durante a missão.', 'The app was closed during the mission.'], cancelled: ['Você parou a missão.', 'You stopped the mission.'],
     unavailable: ['Indisponível. Confira a chave do Claude e a gravação de memória em Settings.', 'Unavailable. Check the Claude key and memory writing in Settings.'],
+    schedule: ['O agendamento de ordens não está disponível. Nada começou.', 'Order scheduling is not available. Nothing started.'],
     invalid: ['Confira o texto. Senhas e chaves não são aceitas.', 'Check the text. Passwords and keys are not accepted.'], duplicate: ['Já existe um igual.', 'There is already one like it.'],
     limit: ['O limite de registros foi atingido. Exclua alguns antigos.', 'The record limit was reached. Delete some old ones.'], busy: ['Aguarde o trabalho atual terminar.', 'Wait for the current work to finish.'],
     'active-jobs': ['Este agente ainda tem tarefas abertas.', 'This agent still has open tasks.'], 'referenced-or-running': ['Em andamento, ou usada por outra tarefa.', 'Running, or used by another task.']
@@ -380,12 +384,14 @@
     const mainModel = () => terms.model || o.model();
     // The same approval as any order: none inside the monthly ceiling.
     function authorise(model, to) {
-      const fit = C.budgetsFor(model).filter(b => card.left === null || b <= card.left), over = !fit.length, budget = C.defaultBudget(model, to, over ? null : card.left), ask = over || !(card.settings.ceiling > 0);
+      if (card.blocked === true || card.limitsOk === false) return null;
+      const fit = C.budgetsFor(model).filter(b => card.left === null || b <= card.left), over = !fit.length, budget = C.defaultBudget(model, to, over ? null : card.left), ask = over;
       return ask && !confirmSpend(model, C.estimate(model, to), budget, over) ? null : { model, budget, confirmed: ask, over };
     }
     // Without a ceiling he is asked once, for every step that is left. Above it, step by step.
     function authoriseLine(line) {
       const at = i => ({ model: Line.modelFor(i, mainModel()), to: Line.owner(line, i) }), first = at(line.at);
+      if (card.blocked === true || card.limitsOk === false) return null;
       if (card.settings.ceiling > 0 || card.left !== null || data.stepwise) return authorise(first.model, first.to);
       const left = Line.STEPS.map((s, i) => i).slice(line.at).map(at), est = left.map(x => C.estimate(x.model, x.to)), sum = f => est.reduce((n, x) => n + x[f], 0), most = left.reduce((n, x) => n + C.defaultBudget(x.model, x.to, null), 0);
       if (!confirm(l('Autorizar este vídeo até o fim, com ', 'Authorise this video to the end, with ') + (NAMES[mainModel()] || mainModel()) + '?\n\n' + l('Etapas que faltam: ', 'Steps left: ') + left.length + l('. Custo estimado: ', '. Estimated cost: ') + usd(sum('low')) + l(' a ', ' to ') + usd(sum('high')) + l('. Limite: ', '. Limit: ') + usd(most) + '.\n\n' + privacy())) return null;
@@ -623,10 +629,10 @@
         toggle('projects', l('Incluir meus projetos e treinos', 'Include my projects and training'), l('Os que o JARVIS já conhece: ', 'The ones JARVIS already knows: ') + card.projects.length + '.'));
       if (!card.allowed) side.append(e('p', 'hqWarn', l('O uso da memória está desligado em Memory, então a Ficha não é enviada.', 'Memory use is off under Memory, so the card is not sent.')));
       const money = e('form', 'hqMoneyBox'), state = card.state, used = s.ceiling ? Math.min(1, card.spent / s.ceiling) : 0, bar = e('div', 'hqMeter ' + state), fillBar = e('i'); fillBar.style.transform = 'scaleX(' + used + ')'; bar.append(fillBar);
-      const [cw, ceiling] = field('input', l('Teto por mês, em US$', 'Monthly ceiling, in US$'), s.ceiling || ''); ceiling.type = 'number'; ceiling.min = '0'; ceiling.max = '1000'; ceiling.step = '1'; ceiling.placeholder = l('sem teto', 'none');
-      const [dw, daily] = field('input', l('Teto por dia, em US$', 'Daily ceiling, in US$'), s.dailyCeiling || ''); daily.type='number'; daily.min='0'; daily.max='1000'; daily.step='0.01';
-      const keep = e('button', 'hqBtn', l('Salvar tetos', 'Save ceilings')); keep.type = 'submit'; money.onsubmit = ev => { ev.preventDefault(); ceiling.blur(); daily.blur(); void act('company-settings', { ceiling: Number(ceiling.value) || 0, dailyCeiling: Number(daily.value) || 0 }, l('Tetos salvos.', 'Ceilings saved.')); };
-      money.append(e('h4', '', l('Gasto estimado com IA neste mês', 'Estimated AI spending this month')), e('p', 'hqBig', usd(card.spent)), bar, e('p', 'hqNote', (s.ceiling > 0 ? l('Conta agentes, chat, pesquisa e voz. Dentro do teto mensal, o JARVIS trabalha sem perguntar; acima dele, pergunta. ', 'Counts agents, chat, research and voice. Within the monthly ceiling JARVIS works without asking; above it, it asks. ') : l('Sem teto mensal, o JARVIS pede a sua autorização antes de gastar. ', 'Without a monthly ceiling, JARVIS asks before it spends. ')) + l('Os valores são estimativas, não limites do provedor.', 'The figures are estimates, not provider limits.')), e('p','hqNote',l('Hoje: ', 'Today: ')+usd(card.dailySpent||0)), cw, dw, keep);
+      const [cw, ceiling] = field('input', l('Teto por mês, em US$', 'Monthly ceiling, in US$'), String(s.ceiling ?? 0)); ceiling.type = 'number'; ceiling.min = '0'; ceiling.max = '1000'; ceiling.step = '0.01'; ceiling.placeholder = '0';
+      const [dw, daily] = field('input', l('Teto por dia, em US$', 'Daily ceiling, in US$'), String(s.dailyCeiling ?? 0)); daily.type='number'; daily.min='0'; daily.max='1000'; daily.step='0.01'; daily.placeholder = '0';
+      const keep = e('button', 'hqBtn', l('Salvar tetos', 'Save ceilings')); keep.type = 'submit'; money.onsubmit = ev => { ev.preventDefault(); ceiling.blur(); daily.blur(); const month = Number(ceiling.value), day = Number(daily.value); if (!Number.isFinite(month) || !Number.isFinite(day)) return say(l('Os tetos precisam ser números.', 'The ceilings must be numbers.'), true); void act('company-settings', { ceiling: month, dailyCeiling: day }, l('Tetos salvos.', 'Ceilings saved.')); };
+      money.append(e('h4', '', l('Gasto estimado com IA neste mês', 'Estimated AI spending this month')), e('p', 'hqBig', usd(card.spent)), bar, e('p', 'hqNote', l('Zero bloqueia o uso pago. Um teto positivo conta agentes, chat, pesquisa e voz. Dentro do teto, o JARVIS trabalha sem perguntar; acima dele, pergunta. Limite ausente, inválido ou ilegível também bloqueia. ', 'Zero blocks paid use. A positive ceiling counts agents, chat, research and voice. Within the ceiling JARVIS works without asking; above it, it asks. A missing, invalid or unreadable limit also blocks. ') + l('Os valores são estimativas, não limites do provedor. A conta inclui o gasto já feito e as reservas ainda abertas.', 'The figures are estimates, not provider limits. The count includes spend already made and reservations still open.')), e('p','hqNote',l('Hoje: ', 'Today: ')+usd(card.dailySpent||0)), cw, dw, keep);
       side.append(money);
       const form = e('form', 'hqGrid'), [kw, kind] = choose(l('Tipo', 'Kind'), Company.KINDS.map(k => [k, KIND[k]]), drafts.kind || 'priority'), [sw, scope] = choose(l('Quem lê', 'Who reads it'), Object.keys(Company.SCOPES).map(k => [k, SCOPE[k]]), drafts.scope || 'all'), [tw, text] = field('input', l('O que a equipe deve saber', 'What the team should know'), drafts.item || '', Company.LIMITS.item);
       text.required = true; tw.classList.add('wide'); text.oninput = () => { drafts.item = text.value; }; kind.onchange = () => { drafts.kind = kind.value; }; scope.onchange = () => { drafts.scope = scope.value; };

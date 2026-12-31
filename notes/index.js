@@ -88,18 +88,26 @@ function createNotes({resolve,read,hidden=()=>false,recording=()=>false,clicked,
   if(!query)return refuse('search','invalid');
   if(!typed(voice))return refuse('search','person');
   return serve('search',p,async(notes,root)=>{
-   const phrase=I.fold(query),plain=[...new Set(I.tokenize(query))].slice(0,24),tokens=recall?plain:I.expandTokens(plain),hits=[],phrases=[];
+   const phrase=I.fold(query),plain=[...new Set(I.tokenize(query))].slice(0,24),tokens=recall?(I.profileRecall(query)?[]:I.recallLookups(query)):I.expandTokens(plain),hits=[],phrases=[];
+   if(recall){
+    for(let i=0;i<notes.length;i++)if(i%50===49)await pause();
+    const chosen=I.recallSelect(notes,query,4);
+    const best=chosen.rows;
+    return {count:best.length,out:{total:chosen.total,ambiguous:chosen.ambiguous===true,phrases,rows:best.map(({n,score},i)=>{
+     const text=i<SNIPPETS?redactSecrets(n.text):'';
+     return {...named(root,n),score,snippet:I.recallExcerpt({path:n.path,text},query,SNIPPET),...(recall&&!voice?{excerpt:I.recallExcerpt({path:n.path,text},query,EXCERPT)}:{})};
+    })}};
+   }
    for(let i=0;i<notes.length;i++){
     const n=notes[i];if(i%50===49)await pause(); // a large vault must not freeze the window
-    if(recall&&/(^|\/)Templates\//i.test(n.path))continue;
-    const inPath=!recall&&I.fold(n.path).includes(phrase),inText=!recall&&I.fold(n.text).includes(phrase),score=I.scoreNote(n,tokens)+(inPath?20:0)+(inText?4:0);
+    const inPath=I.fold(n.path).includes(phrase),inText=I.fold(n.text).includes(phrase),score=I.scoreNote(n,tokens)+(inPath?20:0)+(inText?4:0);
     if(inPath||inText)phrases.push(idOf(root,n.path));
     if(score>0)hits.push({n,score});
    }
-   const best=hits.sort((a,b)=>b.score-a.score).slice(0,recall?4:ROWS);
+   const best=hits.sort((a,b)=>b.score-a.score).slice(0,ROWS);
    return {count:best.length,out:{total:hits.length,phrases,rows:best.map(({n,score},i)=>{
     const text=i<SNIPPETS?redactSecrets(n.text):'';
-    return {...named(root,n),score,snippet:around(text,[phrase,...tokens]),...(recall&&!voice?{excerpt:I.excerpt({path:n.path,text},tokens,EXCERPT).slice(0,EXCERPT)}:{})};
+    return {...named(root,n),score,snippet:around(text,[phrase,...tokens])};
    })}};
   });
  }

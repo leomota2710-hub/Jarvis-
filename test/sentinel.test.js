@@ -122,7 +122,7 @@ test('sources: only what is needed leaves them, and Lock In holds the notice in 
  const shown=[],q=createQuiet({notify:n=>shown.push(n),execFile(){}});q.set('lockin',true);assert.equal(q.gate({body:'x'},'sentinel'),false);assert.equal(shown.length,0);
 });
 test('the window never receives the calendar address, and nothing here can act',()=>{
- const main=fs.readFileSync(path.join(__dirname,'../main.js'),'utf8');assert.ok(main.includes('values: { mailUser, mailPassword, calendarUrl, ...values }'));
+ const main=fs.readFileSync(path.join(__dirname,'../main.js'),'utf8');assert.ok(main.includes('return credentialStatus(exists, values)')&&!main.includes('return { ok: true, exists, values }'));
  for(const f of fs.readdirSync(path.join(__dirname,'../sentinel'))){const s=fs.readFileSync(path.join(__dirname,'../sentinel',f),'utf8');assert.ok(!/openai|anthropic|child_process|method:\s*'(POST|PUT|DELETE)'/i.test(s),f);}
 });
 test('words, spoken line and calendar rows',()=>{
