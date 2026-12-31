@@ -5146,7 +5146,9 @@ function mountCompany(body,lang,opts){
   give:giveOrder,replaceDecision:m=>{closePanel();setCommandView('chat');replaceDecision(m);},startLine,moving:id=>lineMoving.has(id),lineStop:id=>lineStop[id]||'',approveLine:id=>lineOk.add(id),editVideo:window.JarvisVideo?.open&&window.jarvisAPI?.video?text=>void JarvisVideo.open(text):null,startQueued,stop:()=>void stopAgents(),
   pickVideo,
   call:async(action,payload)=>{
-   if(!coreAllowed()||(!/^(core-list|core-figures|company-get)$/.test(action)&&!coreWritable()))return {ok:false};
+   // His spending limits are a setting, not memory: turning memory writing off does not lock them. A raise is still asked on the Mac.
+   const limits=action==='company-settings'&&Object.keys(payload||{}).every(k=>k==='ceiling'||k==='dailyCeiling');
+   if(!coreAllowed()||(!limits&&!/^(core-list|core-figures|company-get)$/.test(action)&&!coreWritable()))return {ok:false,error:'off'};
    const r=await mnemonicCall(action,payload);if(action.startsWith('core-agent'))void refreshCompanyAgents();if(action==='core-mission-remove')void refreshDock();return r;
   },
   tests:()=>window.jarvisAPI?.agentTests?.(),

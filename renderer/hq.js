@@ -13,6 +13,7 @@
     paused: ['Agentes pausados. Retome manualmente em Settings.', 'Agents paused. Resume manually under Settings.'],
     privacy: ['Esta ordem envolve dados pessoais. Permita o compartilhamento com Agentes em Settings.', 'This order involves personal data. Allow sharing with Agents in Settings.'],
     declined: ['Não autorizado.', 'Not authorized.'],
+    off: ['Não foi salvo: a gravação de memória está desligada em Settings, ou o modo de apresentação está ligado.', 'Not saved: memory writing is off in Settings, or presentation mode is on.'],
     approval: ['Falta autorizar o gasto. Confirme na tela.', 'The cost needs approval. Confirm on screen.'],
     credit: ['A conta da Anthropic está sem créditos. Adicione créditos em console.anthropic.com e dê a ordem de novo.', 'The Anthropic account is out of credits. Add credits at console.anthropic.com and give the order again.'],
     rate: ['A Anthropic limitou os pedidos por agora. Tente de novo em alguns minutos.', 'Anthropic is limiting requests right now. Try again in a few minutes.'],

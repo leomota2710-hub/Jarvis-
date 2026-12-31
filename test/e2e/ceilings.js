@@ -78,6 +78,13 @@ app.whenReady().then(async () => {
       assert.deepEqual(await shown(), [2.5, 0.4]); assert.deepEqual(await stored(), [2.5, 0.4]);
     }
     console.log('ok: an empty or unreadable field saves nothing');
+    // Turning memory off is about what JARVIS writes down, not about his spending limits.
+    await page(`settings.writeMemory=false;`); await open();
+    await save('0', '0'); assert.equal(await status(), 'Ceilings saved.', 'memory writing off: lowering');
+    yes = true; await save('2.50', '0.40'); assert.equal(await status(), 'Ceilings saved.', 'memory writing off: raising');
+    assert.deepEqual(await stored(), [2.5, 0.4]); assert.equal(asked, 1, 'raising is still asked on the Mac'); yes = false; asked = 0;
+    await page(`settings.writeMemory=true;`); await open();
+    console.log('ok: with memory writing off the ceilings still save, and raising is still asked');
     await save('0', '0');
     assert.equal(await status(), 'Ceilings saved.'); assert.equal(asked, 0, 'lowering needs no question');
     assert.equal(await paid(), 'blocked');
