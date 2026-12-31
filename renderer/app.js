@@ -5147,7 +5147,9 @@ function mountCompany(body,lang,opts){
   pickVideo,
   call:async(action,payload)=>{
    // His spending limits are a setting, not memory: turning memory writing off does not lock them. A raise is still asked on the Mac.
-   const limits=action==='company-settings'&&Object.keys(payload||{}).every(k=>k==='ceiling'||k==='dailyCeiling');
+   // Only the pair the Save ceilings button sends: nothing missing, nothing extra, both valid numbers.
+   const limits=action==='company-settings'&&!!payload&&Object.getPrototypeOf(payload)===Object.prototype&&Reflect.ownKeys(payload).length===2&&
+    ['ceiling','dailyCeiling'].every(k=>{const v=Object.getOwnPropertyDescriptor(payload,k)?.value;return Number.isFinite(v)&&v>=0&&v<=1000;});
    if(!coreAllowed()||(!limits&&!/^(core-list|core-figures|company-get)$/.test(action)&&!coreWritable()))return {ok:false,error:'off'};
    const r=await mnemonicCall(action,payload);if(action.startsWith('core-agent'))void refreshCompanyAgents();if(action==='core-mission-remove')void refreshDock();return r;
   },

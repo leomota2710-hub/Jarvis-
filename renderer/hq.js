@@ -634,15 +634,22 @@
       const [dw, daily] = field('input', l('Teto por dia, em US$', 'Daily ceiling, in US$'), String(s.dailyCeiling ?? 0)); daily.type='number'; daily.min='0'; daily.max='1000'; daily.step='0.01'; daily.placeholder = '0';
       // What was not saved must not stay in the fields, where it looks saved until he leaves.
       const saveCeilings = async () => {
-        // An erased or unreadable number field reads as "", which Number() would turn into a zero he never typed.
-        const empty = !ceiling.value || !daily.value;
-        const r = empty ? { ok: false } : await act('company-settings', { ceiling: Number(ceiling.value), dailyCeiling: Number(daily.value) }, l('Tetos salvos.', 'Ceilings saved.'));
+        if (busy) return; // The answer to the first press is still to come.
+        // An erased or unreadable number reads as "", which Number() would turn into a zero he never typed.
+        const invalid = [ceiling, daily].some(i => !i.value || !i.validity.valid);
+        const r = invalid ? { ok: false } : await act('company-settings', { ceiling: Number(ceiling.value), dailyCeiling: Number(daily.value) }, l('Tetos salvos.', 'Ceilings saved.'));
         if (r.ok || !root.isConnected) return;
-        ceiling.value = String(s.ceiling ?? 0); daily.value = String(s.dailyCeiling ?? 0);
-        const why = empty ? l('Preencha os dois campos com números. Para bloquear o uso pago, digite 0.', 'Fill both fields with numbers. To block paid use, type 0.') : r.error === 'declined' ? l('Para aumentar um teto, escolha "Allow / Permitir" na pergunta do Mac.', 'To raise a ceiling, choose "Allow / Permitir" in the question from your Mac.') : r.error ? errorText(r.error, o.lang) : '';
-        say([l('Tetos NÃO salvos.', 'Ceilings NOT saved.'), why, l('Continuam: ', 'Still in force: ') + usd(s.ceiling ?? 0) + l(' por mês, ', ' a month, ') + usd(s.dailyCeiling ?? 0) + l(' por dia.', ' a day.')].filter(Boolean).join(' '), true);
+        // What is in force is read again: it may have changed since this card was painted.
+        const now = await o.call('company-get').catch(() => null);
+        if (!root.isConnected) return;
+        const known = !!now && now.ok === true && now.limitsOk === true;
+        ceiling.value = known ? String(now.settings.ceiling) : ''; daily.value = known ? String(now.settings.dailyCeiling) : '';
+        if (known) { stamp = ''; await load(); if (!root.isConnected) return; }
+        const why = invalid ? l('Preencha os dois campos com números de 0 a 1000, com até duas casas. Para bloquear o uso pago, digite 0.', 'Fill both fields with numbers from 0 to 1000, with at most two decimals. To block paid use, type 0.') : r.error === 'declined' ? l('Para aumentar um teto, escolha "Allow / Permitir" na pergunta do Mac.', 'To raise a ceiling, choose "Allow / Permitir" in the question from your Mac.') : r.error ? errorText(r.error, o.lang) : '';
+        const force = known ? l('Continuam: ', 'Still in force: ') + usd(now.settings.ceiling) + l(' por mês, ', ' a month, ') + usd(now.settings.dailyCeiling) + l(' por dia.', ' a day.') : l('Não foi possível confirmar os tetos em vigor.', 'The ceilings in force could not be confirmed.');
+        say([l('Tetos NÃO salvos.', 'Ceilings NOT saved.'), why, force].filter(Boolean).join(' '), true);
       };
-      const keep = e('button', 'hqBtn', l('Salvar tetos', 'Save ceilings')); keep.type = 'submit'; money.onsubmit = ev => { ev.preventDefault(); ceiling.blur(); daily.blur(); void saveCeilings(); };
+      const keep = e('button', 'hqBtn', l('Salvar tetos', 'Save ceilings')); keep.type = 'submit'; money.noValidate = true; money.onsubmit = ev => { ev.preventDefault(); ceiling.blur(); daily.blur(); void saveCeilings(); };
       money.append(e('h4', '', l('Gasto estimado com IA neste mês', 'Estimated AI spending this month')), e('p', 'hqBig', usd(card.spent)), bar, e('p', 'hqNote', l('Zero bloqueia o uso pago. Um teto positivo conta agentes, chat, pesquisa e voz. Dentro do teto, o JARVIS trabalha sem perguntar; acima dele, pergunta. Limite ausente, inválido ou ilegível também bloqueia. ', 'Zero blocks paid use. A positive ceiling counts agents, chat, research and voice. Within the ceiling JARVIS works without asking; above it, it asks. A missing, invalid or unreadable limit also blocks. ') + l('Os valores são estimativas, não limites do provedor. A conta inclui o gasto já feito e as reservas ainda abertas.', 'The figures are estimates, not provider limits. The count includes spend already made and reservations still open.')), e('p','hqNote',l('Hoje: ', 'Today: ')+usd(card.dailySpent||0)), cw, dw, keep);
       side.append(money);
       const form = e('form', 'hqGrid'), [kw, kind] = choose(l('Tipo', 'Kind'), Company.KINDS.map(k => [k, KIND[k]]), drafts.kind || 'priority'), [sw, scope] = choose(l('Quem lê', 'Who reads it'), Object.keys(Company.SCOPES).map(k => [k, SCOPE[k]]), drafts.scope || 'all'), [tw, text] = field('input', l('O que a equipe deve saber', 'What the team should know'), drafts.item || '', Company.LIMITS.item);

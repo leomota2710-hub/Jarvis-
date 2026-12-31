@@ -12,9 +12,16 @@ Relato de uso depois do PR 55: ao mudar o teto de 0 para um valor, aparecia "Cei
 
 Correção: salvar só `ceiling` e `dailyCeiling` não depende da gravação de memória. Com a leitura do cofre desligada a Ficha nem abre, e isso não mudou. As outras gravações da Ficha continuam bloqueadas e agora dizem o motivo.
 
+## Correções da revisão independente
+
+[Parecer](https://github.com/leomota2710-hub/Jarvis-/pull/56#pullrequestreview-6573900945) sobre `f0b74ba`, veredito NO-GO.
+
+- **P1:** a exceção aceitava objeto vazio ou parcial. Agora exige um objeto simples com exatamente `ceiling` e `dailyCeiling`, números de 0 a 1000.
+- **P2:** a validação do próprio formulário HTML impedia o aviso, e os campos voltavam ao valor de quando a tela foi desenhada. Agora a tela valida e explica, relê os limites depois de uma falha e, se não conseguir ler, não afirma nenhum valor. Um segundo clique com a pergunta aberta é ignorado.
+
 ## O que não muda
 
-Aumentar um teto continua exigindo a pergunta do Mac. Zero continua bloqueando. O modo de apresentação continua sem salvar nada.
+`main.js`, `guard/` e o banco. Aumentar um teto continua exigindo a pergunta do Mac. Zero continua bloqueando.
 
 ## Arquivos
 
@@ -22,9 +29,19 @@ Aumentar um teto continua exigindo a pergunta do Mac. Zero continua bloqueando. 
 
 ## Provas
 
-- **Executado por mim (Mac Intel):** `test/e2e/ceilings.js` falha sem a correção e passa com ela; `npm run test:app`; unitários sem `test/app-run.test.js`, que trava nesta máquina.
-- **Só o Mac prova:** salvar o teto no app real dele.
+- **Executado por mim (Mac Intel, Node 26.15.1), sem chamada paga:**
+  - `test/e2e/ceilings.js`, quatro aberturas do app: passa. Com o `hq.js` antigo falha na entrada ilegível; com só o `app.js` antigo falha no payload `{}`.
+  - `npm run test:app`: 15/15.
+  - Unitários sem `test/app-run.test.js`: 728/728. Esse arquivo trava nesta máquina; a CI roda `npm test` inteiro.
+  - `node scripts/version.js check`: conferido.
+- **O roteiro cobre:** Settings real para desligar e religar memória e cofre; teclado real para entradas ilegíveis; reinício com tetos positivos salvos com a gravação desligada; recusa; limites alterados durante a pergunta; leitura indisponível; payloads vazios, parciais e extras; outras gravações da Ficha sem mudança no banco; apresentação.
+- **Simulado:** a resposta da pergunta do Mac (`dialog.showMessageBox`), o chaveiro (`safeStorage`), a falha de leitura e o modo de apresentação.
+- **Só o Mac prova:** o clique na pergunta real e a persistência no perfil dele.
 
 ## Riscos e como voltar atrás
 
 Mudança só na tela. Para voltar, reverter o PR.
+
+## Para o revisor
+
+Conferir P1 e P2 no commit informado no PR.
