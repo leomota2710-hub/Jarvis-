@@ -29,6 +29,7 @@ A pergunta do Mac, o botão padrão, as regras de bloqueio por zero, o banco e a
   - `npm run test:app`: 15/15.
   - Unitários: 728/728 sem `test/app-run.test.js`; desse arquivo, 5 passaram.
   - `node scripts/version.js check`: conferido.
+  - Os unitários acima são do commit `1eb32bd`. Depois do ajuste do campo vazio rodei de novo `ceilings.js`, `test:app` (15/15) e os unitários de docs, company, guard, budget-control e design (70/70).
 - **Não rodou:** o teste "npm test fails when a test is skipped, left as todo or cancelled..." de `test/app-run.test.js` trava nesta máquina (o caso do teste cancelado não termina), e por isso `npm test` inteiro não terminou aqui. Há processos antigos, anteriores a esta branch, parados no mesmo ponto.
 - **Só o Mac prova:** salvar um teto na Ficha, responder a pergunta real e reabrir o app.
 
@@ -39,4 +40,4 @@ Mudança só na tela. Para voltar, reverter o PR.
 ## Para o revisor
 
 - Uma recusa nunca grava, e zero continua bloqueando (`company-task-start` responde `blocked`).
-- Fora deste PR: um campo apagado vale zero e é salvo como "Ceilings saved.".
+- Campo apagado ou ilegível era salvo como zero, com "Ceilings saved.". Agora nada é gravado e a tela pede os dois números; bloquear continua sendo digitar 0.

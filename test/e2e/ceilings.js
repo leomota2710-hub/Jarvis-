@@ -72,6 +72,12 @@ app.whenReady().then(async () => {
   if (phase === '2') {
     assert.deepEqual(await stored(), [2.5, 0.4]); assert.deepEqual(await shown(), [2.5, 0.4]); assert.equal(asked, 0);
     console.log('ok: a complete restart keeps the ceilings');
+    for (const [month, day] of [['', '0.40'], ['2.50', ''], ['abc', '0.40']]) {
+      await save(month, day);
+      assert.match(await status(), /Ceilings NOT saved\. Fill both fields.*type 0\. .*US\$ 2\.50 a month, US\$ 0\.40 a day/);
+      assert.deepEqual(await shown(), [2.5, 0.4]); assert.deepEqual(await stored(), [2.5, 0.4]);
+    }
+    console.log('ok: an empty or unreadable field saves nothing');
     await save('0', '0');
     assert.equal(await status(), 'Ceilings saved.'); assert.equal(asked, 0, 'lowering needs no question');
     assert.equal(await paid(), 'blocked');
