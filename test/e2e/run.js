@@ -1,5 +1,5 @@
 'use strict';
-// The free scripts of this folder in the real app, all at once, with invented data: npm run test:app
+// The free scripts of this folder in the real app, a few at a time, with invented data: npm run test:app
 // On Linux without a screen: xvfb-run -a npm run test:app
 // A script passes only if it ends by itself, without an error, after writing its own last line. Anything else is a failure.
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { spawn } = require('node:child_process');
@@ -14,6 +14,17 @@ const MANUAL = {
   engine: 'needs two engines and the macOS keychain: engine-mac.yml', 'video-mac': 'needs a Mac: video-mac.yml',
   'try-exception': 'opened by a person: npm run agents:try', 'try-memory': 'opened by a person: npm run memory:try', 'try-notes': 'opened by a person, and paid with "voice": npm run notes:try'
 };
+
+// Loaded before every script, so that no native box reaches the screen.
+const HARNESS = path.join(__dirname, '..', 'helpers', 'harness.js');
+// All at once the load of an 8-thread Mac passes 100 and first pages take more than 20 s. APP_PARALLEL changes it.
+const atOnce = () => Number(process.env.APP_PARALLEL) || Math.max(1, Math.floor(os.availableParallelism() / 2));
+// The results in the order of the list, with at most "limit" running.
+async function pool(items, limit, work) {
+  const results = [], queue = items.entries();
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => { for (const [i, item] of queue) results[i] = await work(item); }));
+  return results;
+}
 
 function verdict({ code, signal, late, log, line }) {
   if (late) return 'did not end in time';
@@ -39,18 +50,18 @@ async function main(scripts = SCRIPTS) {
   if (!Object.keys(scripts).length) throw new Error('no script to run: nothing was tested');
   const engine = require('electron'), logs = process.env.APP_LOGS || fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-app-logs-'));
   fs.mkdirSync(logs, { recursive: true });
-  const results = await Promise.all(Object.entries(scripts).map(async ([name, line]) => {
+  const results = await pool(Object.entries(scripts), atOnce(), async ([name, line]) => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), `jarvis-${name}-`));
-    const r = await runOne(engine, [...(process.platform === 'linux' ? ['--no-sandbox'] : []), path.join(__dirname, name + '.js')], line, { folder });
+    const r = await runOne(engine, [...(process.platform === 'linux' ? ['--no-sandbox'] : []), HARNESS, path.join(__dirname, name + '.js')], line, { folder });
     fs.writeFileSync(path.join(logs, name + '.log'), r.log); fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
     console.log(`${r.fault ? 'FAIL' : 'ok  '} ${name} (${r.seconds} s)${r.fault ? ': ' + r.fault : ''}`);
     return { name, ...r };
-  }));
+  });
   const failed = results.filter(r => r.fault);
   for (const r of failed) console.log(`\n---- ${r.name}: ${r.fault}\n${r.log.split('\n').slice(-40).join('\n')}`);
   console.log(`\n${results.length - failed.length} of ${results.length} scripts passed. Logs: ${logs}`);
   if (failed.length) process.exitCode = 1;
 }
 
-module.exports = { SCRIPTS, MANUAL, verdict, runOne, main };
+module.exports = { SCRIPTS, MANUAL, verdict, runOne, pool, main };
 if (require.main === module) main().catch(e => { console.error(e); process.exitCode = 1; });

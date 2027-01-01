@@ -1,7 +1,7 @@
 'use strict';
 // What counts as "the app was tested": the list of scripts, the verdict of each one, and the last word on GitHub.
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { spawnSync } = require('node:child_process');
-const { SCRIPTS, MANUAL, runOne, main } = require('./e2e/run'), { all, mac } = require('../scripts/ci-verdict');
+const { SCRIPTS, MANUAL, runOne, pool, main } = require('./e2e/run'), { all, mac } = require('../scripts/ci-verdict');
 const root = path.join(__dirname, '..'), read = f => fs.readFileSync(path.join(root, f), 'utf8');
 function folder(t, files) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'app-run-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), text); return dir; }
 
@@ -66,4 +66,25 @@ test('npm test fails when a test is skipped, left as todo or cancelled, when non
   for (const f of ['comment.js', 'nothing.js', 'only-prints.js', 'no-check.js']) { const r = run(f); assert.notEqual(r.status, 0, f); assert.match(r.stdout + r.stderr, /checked nothing/, f); }
   for (const f of ['skip.js', 'inner.js', 'todo.js', 'cancelled.js', 'absent.js']) assert.notEqual(run(f).status, 0, f);
   assert.match(run('inner.js').stderr, /b \(skip: later\)/);
+});
+
+test('the slow-open warning and unanswered boxes never reach the screen in the app scripts', async () => {
+  assert.match(read('test/e2e/run.js'), /HARNESS, path\.join\(__dirname, name \+ '\.js'\)/);
+  const said = [], exits = [], asked = [];
+  const dialog = {}, app = { on() {}, exit: code => exits.push(code) };
+  require('./helpers/harness').install({ app, dialog }, line => said.push(line));
+  // What memory-review does: its own dialog, counted.
+  const fallback = dialog.showMessageBox; dialog.showMessageBox = async o => { asked.push(o); return { response: 1 }; };
+  let reloads = 0; const win = { once() {}, isDestroyed: () => false, webContents: { once() {}, reload: () => reloads++ } };
+  require('../slow-start').watch(win, o => dialog.showMessageBox(o), { after: 1 });
+  await new Promise(done => setTimeout(done, 30));
+  win.isDestroyed = () => true;
+  assert.deepEqual([asked.length, reloads], [0, 0]); assert.match(said.join('\n'), /slow start/);
+  await fallback({ message: 'invented question' }); assert.deepEqual(exits, [4]); assert.match(said.join('\n'), /unanswered dialog: invented question/);
+});
+
+test('the app scripts run a few at a time, all of them, in the order of the list', async () => {
+  let now = 0, most = 0;
+  const out = await pool([30, 5, 20, 1, 10], 2, async ms => { most = Math.max(most, ++now); await new Promise(done => setTimeout(done, ms)); now--; return ms; });
+  assert.deepEqual(out, [30, 5, 20, 1, 10]); assert.equal(most, 2);
 });
