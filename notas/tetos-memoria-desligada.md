@@ -46,6 +46,14 @@ Regressões em `ceilings.js`. Com o `hq.js` anterior falha em "no other read whi
 - **O roteiro cobre:** Settings real para desligar e religar memória e cofre; teclado real para entradas ilegíveis; reinício com tetos positivos salvos com a gravação desligada; recusa; limites alterados durante a pergunta; leitura indisponível; payloads vazios, parciais e extras; outras gravações da Ficha sem mudança no banco; apresentação.
 - **Simulado:** a resposta da pergunta do Mac (`dialog.showMessageBox`), o chaveiro (`safeStorage`), a falha de leitura e o modo de apresentação.
 - **Só o Mac prova:** o clique na pergunta real e a persistência no perfil dele.
+- **No `0e83c40`, no Mac dele:** `npm run test:app` em paralelo 12/15 (três roteiros no limite de 90 s); um a um 15/15. Em cinco rodadas paralelas depois, três nesse commit e duas na main, os travamentos não se repetiram; `memory-review` falhou uma vez em cada lado. Causa não provada.
+- **GitHub no `0e83c40`:** checks verdes, inclusive motor e vídeo no Mac Intel.
+
+## Teste manual no Mac
+
+Relatado pelo Leonardo em 01/01/2027, com o perfil dele; não foi observado pelo Claude. Roteiro pedido: gravação de memória desligada, aumento recusado, aumento permitido, reinício e valores restaurados. Resultado relatado: os passos funcionaram e o valor ficou depois de reiniciar.
+
+Limites: o commit aberto não foi registrado, e a pasta passou de `0e83c40` para uma branch igual à main às 22:57 daquele dia. Como a main não salva tetos com a gravação desligada, o resultado só é possível com a correção, se a opção estava desmarcada (inferência). A restauração dos valores não foi confirmada em separado.
 
 ## Riscos e como voltar atrás
 
