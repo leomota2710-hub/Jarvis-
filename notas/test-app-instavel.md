@@ -2,11 +2,21 @@
 
 Regras lidas em: `75d5637`
 
-**Quem:** Claude. **PR:** este. **Base:** `75d5637`.
+**Quem:** Claude. **PR:** 57. **Base:** `75d5637`, depois juntada a `main` `f4ee93d` (PR 56).
 
 ## O que muda e por quê
 
-Em andamento. Só muda `test/` e esta nota.
+Os roteiros abriam o app de verdade e deixavam duas coisas passarem:
+
+1. Com a máquina carregada, a primeira página leva mais de 20 s e `slow-start.js` abre o aviso "O JARVIS está demorando para abrir".
+2. Nos roteiros sem resposta para essa janela, ela ia para a tela. No macOS, sem janela-mãe, o processo principal fica em `-[NSAlert runModal]` até alguém clicar: sem saída e sem temporizadores, inclusive o limite de 90 s.
+
+No `memory-review`, o aviso caía no diálogo falso do próprio roteiro: ele contava 2 perguntas em vez de 1 (linha 34) e respondia "Tentar de novo", que recarrega a janela. É defeito do teste.
+
+Correção, só em `test/`:
+
+- `test/helpers/harness.js`, carregado antes de cada roteiro: o aviso de demora é respondido com "Esperar" e anotado no log. Outra janela sem resposta faz o roteiro falhar com o nome dela. O log guarda quando a página carregou.
+- `test/e2e/run.js`: roda metade dos threads por vez (4 no Mac Intel). `APP_PARALLEL` muda o número.
 
 ## O que não muda
 
@@ -15,3 +25,37 @@ Nenhum arquivo do app. Nenhuma verificação dos roteiros.
 ## Arquivos
 
 `test/helpers/harness.js` (novo), `test/e2e/run.js`, `test/app-run.test.js`.
+
+## Provas
+
+**Executado por mim, no Mac Intel i5-8259U:**
+
+- Aviso forçado (1 ms), sem a correção: `memory-review` falhou com `2 !== 1`, a mesma mensagem das duas falhas guardadas (candidato e `main`).
+- Aviso forçado, sem a correção: `sample` do processo mostrou `-[NSAlert runModal]`, e um temporizador de 5 s parou de disparar até a janela ser fechada.
+- Rodadas com a correção:
+
+| Em paralelo | Commit | Passaram | Tempo | Carga máxima | Maior 1ª carga | Aviso de demora |
+| --- | --- | --- | --- | --- | --- | --- |
+| 15 | `d394c7e` | 15/15 | 67 s | 132 | 24,7 s | 1 roteiro (`decisions`) |
+| 4 | `5e1d08d` | 15/15 | 114 s | 30 | 4,8 s | nenhum |
+| 2 | `5e1d08d` | 15/15 | 133 s | 9 | 2,4 s | nenhum |
+
+- `node --test` dos testes de `test/app-run.test.js` ligados a esta mudança: passaram.
+- GitHub em `5e1d08d` (Node 22): `test`, `app`, `resultado` e os do Mac verdes.
+
+**Não demonstrado:** o travamento original de `agent-tests`, `exception` e `voice` não foi capturado ao vivo. A ligação vem de: os três deixavam a janela ir para a tela, e o mecanismo foi reproduzido com `exception` e `voice`. `mini`, `talk` e `doubtful-orders` tinham o mesmo risco.
+
+**Não rodou:**
+
+- A série de rodadas seguidas foi interrompida por um sinal externo na rodada com 8; ela e as seguintes não contam.
+- `test/app-run.test.js` inteiro nesta máquina: com Node 26 fica preso no arquivo de exemplo `cancelled.js`. Já havia um processo igual parado há 4 dias, anterior a este PR. No GitHub, com Node 22, passa.
+
+## Riscos e como voltar atrás
+
+A rodada com 4 leva quase o dobro do tempo da rodada com 15. Voltar atrás: reverter o PR.
+
+Fora deste PR, no app: a janela do aviso congela o processo principal no macOS enquanto está aberta.
+
+## Para o revisor
+
+Conferir que nenhum roteiro perdeu verificação e que o aviso do app continua coberto por `test/start.test.js`, que este PR não toca.
