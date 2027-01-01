@@ -2,19 +2,25 @@
 
 Só o que vale hoje, em até 150 linhas. Regras em [AGENTS.md](AGENTS.md), ordem em [ROADMAP.md](ROADMAP.md), detalhes em [notas/](notas/README.md) e [CHANGELOG.md](CHANGELOG.md). O HANDOFF anterior está no histórico Git da main em 72b85ca.
 
-Atualizado em 31/12/2026, no PR 54 sobre a main 72b85caa81111f1fc7111d9c76120bf66eb80487. O texto da v0.51.2.4 vale como estado da main somente após a integração autorizada do PR; até lá, a main continua na v0.51.2.2.
+Atualizado em 01/01/2027, no PR 56 sobre a main 75d56376db0af35a89c7854befbbf0e7d8c03cd6. O que se diz do PR 56 vale como estado da main somente após a integração autorizada.
 
-## Consolidação operacional — v0.51.2.4
+## Estado da main — v0.51.2.4
 
-[PR 54](https://github.com/leomota2710-hub/Jarvis-/pull/54), [nota](notas/consolidacao-operacional.md). Integra o PR 52 por ancestralidade, o candidato f10662d, o PR 53 e as correções posteriores. Versão 0.51.2.4 para não repetir a 0.51.2.3 do PR 48 divergente; não é a v0.51.3 planejada nem uma release publicada.
+Entrou pelo [PR 54](https://github.com/leomota2710-hub/Jarvis-/pull/54) (merge 4da0455, [nota](notas/consolidacao-operacional.md)), com os PRs 52 e 53. Depois, o [PR 55](https://github.com/leomota2710-hub/Jarvis-/pull/55) (merge 75d5637, [nota](notas/tetos-nao-salvos.md)) fez a Ficha avisar quando o teto não é salvo. Não é a v0.51.3 planejada nem uma release publicada.
 
 - Orçamento, reservas, credenciais e chamadas a provedores no processo principal; limite zero ou inválido bloqueia usos pagos. Compartilhamento de dados tem autorizações próprias.
 - Ordens futuras e duvidosas esperam autorização; não há agendador novo.
 - Busca de memória mais seletiva. Inglês inicial, adaptação ao português brasileiro, Cedar como única voz falada. Sem Cedar disponível ou orçamento, a resposta fica escrita.
 - Talk explica o bloqueio nas três visualizações; Mini View e inicialização da guarda estabilizadas.
 - **GO condicionado:** conversa, briefing e Cedar sob supervisão, dentro dos limites e permissões definidos pelo usuário. **NO-GO:** missões autônomas, voz ao vivo paga (pausada) e uso irrestrito. O contrato completo da v0.51.3 ainda não foi validado.
-- **Provas do candidato de código e6c5fa8:** 734/734 unitários, 14/14 roteiros, GitHub verde inclusive motor e vídeo Intel. O commit final de documentação/versão exige sua própria validação. O PR 53 teve validação isolada no Mac Intel e avisos verificados manualmente sem rede; isso não prova perfil real nem o SHA final.
-- Sem teste pago, mudança de teto real, acesso ao perfil verdadeiro ou alteração de backups neste PR.
+
+## PR 56 — tetos com a gravação de memória desligada
+
+[PR 56](https://github.com/leomota2710-hub/Jarvis-/pull/56), [nota](notas/tetos-memoria-desligada.md). A Ficha salva o par de tetos mesmo com a gravação de memória desligada; aumentar continua perguntando no Mac. Sem mudança de versão nem de CHANGELOG.
+
+- GO técnico do revisor em 0e83c40, limitado aos dois casos residuais. O commit de documentos exige nova conferência e checks próprios.
+- Teste manual no Mac relatado pelo Leonardo em 01/01/2027; limites na nota.
+- Entra na main somente com o OK dele no commit final.
 
 ## Histórico imediatamente anterior
 
@@ -35,15 +41,14 @@ Calendário anterior: 30/12/2026 a 03/01/2027 para uso diário, relatório em 03
 
 | PR | Situação / ação |
 | --- | --- |
-| 54 | Integração do candidato à main; exige OK no SHA final |
-| 52 | Contido por ancestralidade; não fazer segundo merge. Fechar apenas após confirmar integração e OK |
-| 53 | Integrado ao candidato em e935dfa |
+| 56 | Correção dos tetos; exige OK no SHA final |
+| 52–55 | Integrados à main |
 | 48–51 | Linha divergente de refinamento diário; preservar e reavaliar, não fazer merge automático |
 | 12 | Achados tratados em parte na nota v0.51.2.2; não integrar a branch antiga |
 | 14, 36 | Histórico em docs/historico; fechamento com autorização |
 | 41 | Development Studio: permanece no roadmap, fora do escopo atual |
 
-A proteção da main e dos backups deve permanecer; nunca desativar proteções. Não apagar branches divergentes ou backups. Depois de confirmar a integração, classificar as branches ancestrais com conferência de SHA e sem reescrever histórico.
+A proteção da main e dos backups deve permanecer; nunca desativar proteções. Não apagar branches divergentes ou backups. Classificar as branches ancestrais com conferência de SHA e sem reescrever histórico.
 
 ## O que ainda não foi provado
 
@@ -61,7 +66,7 @@ v0.48.1; e o Sentinel (v0.49.3). O que conferir em cada uma está no HANDOFF arq
 
 - **Notificações do sistema:** recusa observada no Electron 45.8.2, investigação separada; não foi provada a causa.
 - **Voz:** reconhecimento nos primeiros instantes com áudio constante, observado no roteiro `restart`; falta teste real. O texto fica escrito se Cedar não estiver disponível. A voz local e a voz do Mac não são opções de leitura nesta versão.
-- **CI:** o roteiro `memory-review` apresentou uma falha intermitente anterior; conservar suas verificações e investigar se voltar a ocorrer.
+- **Testes do app no Mac Intel:** em paralelo, `memory-review` falha às vezes (também na main) e, em uma rodada, três roteiros pararam no limite de 90 s; um a um passaram. Causa não provada; investigar em PR próprio, sem reduzir verificações.
 - **Contrato v0.51.3:** revisar diferenças entre a arquitetura de proteção atual e o contrato de gastos, texto, voz e chaves no Cortex. Não fechar falhas de segurança sem prova e registro privado.
 
 **Eco da voz**, em PR próprio, depois de medir com os alto-falantes do Mac. A investigação está na [nota da v0.51.2.2](notas/v0.51.2.2.md).
@@ -84,6 +89,7 @@ Outras:
 
 ## Para voltar atrás
 
+- Antes do PR 56, a main era `75d5637`.
 - Antes da consolidação, a main era `72b85caa81111f1fc7111d9c76120bf66eb80487` (v0.51.2.2); o candidato de código, `e6c5fa8376a12247e3e2e657deeb0410e25b655b`. Para reverter código, usar PR, sem reset ou restauração de dados pessoais.
 - Antes da v0.51.2.2, a `main` era `8d20597` (v0.51.2.1).
 - Antes da v0.51.2.1, a `main` era `ba6c5b5` (v0.51.2).
