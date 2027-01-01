@@ -47,7 +47,7 @@ Nenhum arquivo do app. Nenhuma verificação dos roteiros.
 
 **Não rodou:**
 
-- As rodadas seguidas: a série foi parada a pedido do Leonardo na rodada com 8. Ela e as seguintes não contam; só há uma rodada completa por paralelismo.
+- As rodadas seguidas: a série foi parada a pedido do Leonardo na rodada com 8. As 15 rodadas planejadas depois da junção com a `main` não foram concluídas: a de 8 não conta, nem as seguintes. Há uma rodada completa com 15, uma com 4 e uma com 2.
 - `test/app-run.test.js` inteiro nesta máquina: com Node 26 fica preso no arquivo de exemplo `cancelled.js`. Já havia um processo igual parado há 4 dias, anterior a este PR. No GitHub, com Node 22, passa.
 
 ## Riscos e como voltar atrás
