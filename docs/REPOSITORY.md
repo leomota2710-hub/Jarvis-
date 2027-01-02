@@ -38,11 +38,24 @@ Não mover módulos durante a estabilização. Qualquer reorganização física 
 
 [Inventário completo de 02/01/2027](historico/branch-inventory-2027-01-02.md): 61 refs na captura (1 main, 10 backups, 38 ancestrais, 11 divergentes e uma de teste). Novos refs podem surgir; não reutilizar esta foto para exclusão.
 
-## Pilhas e branches a saber
+## PRs abertos em 02/01/2027
 
-- **PRs 48 a 51** são uma pilha: cada branch contém a anterior (48, 49, 50, 51). Reavaliar a ponta cobre todas; a 48 conflita com a `main`.
-- **`ensaio/ci`** quebra testes e jobs de propósito, para provar a CI. Nunca integrar.
-- A situação de cada PR está no [HANDOFF](../HANDOFF.md).
+Nenhum é fechado sem o OK do Leonardo.
+
+| PR | Classe | Por quê |
+| --- | --- | --- |
+| 59 | Ativo | Porta de entrada para as IAs; em revisão |
+| 57 | Aguardando validação | CI verde no próprio commit, sem revisão independente; atrás da `main` |
+| 48 | Suspenso | Traz a correção de leitura em voz que o Leonardo suspendeu; conflita com a `main` |
+| 49 | Candidato a reaproveitamento futuro | Respostas sobre o dia dele; não está na `main`. Depende do 48 |
+| 50 | Candidato a reaproveitamento futuro | Interrupção, eco e tempos da voz; depende do 49 |
+| 51 | Suspenso | Trava em "Speaking" e entregas curtas; sem validação real. Depende do 50 |
+| 41 | Candidato a reaproveitamento futuro | Detalhes das fases do Development Studio que o ROADMAP só resume |
+| 36 | Candidato a fechamento | O texto já está em [docs/historico](historico/PR-36-EXECUTIVE-INTELLIGENCE.md) e a ordem dele foi superada |
+| 14 | Candidato a fechamento | Rascunho de um parágrafo; o modo de foco entrou na v0.43.0 |
+| 12 | Histórico | O relatório da revisão das v0.39.0 e v0.41.0 só existe nessa branch; parte dos achados foi tratada na v0.51.2.2 |
+
+Os PRs 48 a 51 são uma pilha: cada branch contém a anterior. **`ensaio/ci`** quebra testes e jobs de propósito: nunca integrar.
 
 ## Período de uso e desenvolvimento
 

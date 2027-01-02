@@ -1,26 +1,44 @@
 # Regras de trabalho do JARVIS
 
-Valem para o Claude e para o ChatGPT. Leia este arquivo e o [HANDOFF.md](HANDOFF.md) na `main` antes de qualquer trabalho.
+Valem para o ChatGPT/Codex, o Claude Code e o Grok.
 Este repositório é público: só código e documentação técnica.
 
 ## No começo de cada sessão
 
-1. Leia `AGENTS.md`, `HANDOFF.md`, `ROADMAP.md` na `main` atual e os pull requests abertos; registre a main exata e o SHA do trabalho. Consulte o [mapa do repositório](docs/REPOSITORY.md) para localizar código e ramos ativos.
-2. Leia no `jarvis-cortex` (privado) os registros atuais de `decisions/` e `incidents/` ligados ao trabalho. Um registro que aparece no `replaces` de outro não vale mais.
-3. Escreva na primeira linha da sua nota ou revisão: `Regras lidas em: <commit da main>`.
+1. Leia este arquivo e o [HANDOFF.md](HANDOFF.md) na ponta da `main`. É a leitura obrigatória.
+2. Veja a lista de PRs abertos (título, responsável e escopo).
+3. Leia o resto só pelo escopo da tarefa:
 
-Sem acesso a um deles, diga isso antes de começar. Não trabalhe de memória.
+| Se a tarefa toca | Leia também |
+| --- | --- |
+| Segurança, privacidade, gastos, chaves, memória, voz ou uma decisão anterior | `decisions/` e `incidents/` ligados ao assunto no `jarvis-cortex` (privado), inclusive em PRs abertos. Obrigatório. Um registro que aparece no `replaces` de outro não vale mais |
+| Prioridade ou funcionalidade nova | [ROADMAP.md](ROADMAP.md) |
+| Código | [docs/REPOSITORY.md](docs/REPOSITORY.md), [PROJECT.md](PROJECT.md) e o contrato da parte |
+| Testes, voz, manutenção ou rollback | [docs/PENDENCIAS.md](docs/PENDENCIAS.md) |
+| Uso no Mac | [README.md](README.md) e [docs/USO.md](docs/USO.md) |
+
+4. Escreva na primeira linha da sua nota ou revisão: `Regras lidas em: <commit da main>`.
+
+Sem acesso a algo que a tarefa exige, diga isso antes de começar. Não trabalhe de memória.
 
 ## Papéis
 
 | Quem | Papel |
 | --- | --- |
-| Leonardo | Autoridade final: prioridades, gastos, teste no Mac dele e entrada na `main` |
-| Claude | Construtor: implementação, segurança e testes |
-| ChatGPT | Arquiteto, designer e revisor independente |
+| Leonardo | Autoridade final: prioridades, gastos, autorizações, teste no Mac dele e entrada na `main` |
+| ChatGPT/Codex | Arquiteto, designer, planejador e revisor independente |
+| Claude Code | Construtor: implementação, correções e testes |
+| Grok | Engenheiro de investigação: diagnóstico de bugs, análise de logs, pesquisa técnica e validações pontuais. O que achar vai por escrito no PR ou ao construtor |
 
-As duas IAs seguem o mesmo procedimento de branches, PRs e documentos. Quem escreveu o código não conta como revisor dele.
+Todas seguem o mesmo procedimento de branches, PRs e documentos. **Nenhuma IA considera a revisão do próprio trabalho uma revisão independente.**
 No código do app, "Muse" é a IA da Meta, não o Claude.
+
+## Antes de começar uma tarefa
+
+1. Confira os PRs abertos e os arquivos que tocam.
+2. Se outra IA já está na tarefa, não comece outra. Avise o Leonardo.
+3. Sem conflito, abra um PR em rascunho com **tarefa, responsável, escopo e commit de referência**.
+4. Investigação ou revisão sem código: um comentário no PR da tarefa, não um PR paralelo.
 
 ## Só com o OK explícito do Leonardo
 
@@ -39,19 +57,20 @@ Uma exceção que ele conceda vale só para aquele caso e não vira regra.
 - Nenhuma função sai sem aviso. Nenhuma autorização obrigatória do app é removida sem decisão dele.
 - Interface e inteligência ficam separadas: um redesenho não pode quebrar funções.
 - O MacBook Pro Intel é a referência de desempenho.
+- Não retome trabalho listado como suspenso no HANDOFF sem pedido do Leonardo.
 - Não comece funcionalidades fora da ordem do [ROADMAP.md](ROADMAP.md).
 
 ## Como trabalhar
 
-1. A única linha canônica é `main`. Crie uma branch nova a partir do SHA atual da `main`; não use backups, branches históricas, PRs divergentes ou cópias antigas como base. Exceções exigem justificativa, reconciliação e aprovação. Não mexa na branch da outra IA sem combinar. Durante o período de uso real, não atualize o build do Leonardo sem acordo específico.
-2. Abra logo um PR em rascunho, com o que vai mudar e os arquivos. Se outro PR aberto toca os mesmos trechos, combine antes.
+1. A única linha canônica é `main`. Crie uma branch nova a partir do SHA atual da `main`; não use backups, branches históricas, PRs divergentes ou cópias antigas como base. Exceções exigem justificativa, reconciliação e aprovação. Não mexa na branch de outra IA sem combinar. Durante o período de uso real, não atualize o build do Leonardo sem acordo específico.
+2. Abra o PR em rascunho como em "Antes de começar uma tarefa", com o que vai mudar e os arquivos.
 3. Durante o trabalho, o único documento de andamento que o PR muda é a própria nota, em [notas/](notas/README.md). Contratos técnicos mudam junto com o código deles.
 4. `HANDOFF.md`, `ROADMAP.md`, `CHANGELOG.md` e o número da versão mudam em um último commit, quando chega a vez daquele PR, já sobre a `main` atual.
 5. Peça a revisão com o commit exato, os resultados e os critérios. A revisão é publicada no PR e cita o commit.
 6. **Qualquer commit depois da revisão, mesmo só de documentos, é verificado de novo contra o novo commit.**
 7. Duas rodadas de revisão são o objetivo, não um limite para falhas materiais.
 
-Para entregar uma versão, siga [.claude/skills/entregar-versao/SKILL.md](.claude/skills/entregar-versao/SKILL.md). Vale para as duas IAs.
+Para entregar uma versão, siga [.claude/skills/entregar-versao/SKILL.md](.claude/skills/entregar-versao/SKILL.md). Vale para todas as IAs.
 
 ## Testes
 
@@ -76,10 +95,11 @@ Para entregar uma versão, siga [.claude/skills/entregar-versao/SKILL.md](.claud
 | --- | --- |
 | [README.md](README.md) | Entrada, comandos e limites atuais |
 | [docs/USO.md](docs/USO.md) | Configuração local, cópias e recuperação |
-| [HANDOFF.md](HANDOFF.md) | Estado atual, em até 150 linhas |
+| [HANDOFF.md](HANDOFF.md) | Porta de entrada: estado atual, em até 150 linhas |
+| [docs/PENDENCIAS.md](docs/PENDENCIAS.md) | Validações, manutenção e rollback |
 | [ROADMAP.md](ROADMAP.md) | Ordem e situação das entregas |
 | [PROJECT.md](PROJECT.md) | Visão e arquitetura |
-| [docs/REPOSITORY.md](docs/REPOSITORY.md) | Mapa do código, fluxo de branches e inventário histórico |
+| [docs/REPOSITORY.md](docs/REPOSITORY.md) | Mapa do código, PRs, branches e inventário |
 | [CHANGELOG.md](CHANGELOG.md) | O que cada versão mudou |
 | [notas/](notas/README.md) | Uma nota por PR |
 | `CORTEX.md`, `DECISIONS.md`, `SENTINEL.md`, `AGENT-EVALUATION.md`, `EXECUTIVE-REVIEW.md`, `PERSONAL-NOTES.md`, `video/README.md`, `wakeword/README.md` | Contratos de cada parte |
