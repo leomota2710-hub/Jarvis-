@@ -5,7 +5,7 @@ Este repositório é público: só código e documentação técnica.
 
 ## No começo de cada sessão
 
-1. Leia `AGENTS.md` e `HANDOFF.md` na `main` atual e os pull requests abertos.
+1. Leia `AGENTS.md`, `HANDOFF.md`, `ROADMAP.md` na `main` atual e os pull requests abertos; registre a main exata e o SHA do trabalho. Consulte o [mapa do repositório](docs/REPOSITORY.md) para localizar código e ramos ativos.
 2. Leia no `jarvis-cortex` (privado) os registros atuais de `decisions/` e `incidents/` ligados ao trabalho. Um registro que aparece no `replaces` de outro não vale mais.
 3. Escreva na primeira linha da sua nota ou revisão: `Regras lidas em: <commit da main>`.
 
@@ -43,7 +43,7 @@ Uma exceção que ele conceda vale só para aquele caso e não vira regra.
 
 ## Como trabalhar
 
-1. Crie uma branch nova a partir da `main` atual. Não continue branches antigas nem mexa na branch da outra IA sem combinar.
+1. A única linha canônica é `main`. Crie uma branch nova a partir do SHA atual da `main`; não use backups, branches históricas, PRs divergentes ou cópias antigas como base. Exceções exigem justificativa, reconciliação e aprovação. Não mexa na branch da outra IA sem combinar. Durante a semana operacional, mantenha o build de uso separado e não o atualize sem acordo específico.
 2. Abra logo um PR em rascunho, com o que vai mudar e os arquivos. Se outro PR aberto toca os mesmos trechos, combine antes.
 3. Durante o trabalho, o único documento de andamento que o PR muda é a própria nota, em [notas/](notas/README.md). Contratos técnicos mudam junto com o código deles.
 4. `HANDOFF.md`, `ROADMAP.md`, `CHANGELOG.md` e o número da versão mudam em um último commit, quando chega a vez daquele PR, já sobre a `main` atual.
@@ -74,9 +74,11 @@ Para entregar uma versão, siga [.claude/skills/entregar-versao/SKILL.md](.claud
 
 | Documento | Conteúdo |
 | --- | --- |
+| [README.md](README.md) | Entrada, comandos e limites atuais |
 | [HANDOFF.md](HANDOFF.md) | Estado atual, em até 150 linhas |
 | [ROADMAP.md](ROADMAP.md) | Ordem e situação das entregas |
 | [PROJECT.md](PROJECT.md) | Visão e arquitetura |
+| [docs/REPOSITORY.md](docs/REPOSITORY.md) | Mapa do código, fluxo de branches e inventário histórico |
 | [CHANGELOG.md](CHANGELOG.md) | O que cada versão mudou |
 | [notas/](notas/README.md) | Uma nota por PR |
 | `CORTEX.md`, `DECISIONS.md`, `SENTINEL.md`, `AGENT-EVALUATION.md`, `EXECUTIVE-REVIEW.md`, `PERSONAL-NOTES.md`, `video/README.md`, `wakeword/README.md` | Contratos de cada parte |
