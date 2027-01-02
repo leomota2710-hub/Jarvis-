@@ -13,12 +13,14 @@ if (!phase) {
   const extra = process.platform === 'linux' ? ['--no-sandbox'] : [];
   if (fs.existsSync(base) && fs.readdirSync(base).length) { console.error('usage: restart.js <new empty folder>'); process.exit(2); }
   fs.mkdirSync(path.join(base, 'data'), { recursive: true });
+  // Each run loads the same harness as the scripts that test/e2e/run.js starts, and shows that it did.
+  const HARNESS = path.join(__dirname, '..', 'helpers', 'harness.js');
   const pids = new Set();
   for (const n of ['1', '2', '3']) {
-    const r = spawnSync(engine, [...extra, __filename, base], { env: { ...process.env, JARVIS_RESTART_PHASE: n }, encoding: 'utf8', timeout: 90000 });
+    const r = spawnSync(engine, [...extra, HARNESS, __filename, base], { env: { ...process.env, JARVIS_RESTART_PHASE: n }, encoding: 'utf8', timeout: 90000 });
     process.stdout.write(r.stdout || '');
     const done = /PHASE DONE (\d+)/.exec(r.stdout || '');
-    if (r.status !== 0 || !done) { console.error('RESTART FAILED in phase ' + n, r.stderr, r.error || ''); process.exit(1); }
+    if (r.status !== 0 || !done || !/^harness: .* started$/m.test(r.stdout)) { console.error('RESTART FAILED in phase ' + n, r.stderr, r.error || ''); process.exit(1); }
     pids.add(done[1]);
   }
   assert.equal(pids.size, 3);
