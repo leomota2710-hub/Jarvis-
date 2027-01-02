@@ -2,11 +2,11 @@
 
 Só o que vale hoje, em até 150 linhas. Regras em [AGENTS.md](AGENTS.md), ordem em [ROADMAP.md](ROADMAP.md), detalhes em [notas/](notas/README.md) e [CHANGELOG.md](CHANGELOG.md). O HANDOFF anterior está no histórico Git da main em 72b85ca.
 
-Atualizado em 01/01/2027, no PR 56 sobre a main 75d56376db0af35a89c7854befbbf0e7d8c03cd6. O que se diz do PR 56 vale como estado da main somente após a integração autorizada.
+Atualizado em 02/01/2027. Referência de código operacional auditada: `f4ee93d89cd82d6c3984a910232309db342d3c81` (merge do PR 56 em 01/01). A main é a única linha de integração; o SHA identifica o candidato de uso, não prova qual build está aberto no Mac. Alterações exclusivamente documentais não mudam a versão do app.
 
 ## Estado da main — v0.51.2.4
 
-Entrou pelo [PR 54](https://github.com/leomota2710-hub/Jarvis-/pull/54) (merge 4da0455, [nota](notas/consolidacao-operacional.md)), com os PRs 52 e 53. Depois, o [PR 55](https://github.com/leomota2710-hub/Jarvis-/pull/55) (merge 75d5637, [nota](notas/tetos-nao-salvos.md)) fez a Ficha avisar quando o teto não é salvo. Não é a v0.51.3 planejada nem uma release publicada.
+Entrou pelo [PR 54](https://github.com/leomota2710-hub/Jarvis-/pull/54) (merge 4da0455, [nota](notas/consolidacao-operacional.md)), com os PRs 52 e 53. Depois, o [PR 55](https://github.com/leomota2710-hub/Jarvis-/pull/55) (merge 75d5637, [nota](notas/tetos-nao-salvos.md)) fez a Ficha avisar quando o teto não é salvo. O [PR 56](https://github.com/leomota2710-hub/Jarvis-/pull/56) foi integrado em `f4ee93d` e separou a configuração dos tetos da gravação de memória. Não é a v0.51.3 planejada nem uma release publicada.
 
 - Orçamento, reservas, credenciais e chamadas a provedores no processo principal; limite zero ou inválido bloqueia usos pagos. Compartilhamento de dados tem autorizações próprias.
 - Ordens futuras e duvidosas esperam autorização; não há agendador novo.
@@ -14,13 +14,13 @@ Entrou pelo [PR 54](https://github.com/leomota2710-hub/Jarvis-/pull/54) (merge 4
 - Talk explica o bloqueio nas três visualizações; Mini View e inicialização da guarda estabilizadas.
 - **GO condicionado:** conversa, briefing e Cedar sob supervisão, dentro dos limites e permissões definidos pelo usuário. **NO-GO:** missões autônomas, voz ao vivo paga (pausada) e uso irrestrito. O contrato completo da v0.51.3 ainda não foi validado.
 
-## PR 56 — tetos com a gravação de memória desligada
+## PR 56 — integrado: tetos com a gravação de memória desligada
 
 [PR 56](https://github.com/leomota2710-hub/Jarvis-/pull/56), [nota](notas/tetos-memoria-desligada.md). A Ficha salva o par de tetos mesmo com a gravação de memória desligada; aumentar continua perguntando no Mac. Sem mudança de versão nem de CHANGELOG.
 
 - GO técnico do revisor em 0e83c40, limitado aos dois casos residuais. O commit de documentos exige nova conferência e checks próprios.
 - Teste manual no Mac relatado pelo Leonardo em 01/01/2027; limites na nota.
-- Entra na main somente com o OK dele no commit final.
+- GitHub confirma merge em `f4ee93d89cd82d6c3984a910232309db342d3c81`; isso não certifica o perfil real nem que os testes intermitentes estejam resolvidos.
 
 ## Histórico imediatamente anterior
 
@@ -35,20 +35,21 @@ Entrou pelo [PR 54](https://github.com/leomota2710-hub/Jarvis-/pull/54) (merge 4
 3. **Personal Intelligence:** memória privada, briefing e experiência diária; trabalho por PR, após estabilização, com aprovação própria.
 4. **Development Studio:** preservar o design já preparado; só iniciar após as etapas anteriores e autorização.
 
-Calendário anterior: 30/12/2026 a 03/01/2027 para uso diário, relatório em 03/01. Não reduz critérios; se o uso começar depois, registrar os dias efetivos, sem fingir que o período já foi cumprido.
+**Operational Readiness:** janela de 30/12/2026 a 03/01/2027, com relatório em 03/01 (calendário no [ROADMAP](ROADMAP.md), confirmado pelo Leonardo em 02/01). Registrar os dias realmente usados; o calendário não conclui o ciclo. Durante o uso, não atualizar o Mac sem combinar.
 
 ## PRs e branches
 
 | PR | Situação / ação |
 | --- | --- |
-| 56 | Correção dos tetos; exige OK no SHA final |
-| 52–55 | Integrados à main |
+| 58 | Organização dos documentos, sem mudança de código |
+| 57 | Investigação dos testes do app no Mac Intel; draft isolado, sem alteração do candidato até revisão e aprovação |
+| 52–56 | Integrados à main |
 | 48–51 | Linha divergente de refinamento diário; preservar e reavaliar, não fazer merge automático |
 | 12 | Achados tratados em parte na nota v0.51.2.2; não integrar a branch antiga |
-| 14, 36 | Histórico em docs/historico; fechamento com autorização |
-| 41 | Development Studio: permanece no roadmap, fora do escopo atual |
+| 14, 36 | Material histórico/referência, não integrar diretamente; fechamento somente com autorização |
+| 41 | Development Studio: intenção preservada no roadmap, fora do escopo operacional atual |
 
-A proteção da main e dos backups deve permanecer; nunca desativar proteções. Não apagar branches divergentes ou backups. Classificar as branches ancestrais com conferência de SHA e sem reescrever histórico.
+A proteção da main e dos backups deve permanecer; nunca desativar proteções. Não apagar branches divergentes ou backups. Inventário auditado: [mapa do repositório](docs/REPOSITORY.md), [snapshot de branches](docs/historico/branch-inventory-2027-01-02.md). `ensaio/ci` quebra a CI de propósito e nunca deve ser integrada.
 
 ## O que ainda não foi provado
 
@@ -66,7 +67,7 @@ v0.48.1; e o Sentinel (v0.49.3). O que conferir em cada uma está no HANDOFF arq
 
 - **Notificações do sistema:** recusa observada no Electron 45.8.2, investigação separada; não foi provada a causa.
 - **Voz:** reconhecimento nos primeiros instantes com áudio constante, observado no roteiro `restart`; falta teste real. O texto fica escrito se Cedar não estiver disponível. A voz local e a voz do Mac não são opções de leitura nesta versão.
-- **Testes do app no Mac Intel:** em paralelo, `memory-review` falha às vezes (também na main) e, em uma rodada, três roteiros pararam no limite de 90 s; um a um passaram. Causa não provada; investigar em PR próprio, sem reduzir verificações.
+- **Testes do app no Mac Intel:** em paralelo houve falhas intermitentes, inclusive `voice`, `agent-tests` e `exception` no relato do Mac, e `memory-review` em outras rodadas. Roteiros individuais passaram conforme a nota do PR 56, mas não há prova de estabilidade no SHA operacional. [PR 57](https://github.com/leomota2710-hub/Jarvis-/pull/57) é a investigação isolada; não considerar resolvido antes de revisão, CI e reteste aplicável.
 - **Contrato v0.51.3:** revisar diferenças entre a arquitetura de proteção atual e o contrato de gastos, texto, voz e chaves no Cortex. Não fechar falhas de segurança sem prova e registro privado.
 
 **Eco da voz**, em PR próprio, depois de medir com os alto-falantes do Mac. A investigação está na [nota da v0.51.2.2](notas/v0.51.2.2.md).
@@ -86,6 +87,10 @@ Outras:
 - **Desenho em WebGL no Mac Intel:** cor com opacidade zero pode não aparecer. As regras estão no HANDOFF arquivado, em "O problema de desenho no macOS".
 - **Memórias apagadas** continuam nas cópias antigas até 14 cópias novas as substituírem.
 - **`mountMemory`**, em `renderer/observatory.js`, está sem uso.
+
+## Uso diário
+
+Como identificar a cópia e abrir o app: [README](README.md). Configuração local: [docs/USO.md](docs/USO.md). Se o SHA ou a árvore local divergirem, registrar antes de qualquer mudança.
 
 ## Para voltar atrás
 

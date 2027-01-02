@@ -3,14 +3,14 @@
 Prioridades definidas pelo Leonardo. Estar na `main` não é o mesmo que estar confirmado no Mac dele: a tabela separa os dois.
 Cada entrega tem PR próprio em rascunho, revisão independente e OK dele para entrar. O estado do dia está em [HANDOFF.md](HANDOFF.md).
 
-## Ordem atual (01/01/2027)
+## Ordem atual (02/01/2027)
 
-1. **Operational Readiness:** usar a versão supervisionada (v0.51.2.4, com as correções dos PRs 55 e 56), validar no Mac e registrar os dias efetivos de uso.
+1. **Operational Readiness, em andamento:** uso supervisionado da v0.51.2.4 (PRs 54 a 56), validação no Mac e registro dos dias efetivos. A instabilidade dos testes é tratada à parte, no PR 57.
 2. **Security Foundation:** conferir a proteção da main e dos backups e concluir/validar a v0.51.3 (3A, 3B e 3C). Controles operacionais já estão no candidato; o contrato completo, a voz ao vivo e a segurança de uso irrestrito não estão aprovados.
 3. **Personal Intelligence:** memória, contexto pessoal, briefing e refinamento do uso diário; só iniciar entregas novas após as prioridades anteriores.
 4. **Development Studio:** preservar o design aprovado, iniciar somente depois das etapas anteriores e autorização específica.
 
-Engineering Foundation (PR 44) e v0.51.2.2 (PR 47) já estão na main. A v0.51.2.4 entrou na main pelo PR 54, com os PRs 52 e 53; o PR 55 veio depois. O PR 56 só vale na main depois do merge autorizado. O número distinto evita colisão com a versão 0.51.2.3 do PR 48, que não é a linha canônica. PRs 48–51 permanecem para reavaliação, sem merge automático. As entregas v0.51.4 a v0.51.10 não foram canceladas.
+Engineering Foundation (PR 44) e v0.51.2.2 (PR 47) já estão na main. A v0.51.2.4 entrou na main pelo PR 54, com os PRs 52 e 53; o PR 55 veio depois. O PR 56 entrou em 01/01/2027. O número distinto evita colisão com a versão 0.51.2.3 do PR 48, que não é a linha canônica. PRs 48–51 permanecem para reavaliação, sem merge automático. As entregas v0.51.4 a v0.51.10 não foram canceladas.
 
 ## Calendário (decisão original de 27/12/2026)
 
@@ -49,7 +49,7 @@ quantidade de agentes ou missões. O plano está no PR 1 do `jarvis-cortex`. Os 
 | v0.51.2 | Notas pessoais fora da janela (`PERSONAL-NOTES.md`) | Sim | Testada com notas inventadas; falta o cofre verdadeiro |
 | v0.51.2.1 | O microfone não autoriza decisões por voz (`DECISIONS.md`) | Sim | Voz clássica testada com dados inventados; falta a conversa ao vivo |
 | v0.51.2.2 | Oito correções recuperadas do PR 12 (`notas/v0.51.2.2.md`) | Sim, PR 47 | Falta: microfone e conversa ao vivo |
-| v0.51.2.4 | Consolidação operacional: PR 52, candidato e PR 53; melhorias de custos, privacidade, memória, idioma, Talk e Mini View | Sim, PR 54 | PR 53: avisos verificados sem rede e ensaios isolados; SHA final/perfil e voz reais não testados |
+| v0.51.2.4 | Consolidação operacional: PR 52, candidato e PR 53; melhorias de custos, privacidade, memória, idioma, Talk e Mini View | Sim, PRs 54–56 | PR 53: avisos verificados sem rede e ensaios isolados; PR 56: teste manual de tetos relatado, sem SHA local confirmado; perfil e voz no SHA final não validados por inteiro |
 | v0.51.3 | Security Foundation: concluir e validar o contrato 3A, 3B e 3C, além dos controles operacionais já implementados | Não concluída | - |
 | v0.51.4 | Objetivos com evidências e resultados | Não | - |
 | v0.51.5 | Motor de missões independente da interface | Não | - |

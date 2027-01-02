@@ -4,6 +4,8 @@ Assistente pessoal de inteligência artificial para Mac. Este repositório é p�
 contém só código e documentação técnica. Memória, credenciais e dados pessoais
 ficam no Mac do fundador e em um repositório privado separado.
 
+A única linha de integração é `main`; a versão efetivamente usada e os limites de teste estão em [HANDOFF.md](HANDOFF.md). Veja [docs/REPOSITORY.md](docs/REPOSITORY.md) para a navegação de código e política de branches. O mapa descreve os módulos existentes, sem propor mover arquivos durante a estabilização.
+
 ## Princípios
 
 1. Implementado não é o mesmo que comprovado. Só o teste no Mac real confirma
@@ -32,8 +34,11 @@ ficam no Mac do fundador e em um repositório privado separado.
 | Testes por agente | `evaluation/` | Casos, regras e relatório (`AGENT-EVALUATION.md`) |
 | Memória local | `mnemonic-store.js`, `memory-backup.js`, `memory-sealed.js`, `strategy-store.js`, `agent-core-store.js` | SQLite: memórias aprovadas, objetivos, reflexões, tarefas e lembretes |
 | Cofre Obsidian | `vault-read.js`, `vaultappend.js`, `sync.js` | Leitura, escrita só por acréscimo e sincronização privada |
-| Credenciais | `credentials.js` | Chaves cifradas pelo sistema operacional |
+| Proteção e provedores | `guard/`, `provider-ops.js`, `main.js`, `preload.js` | Orçamento, reservas, chamadas e fronteira entre processo principal e interface; consultar contratos antes de alterar |
+| Credenciais | `credentials.js`, `credential-migrate.js` | Chaves cifradas pelo sistema operacional e migração |
+| Integrações e apoio | `mail-reader.js`, `spotify.js`, `voice-log.js`, `system-voice.js`, `local-profile.js`, `about-store.js`, `figure-file.js`, `quiet.js`, `single-instance.js`, `slow-start.js`, `diagnostics.js` | Gmail só leitura, Spotify, perfil local e comportamento da janela |
 | Ações no Mac | `hands.js` | Ações restritas, com aprovação |
+| Engenharia | `scripts/`, `test/`, `.github/`, `build/` | Inicialização, versionamento, testes, CI e configuração do build |
 
 ## Nomes que confundem
 
