@@ -5,13 +5,13 @@ description: Passo a passo para entregar uma versão ou um PR do JARVIS, da nota
 
 # Entregar uma versão
 
-Vale para o Claude e para o ChatGPT. As regras estão em `AGENTS.md`; aqui está só a ordem.
+Vale para todas as IAs. As regras estão em `AGENTS.md`; aqui está só a ordem.
 
 ## 1. Começar
 
-1. Leia `AGENTS.md` e `HANDOFF.md` na `main` e os PRs abertos.
+1. Leia `AGENTS.md` e `HANDOFF.md` na `main` e os PRs abertos; o resto, pelo escopo (tabela no `AGENTS.md`).
 2. Confirme que a entrega é a próxima do `ROADMAP.md` e que o Leonardo a autorizou.
-3. Crie a branch a partir da `main` atual, copie `notas/MODELO.md` para `notas/<assunto>.md` e abra o PR em rascunho.
+3. Crie a branch a partir da `main` atual, copie `notas/MODELO.md` para `notas/<assunto>.md` e abra o PR em rascunho com tarefa, responsável, escopo e commit de referência.
 
 ## 2. Construir
 

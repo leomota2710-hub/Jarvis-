@@ -1,5 +1,7 @@
 <!-- Público: nenhum dado pessoal, chave ou falha de segurança aberta. -->
 
+**Tarefa:** · **Responsável:** · **Escopo:** · **Referência (main):**
+
 ## O que muda e por quê
 
 ## Nota
