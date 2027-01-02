@@ -1,8 +1,8 @@
 # Instabilidade do `npm run test:app` no Mac Intel
 
-Regras lidas em: `75d5637`
+Regras lidas em: `6ae828a`
 
-**Quem:** Claude. **PR:** 57. **Base:** `75d5637`, depois juntada a `main` `f4ee93d` (PR 56).
+**Quem:** Claude. **PR:** 57. **Base:** `75d5637`, depois juntadas a `main` `f4ee93d` (PR 56) e `6ae828a`.
 
 ## O que muda e por quê
 
@@ -24,7 +24,7 @@ Nenhum arquivo do app. Nenhuma verificação dos roteiros.
 
 ## Arquivos
 
-`test/helpers/harness.js` (novo), `test/e2e/run.js`, `test/app-run.test.js`.
+`test/helpers/harness.js` (novo), `test/e2e/run.js`, `test/e2e/ceilings.js`, `test/e2e/restart.js`, `test/app-run.test.js`.
 
 ## Provas
 
@@ -49,6 +49,20 @@ Nenhum arquivo do app. Nenhuma verificação dos roteiros.
 
 - As rodadas seguidas: a série foi parada a pedido do Leonardo na rodada com 8. As 15 rodadas planejadas depois da junção com a `main` não foram concluídas: a de 8 não conta, nem as seguintes. Há uma rodada completa com 15, uma com 4 e uma com 2.
 - `test/app-run.test.js` inteiro nesta máquina: com Node 26 fica preso no arquivo de exemplo `cancelled.js`. Já havia um processo igual parado há 4 dias, anterior a este PR. No GitHub, com Node 22, passa.
+
+## Correções da revisão independente (NO-GO em `aa95a5b`)
+
+- **Bloqueador:** `APP_PARALLEL` negativo ou fracionário criava zero trabalhadores e o comando saía com sucesso sem testar. Agora só vale inteiro a partir de 1 (vazio é o mesmo que não definido); o resto sai com erro antes de abrir o app. Antes do veredito, cada roteiro esperado precisa ter exatamente um resultado.
+- **Ressalva:** as fases que `ceilings.js` e `restart.js` abrem não carregavam o harness. Agora carregam, e cada fase só vale se o log mostrar que carregou.
+- **Nenhuma verificação saiu dos roteiros.**
+
+**Executado (Linux, Node 22, sem custo):** `npm test` 739/739; `xvfb-run -a npm run test:app` 15/15, com o harness no log das 4 fases de `ceilings` e das 3 de `restart`; `node scripts/version.js check`; `APP_PARALLEL` -1, 0,5, 0 e `abc` saem com erro. Os três testes novos falham sobre `aa95a5b`.
+
+**Não testado no Mac neste commit:** a rodada completa dos 15 roteiros no Mac Intel, pedida pela revisão. As rodadas da tabela acima são de commits anteriores. O CI em macos-15-intel não roda os 15 roteiros. Para rodar, na pasta do repositório neste commit:
+
+```bash
+npm ci && npm run test:app
+```
 
 ## Riscos e como voltar atrás
 

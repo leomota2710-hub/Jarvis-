@@ -1,7 +1,7 @@
 'use strict';
 // What counts as "the app was tested": the list of scripts, the verdict of each one, and the last word on GitHub.
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { spawnSync } = require('node:child_process');
-const { SCRIPTS, MANUAL, runOne, pool, main } = require('./e2e/run'), { all, mac } = require('../scripts/ci-verdict');
+const { SCRIPTS, MANUAL, HARNESS, atOnce, judge, runOne, pool, main } = require('./e2e/run'), { all, mac } = require('../scripts/ci-verdict');
 const root = path.join(__dirname, '..'), read = f => fs.readFileSync(path.join(root, f), 'utf8');
 function folder(t, files) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'app-run-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), text); return dir; }
 
@@ -87,4 +87,42 @@ test('the app scripts run a few at a time, all of them, in the order of the list
   let now = 0, most = 0;
   const out = await pool([30, 5, 20, 1, 10], 2, async ms => { most = Math.max(most, ++now); await new Promise(done => setTimeout(done, ms)); now--; return ms; });
   assert.deepEqual(out, [30, 5, 20, 1, 10]); assert.equal(most, 2);
+});
+
+test('APP_PARALLEL must be a whole number from 1 up, and the command fails before the app opens', async t => {
+  assert.equal(atOnce('1'), 1); assert.equal(atOnce('15'), 15); assert.ok(atOnce(undefined) >= 1); assert.equal(atOnce(''), atOnce(undefined));
+  const bad = ['-1', '-4', '0', '0.5', '1.5', '.5', 'abc', 'NaN', 'Infinity', '1e3', '0x4', ' 4', '4 ', '9007199254740993'];
+  for (const v of bad) assert.throws(() => atOnce(v), /APP_PARALLEL/, v);
+  for (const limit of [-1, 0, 0.5, NaN, Infinity]) await assert.rejects(pool([1], limit, async x => x), /nothing was tested/, String(limit));
+  const logs = path.join(folder(t, {}), 'logs');
+  for (const v of ['-1', '0', '0.5', 'abc']) {
+    const r = spawnSync(process.execPath, [path.join(root, 'test/e2e/run.js')], { env: { ...process.env, APP_PARALLEL: v, APP_LOGS: logs }, encoding: 'utf8', timeout: 30000 });
+    assert.equal(r.status, 1, v); assert.match(r.stderr, /APP_PARALLEL/, v); assert.doesNotMatch(r.stdout, /scripts passed|^ok/m, v);
+    assert.ok(!fs.existsSync(logs), v);
+  }
+});
+
+test('no verdict without exactly one result for every expected script', async t => {
+  const ok = name => ({ name, fault: '' }), names = ['a', 'b'];
+  assert.deepEqual(judge(names, [ok('a'), ok('b')]), []);
+  assert.deepEqual(judge(names, [ok('a'), { name: 'b', fault: 'x' }]), [{ name: 'b', fault: 'x' }]);
+  const holes = []; holes[1] = ok('b');
+  for (const results of [[], [ok('a')], holes, [ok('a'), ok('a')], [ok('a'), ok('b'), ok('b')], [ok('a'), ok('c')], [ok('a'), { name: 'b' }], [ok('a'), null]]) assert.throws(() => judge(names, results), /does not count/, JSON.stringify(results));
+  assert.throws(() => judge([], []), /does not count/);
+  // The whole command refuses a run that comes back empty or short, and opens nothing for it.
+  const dir = folder(t, {}), before = process.env.APP_LOGS; process.env.APP_LOGS = dir;
+  t.after(() => { if (before === undefined) delete process.env.APP_LOGS; else process.env.APP_LOGS = before; });
+  await assert.rejects(main(SCRIPTS, { run: async () => [] }), /does not count/);
+  await assert.rejects(main({ a: 'A', b: 'B' }, { run: async () => [ok('a')] }), /no single result for: b/);
+});
+
+test('the scripts that open the app again load the same harness each time', () => {
+  assert.equal(HARNESS, path.join(__dirname, 'helpers', 'harness.js'));
+  const again = Object.keys(SCRIPTS).filter(name => /spawn(Sync)?\(engine/.test(read(`test/e2e/${name}.js`)));
+  assert.deepEqual(again, ['ceilings', 'restart']);
+  for (const name of again) {
+    const text = read(`test/e2e/${name}.js`);
+    assert.ok(text.includes("path.join(__dirname, '..', 'helpers', 'harness.js')") && text.includes('[...extra, HARNESS, __filename, base]'), name);
+    assert.ok(text.includes('harness: .* started'), name);
+  }
 });
