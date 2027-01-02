@@ -2,7 +2,7 @@
 
 Regras lidas em: `<commit da main>`
 
-**Quem:** Claude ou ChatGPT. **PR:** número. **Base:** commit da `main`.
+**Quem:** Claude, ChatGPT ou Grok. **PR:** número. **Base:** commit da `main`.
 
 ## O que muda e por quê
 
