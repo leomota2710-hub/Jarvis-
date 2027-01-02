@@ -624,8 +624,10 @@ function createEgress({ store, privacy, makeOps, secrets, confirm, userName = ()
       if (runMeter) {
         runMeter.live = 0; runMeter.spent += cost;
         if (cost > c.most + 0.0005) {
-          S().company.ledger.overrun(cost - c.most);
-          try { S().work.overrun(ticket.bind, cost, runMeter.spent); } catch { /* the hold on new reservations stands */ }
+          // Whatever became of the mission or job while this was on the network.
+          const bind = ticket.bind, total = runMeter.spent, excess = cost - c.most;
+          S().company.ledger.overrun(excess);
+          S().company.ledger.owe(() => S().work.settle(bind, total, excess));
         }
         if (out.ok && c.mission) noteSearches(c, runMeter, out.result.data);
       } else {

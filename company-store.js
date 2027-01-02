@@ -102,12 +102,20 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
   const overrun = () => { try { const v = flag('overrun'); return v === undefined ? null : Number(v) || 0; } catch { return 0; } };
   const why = () => {
     if (stopped()) return 'stopped';
-    if (overrun() !== null) return 'overrun';
+    if (!settled() || overrun() !== null) return 'overrun';
     try { const lim = limits(); return !lim.ok || lim.blocked ? 'blocked' : null; } catch { return 'blocked'; }
   };
   const blocked = () => why() !== null;
   const recordOverrun = usd => { setFlag('overrun', (overrun() || 0) + usd); setFlag('overrunSeq', (overrunSeq() || 0) + 1); };
-  const noteOverrun = usd => { try { recordOverrun(usd); } catch { stoppedHere = true; } };
+  // A write about money already owed that failed is kept and tried again. While one is
+  // outstanding nothing new is reserved. Each one is its own single transaction, so it lands once.
+  const unwritten = [];
+  const settled = () => {
+    while (unwritten.length && !db.isTransaction) { try { unwritten[0](); unwritten.shift(); } catch { break; } }
+    return !unwritten.length;
+  };
+  const owe = write => { unwritten.push(write); settled(); };
+  const noteOverrun = usd => owe(() => tx(() => recordOverrun(usd)));
   const paused = () => settings().paused === true;
   // Off: the video line runs to the end and he approves once.
   const stepwise = () => settings().stepwise === true;
@@ -198,7 +206,7 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
           }
         }
         db.prepare("DELETE FROM company_reconcile WHERE id=? AND reason='finish'").run(String(p.id));
-        if (priced && hold.usd > 0 && p.cost > hold.usd + OVERRUN_ROOM) noteOverrun(p.cost - hold.usd);
+        if (priced && hold.usd > 0 && p.cost > hold.usd + OVERRUN_ROOM) recordOverrun(p.cost - hold.usd); // with the finish or not at all
         return { ok: true };
       });
       holds.delete(p.id);
@@ -306,17 +314,20 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     over(id, total) {
       const h = holds.get(id);
       if (!h || !(total > h.usd + OVERRUN_ROOM)) return;
-      const more = total - h.usd;
-      try {
-        tx(() => {
-          db.prepare('INSERT INTO company_spend VALUES(?,?) ON CONFLICT(month) DO UPDATE SET usd=usd+excluded.usd').run(h.month, more);
-          db.prepare('INSERT INTO company_day_spend VALUES(?,?) ON CONFLICT(day) DO UPDATE SET usd=usd+excluded.usd').run(h.day, more);
-          recordOverrun(more);
-        });
-        h.usd = total;
-      } catch { stoppedHere = true; }
+      owe(() => tx(() => {
+        const now = holds.get(id);
+        if (!now || !(total > now.usd)) return; // finished or recorded meanwhile
+        const more = total - now.usd;
+        db.prepare('INSERT INTO company_spend VALUES(?,?) ON CONFLICT(month) DO UPDATE SET usd=usd+excluded.usd').run(now.month, more);
+        db.prepare('INSERT INTO company_day_spend VALUES(?,?) ON CONFLICT(day) DO UPDATE SET usd=usd+excluded.usd').run(now.day, more);
+        recordOverrun(more);
+        now.usd = total;
+      }));
     },
+    owe,
+    settled,
     acknowledge(asked) {
+      if (!settled()) return fail('unavailable');
       return guarded(() => tx(() => {
         if (asked !== overrunSeq()) return fail('stale');
         setFlag('overrun', null); return { ok: true };

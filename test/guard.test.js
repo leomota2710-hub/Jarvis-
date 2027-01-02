@@ -785,7 +785,7 @@ test('a reply above a mission reservation stays charged if the window never repo
   assert.equal(made.ok, true, made.error);
   const m = made.mission;
   assert.equal(w.store.dispatch('core-mission-save', { mission: { ...m, inFlight: 0.05 } }).ok, true);
-  w.store.work.overrun({ mission: m.id, token: m.runToken }, 0.4, 0.4);
+  w.store.work.settle({ mission: m.id, token: m.runToken }, 0.4, 0.35);
   w.store.close();
   const again = createStore(w.dir);
   assert.ok(Math.abs(again.dispatch('company-get').spent - 0.4) < 1e-9, String(again.dispatch('company-get').spent));
@@ -796,7 +796,7 @@ test('a late report of the same mission reply charges it once', async () => {
   const w = setup();
   const m = (await w.g.dispatch('core-mission-create', { goal: 'Plan a mountain video', lang: 'en', model: Commander.MODELS[0], budget: 0.5, confirmed: true })).mission;
   w.store.dispatch('core-mission-save', { mission: { ...m, inFlight: 0.05 } });
-  w.store.work.overrun({ mission: m.id, token: m.runToken }, 0.4, 0.4);
+  w.store.work.settle({ mission: m.id, token: m.runToken }, 0.4, 0.35);
   const saved = w.store.dispatch('core-mission-save', { mission: { ...m, spent: 0.4, inFlight: 0 } });
   assert.equal(saved.ok, true, saved.error);
   assert.ok(Math.abs(w.money().spent - 0.4) < 1e-9, String(w.money().spent));
@@ -848,4 +848,94 @@ test('OpenAI cache writes are assumed when the provider does not say', () => {
   assert.equal(usage({ prompt_tokens: 2000, prompt_tokens_details: { cached_tokens: 1000 } }), 2250);
   assert.equal(usage({ prompt_tokens: 2000, prompt_tokens_details: { cache_write_tokens: 0 } }), 2000);
   assert.equal(usage({ prompt_tokens: 1000 }), 1000, 'too short to be cached');
+});
+
+// A paid call of a mission or job that is still on the network while something else happens.
+async function late(between, o = {}) {
+  const w = setup(), m = await mission(w);
+  const b = body(m), reserve = Commander.ceiling(b.model, Buffer.byteLength(JSON.stringify(b)), Commander.ANSWER.agent);
+  assert.equal((await w.g.dispatch('core-mission-save', { mission: { ...m, inFlight: reserve } })).ok, true);
+  let deliver, mark; const sent = new Promise(r => mark = r);
+  w.net = async () => { mark(); return new Promise(r => deliver = r); };
+  const id = await w.hold('claude', { usd: 0, mission: m.id, runToken: m.runToken });
+  const pending = w.g.run('claude', { holdId: id, body: b });
+  await sent;
+  await between(w, m, reserve);
+  deliver(reply(claudeDear));
+  const result = await pending;
+  assert.equal(result.ok, true, result.error); assert.ok(result.result.costUsd > reserve);
+  return { w, m, reserve, cost: result.result.costUsd };
+}
+const near = (a, b, note) => assert.ok(Math.abs(a - b) < 1e-9, (note || '') + ' recorded ' + a + ' expected ' + b);
+const close = (w, m) => w.g.dispatch('core-mission-close', { id: m.id, runToken: m.runToken });
+
+test('a late reply of a mission that already ended is charged in full, once', async () => {
+  const ends = {
+    closed: async (w, m) => assert.equal((await close(w, m)).ok, true),
+    recovered: async w => assert.equal((await w.g.dispatch('core-recover')).ok, true),
+    'saved as finished': async (w, m) => assert.equal(w.store.dispatch('core-mission-save', { mission: { ...m, status: 'failed', inFlight: 0 } }).ok, true),
+    'closed and removed': async (w, m) => { await close(w, m); assert.equal(w.store.dispatch('core-mission-remove', { id: m.id }).ok, true); },
+    'closed and stopped': async (w, m) => { await close(w, m); await w.g.dispatch('company-stop'); }
+  };
+  for (const [name, end] of Object.entries(ends)) {
+    const { w, cost } = await late(end);
+    near(w.money().spent, cost, name); near(w.money().dailySpent, cost, name);
+    assert.equal(w.store.company.ledger.why(), name === 'closed and stopped' ? 'stopped' : 'overrun', name);
+  }
+});
+
+test('after acknowledging a late excess the amount stays, and survives a restart', async () => {
+  const { w, m, cost } = await late(close);
+  w.yes = true; assert.equal((await w.g.dispatch('company-overrun-ack')).ok, true);
+  near(w.money().spent, cost);
+  // The window reporting afterwards changes nothing.
+  assert.equal(w.store.dispatch('core-mission-save', { mission: { ...m, spent: cost, inFlight: 0 } }).error, 'state');
+  await w.g.dispatch('core-recover');
+  w.store.close();
+  const again = createStore(w.dir); near(again.dispatch('company-get').spent, cost); again.close();
+});
+
+test('a reply that arrives first, then the close, is charged once', async () => {
+  const { w, m, cost } = await late(async () => {});
+  assert.equal((await close(w, m)).ok, true);
+  near(w.money().spent, cost);
+});
+
+test('an excess on a still open mission with nothing in flight survives a dead process', async () => {
+  const { w, cost } = await late(async (w, m) => assert.equal((await w.g.dispatch('core-mission-save', { mission: { ...m, inFlight: 0 } })).ok, true));
+  w.store.close();
+  const again = createStore(w.dir); near(again.dispatch('company-get').spent, cost); again.close();
+});
+
+test('a late reply of a job that already ended is charged in full, once', async () => {
+  for (const end of ['core-recover', 'core-finish']) {
+    const w = setup(), model = 'claude-haiku-5-5';
+    const job = w.store.dispatch('core-job-create', { agentId: 'designer', task: 'Plan a thumbnail', lang: 'en' }).job;
+    const start = await w.g.dispatch('core-start', { id: job.id, provider: 'anthropic', model, confirmed: true });
+    let deliver, mark; const sent = new Promise(r => mark = r);
+    w.net = async () => { mark(); return new Promise(r => deliver = r); };
+    const id = await w.hold('brain', { usd: 0, job: job.id, runToken: start.runToken });
+    const pending = w.g.run('brain', { holdId: id, provider: 'anthropic', model, history: [{ role: 'user', content: 'x' }] });
+    await sent;
+    await w.g.dispatch(end, { id: job.id, runToken: start.runToken, ok: false, error: 'cancelled' });
+    deliver(reply({ ...claudeDear, usage: { input_tokens: 500000, output_tokens: 100000 } }));
+    const result = await pending;
+    assert.equal(result.ok, true, result.detail || result.error);
+    near(w.money().spent, result.result.costUsd, end);
+    await w.g.dispatch('core-recover'); near(w.money().spent, result.result.costUsd, end);
+  }
+});
+
+test('when the late excess cannot be written, nothing new is reserved until it is', async () => {
+  let real, down = true;
+  const { w, cost } = await late(async (w, m) => {
+    await close(w, m);
+    real = w.store.work.settle;
+    w.store.work.settle = (...a) => { if (down) throw new Error('disk full'); return real(...a); };
+  });
+  assert.equal((await w.g.dispatch('company-task-start', { use: true, usd: 0.01, ops: ['brain'] })).error, 'overrun');
+  w.yes = true; assert.equal((await w.g.dispatch('company-overrun-ack')).ok, false);
+  down = false;
+  assert.equal(w.store.company.ledger.why(), 'overrun');
+  near(w.money().spent, cost);
 });

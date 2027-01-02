@@ -246,11 +246,23 @@ function createAgentCore(db,cleanText,company){
  };
  dispatch.guard={
   meter(fn){measured=fn;},
-  // What one request of a running mission or job really cost, when above its reservation: kept on
-  // the record now, so that it is charged even if the window never reports it or the app dies.
-  overrun(bind,cost,total){return atomic(()=>{
-   if(bind.mission){const m=missions().find(x=>x.id===bind.mission);if(m&&m.status==='running'&&m.runToken===bind.token&&cost>(m.inFlight||0)){m.inFlight=cost;put('core_missions',m);}}
-   else{const j=jobs().find(x=>x.id===bind.job);if(j&&j.status==='running'&&j.runToken===bind.token&&total>(j.reserve||0)){j.reserve=total;put('core_jobs',j);}}
+  // A reply cost more than its reservation. `total` is everything measured for the run, `excess`
+  // what this reply cost above what was held for it. What the record already charged is never
+  // charged again. Open record: kept on it, and charged when it closes, even if the window never
+  // reports or the app dies. Closed, interrupted, recovered or removed record: charged now.
+  settle(bind,total,excess){return atomic(()=>{
+   const m=bind.mission?missions().find(x=>x.id===bind.mission):null,j=bind.job?jobs().find(x=>x.id===bind.job):null,r=m||j;
+   if(!r){company.spend(excess);return;}
+   const open=r.status==='running'&&r.runToken===bind.token;
+   if(m){
+    const missing=total-((m.spent||0)+(m.held||0)+(m.audit||0));
+    if(open){if(missing>(m.inFlight||0)){m.inFlight=missing;put('core_missions',m);}}
+    else if(missing>1e-9){company.spend(missing);m.held=(m.held||0)+missing;put('core_missions',m);}
+   }else if(open){if(total>(j.reserve||0)){j.reserve=total;put('core_jobs',j);}}
+   else{
+    const charged=money(j.cost)?j.cost:j.unconfirmedCost||0,missing=total-charged;
+    if(missing>1e-9){company.spend(missing);if(money(j.cost))j.cost=total;else j.unconfirmedCost=total;put('core_jobs',j);}
+   }
   });},
   inFlight(){let n=0;for(const j of jobs())if(j.status==='running'&&money(j.reserve))n+=j.reserve;for(const m of missions())if(m.status==='running'&&money(m.inFlight))n+=m.inFlight;return n;},
   mission:id=>missions().find(m=>m.id===id)||null,job:id=>jobs().find(j=>j.id===id)||null,
