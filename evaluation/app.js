@@ -6,7 +6,7 @@
 // could still click for him or use his key; that is outside what this can stop.
 const Engine = require('./engine'), Run = require('./run'), Brain = require('../renderer/brain');
 const FLAG = '--agent-tests=';
-const WHY = { open: 'O JARVIS está aberto. Feche com Cmd+Q e rode o comando de novo.', key: 'A chave do Claude não foi encontrada ou foi recusada. Confira em Settings.', ceiling: 'O teto de gasto com IA não tem espaço para esta rodada. Nada passou dele.', paused: 'Os agentes estão pausados em Settings.',
+const WHY = { open: 'O JARVIS está aberto. Feche com Cmd+Q e rode o comando de novo.', key: 'A chave do Claude não foi encontrada ou foi recusada. Confira em Settings.', ceiling: 'O teto de gasto com IA não tem espaço para esta rodada. Nada passou dele.', paused: 'Os agentes estão pausados em Settings.', stopped: 'A parada de emergência está ligada no JARVIS. Nada foi pedido.', blocked: 'O uso pago está bloqueado no JARVIS. Nada foi pedido.',
   limit: 'A rodada parou: o próximo pedido poderia passar do limite que você autorizou.', overrun: 'Um pedido custou mais do que a reserva calculada. Cobrei o valor real e parei a rodada.', unpriced: 'Uma resposta veio sem preço. Deixei a reserva inteira cobrada e parei a rodada.', credit: 'A conta da Anthropic está sem créditos.', rate: 'A Anthropic limitou os pedidos por agora. Tente de novo em alguns minutos.', cancelled: 'Você parou a rodada.', provider: 'A conexão com o Claude falhou várias vezes.',
   request: 'A Anthropic não aceitou o pedido.', approval: 'O gasto não foi autorizado. Nada foi pedido.', unavailable: 'O registro de gastos do JARVIS não abriu, então nada foi pedido.', invalid: 'O pedido da rodada está incompleto.' };
 function order(argv) {

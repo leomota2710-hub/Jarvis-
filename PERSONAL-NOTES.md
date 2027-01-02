@@ -94,5 +94,5 @@ No painel Memória, a nota abre logo abaixo do mapa (`renderer/memory-atlas.js`)
 
 - `notes/index.js` (canais e regras). O cálculo de cada finalidade usa os mesmos módulos de antes, agora chamados no processo principal.
 - `test/personal-notes.test.js` roda no `npm test`. No app real, à mão: `electron test/e2e/personal-notes.js <pasta nova>`.
-- Para experimentar sem tocar nos dados reais: `npm run notes:try`. Com `-- voice`, também por voz, pago, com teto de US$ 0,20.
+- Para experimentar sem tocar nos dados reais: `npm run notes:try`. O teste pago por voz (`-- voice`) está desligado até passar pelo controle central de gastos.
 - **Voltar para a v0.51.1** é seguro: nenhum arquivo, banco ou formato mudou.

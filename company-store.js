@@ -6,11 +6,19 @@ const crypto = require('node:crypto'), fs = require('node:fs');
 const Brain = require('./renderer/brain'), Company = require('./renderer/company'), I = require('./renderer/intelligence');
 const { dayKey } = require('./memory-backup');
 const START = { enabled: false, projects: true, ceiling: 0, dailyCeiling: 0, paused: false, stepwise: false, manual: '' };
+// The spending day and month are Dublin's, whatever the time zone of the Mac says.
+const DUBLIN = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Dublin', year: 'numeric', month: '2-digit', day: '2-digit' });
+// A real cost this far above its reservation stops new reservations (rounding is not that).
+const OVERRUN_ROOM = 0.0005;
 function createCompany(db, cleanText, sources, now = () => new Date()) {
   try { db.exec('PRAGMA busy_timeout=3000'); } catch {}
   db.exec('CREATE TABLE IF NOT EXISTS company_items(id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS company_settings(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL); ' +
     'CREATE TABLE IF NOT EXISTS company_spend(month TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_day_spend(day TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_imports(hash TEXT PRIMARY KEY, imported TEXT NOT NULL); ' +
-    'CREATE TABLE IF NOT EXISTS company_charge_ids(id TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_reconcile(id TEXT PRIMARY KEY, usd REAL NOT NULL, reason TEXT NOT NULL, at TEXT NOT NULL)');
+    'CREATE TABLE IF NOT EXISTS company_charge_ids(id TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE IF NOT EXISTS company_reconcile(id TEXT PRIMARY KEY, usd REAL NOT NULL, reason TEXT NOT NULL, at TEXT NOT NULL); ' +
+    'CREATE TABLE IF NOT EXISTS company_guard(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  const flag = key => db.prepare('SELECT value FROM company_guard WHERE key=?').get(key)?.value;
+  const setFlag = (key, value) => value === null ? db.prepare('DELETE FROM company_guard WHERE key=?').run(key)
+    : db.prepare('INSERT INTO company_guard VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, String(value));
   const fail = error => ({ ok: false, error });
   const items = () => db.prepare('SELECT data FROM company_items ORDER BY rowid').all().map(r => JSON.parse(r.data));
   const settings = () => {
@@ -28,16 +36,24 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     } catch { return { ok: false }; }
   };
   const write = data => db.prepare('INSERT INTO company_settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(JSON.stringify(data));
-  const month = () => Company.monthKey(now());
+  // The latest day on which money was counted: a clock set back does not open an earlier, empty day.
+  const today = () => DUBLIN.format(now());
+  // It is the latest of: now, the latest day counted and anything already recorded. It never goes back.
+  const day = () => {
+    const last = db.prepare('SELECT max(day) AS d FROM company_day_spend').get()?.d, month = db.prepare('SELECT max(month) AS m FROM company_spend').get()?.m;
+    return [today(), flag('day'), last, month && month + '-01'].filter(Boolean).sort().at(-1);
+  };
+  const month = () => day().slice(0, 7);
+  const counted = () => { const d = day(); if (flag('day') !== d) setFlag('day', d); };
   const recorded = () => db.prepare('SELECT usd FROM company_spend WHERE month=?').get(month())?.usd || 0;
   const pendingLive = () => db.prepare("SELECT coalesce(sum(usd),0) AS n FROM company_reconcile WHERE reason='live'").get().n;
   const spent = () => recorded() + pendingLive();
-  const day = () => dayKey(now());
   const dailySpent = () => (db.prepare('SELECT usd FROM company_day_spend WHERE day=?').get(day())?.usd || 0) + pendingLive();
   // Deleting an agent or mission never refunds its recorded usage. Daily
   // accounting starts with v0.38.2; the historic monthly total is retained.
   function spend(usd) {
     if (typeof usd === 'number' && Number.isFinite(usd) && usd > 0) {
+      counted();
       db.prepare('INSERT INTO company_spend VALUES(?,?) ON CONFLICT(month) DO UPDATE SET usd=usd+excluded.usd').run(month(), usd);
       db.prepare('INSERT INTO company_day_spend VALUES(?,?) ON CONFLICT(day) DO UPDATE SET usd=usd+excluded.usd').run(day(), usd);
     }
@@ -50,6 +66,19 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     catch (e) { try { db.exec('ROLLBACK'); } catch {} throw e; }
   };
   const guarded = fn => { try { return fn(); } catch { return fail('unavailable'); } };
+  // Records made before this version used the Mac's own date. Once, what is already spent today
+  // there is counted in Dublin's today too, so that the update does not hand the day out again.
+  if (flag('seeded') === undefined) try { tx(() => {
+    if (flag('seeded') !== undefined) return;
+    const local = dayKey(now()), dublin = today();
+    const add = (table, column, from, to) => {
+      const usd = db.prepare('SELECT usd FROM ' + table + ' WHERE ' + column + '=?').get(from)?.usd;
+      if (usd > 0) db.prepare('INSERT INTO ' + table + ' VALUES(?,?) ON CONFLICT(' + column + ') DO UPDATE SET usd=usd+excluded.usd').run(to, usd);
+    };
+    if (local < dublin) add('company_day_spend', 'day', local, dublin);
+    if (local.slice(0, 7) < dublin.slice(0, 7)) add('company_spend', 'month', local.slice(0, 7), dublin.slice(0, 7));
+    setFlag('seeded', '1');
+  }); } catch { /* another process holds the file: done at the next opening */ }
   const chargeId = id => typeof id === 'string' && /^[A-Za-z0-9._:-]{8,80}$/.test(id) ? id : null;
   function noteReconcile(id, usd, reason) {
     try { db.prepare('INSERT INTO company_reconcile VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING').run(id, usd, reason, now().toISOString()); } catch {}
@@ -59,18 +88,40 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
   const left = () => {
     try {
       const lim = limits();
-      if (!lim.ok || lim.blocked) return 0;
+      if (!lim.ok || why()) return 0;
       const open = strict.on ? Math.max(0, Number(sources.inFlight?.()) || 0) : 0;
       return Math.max(0, Math.min(Company.meter(lim.ceiling, spent()).left, Company.meter(lim.dailyCeiling, dailySpent()).left) - open);
     } catch { return 0; }
   };
-  const blocked = () => { try { const lim = limits(); return !lim.ok || lim.blocked; } catch { return true; } };
+  // Why nothing paid may start now. Anything that cannot be read counts as stopped.
+  let stoppedHere = false; // he pressed stop and the record could not be written
+  let pressed = 0; // each press counts, so that a yes asked before it is worth nothing after it
+  const generation = () => { try { return (Number(flag('stops')) || 0) + ':' + pressed; } catch { return null; } };
+  const overrunSeq = () => { try { return Number(flag('overrunSeq')) || 0; } catch { return null; } };
+  const stopped = () => { try { return stoppedHere || flag('stopped') !== undefined; } catch { return true; } };
+  const overrun = () => { try { const v = flag('overrun'); return v === undefined ? null : Number(v) || 0; } catch { return 0; } };
+  const why = () => {
+    if (stopped()) return 'stopped';
+    if (!settled() || overrun() !== null) return 'overrun';
+    try { const lim = limits(); return !lim.ok || lim.blocked ? 'blocked' : null; } catch { return 'blocked'; }
+  };
+  const blocked = () => why() !== null;
+  const recordOverrun = usd => { setFlag('overrun', (overrun() || 0) + usd); setFlag('overrunSeq', (overrunSeq() || 0) + 1); };
+  // A write about money already owed that failed is kept and tried again. While one is
+  // outstanding nothing new is reserved. Each one is its own single transaction, so it lands once.
+  const unwritten = [];
+  const settled = () => {
+    while (unwritten.length && !db.isTransaction) { try { unwritten[0](); unwritten.shift(); } catch { break; } }
+    return !unwritten.length;
+  };
+  const owe = write => { unwritten.push(write); settled(); };
+  const noteOverrun = usd => owe(() => tx(() => recordOverrun(usd)));
   const paused = () => settings().paused === true;
   // Off: the video line runs to the end and he approves once.
   const stepwise = () => settings().stepwise === true;
   // Positive daily and monthly limits are his standing approval for the AI use that fits:
   // agents, chat, research and voice all count toward them. Zero blocks paid use.
-  const auto = () => { const lim = limits(); return lim.ok === true && lim.blocked !== true; };
+  const auto = () => { const lim = limits(); return lim.ok === true && why() === null; };
   // Every paid request outside the missions shares the ceilings. The estimate is charged
   // before the request and corrected after it; if the app dies, it stays charged.
   // use: his own conversation, which the pause of the agents does not stop.
@@ -103,13 +154,14 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     const uses = namedOps(p?.ops);
     if (uses === false) return fail('invalid');
     const reserve = byPrice ? p.usd : Brain.intelligence.costFor(String(p.model || ''), { inputTokens: p.inputTokens, outputTokens: p.outputTokens });
+    if (reserve === null) return fail('unpriced');
     const bind = byPrice && p.usd === 0 ? zeroBind(p) : null;
     if (byPrice && p.usd === 0 && (!bind || !uses || Object.keys(uses).length !== 1 || !uses[bind.op])) return fail('spend');
     const claim = bind ? zeroKey(bind) : '';
     if (bind && (!claim || zeroUsed.has(claim))) return fail('spend');
     return guarded(() => {
       const started = tx(() => {
-        if (blocked()) return fail('blocked');
+        if (blocked()) return fail(why());
         const room = left();
         if (!(strict.on && bind) && (room <= 0 || reserve > room) && !(p.confirmed === true && p.over === true)) return fail('ceiling');
         if (p.confirmed !== true && (!auto() || reserve === null)) return fail('approval');
@@ -154,6 +206,7 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
           }
         }
         db.prepare("DELETE FROM company_reconcile WHERE id=? AND reason='finish'").run(String(p.id));
+        if (priced && hold.usd > 0 && p.cost > hold.usd + OVERRUN_ROOM) recordOverrun(p.cost - hold.usd); // with the finish or not at all
         return { ok: true };
       });
       holds.delete(p.id);
@@ -234,27 +287,78 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
   // Main process only. None of this is reachable through dispatch.
   const ledger = {
     strict() { strict.on = true; strict.noImport = true; },
+    why,
+    stopped,
+    // The emergency stop. It also pauses the agents, so that nothing queued starts by itself later.
+    stop() {
+      stoppedHere = true;
+      pressed++;
+      return guarded(() => tx(() => {
+        setFlag('stops', (Number(flag('stops')) || 0) + 1);
+        setFlag('stopped', now().toISOString());
+        try { write({ ...settings(), paused: true }); } catch { /* the stop itself holds */ }
+        return { ok: true };
+      }));
+    },
+    // Only after his yes on this Mac (guard/egress.js), and only if nothing newer happened since he was asked.
+    unstop(asked) {
+      return guarded(() => tx(() => {
+        if (asked === null || asked !== generation()) return fail('stale');
+        setFlag('stopped', null); stoppedHere = false; return { ok: true };
+      }));
+    },
+    generation,
+    overrunSeq,
+    overrun: noteOverrun,
+    // A reply on a direct request cost more than everything reserved for it: recorded now, not when the window finishes.
+    over(id, total) {
+      const h = holds.get(id);
+      if (!h || !(total > h.usd + OVERRUN_ROOM)) return;
+      owe(() => {
+        const now = holds.get(id);
+        if (!now || !(total > now.usd)) return; // finished or recorded meanwhile
+        const more = total - now.usd;
+        tx(() => {
+          db.prepare('INSERT INTO company_spend VALUES(?,?) ON CONFLICT(month) DO UPDATE SET usd=usd+excluded.usd').run(now.month, more);
+          db.prepare('INSERT INTO company_day_spend VALUES(?,?) ON CONFLICT(day) DO UPDATE SET usd=usd+excluded.usd').run(now.day, more);
+          recordOverrun(more);
+        });
+        now.usd = total; // only once it is written
+      });
+    },
+    owe,
+    settled,
+    acknowledge(asked) {
+      if (!settled()) return fail('unavailable');
+      return guarded(() => tx(() => {
+        if (asked !== overrunSeq()) return fail('stale');
+        setFlag('overrun', null); return { ok: true };
+      }));
+    },
     hold(id) { const h = holds.get(id); return h ? { usd: h.usd, bind: h.bind, agent: h.agent, over: h.over, ops: Object.keys(h.left || {}) } : null; },
     // The estimate made here is larger than what was reserved: the difference is reserved too, or nothing is sent.
     raise(id, to, overMax = 0) {
-      return guarded(() => tx(() => {
+      const r = guarded(() => tx(() => {
         const h = holds.get(id); if (!h || !(h.usd > 0) || !validCharge(to)) return fail('spend');
-        if (blocked()) return fail('blocked');
+        if (blocked()) return fail(why());
         const more = to - h.usd; if (more <= 1e-12) return { ok: true, usd: h.usd };
         if (more > left() + 1e-12 && !(h.over && to <= overMax + 1e-12)) return fail('ceiling');
         db.prepare('INSERT INTO company_spend VALUES(?,?) ON CONFLICT(month) DO UPDATE SET usd=usd+excluded.usd').run(h.month, more);
         db.prepare('INSERT INTO company_day_spend VALUES(?,?) ON CONFLICT(day) DO UPDATE SET usd=usd+excluded.usd').run(h.day, more);
-        h.usd = to; return { ok: true, usd: to };
+        return { ok: true, usd: to };
       }));
+      if (r.ok) holds.get(id).usd = r.usd; // only once it is written
+      return r;
     },
     pending() { try { return db.prepare('SELECT count(*) AS n FROM company_reconcile').get().n; } catch { return 1; } }
   };
-  return { importFile, spend, left, paused, stepwise, auto, blocked, ledger, dispatch(action, p = {}) {
+  return { importFile, spend, left, overrun, paused, stepwise, auto, blocked, ledger, dispatch(action, p = {}) {
     if (action === 'company-get') {
       try {
+        settled(); // what is owed is written before the totals are read
         const s = settings(), usd = spent(), room = left(), lim = limits();
         const meter = Company.meter(validCeiling(s.ceiling) ? s.ceiling : 0, usd);
-        return { ok: true, items: items(), settings: s, projects: sources.projects(), allowed: sources.allowed(), spent: usd, dailySpent: dailySpent(), ...meter, state: !lim.ok || room <= 0 ? 'full' : meter.state, left: room, blocked: !lim.ok || lim.blocked, limitsOk: lim.ok };
+        return { ok: true, items: items(), settings: s, projects: sources.projects(), allowed: sources.allowed(), spent: usd, dailySpent: dailySpent(), ...meter, state: !lim.ok || room <= 0 ? 'full' : meter.state, left: room, blocked: !lim.ok || blocked(), why: why(), stopped: stopped(), overrun: overrun(), clockBack: day() > today(), limitsOk: lim.ok };
       } catch { return fail('unavailable'); }
     }
     if (action === 'company-context') return { ok: true, card: context() };

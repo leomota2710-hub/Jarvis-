@@ -276,7 +276,7 @@
     const res = await fetchImpl(base + '/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + opts.apiKey },
-      body: JSON.stringify({ model: opts.model, messages: [{ role: 'system', content: system }, ...history], ...(opts.strictModel ? (opts.provider === 'openai' ? { max_completion_tokens: Math.min(700, opts.maxTokens || 700) } : { max_tokens: Math.min(700, opts.maxTokens || 700) })
+      body: JSON.stringify({ model: opts.model, ...(opts.provider === 'openai' ? { service_tier: 'default' } : {}), messages: [{ role: 'system', content: system }, ...history], ...(opts.strictModel ? (opts.provider === 'openai' ? { max_completion_tokens: Math.min(700, opts.maxTokens || 700) } : { max_tokens: Math.min(700, opts.maxTokens || 700) })
         : Number.isInteger(opts.capTokens) && opts.capTokens > 0 ? { [opts.provider === 'openai' ? 'max_completion_tokens' : 'max_tokens']: opts.capTokens } : {}) })
     });
     const data = await res.json().catch(() => ({}));
@@ -382,7 +382,7 @@
       const routed = intelligence.routeTask(text, keys, models,
         settings && settings.mode, settings && settings.__taskOverride);
       if (!routed) return { provider: null, model: null, task: intelligence.classifyTask(text),
-        reason: 'no brain connected', demo: true, label: 'Demo' };
+        reason: keys.meta ? 'no brain with a verifiable price' : 'no brain connected', unpriced: !!keys.meta, demo: true, label: 'Demo' };
       return { provider: routed.provider,
         model: normalizeModel(routed.provider, routed.model),
         task: routed.task, reason: routed.reason,
@@ -409,7 +409,10 @@
       opts.task ? { ...opts.settings, __taskOverride: opts.task } : opts.settings);
     if (choice.demo) {
       const last = [...(opts.history || [])].reverse().find(m => m.role === 'user');
-      return { text: demoReply(last ? last.content : opts.text), demo: true, brain: choice };
+      const why = choice.unpriced && (/pt/.test(String(opts.settings?.replyLanguage || opts.replyLanguage || ''))
+        ? 'Não enviei nada: o Muse não tem preço oficial que eu possa conferir, então não é usado. Adicione uma chave da OpenAI ou da Anthropic em Settings.'
+        : 'Nothing was sent: Muse has no official price I can check, so it is not used. Add an OpenAI or Anthropic key in Settings.');
+      return { text: why || demoReply(last ? last.content : opts.text), demo: true, brain: choice };
     }
     const r = await callBrain({
       provider: choice.provider, apiKey: normalizeKeys(opts.settings.keys).keys[choice.provider],
@@ -517,7 +520,7 @@
         res = await fetchImpl('https://api.openai.com/v1/chat/completions', {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + apiKey },
-          body: JSON.stringify({ model: brain.model, ...(o.capTokens ? { max_completion_tokens: o.capTokens } : {}), messages: [
+          body: JSON.stringify({ model: brain.model, service_tier: 'default', ...(o.capTokens ? { max_completion_tokens: o.capTokens } : {}), messages: [
             { role: 'system', content: VISION_SYSTEM_PROMPT },
             { role: 'user', content: [
               { type: 'text', text: prompt },

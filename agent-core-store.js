@@ -17,6 +17,8 @@ function createAgentCore(db,cleanText,company){
  const lineOf=id=>lines().find(x=>x.steps.some(s=>s.missions.includes(id)||s.past.includes(id)));
  const fail=error=>({ok:false,error}),now=()=>new Date().toISOString();
  const money=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
+ // What the ledger was already charged for one mission or job. Removing it keeps this figure.
+ const paid={core_missions:m=>(m.spent||0)+(m.held||0)+(m.audit||0),core_jobs:j=>money(j.cost)?j.cost:j.unconfirmedCost||0,core_figures:f=>money(f.charged)?f.charged:(f.spent||0)+(f.held||0)};
  const atomic=fn=>{db.exec('BEGIN IMMEDIATE');try{const r=fn();db.exec('COMMIT');return r;}catch(e){db.exec('ROLLBACK');throw e;}};
  // Dollars measured in the main process for one run. Null when this store is used without that meter.
  let measured=null;
@@ -150,7 +152,7 @@ function createAgentCore(db,cleanText,company){
     // The text goes. Who worked, for how long and at what cost stays in the figures.
     return atomic(()=>{
      const line=lineOf(old.id);if(line){for(const s of line.steps)s.missions=s.missions.filter(id=>id!==old.id);put('core_lines',line);}
-     if(old.status!=='queued')put('core_figures',Figures.ofMission(old));
+     if(old.status!=='queued')put('core_figures',{...Figures.ofMission(old),charged:paid.core_missions(old)});
      db.prepare('DELETE FROM core_missions WHERE id=?').run(old.id);return {ok:true};});
    }
    const next=p.mission;
@@ -223,7 +225,7 @@ function createAgentCore(db,cleanText,company){
   }
   if(action==='core-remove'){
    if(j.status==='running'||jobs().some(x=>x.parentId===j.id))return fail('referenced-or-running');
-   return atomic(()=>{if(j.started)put('core_figures',Figures.ofJob(j));db.prepare('DELETE FROM core_jobs WHERE id=?').run(j.id);return {ok:true};});
+   return atomic(()=>{if(j.started)put('core_figures',{...Figures.ofJob(j),charged:paid.core_jobs(j)});db.prepare('DELETE FROM core_jobs WHERE id=?').run(j.id);return {ok:true};});
   }
   return fail('invalid');
  }
@@ -246,6 +248,22 @@ function createAgentCore(db,cleanText,company){
  };
  dispatch.guard={
   meter(fn){measured=fn;},
+  // A reply cost more than was estimated. `total` is everything measured for the run; only what
+  // the ledger was not yet charged for it is added, so repeating this changes nothing.
+  // Open: kept on the record and charged when it closes, even if the app dies. Ended: charged now.
+  settle(bind,total){return atomic(()=>{
+   const id=bind.mission||bind.job,hold=bind.mission?'inFlight':'reserve',find=t=>read(t).find(x=>x.id===id);
+   let table=bind.mission?'core_missions':'core_jobs',r=find(table);
+   if(!r){table='core_figures';r=find(table);}
+   const due=total-(r?paid[table](r):0);
+   if(r&&r.status==='running'&&r.runToken===bind.token){if(due>(r[hold]||0)){r[hold]=due;put(table,r);}return;}
+   if(!(due>1e-9))return;
+   company.spend(due);
+   if(!r)return;
+   if(table==='core_jobs'){if(money(r.cost))r.cost+=due;else r.unconfirmedCost=(r.unconfirmedCost||0)+due;}
+   else{if(table==='core_figures')r.charged=paid[table](r)+due;r.held=(r.held||0)+due;}
+   put(table,r);
+  });},
   inFlight(){let n=0;for(const j of jobs())if(j.status==='running'&&money(j.reserve))n+=j.reserve;for(const m of missions())if(m.status==='running'&&money(m.inFlight))n+=m.inFlight;return n;},
   mission:id=>missions().find(m=>m.id===id)||null,job:id=>jobs().find(j=>j.id===id)||null,
   missions,lines,agents

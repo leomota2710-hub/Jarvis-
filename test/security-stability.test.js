@@ -197,10 +197,9 @@ test('above the ceiling it always asks, saying so; the chat then goes on until t
   day=26;assert.equal(await app.chat(),null);assert.equal(app.asked.length,4);assert.match(app.asked[3],/ABOVE/);
  },{now:()=>new Date(2026,11,day,10)})();
 });
-test('a brain with no known price still asks, once per opening, and again when the brains change',inApp(async app=>{
+test('a brain with no known price is never called, not even with a yes',inApp(async app=>{
  app.set({ceiling:100, dailyCeiling:100});app.brain={provider:'meta',model:'muse-spark-1.3',label:'Muse'};app.brains=['meta'];
- app.answers.push(true);assert.ok((await app.chat()).ok);assert.ok((await app.chat()).ok);assert.equal(app.asked.length,1);
- app.brains=['meta','openai'];assert.equal(await app.chat(),null);assert.equal(app.asked.length,2);
+ app.answers.push(true);assert.equal(await app.chat(),null);assert.equal(app.calls,0);assert.equal(app.spent(),0);
 }));
 test('a refused request costs nothing, an uncertain one stays charged',inApp(async app=>{
  app.set({ceiling:100, dailyCeiling:100});app.reply=async()=>{throw Object.assign(Error('no'),{status:401});};await assert.rejects(app.ask());assert.equal(app.spent(),0);
@@ -247,7 +246,7 @@ test('founder choice: chat agent tasks share the ceilings and the pause',()=>fix
   const a=c('company-task-start',task),held=c('company-get').spent;assert.ok(a.ok&&held>0);
   assert.equal(c('company-task-finish',{id:a.id,cost:0.01}).ok,true);assert.ok(Math.abs(c('company-get').spent-0.01)<1e-9);assert.ok(Math.abs(c('company-get').dailySpent-0.01)<1e-9);
   assert.equal(c('company-task-finish',{id:a.id,cost:0}).error,'not-found');
-  assert.equal(c('company-task-start',{...task,model:'unknown-model'}).error,'approval');
+  assert.equal(c('company-task-start',{...task,model:'unknown-model'}).error,'unpriced');
   c('company-task-start',task);s.close();s=M.createStore(dir);assert.ok(Math.abs(c('company-get').spent-0.01-held)<1e-9,'uncertain stays charged');
   c('company-settings',{dailyCeiling:0.02});assert.equal(c('company-task-start',task).error,'ceiling');assert.equal(c('company-task-start',{...task,confirmed:true}).error,'ceiling');assert.equal(c('company-task-start',{...task,confirmed:true,over:true}).ok,true);
   c('company-settings',{paused:true});assert.equal(c('company-task-start',{...task,confirmed:true,over:true}).error,'paused');

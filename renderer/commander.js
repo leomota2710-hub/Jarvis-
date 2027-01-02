@@ -334,6 +334,8 @@
 
   // What stopped the request, so he is told what to do about it.
   function reasonOf(err) {
+    // Held by this Mac, not by the provider: 402 here must not read as "out of credits".
+    if (['stopped', 'overrun', 'paused'].includes(err?.code)) return err.code;
     const s = err && err.status;
     if (!s) return 'provider';
     if (s === 402 || err.type === 'billing_error' || /credit balance/i.test(err.detail || '')) return 'credit';

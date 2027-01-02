@@ -156,7 +156,7 @@ const brain = require('../renderer/brain.js');
   });
   assert.strictEqual(visOpenai.text, 'A webp test image.');
   assert.strictEqual(visOpenai.brain.model, 'gpt-6.1-terra');
-  assert.deepStrictEqual(visOpenai.usage, { inputTokens: 2000, outputTokens: 50 });
+  assert.deepStrictEqual(visOpenai.usage, { inputTokens: 2500, outputTokens: 50 });
   assert.ok(visOpenai.costUsd > 0);
   assert.strictEqual(seen.url, 'https://api.openai.com/v1/chat/completions');
   assert.strictEqual(seen.opts.headers.authorization, 'Bearer sk-visiontest123456789');

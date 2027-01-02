@@ -4,7 +4,7 @@ const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { execFileSync } = require('node:child_process');
 const { createPrivacy, CATEGORIES, purposesFor, noteCategories } = require('../guard/privacy');
-const { createEgress } = require('../guard/egress');
+const { createEgress, audioSeconds } = require('../guard/egress');
 const { question, privateSources } = require('../guard/questions');
 const { createProviderOps } = require('../provider-ops');
 const { createStore } = require('../mnemonic-store');
@@ -654,4 +654,362 @@ test('saved headlines do not stop the guard from being built again', () => {
   require('../guard/compose').createMaterial(dir).headlines([{ title: 'Invented orchard opens a new gate', link: 'https://example.com/invented-orchard', source: 'Invented' }], Date.now());
   const guard = createEgress({ dir, store: () => null, privacy: null, secrets: async () => ({}), makeOps: () => ({}) });
   assert.equal(guard.mayLoad('https://example.com/not-a-picture'), false);
+});
+
+// ---- Security Foundation E1 ----
+const el = (id, data) => Buffer.concat([Buffer.from(id, 'hex'), Buffer.from([0x10, (data.length >> 16) & 255, (data.length >> 8) & 255, data.length & 255]), data]);
+const unsized = id => Buffer.concat([Buffer.from(id, 'hex'), Buffer.from('01ffffffffffffff', 'hex')]);
+// toc 0x78: Opus, one 20 ms packet. `step` is the time written on each block, in ms.
+function webm(packets, { toc = 0x78, codec = 'A_OPUS', tracks = 1, extra = [], step = 0 } = {}) {
+  const track = el('ae', Buffer.concat([el('d7', Buffer.from([1])), el('86', Buffer.from(codec))]));
+  const blocks = Array.from({ length: packets }, (_, i) => {
+    const cluster = Math.floor(i / 500), at = (i % 500) * step, head = Buffer.from([0x81, 0, 0, 0x80, toc]);
+    head.writeInt16BE(at, 1);
+    const block = el('a3', Buffer.concat([head, Buffer.alloc(100)]));
+    return i % 500 ? block : Buffer.concat([unsized('1f43b675'), el('e7', Buffer.from([0, 0, (cluster * 500 * step) >> 8 & 255, (cluster * 500 * step) & 255])), block]);
+  });
+  return Buffer.concat([el('1a45dfa3', Buffer.from('invented')), unsized('18538067'), el('1654ae6b', Buffer.concat(Array(tracks).fill(track))), ...blocks, ...extra]);
+}
+
+test('the length of recorded sound is counted here, packet by packet', () => {
+  const a = audioSeconds(webm(500));
+  assert.equal(a.type, 'audio/webm'); assert.ok(Math.abs(a.seconds - 10) < 1e-9, String(a.seconds));
+  assert.equal(audioSeconds(webm(500, { toc: 0x79 })).seconds, 20, 'two frames in a packet');
+  assert.equal(audioSeconds(webm(100, { step: 60 })).seconds, 5.96, 'the times on the blocks count when longer than the packets');
+  assert.equal(audioSeconds(new Uint8Array(ReadAloud.pcmToWav([new Uint8Array(48000)]))).seconds, 1);
+});
+
+test('a recording whose length cannot be established is not sent at all', async () => {
+  const wav = () => Buffer.from(ReadAloud.pcmToWav([new Uint8Array(48000)]));
+  const lying = wav(); lying.writeUInt32LE(192000 * 2, 28);
+  const short = wav(); short.writeUInt32LE(10, 40);
+  const bad = {
+    'cut file': webm(500).subarray(0, -7), 'not Opus': webm(500, { codec: 'A_VORBIS' }), 'two tracks': webm(500, { tracks: 2 }),
+    'unknown element': webm(5, { extra: [el('1941a469', Buffer.alloc(50000))] }), 'no packets': webm(0),
+    'other container': Buffer.concat([Buffer.from('OggS'), Buffer.alloc(5000)]), 'plain bytes': Buffer.alloc(5000, 7),
+    'byte rate that does not match': lying, 'data size that does not match': short
+  };
+  for (const [name, bytes] of Object.entries(bad)) assert.equal(audioSeconds(bytes), null, name);
+  const w = setup(); await w.allow('audio', 'conversation');
+  const r = await w.call('transcribe', { bytes: new Uint8Array(bad['plain bytes']), type: 'audio/webm', seconds: 2 });
+  assert.equal(r.error, 'invalid'); assert.equal(w.sent.length, 0); assert.equal(w.money().spent, 0);
+});
+
+test('what the window says about the length never lowers the cost', async () => {
+  const w = setup(); await w.allow('audio', 'conversation');
+  const id = await w.hold('transcribe');
+  const r = await w.g.run('transcribe', { holdId: id, bytes: new Uint8Array(webm(3000)), type: 'audio/webm', seconds: 1 });
+  assert.equal(r.ok, true, r.detail || r.error);
+  await w.g.dispatch('company-task-finish', { id });
+  assert.ok(Math.abs(w.money().spent - 0.0045) < 1e-9, String(w.money().spent));
+});
+
+test('the emergency stop cancels what is under way and lets nothing else out; only a yes lifts it', async () => {
+  const w = setup();
+  let arrived; const sent = new Promise(r => { arrived = r; });
+  w.net = (url, init) => new Promise((resolve, reject) => { arrived(); init.signal.addEventListener('abort', () => reject(Error('aborted'))); });
+  const id = await w.hold('brain-routed');
+  const call = w.g.run('brain-routed', { holdId: id, text: 'Why is the sky blue?', settings: { mode: 'anthropic' }, history: [{ role: 'user', content: 'Why is the sky blue?' }] });
+  await sent;
+  assert.equal((await w.g.dispatch('company-stop')).ok, true);
+  assert.equal(w.asked.length, 0, 'stopping asks nothing');
+  assert.equal((await call).ok, false);
+  await w.g.dispatch('company-task-finish', { id });
+  assert.ok(w.money().spent > 0, 'an uncertain request stays charged');
+  w.net = null;
+  for (const op of ['brain-routed', 'transcribe', 'speak', 'youtube', 'claude', 'vision']) assert.equal((await w.g.dispatch('company-task-start', { use: true, usd: 0.01, ops: [op] })).error, 'stopped', op);
+  assert.equal(w.sent.length, 1);
+  assert.equal((await w.g.dispatch('company-unstop')).error, 'declined');
+  assert.equal(w.asked.at(-1).kind, 'unstop'); assert.equal(question(w.asked.at(-1)).defaultId, 0);
+  w.yes = true;
+  assert.equal((await w.g.dispatch('company-unstop')).ok, true);
+  assert.equal((await w.chat('Why is the sky blue?')).ok, true);
+  assert.equal(w.money().settings.paused, true, 'agents stay paused');
+});
+
+test('a hold taken before the stop cannot be used after it', async () => {
+  const w = setup(), id = await w.hold('brain-routed');
+  await w.g.dispatch('company-stop');
+  const r = await w.g.run('brain-routed', { holdId: id, text: 'x', settings: { mode: 'anthropic' }, history: [{ role: 'user', content: 'x' }] });
+  assert.equal(r.ok, false); assert.equal(w.sent.length, 0);
+});
+
+test('saying it is his conversation does not carry agent work past the pause', async () => {
+  const w = setup({ keys: { ...KEYS, google: 'invented-google-credential' } }), url = 'https://www.youtube.com/watch?v=abcdefghijk';
+  w.g.video(url, 60);
+  w.store.dispatch('company-settings', { paused: true });
+  const r = await w.call('youtube', { url });
+  assert.equal(r.error, 'paused', r.detail); assert.equal(w.sent.length, 0);
+  assert.equal((await w.chat('Why is the sky blue?')).ok, true, 'his own chat goes on');
+});
+
+const dear = { choices: [{ message: { content: 'An invented answer.' } }], usage: { prompt_tokens: 500000, completion_tokens: 1000, prompt_tokens_details: { cache_write_tokens: 0 } } };
+const claudeDear = { ...claude(), usage: { input_tokens: 500000, output_tokens: 1000 } };
+const ask = (w, id, text = 'Why is the sky blue?') => w.g.run('brain-routed', { holdId: id, text, settings: { mode: 'anthropic' }, maxTokens: 500, history: [{ role: 'user', content: text }] });
+
+test('a direct reply above the reservation is recorded and holds new ones before the window finishes', async () => {
+  const w = setup(); w.raw = claudeDear;
+  const id = await w.hold('brain-routed'), r = await ask(w, id);
+  assert.equal(r.ok, true, r.detail || r.error); assert.ok(r.result.costUsd > 0.2, String(r.result.costUsd));
+  assert.ok(Math.abs(w.money().spent - r.result.costUsd) < 1e-9, 'already charged');
+  assert.ok(Math.abs(w.money().overrun - (r.result.costUsd - 0.2)) < 1e-9);
+  assert.equal((await w.g.dispatch('company-task-start', { use: true, usd: 0.1, ops: ['brain-routed'] })).error, 'overrun');
+  // A late finish charges nothing twice and flags nothing again.
+  const before = w.money().overrun;
+  await w.g.dispatch('company-task-finish', { id });
+  assert.ok(Math.abs(w.money().spent - r.result.costUsd) < 1e-9); assert.equal(w.money().overrun, before);
+});
+
+test('the excess survives a process that dies before any finish', async () => {
+  const w = setup(); w.raw = claudeDear;
+  const r = await ask(w, await w.hold('brain-routed'));
+  w.store.close();
+  const again = createStore(w.dir), card = again.dispatch('company-get');
+  assert.ok(Math.abs(card.spent - r.result.costUsd) < 1e-9); assert.equal(card.why, 'overrun');
+  again.close();
+});
+
+test('one hold with several operations records the excess once, also when they run together', async () => {
+  const w = setup(); w.raw = claudeDear; await w.allow('audio', 'conversation');
+  const id = await w.hold(['brain-routed', 'transcribe']);
+  const [a, b] = await Promise.all([ask(w, id), w.g.run('transcribe', { holdId: id, bytes: new Uint8Array(webm(3000)), type: 'audio/webm' })]);
+  assert.equal(a.ok, true, a.detail || a.error);
+  const total = a.result.costUsd + (b.ok ? 0.0045 : 0);
+  await w.g.dispatch('company-task-finish', { id });
+  assert.ok(Math.abs(w.money().spent - total) < 1e-9, w.money().spent + ' ' + total);
+});
+
+test('a reply above a mission reservation stays charged if the window never reports it', async () => {
+  const w = setup();
+  const made = await w.g.dispatch('core-mission-create', { goal: 'Plan a mountain video', lang: 'en', model: Commander.MODELS[0], budget: 0.5, confirmed: true });
+  assert.equal(made.ok, true, made.error);
+  const m = made.mission;
+  assert.equal(w.store.dispatch('core-mission-save', { mission: { ...m, inFlight: 0.05 } }).ok, true);
+  w.store.work.settle({ mission: m.id, token: m.runToken }, 0.4);
+  w.store.close();
+  const again = createStore(w.dir);
+  assert.ok(Math.abs(again.dispatch('company-get').spent - 0.4) < 1e-9, String(again.dispatch('company-get').spent));
+  again.close();
+});
+
+test('a late report of the same mission reply charges it once', async () => {
+  const w = setup();
+  const m = (await w.g.dispatch('core-mission-create', { goal: 'Plan a mountain video', lang: 'en', model: Commander.MODELS[0], budget: 0.5, confirmed: true })).mission;
+  w.store.dispatch('core-mission-save', { mission: { ...m, inFlight: 0.05 } });
+  w.store.work.settle({ mission: m.id, token: m.runToken }, 0.4);
+  const saved = w.store.dispatch('core-mission-save', { mission: { ...m, spent: 0.4, inFlight: 0 } });
+  assert.equal(saved.ok, true, saved.error);
+  assert.ok(Math.abs(w.money().spent - 0.4) < 1e-9, String(w.money().spent));
+});
+
+test('a yes given before the latest press of the stop lifts nothing and resumes nothing', async () => {
+  let answer, gate = false;
+  const w = setup();
+  const g = createEgress({ store: () => w.store, privacy: w.privacy, confirm: () => gate ? new Promise(r => { answer = r; }) : Promise.resolve(true), secrets: async () => KEYS,
+    makeOps: money => createProviderOps({ loadCredentials: async () => ({ values: KEYS }), ...money }) });
+  await g.dispatch('company-stop'); gate = true;
+  const lift = g.dispatch('company-unstop');
+  await g.dispatch('company-stop'); answer(true);
+  assert.equal((await lift).ok, false);
+  assert.equal(w.money().stopped, true);
+  // Also after a restart, and resuming the agents has the same rule.
+  assert.equal(createStore(w.dir).dispatch('company-get').stopped, true);
+  const resume = g.dispatch('company-settings', { paused: false });
+  await g.dispatch('company-stop'); answer(true);
+  assert.equal((await resume).error, 'declined');
+  assert.equal(w.money().settings.paused, true);
+  const now = g.dispatch('company-unstop'); answer(true);
+  assert.equal((await now).ok, true);
+  assert.equal(w.money().stopped, false); assert.equal(w.money().settings.paused, true);
+});
+
+test('a hold made before a stop stays useless after the stop is lifted', async () => {
+  const w = setup(), id = await w.hold('brain-routed');
+  await w.g.dispatch('company-stop'); w.yes = true;
+  assert.equal((await w.g.dispatch('company-unstop')).ok, true);
+  assert.equal((await ask(w, id)).error, 'cancelled'); assert.equal(w.sent.length, 0);
+});
+
+test('a yes about one excess does not clear another that arrived while the question was open', async () => {
+  let answer;
+  const w = setup();
+  const g = createEgress({ store: () => w.store, privacy: w.privacy, confirm: () => new Promise(r => { answer = r; }), secrets: async () => KEYS,
+    makeOps: money => createProviderOps({ loadCredentials: async () => ({ values: KEYS }), ...money }) });
+  w.store.company.ledger.overrun(0.1);
+  const first = g.dispatch('company-overrun-ack');
+  w.store.company.ledger.overrun(5); answer(true);
+  assert.equal((await first).error, 'stale');
+  assert.equal(w.money().why, 'overrun');
+});
+
+test('OpenAI cache writes are assumed when the provider does not say', () => {
+  const I = require('../renderer/intelligence'), usage = u => I.parseUsage('openai', { usage: { completion_tokens: 1, ...u } }).inputTokens;
+  assert.equal(usage({ prompt_tokens: 2000 }), 2500);
+  assert.equal(usage({ prompt_tokens: 2000, prompt_tokens_details: { cached_tokens: 1000 } }), 2250);
+  assert.equal(usage({ prompt_tokens: 2000, prompt_tokens_details: { cache_write_tokens: 0 } }), 2000);
+  assert.equal(usage({ prompt_tokens: 1000 }), 1000, 'too short to be cached');
+});
+
+// A paid call of a mission or job that is still on the network while something else happens.
+async function late(between, o = {}) {
+  const w = setup(), m = { ...await mission(w) };
+  const b = body(m), reserve = o.reserve || Commander.ceiling(b.model, Buffer.byteLength(JSON.stringify(b)), Commander.ANSWER.agent);
+  if (o.first) { // an earlier step, already answered and reported
+    assert.equal((await w.g.dispatch('core-mission-save', { mission: { ...m, inFlight: reserve } })).ok, true);
+    m.spent = (await w.call('claude', { body: b }, { usd: 0, mission: m.id, runToken: m.runToken })).result.costUsd;
+  }
+  if (o.first) assert.equal((await w.g.dispatch('core-mission-save', { mission: { ...m, inFlight: 0 } })).ok, true);
+  assert.equal((await w.g.dispatch('core-mission-save', { mission: { ...m, inFlight: reserve } })).ok, true);
+  let deliver, mark; const sent = new Promise(r => mark = r);
+  w.net = async () => { mark(); return new Promise(r => deliver = r); };
+  const id = await w.hold('claude', { usd: 0, mission: m.id, runToken: m.runToken });
+  const pending = w.g.run('claude', { holdId: id, body: b });
+  await sent;
+  await between(w, m, reserve);
+  deliver(reply(o.usage ? { ...claudeDear, usage: o.usage } : claudeDear));
+  const result = await pending;
+  assert.equal(result.ok, true, result.error); if (!o.usage) assert.ok(result.result.costUsd > reserve);
+  return { w, m, reserve, cost: result.result.costUsd };
+}
+const near = (a, b, note) => assert.ok(Math.abs(a - b) < 1e-9, (note || '') + ' recorded ' + a + ' expected ' + b);
+const close = (w, m) => w.g.dispatch('core-mission-close', { id: m.id, runToken: m.runToken });
+
+test('a late reply of a mission that already ended is charged in full, once', async () => {
+  const ends = {
+    closed: async (w, m) => assert.equal((await close(w, m)).ok, true),
+    recovered: async w => assert.equal((await w.g.dispatch('core-recover')).ok, true),
+    'saved as finished': async (w, m) => assert.equal(w.store.dispatch('core-mission-save', { mission: { ...m, status: 'failed', inFlight: 0 } }).ok, true),
+    'closed and removed': async (w, m) => { await close(w, m); assert.equal(w.store.dispatch('core-mission-remove', { id: m.id }).ok, true); },
+    'closed and stopped': async (w, m) => { await close(w, m); await w.g.dispatch('company-stop'); }
+  };
+  for (const [name, end] of Object.entries(ends)) {
+    const { w, cost } = await late(end);
+    near(w.money().spent, cost, name); near(w.money().dailySpent, cost, name);
+    assert.equal(w.store.company.ledger.why(), name === 'closed and stopped' ? 'stopped' : 'overrun', name);
+  }
+});
+
+test('after acknowledging a late excess the amount stays, and survives a restart', async () => {
+  const { w, m, cost } = await late(close);
+  w.yes = true; assert.equal((await w.g.dispatch('company-overrun-ack')).ok, true);
+  near(w.money().spent, cost);
+  // The window reporting afterwards changes nothing.
+  assert.equal(w.store.dispatch('core-mission-save', { mission: { ...m, spent: cost, inFlight: 0 } }).error, 'state');
+  await w.g.dispatch('core-recover');
+  w.store.close();
+  const again = createStore(w.dir); near(again.dispatch('company-get').spent, cost); again.close();
+});
+
+test('a reply that arrives first, then the close, is charged once', async () => {
+  const { w, m, cost } = await late(async () => {});
+  assert.equal((await close(w, m)).ok, true);
+  near(w.money().spent, cost);
+});
+
+test('an excess on a still open mission with nothing in flight survives a dead process', async () => {
+  const { w, cost } = await late(async (w, m) => assert.equal((await w.g.dispatch('core-mission-save', { mission: { ...m, inFlight: 0 } })).ok, true));
+  w.store.close();
+  const again = createStore(w.dir); near(again.dispatch('company-get').spent, cost); again.close();
+});
+
+test('a late reply of a job that already ended is charged in full, once', async () => {
+  for (const end of ['core-recover', 'core-finish']) {
+    const w = setup(), model = 'claude-haiku-5-5';
+    const job = w.store.dispatch('core-job-create', { agentId: 'designer', task: 'Plan a thumbnail', lang: 'en' }).job;
+    const start = await w.g.dispatch('core-start', { id: job.id, provider: 'anthropic', model, confirmed: true });
+    let deliver, mark; const sent = new Promise(r => mark = r);
+    w.net = async () => { mark(); return new Promise(r => deliver = r); };
+    const id = await w.hold('brain', { usd: 0, job: job.id, runToken: start.runToken });
+    const pending = w.g.run('brain', { holdId: id, provider: 'anthropic', model, history: [{ role: 'user', content: 'x' }] });
+    await sent;
+    await w.g.dispatch(end, { id: job.id, runToken: start.runToken, ok: false, error: 'cancelled' });
+    deliver(reply({ ...claudeDear, usage: { input_tokens: 500000, output_tokens: 100000 } }));
+    const result = await pending;
+    assert.equal(result.ok, true, result.detail || result.error);
+    near(w.money().spent, result.result.costUsd, end);
+    await w.g.dispatch('core-recover'); near(w.money().spent, result.result.costUsd, end);
+  }
+});
+
+test('when the late excess cannot be written, nothing new is reserved until it is', async () => {
+  let real, down = true;
+  const { w, cost } = await late(async (w, m) => {
+    await close(w, m);
+    real = w.store.work.settle;
+    w.store.work.settle = (...a) => { if (down) throw new Error('disk full'); return real(...a); };
+  });
+  assert.equal((await w.g.dispatch('company-task-start', { use: true, usd: 0.01, ops: ['brain'] })).error, 'overrun');
+  w.yes = true; assert.equal((await w.g.dispatch('company-overrun-ack')).ok, false);
+  down = false;
+  assert.equal(w.store.company.ledger.why(), 'overrun');
+  near(w.money().spent, cost);
+});
+
+// The two cases of the third review, and the rule behind them: whatever the order of reply, end,
+// removal and failed write, the ledger holds what was retained or what was really spent, whichever is larger.
+const gone = (w, m) => w.g.dispatch('core-mission-remove', { id: m.id });
+function failing(w, how) {
+  const real = w.store.work.settle; let down = true;
+  w.store.work.settle = (...a) => { if (down && how === 'before') throw new Error('disk full'); const r = real(...a); if (down) throw new Error('failed after the commit'); return r; };
+  return () => { down = false; w.money(); };
+}
+
+test('closing and removing a mission with a larger reservation charges the late reply exactly once', async () => {
+  const { w, cost } = await late(async (w, m, reserve) => {
+    assert.equal((await close(w, m)).ok, true); assert.equal((await gone(w, m)).ok, true); near(w.money().spent, reserve);
+  }, { reserve: 0.3 });
+  near(w.money().spent, cost);
+});
+
+test('settlement retry after a mission has been fully recovered and removed does not charge it twice', async () => {
+  let up;
+  const { w, m, cost } = await late(async w => { up = failing(w, 'before'); });
+  assert.equal((await w.g.dispatch('core-recover')).ok, true); assert.equal((await gone(w, m)).ok, true);
+  near(w.money().spent, cost); up(); near(w.money().spent, cost);
+});
+
+test('a mission reply above the estimate is charged once in every order of end, removal and failed write', async () => {
+  const ends = { close, recover: w => w.g.dispatch('core-recover'), save: (w, m) => w.store.dispatch('core-mission-save', { mission: { ...m, status: 'failed', inFlight: 0 } }) };
+  const usage = { input_tokens: 100000, output_tokens: 1000 }, real = 0.21;
+  for (const reserve of [0.07, 0.21, 0.3]) for (const [end, finish] of Object.entries(ends)) for (const remove of [false, true])
+    for (const when of ['before the reply', 'after it']) for (const broken of ['', 'before', 'after']) for (const first of [false, true]) {
+      const name = [reserve, end, remove ? 'removed' : 'kept', when, 'write fails ' + (broken || 'never'), first ? 'second step' : 'only step'].join(', ');
+      const ending = async (w, m) => { assert.equal((await finish(w, m)).ok, true, name); if (remove) assert.equal((await gone(w, m)).ok, true, name); };
+      let up = () => {};
+      const { w, m, cost } = await late(async (w, m) => { if (broken) up = failing(w, broken); if (when === 'before the reply') await ending(w, m); }, { reserve, usage, first });
+      near(cost, real, name);
+      if (when === 'after it') await ending(w, m);
+      up(); w.money(); await w.g.dispatch('core-recover');
+      // Saved as finished with nothing in flight: the window gave the reservation back, so only the real cost stays.
+      const expected = (first ? m.spent : 0) + (end === 'save' ? real : Math.max(real, reserve));
+      near(w.money().spent, expected, name); near(w.money().dailySpent, expected, name);
+      assert.equal(w.money().why, 'overrun', name);
+      w.store.close(); const again = createStore(w.dir); near(again.dispatch('company-get').spent, expected, name + ', reopened'); again.close();
+    }
+});
+
+test('a job reply above the estimate is charged once in every order of end, removal and failed write', async () => {
+  const model = 'claude-haiku-5-5';
+  for (const end of ['core-recover', 'core-finish']) for (const remove of [false, true]) for (const when of ['before', 'after']) for (const broken of ['', 'before', 'after']) {
+    const name = [end, remove ? 'removed' : 'kept', 'ends ' + when + ' the reply', 'write fails ' + (broken || 'never')].join(', '), w = setup();
+    const job = w.store.dispatch('core-job-create', { agentId: 'designer', task: 'Plan a thumbnail', lang: 'en' }).job;
+    const start = await w.g.dispatch('core-start', { id: job.id, provider: 'anthropic', model, confirmed: true });
+    let deliver, mark; const sent = new Promise(r => mark = r);
+    w.net = async () => { mark(); return new Promise(r => deliver = r); };
+    const id = await w.hold('brain', { usd: 0, job: job.id, runToken: start.runToken });
+    const pending = w.g.run('brain', { holdId: id, provider: 'anthropic', model, history: [{ role: 'user', content: 'x' }] });
+    await sent;
+    const up = broken ? failing(w, broken) : () => {};
+    const ending = async () => {
+      assert.equal((await w.g.dispatch(end, { id: job.id, runToken: start.runToken, ok: false, error: 'cancelled' })).ok, true, name);
+      if (remove) assert.equal((await w.g.dispatch('core-remove', { id: job.id })).ok, true, name);
+    };
+    if (when === 'before') await ending();
+    deliver(reply({ ...claudeDear, usage: { input_tokens: 500000, output_tokens: 100000 } }));
+    const r = await pending; assert.equal(r.ok, true, name);
+    if (when === 'after') await ending();
+    up(); await w.g.dispatch('core-recover');
+    near(w.money().spent, r.result.costUsd, name);
+    w.store.close(); const again = createStore(w.dir); near(again.dispatch('company-get').spent, r.result.costUsd, name + ', reopened'); again.close();
+  }
 });

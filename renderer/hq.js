@@ -8,6 +8,9 @@
   const NAMES = { 'claude-sonnet-5-6': 'Claude Sonnet 5.6', 'claude-opus-5-6': 'Claude Opus 5.6', 'claude-haiku-5-5': 'Claude Haiku 5.5' };
   const ERRORS = {
     budget: ['O limite de gasto da missão foi atingido.', 'The mission reached its spending limit.'],
+    stopped: ['A parada de emergência está ligada. Nada pago é enviado.', 'The emergency stop is on. Nothing paid is sent.'],
+    overrun: ['Um pedido custou mais do que foi reservado. Confirme no Card para liberar o uso pago.', 'A request cost more than was reserved. Confirm on the Card to allow paid use again.'],
+    unpriced: ['Este modelo não tem preço oficial para conferir, então não é usado. Escolha outro em Settings.', 'This model has no official price to check, so it is not used. Choose another in Settings.'],
     ceiling: ['O teto diário ou mensal de gasto com IA não tem espaço para isto.', 'The daily or monthly AI spending ceiling has no room for this.'],
     blocked: ['O limite diário ou mensal está em zero, ou não pôde ser lido. Uso pago bloqueado.', 'The daily or monthly limit is zero, or could not be read. Paid use is blocked.'],
     paused: ['Agentes pausados. Retome manualmente em Settings.', 'Agents paused. Resume manually under Settings.'],
@@ -666,6 +669,16 @@
       };
       const keep = e('button', 'hqBtn', l('Salvar tetos', 'Save ceilings')); keep.type = 'submit'; money.noValidate = true; money.onsubmit = ev => { ev.preventDefault(); ceiling.blur(); daily.blur(); void saveCeilings(); };
       money.append(e('h4', '', l('Gasto estimado com IA neste mês', 'Estimated AI spending this month')), e('p', 'hqBig', usd(card.spent)), bar, e('p', 'hqNote', l('Zero bloqueia o uso pago. Um teto positivo conta agentes, chat, pesquisa e voz. Dentro do teto, o JARVIS trabalha sem perguntar; acima dele, pergunta. Limite ausente, inválido ou ilegível também bloqueia. ', 'Zero blocks paid use. A positive ceiling counts agents, chat, research and voice. Within the ceiling JARVIS works without asking; above it, it asks. A missing, invalid or unreadable limit also blocks. ') + l('Os valores são estimativas, não limites do provedor. A conta inclui o gasto já feito e as reservas ainda abertas.', 'The figures are estimates, not provider limits. The count includes spend already made and reservations still open.')), e('p','hqNote',l('Hoje: ', 'Today: ')+usd(card.dailySpent||0)), cw, dw, keep);
+      // Stopping asks nothing; anything that lets money go out again is asked by the Mac.
+      const act = (label, action, cls) => {
+        const b = e('button', cls || 'hqBtn', label); b.type = 'button';
+        b.onclick = async () => { const r = await o.call(action).catch(() => null); if (!root.isConnected) return; say(r?.ok ? '' : errorText(r?.error || 'unavailable', o.lang)); stamp = ''; await load(); };
+        return b;
+      };
+      if (card.stopped) money.append(e('p', 'hqWarn', l('PARADA DE EMERGÊNCIA ligada: nenhum pedido pago sai.', 'EMERGENCY STOP is on: nothing paid is sent.')), act(l('Desligar a parada', 'Lift the stop'), 'company-unstop'));
+      else money.append(act(l('Parar todo gasto com IA', 'Stop all AI spending'), 'company-stop'));
+      if (card.overrun > 0 || card.overrun === 0) money.append(e('p', 'hqWarn', l('Um pedido custou mais do que foi reservado (diferença ', 'A request cost more than was reserved (difference ') + usd(card.overrun) + l('). O uso pago está retido.', '). Paid use is held.')), act(l('Conferi, liberar', 'I checked, allow'), 'company-overrun-ack'));
+      if (card.clockBack) money.append(e('p', 'hqWarn', l('O relógio deste Mac está atrás do último dia com gasto. O dia continua sendo o último contado, até a data alcançá-lo.', 'This Mac\'s clock is behind the last day with spending. The day stays the last one counted until the date catches up.')));
       side.append(money);
       const form = e('form', 'hqGrid'), [kw, kind] = choose(l('Tipo', 'Kind'), Company.KINDS.map(k => [k, KIND[k]]), drafts.kind || 'priority'), [sw, scope] = choose(l('Quem lê', 'Who reads it'), Object.keys(Company.SCOPES).map(k => [k, SCOPE[k]]), drafts.scope || 'all'), [tw, text] = field('input', l('O que a equipe deve saber', 'What the team should know'), drafts.item || '', Company.LIMITS.item);
       text.required = true; tw.classList.add('wide'); text.oninput = () => { drafts.item = text.value; }; kind.onchange = () => { drafts.kind = kind.value; }; scope.onchange = () => { drafts.scope = scope.value; };

@@ -906,7 +906,7 @@ async function speak(text, force, turnOpts) {
         let r;
         try { r = await read(hold); }
         catch (err) {
-          if (turn.again || ['cancelled', 'blocked', 'ceiling', 'spend', 'secret'].includes(err.code) || !JarvisVoice.worthRetry(err, Date.now() - began) || err.code === 'privacy') throw err;
+          if (turn.again || ['cancelled', 'blocked', 'stopped', 'overrun', 'unpriced', 'ceiling', 'spend', 'secret'].includes(err.code) || !JarvisVoice.worthRetry(err, Date.now() - began) || err.code === 'privacy') throw err;
           turn.again = true; voiceLog('retry', err.message);
           await new Promise(next => setTimeout(next, 400));
           if (!await stillMine(turn)) return;
@@ -1200,7 +1200,7 @@ async function startClassicTalk(){
     classicStarting=false;if(!speakingNow)setOrb('idle','Systems online');
     const room=await paidRoom(0.1); // a refused question needs no notice; a blocked limit does
     if(gen!==classicStartGen)return;
-    if(room==='blocked')talkWarn(lastLang==='pt'?'O limite diário ou mensal está em zero, então o uso pago está bloqueado e a voz não inicia. Nada foi gravado nem enviado.':'The daily or monthly limit is zero, so paid use is blocked and voice does not start. Nothing was recorded or sent.');
+    if(room==='blocked')talkWarn(heldLine(blockedWhy)+(lastLang==='pt'?' A voz não inicia. Nada foi gravado nem enviado.':' Voice does not start. Nothing was recorded or sent.'));
     else if(room==='unavailable')talkWarn(lastLang==='pt'?'Não consegui ler os limites de gasto, então a voz não inicia. Nada foi gravado nem enviado.':'I could not read the spending limits, so voice does not start. Nothing was recorded or sent.');
     return;
   }
@@ -2105,7 +2105,10 @@ $('#saveSettings').addEventListener('click', async (e) => {
   const nextKeys = Object.fromEntries(['meta','anthropic','openai'].map(p => [p, $('#key-' + p).value.trim()]));
   const nextGarmin = ($('#key-garmin')?.value || '').trim();
   const nextGoogle = $('#key-google').value.replace(/\s+/g, '');
+  // A ticked box removes that key from this Mac. It stays valid at the provider until revoked there.
   const clear = {};
+  for (const name of ['meta', 'anthropic', 'openai', 'google', 'garmin']) if ($('#drop-' + name)?.checked) clear[name] = true;
+  if (Object.keys(clear).length && !confirm('Remove from this Mac: ' + Object.keys(clear).join(', ') + '?\n\nThis does not revoke the key. Revoke it at the provider too.')) return;
   if (!(await saveCredentials(nextKeys, nextGarmin, nextGoogle, clear))) return;
   for (const p of ['meta', 'anthropic', 'openai']) {
     settings.models[p] = $('#model-' + p).value;
@@ -2113,6 +2116,7 @@ $('#saveSettings').addEventListener('click', async (e) => {
   }
   if ($('#key-garmin')) $('#key-garmin').value = '';
   $('#key-google').value = '';
+  for (const name of Object.keys(clear)) $('#drop-' + name).checked = false;
   const gs = $('#garminStatus'); if (gs) gs.textContent = settings.configured?.garmin ? 'Garmin key available on this Mac. Open Health to test it live.' : 'No Garmin key saved.';
   settings.vaultPath = $('#vaultPath').value.trim();
   settings.useVault = $('#useVault').checked; settings.writeMemory = $('#writeMemory').checked; tellWriting(); settings.speakReplies = $('#speakReplies').checked; 
@@ -2290,12 +2294,22 @@ async function allow(use, approve) {
     const hold = await mnemonicCall('company-task-start', { ...use, ...grant });
     if (hold?.ok && hold.id) return hold;
     // Without a stored reservation the paid call must not start, even if he would say yes.
-    if (!hold || (hold.error !== 'approval' && hold.error !== 'ceiling')) return null;
+    if (!hold || (hold.error !== 'approval' && hold.error !== 'ceiling')) {
+      if (hold?.error === 'stopped' || hold?.error === 'overrun') addMsg('assistant', heldLine(hold.error));
+      return null;
+    }
     const over = hold.error === 'ceiling';
     if (!approve(over)) return null;
     grant = { confirmed: true, over: over || grant.over === true };
   }
   return null;
+}
+// Why paid use is held, in his words.
+function heldLine(why) {
+  const pt = lastLang === 'pt';
+  if (why === 'stopped') return pt ? 'A parada de emergência está ligada: nada pago é enviado. Para desligar, abra o Card em Agentes.' : 'The emergency stop is on: nothing paid is sent. To lift it, open the Card under Agents.';
+  if (why === 'overrun') return pt ? 'Um pedido custou mais do que foi reservado, então o uso pago está retido até você conferir no Card em Agentes.' : 'A request cost more than was reserved, so paid use is held until you check the Card under Agents.';
+  return pt ? 'O limite diário ou mensal está em zero, então o uso pago está bloqueado.' : 'The daily or monthly limit is zero, so paid use is blocked.';
 }
 async function settle(hold, cost) {
   if (!hold?.id) return;
@@ -2321,6 +2335,7 @@ function textUse(brain, parts, maxTokens) {
 async function paidRoom(usd) {
   const c = await mnemonicCall('company-get');
   if (!c.ok || c.limitsOk === false) return 'unavailable';
+  blockedWhy = c.why || 'blocked';
   if (c.blocked === true || c.settings.ceiling === 0 || c.settings.dailyCeiling === 0) return 'blocked';
   return c.left !== null && c.left < usd ? 'ceiling' : 'ok';
 }
@@ -2366,13 +2381,13 @@ function noteCeilingVoice() {
   addMsg('assistant', lastLang === 'pt' ? 'O teto de gasto com IA foi atingido' + sirWord() + ', então a resposta fica por escrito. A voz Cedar não lê sem orçamento.'
     : 'The AI spending ceiling was reached' + sirWord() + ', so the answer stays in writing. The Cedar voice does not read without budget.');
 }
+let blockedWhy = 'blocked';
 function noteBlockedVoice() {
   voiceLog('blocked');
   const today = localDateISO(new Date());
   if (blockedVoiceNoted === today) return;
   blockedVoiceNoted = today;
-  addMsg('assistant', lastLang === 'pt' ? 'O limite diário ou mensal está em zero' + sirWord() + ', então o uso pago está bloqueado e a resposta fica por escrito.'
-    : 'The daily or monthly limit is zero' + sirWord() + ', so paid use is blocked and the answer stays in writing.');
+  addMsg('assistant', heldLine(blockedWhy) + (lastLang === 'pt' ? ' A resposta fica por escrito.' : ' The answer stays in writing.'));
 }
 function approveChat(text, over) {
   const scope=chatScope(over);
@@ -2384,7 +2399,7 @@ function approveChat(text, over) {
     ?overLine()+(pt?'Continuar a conversa paga acima do teto até o fim do dia ou até fechar o JARVIS? Esta mensagem: no máximo cerca de ':'Go on with paid chat above the ceiling until the end of the day or until JARVIS is closed? This message: at most about ')+cost+'.'
     :(pt?'Permitir o chat pago até fechar o JARVIS? As mensagens, e só as notas que você permitiu compartilhar, vão para os cérebros conectados (':'Allow paid chat until JARVIS is closed? Your messages, and only notes you allowed sharing, go to the connected brains (')+names+(pt?'). Esta mensagem: no máximo cerca de ':'). This message: at most about ')+cost+'.'+
       (readsAloudPaid()?(pt?' As respostas são lidas com a voz paga da OpenAI.':' Replies are read aloud with the paid OpenAI voice.'):'')+(hearsOver()?(pt?' Se você falar por cima, a OpenAI transcreve esse trecho.':' If you speak over a reply, OpenAI transcribes that clip.'):'')+
-      (pt?' Com um teto mensal na Ficha (Agentes), eu deixo de perguntar, exceto para cérebros sem preço conhecido.':' With a monthly ceiling on the Card (Agents), I stop asking, except for brains with no known price.'));
+      (pt?' Com um teto mensal na Ficha (Agentes), eu deixo de perguntar.':' With a monthly ceiling on the Card (Agents), I stop asking.'));
   if(ok)chatApproved=scope;
   return ok;
 }
@@ -4936,7 +4951,7 @@ async function launchMission(mission,card){
    save:async m=>{mark(m);const r=await mnemonicCall('core-mission-save',{mission:m});saved=r.ok;void refreshDock();return r;},
    request:async body=>{
     const start=await mnemonicCall('company-task-start',{use:true,usd:0,confirmed:true,over:mission.over===true,ops:['claude'],mission:mission.id,runToken:mission.runToken});
-    if(!start.ok||!start.id)throw Error('spend');
+    if(!start.ok||!start.id)throw Object.assign(Error('spend'),{code:start.error});
     let r;try{r=await providerCall('claude',{ holdId: start.id, body });await mnemonicCall('company-task-finish',{id:start.id,cost:0});}catch(err){await mnemonicCall('company-task-finish',{id:start.id,cost:0});throw err;}
     recordUsage('anthropic',body.model,r.usage,r.costUsd);return r;
    },
@@ -5165,7 +5180,7 @@ function mountCompany(body,lang,opts){
     const abort=jobAbort=new AbortController();
     try {const done=await JarvisAgentCore.execute({id,provider:choice.provider,model:choice.model,onStart,signal:abort.signal,
       call:(action,payload)=>action==='core-finish'||coreWritable()?mnemonicCall(action,payload):Promise.resolve({ok:false}),
-      request:async(prompt,runToken)=>{const room=await mnemonicCall('company-get');if(!room?.ok)throw Error('spend');const start=await mnemonicCall('company-task-start',{use:true,usd:0,confirmed:true,over:room.left!==null&&room.left<=0,ops:['brain'],job:id,runToken});if(!start.ok||!start.id)throw Error('spend');try{const r=await providerCall('brain',{holdId:start.id,provider:choice.provider,model:choice.model,strictModel:true,maxTokens:JarvisAgentCore.MAX_OUTPUT,history:[{role:'user',content:prompt}],traits:settings.personality,formalPersona:settings.formalPersona,replyLanguage:settings.replyLanguage});await mnemonicCall('company-task-finish',{id:start.id,cost:0});return r;}catch(err){await mnemonicCall('company-task-finish',{id:start.id,cost:0});throw err;}},
+      request:async(prompt,runToken)=>{const room=await mnemonicCall('company-get');if(!room?.ok)throw Error('spend');const start=await mnemonicCall('company-task-start',{use:true,usd:0,confirmed:true,over:room.left!==null&&room.left<=0,ops:['brain'],job:id,runToken});if(!start.ok||!start.id)throw Object.assign(Error('spend'),{code:start.error});try{const r=await providerCall('brain',{holdId:start.id,provider:choice.provider,model:choice.model,strictModel:true,maxTokens:JarvisAgentCore.MAX_OUTPUT,history:[{role:'user',content:prompt}],traits:settings.personality,formalPersona:settings.formalPersona,replyLanguage:settings.replyLanguage});await mnemonicCall('company-task-finish',{id:start.id,cost:0});return r;}catch(err){await mnemonicCall('company-task-finish',{id:start.id,cost:0});throw err;}},
       record:r=>recordUsage(choice.provider,r.modelUsed||choice.model,r.usage,r.costUsd)
     });
     return done;} finally{if(jobAbort===abort)jobAbort=null;void nextInQueue();}
