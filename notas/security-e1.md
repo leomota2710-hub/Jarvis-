@@ -6,14 +6,14 @@ Regras lidas em: `6ae828a`
 
 Segundo envio: atende ao parecer do ChatGPT sobre `2b985f2` (NO-GO). Os detalhes e a resposta ponto a ponto ficam no `jarvis-cortex` (PR 14).
 
-Terceiro envio: atende à segunda revisão (NO-GO em `dee0fb4`), no mesmo registro.
+Quarto envio: atende à terceira revisão (NO-GO em `564798d`), no mesmo registro.
 
 Autorização do Leonardo em 02/01/2027: só a E1, em branch isolada, sem merge e sem atualizar o app dele. Plano e condições no `jarvis-cortex` (PR 13).
 
 ## O que muda e por quê
 
 - **Parada de emergência** (Card, em Agentes): um clique para todo uso pago, cancela o que está em andamento, pausa os agentes e continua depois de reabrir. Desligar pergunta no Mac. Registro ilegível conta como parado.
-- **Excesso:** se um pedido custar mais que a reserva, o processo principal registra a diferença assim que a conhece, qualquer que seja o estado da missão ou do trabalho, e retém novas reservas até um sim no Mac. Se a gravação falhar, nada novo é reservado até ela entrar.
+- **Excesso:** se um pedido custar mais que a reserva, o processo principal registra a diferença assim que a conhece, qualquer que seja o estado da missão ou do trabalho, e retém novas reservas até um sim no Mac. O acerto compara o total medido com o que já foi contabilizado; ao apagar uma missão ou um trabalho, esse valor (só o número) fica no resumo de custos que o app já guardava. Se a gravação falhar, nada novo é reservado até ela entrar.
 - **Perguntas do Mac:** um sim só vale para o que estava perguntado; a parada posterior o anula, e pedidos preparados antes dela não saem.
 - **Dia e mês** contados no horário de Dublin e nunca voltam, nem por relógio, fuso ou atualização. O gasto de hoje, gravado antes pela data do Mac, é levado uma vez para a data de Dublin.
 - **Pausa dos agentes** decidida no processo principal: dizer "é conversa" não passa.
@@ -39,7 +39,7 @@ Memória, personalidade, Cedar como única voz, briefing, Argos, agentes, permis
 
 ## Provas
 
-- **Executado por mim (Linux, dados inventados, sem custo):** `npm test` 769/769; `xvfb-run -a npm run test:app` 15/15; `node scripts/version.js check`. Regressões rodadas sobre o commit revisado em cada rodada: falham (duas já passavam e ficam como guarda contra cobrar duas vezes). Roteiro avulso no app real: parar, desligar com o sim e apagar uma chave inventada. Medidor conferido com gravações do Chromium de 3, 4 e 12 s (aceitas; mediu 3, 3,96 e 12).
+- **Executado por mim (Linux, dados inventados, sem custo):** `npm test` 774/774; `xvfb-run -a npm run test:app` 15/15; `node scripts/version.js check`. Regressões rodadas sobre o commit revisado em cada rodada: falham (duas já passavam e ficam como guarda contra cobrar duas vezes). Roteiro avulso no app real: parar, desligar com o sim e apagar uma chave inventada. Medidor conferido com gravações do Chromium de 3, 4 e 12 s (aceitas; mediu 3, 3,96 e 12).
 - **Só lido:** os preços da OpenAI e do Google vêm da pesquisa do ChatGPT na E0; as páginas não abrem neste ambiente.
 - **Só o Mac prova:** que o áudio do microfone dele é aceito e medido (se não for, a transcrição é recusada com aviso); voz Cedar, falar por cima e transcrição; o botão de parada e a pergunta para desligar; apagar uma chave no Keychain; vídeo no Argos.
 - **Não rodou:** chamadas pagas, contas reais, app do Leonardo.

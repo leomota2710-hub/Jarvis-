@@ -91,6 +91,24 @@ test('a day already recorded later than today is not left behind, and nothing mo
   assert.equal(app.ledger.resetDay, undefined);
 }));
 
+test('a commit that fails leaves the reservation in memory equal to the record', () => {
+  const { DatabaseSync } = require('node:sqlite'), { createCompany } = require('../company-store');
+  const db = new DatabaseSync(':memory:'), exec = db.exec.bind(db); let down = false;
+  db.exec = sql => { if (down && sql === 'COMMIT') throw new Error('disk full'); return exec(sql); };
+  const company = createCompany(db, x => x, { allowed: () => true, projects: () => [] }, () => new Date('2027-03-10T12:00:00Z'));
+  const c = company.dispatch, spent = () => c('company-get').spent, near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ' ' + b);
+  c('company-settings', { ceiling: 10, dailyCeiling: 5 });
+  const a = c('company-task-start', { use: true, usd: 0.1 }), b = c('company-task-start', { use: true, usd: 0.1 });
+  down = true;
+  assert.equal(company.ledger.raise(b.id, 0.5).ok, false);
+  company.ledger.over(a.id, 0.4);
+  down = false;
+  near(spent(), 0.5); near(spent(), 0.5); // the excess landed once; the refused raise charged nothing
+  c('company-task-finish', { id: a.id, cost: 0.4 }); c('company-task-finish', { id: b.id, cost: 0 });
+  near(spent(), 0.4);
+  db.close();
+});
+
 test('the spending day is Dublin\'s, also in summer time', () => fixture(app => {
   app.clock('2027-07-10T22:30:00Z'); // 23:30 in Dublin
   assert.equal(app.start({ usd: 0.9 }).ok, true);

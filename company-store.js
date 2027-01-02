@@ -314,15 +314,17 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     over(id, total) {
       const h = holds.get(id);
       if (!h || !(total > h.usd + OVERRUN_ROOM)) return;
-      owe(() => tx(() => {
+      owe(() => {
         const now = holds.get(id);
         if (!now || !(total > now.usd)) return; // finished or recorded meanwhile
         const more = total - now.usd;
-        db.prepare('INSERT INTO company_spend VALUES(?,?) ON CONFLICT(month) DO UPDATE SET usd=usd+excluded.usd').run(now.month, more);
-        db.prepare('INSERT INTO company_day_spend VALUES(?,?) ON CONFLICT(day) DO UPDATE SET usd=usd+excluded.usd').run(now.day, more);
-        recordOverrun(more);
-        now.usd = total;
-      }));
+        tx(() => {
+          db.prepare('INSERT INTO company_spend VALUES(?,?) ON CONFLICT(month) DO UPDATE SET usd=usd+excluded.usd').run(now.month, more);
+          db.prepare('INSERT INTO company_day_spend VALUES(?,?) ON CONFLICT(day) DO UPDATE SET usd=usd+excluded.usd').run(now.day, more);
+          recordOverrun(more);
+        });
+        now.usd = total; // only once it is written
+      });
     },
     owe,
     settled,
@@ -336,21 +338,24 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     hold(id) { const h = holds.get(id); return h ? { usd: h.usd, bind: h.bind, agent: h.agent, over: h.over, ops: Object.keys(h.left || {}) } : null; },
     // The estimate made here is larger than what was reserved: the difference is reserved too, or nothing is sent.
     raise(id, to, overMax = 0) {
-      return guarded(() => tx(() => {
+      const r = guarded(() => tx(() => {
         const h = holds.get(id); if (!h || !(h.usd > 0) || !validCharge(to)) return fail('spend');
         if (blocked()) return fail(why());
         const more = to - h.usd; if (more <= 1e-12) return { ok: true, usd: h.usd };
         if (more > left() + 1e-12 && !(h.over && to <= overMax + 1e-12)) return fail('ceiling');
         db.prepare('INSERT INTO company_spend VALUES(?,?) ON CONFLICT(month) DO UPDATE SET usd=usd+excluded.usd').run(h.month, more);
         db.prepare('INSERT INTO company_day_spend VALUES(?,?) ON CONFLICT(day) DO UPDATE SET usd=usd+excluded.usd').run(h.day, more);
-        h.usd = to; return { ok: true, usd: to };
+        return { ok: true, usd: to };
       }));
+      if (r.ok) holds.get(id).usd = r.usd; // only once it is written
+      return r;
     },
     pending() { try { return db.prepare('SELECT count(*) AS n FROM company_reconcile').get().n; } catch { return 1; } }
   };
   return { importFile, spend, left, overrun, paused, stepwise, auto, blocked, ledger, dispatch(action, p = {}) {
     if (action === 'company-get') {
       try {
+        settled(); // what is owed is written before the totals are read
         const s = settings(), usd = spent(), room = left(), lim = limits();
         const meter = Company.meter(validCeiling(s.ceiling) ? s.ceiling : 0, usd);
         return { ok: true, items: items(), settings: s, projects: sources.projects(), allowed: sources.allowed(), spent: usd, dailySpent: dailySpent(), ...meter, state: !lim.ok || room <= 0 ? 'full' : meter.state, left: room, blocked: !lim.ok || blocked(), why: why(), stopped: stopped(), overrun: overrun(), clockBack: day() > today(), limitsOk: lim.ok };

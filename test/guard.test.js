@@ -785,7 +785,7 @@ test('a reply above a mission reservation stays charged if the window never repo
   assert.equal(made.ok, true, made.error);
   const m = made.mission;
   assert.equal(w.store.dispatch('core-mission-save', { mission: { ...m, inFlight: 0.05 } }).ok, true);
-  w.store.work.settle({ mission: m.id, token: m.runToken }, 0.4, 0.35);
+  w.store.work.settle({ mission: m.id, token: m.runToken }, 0.4);
   w.store.close();
   const again = createStore(w.dir);
   assert.ok(Math.abs(again.dispatch('company-get').spent - 0.4) < 1e-9, String(again.dispatch('company-get').spent));
@@ -796,7 +796,7 @@ test('a late report of the same mission reply charges it once', async () => {
   const w = setup();
   const m = (await w.g.dispatch('core-mission-create', { goal: 'Plan a mountain video', lang: 'en', model: Commander.MODELS[0], budget: 0.5, confirmed: true })).mission;
   w.store.dispatch('core-mission-save', { mission: { ...m, inFlight: 0.05 } });
-  w.store.work.settle({ mission: m.id, token: m.runToken }, 0.4, 0.35);
+  w.store.work.settle({ mission: m.id, token: m.runToken }, 0.4);
   const saved = w.store.dispatch('core-mission-save', { mission: { ...m, spent: 0.4, inFlight: 0 } });
   assert.equal(saved.ok, true, saved.error);
   assert.ok(Math.abs(w.money().spent - 0.4) < 1e-9, String(w.money().spent));
@@ -852,8 +852,13 @@ test('OpenAI cache writes are assumed when the provider does not say', () => {
 
 // A paid call of a mission or job that is still on the network while something else happens.
 async function late(between, o = {}) {
-  const w = setup(), m = await mission(w);
-  const b = body(m), reserve = Commander.ceiling(b.model, Buffer.byteLength(JSON.stringify(b)), Commander.ANSWER.agent);
+  const w = setup(), m = { ...await mission(w) };
+  const b = body(m), reserve = o.reserve || Commander.ceiling(b.model, Buffer.byteLength(JSON.stringify(b)), Commander.ANSWER.agent);
+  if (o.first) { // an earlier step, already answered and reported
+    assert.equal((await w.g.dispatch('core-mission-save', { mission: { ...m, inFlight: reserve } })).ok, true);
+    m.spent = (await w.call('claude', { body: b }, { usd: 0, mission: m.id, runToken: m.runToken })).result.costUsd;
+  }
+  if (o.first) assert.equal((await w.g.dispatch('core-mission-save', { mission: { ...m, inFlight: 0 } })).ok, true);
   assert.equal((await w.g.dispatch('core-mission-save', { mission: { ...m, inFlight: reserve } })).ok, true);
   let deliver, mark; const sent = new Promise(r => mark = r);
   w.net = async () => { mark(); return new Promise(r => deliver = r); };
@@ -861,9 +866,9 @@ async function late(between, o = {}) {
   const pending = w.g.run('claude', { holdId: id, body: b });
   await sent;
   await between(w, m, reserve);
-  deliver(reply(claudeDear));
+  deliver(reply(o.usage ? { ...claudeDear, usage: o.usage } : claudeDear));
   const result = await pending;
-  assert.equal(result.ok, true, result.error); assert.ok(result.result.costUsd > reserve);
+  assert.equal(result.ok, true, result.error); if (!o.usage) assert.ok(result.result.costUsd > reserve);
   return { w, m, reserve, cost: result.result.costUsd };
 }
 const near = (a, b, note) => assert.ok(Math.abs(a - b) < 1e-9, (note || '') + ' recorded ' + a + ' expected ' + b);
@@ -938,4 +943,73 @@ test('when the late excess cannot be written, nothing new is reserved until it i
   down = false;
   assert.equal(w.store.company.ledger.why(), 'overrun');
   near(w.money().spent, cost);
+});
+
+// The two cases of the third review, and the rule behind them: whatever the order of reply, end,
+// removal and failed write, the ledger holds what was retained or what was really spent, whichever is larger.
+const gone = (w, m) => w.g.dispatch('core-mission-remove', { id: m.id });
+function failing(w, how) {
+  const real = w.store.work.settle; let down = true;
+  w.store.work.settle = (...a) => { if (down && how === 'before') throw new Error('disk full'); const r = real(...a); if (down) throw new Error('failed after the commit'); return r; };
+  return () => { down = false; w.money(); };
+}
+
+test('closing and removing a mission with a larger reservation charges the late reply exactly once', async () => {
+  const { w, cost } = await late(async (w, m, reserve) => {
+    assert.equal((await close(w, m)).ok, true); assert.equal((await gone(w, m)).ok, true); near(w.money().spent, reserve);
+  }, { reserve: 0.3 });
+  near(w.money().spent, cost);
+});
+
+test('settlement retry after a mission has been fully recovered and removed does not charge it twice', async () => {
+  let up;
+  const { w, m, cost } = await late(async w => { up = failing(w, 'before'); });
+  assert.equal((await w.g.dispatch('core-recover')).ok, true); assert.equal((await gone(w, m)).ok, true);
+  near(w.money().spent, cost); up(); near(w.money().spent, cost);
+});
+
+test('a mission reply above the estimate is charged once in every order of end, removal and failed write', async () => {
+  const ends = { close, recover: w => w.g.dispatch('core-recover'), save: (w, m) => w.store.dispatch('core-mission-save', { mission: { ...m, status: 'failed', inFlight: 0 } }) };
+  const usage = { input_tokens: 100000, output_tokens: 1000 }, real = 0.21;
+  for (const reserve of [0.07, 0.21, 0.3]) for (const [end, finish] of Object.entries(ends)) for (const remove of [false, true])
+    for (const when of ['before the reply', 'after it']) for (const broken of ['', 'before', 'after']) for (const first of [false, true]) {
+      const name = [reserve, end, remove ? 'removed' : 'kept', when, 'write fails ' + (broken || 'never'), first ? 'second step' : 'only step'].join(', ');
+      const ending = async (w, m) => { assert.equal((await finish(w, m)).ok, true, name); if (remove) assert.equal((await gone(w, m)).ok, true, name); };
+      let up = () => {};
+      const { w, m, cost } = await late(async (w, m) => { if (broken) up = failing(w, broken); if (when === 'before the reply') await ending(w, m); }, { reserve, usage, first });
+      near(cost, real, name);
+      if (when === 'after it') await ending(w, m);
+      up(); w.money(); await w.g.dispatch('core-recover');
+      // Saved as finished with nothing in flight: the window gave the reservation back, so only the real cost stays.
+      const expected = (first ? m.spent : 0) + (end === 'save' ? real : Math.max(real, reserve));
+      near(w.money().spent, expected, name); near(w.money().dailySpent, expected, name);
+      assert.equal(w.money().why, 'overrun', name);
+      w.store.close(); const again = createStore(w.dir); near(again.dispatch('company-get').spent, expected, name + ', reopened'); again.close();
+    }
+});
+
+test('a job reply above the estimate is charged once in every order of end, removal and failed write', async () => {
+  const model = 'claude-haiku-5-5';
+  for (const end of ['core-recover', 'core-finish']) for (const remove of [false, true]) for (const when of ['before', 'after']) for (const broken of ['', 'before', 'after']) {
+    const name = [end, remove ? 'removed' : 'kept', 'ends ' + when + ' the reply', 'write fails ' + (broken || 'never')].join(', '), w = setup();
+    const job = w.store.dispatch('core-job-create', { agentId: 'designer', task: 'Plan a thumbnail', lang: 'en' }).job;
+    const start = await w.g.dispatch('core-start', { id: job.id, provider: 'anthropic', model, confirmed: true });
+    let deliver, mark; const sent = new Promise(r => mark = r);
+    w.net = async () => { mark(); return new Promise(r => deliver = r); };
+    const id = await w.hold('brain', { usd: 0, job: job.id, runToken: start.runToken });
+    const pending = w.g.run('brain', { holdId: id, provider: 'anthropic', model, history: [{ role: 'user', content: 'x' }] });
+    await sent;
+    const up = broken ? failing(w, broken) : () => {};
+    const ending = async () => {
+      assert.equal((await w.g.dispatch(end, { id: job.id, runToken: start.runToken, ok: false, error: 'cancelled' })).ok, true, name);
+      if (remove) assert.equal((await w.g.dispatch('core-remove', { id: job.id })).ok, true, name);
+    };
+    if (when === 'before') await ending();
+    deliver(reply({ ...claudeDear, usage: { input_tokens: 500000, output_tokens: 100000 } }));
+    const r = await pending; assert.equal(r.ok, true, name);
+    if (when === 'after') await ending();
+    up(); await w.g.dispatch('core-recover');
+    near(w.money().spent, r.result.costUsd, name);
+    w.store.close(); const again = createStore(w.dir); near(again.dispatch('company-get').spent, r.result.costUsd, name + ', reopened'); again.close();
+  }
 });
