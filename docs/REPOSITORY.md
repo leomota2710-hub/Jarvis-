@@ -44,7 +44,6 @@ Nenhum é fechado sem o OK do Leonardo.
 
 | PR | Classe | Por quê |
 | --- | --- | --- |
-| 59 | Ativo | Porta de entrada para as IAs; em revisão |
 | 57 | Aguardando validação | CI verde no próprio commit, sem revisão independente; atrás da `main` |
 | 48 | Suspenso | Traz a correção de leitura em voz que o Leonardo suspendeu; conflita com a `main` |
 | 49 | Candidato a reaproveitamento futuro | Respostas sobre o dia dele; não está na `main`. Depende do 48 |
