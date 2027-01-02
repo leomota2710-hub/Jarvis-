@@ -35,12 +35,13 @@ Entrou pelo [PR 54](https://github.com/leomota2710-hub/Jarvis-/pull/54) (merge 4
 3. **Personal Intelligence:** memória privada, briefing e experiência diária; trabalho por PR, após estabilização, com aprovação própria.
 4. **Development Studio:** preservar o design já preparado; só iniciar após as etapas anteriores e autorização.
 
-**Semana operacional: 01–07/01/2027**, em uso supervisionado. Registrar dias efetivos e veredito no encerramento; não presumir sete dias concluídos. Preparação da Security Foundation em branches isoladas pode ocorrer em paralelo; implementação/integração depende dos gates e aprovações do roadmap. Não atualizar o Mac durante a semana sem acordo específico. O calendário original de cinco dias está preservado no ROADMAP.
+**Operational Readiness:** janela de 30/12/2026 a 03/01/2027, com relatório em 03/01 (calendário no [ROADMAP](ROADMAP.md), confirmado pelo Leonardo em 02/01). Registrar os dias realmente usados; o calendário não conclui o ciclo. Durante o uso, não atualizar o Mac sem combinar.
 
 ## PRs e branches
 
 | PR | Situação / ação |
 | --- | --- |
+| 58 | Organização dos documentos, sem mudança de código |
 | 57 | Investigação dos testes do app no Mac Intel; draft isolado, sem alteração do candidato até revisão e aprovação |
 | 52–56 | Integrados à main |
 | 48–51 | Linha divergente de refinamento diário; preservar e reavaliar, não fazer merge automático |
@@ -48,7 +49,7 @@ Entrou pelo [PR 54](https://github.com/leomota2710-hub/Jarvis-/pull/54) (merge 4
 | 14, 36 | Material histórico/referência, não integrar diretamente; fechamento somente com autorização |
 | 41 | Development Studio: intenção preservada no roadmap, fora do escopo operacional atual |
 
-A proteção da main e dos backups deve permanecer; nunca desativar proteções. Não apagar branches divergentes ou backups. Inventário auditado: [mapa do repositório](docs/REPOSITORY.md), [snapshot de branches](docs/historico/branch-inventory-2027-01-02.md). As 38 ancestrais saem do fluxo ativo por classificação; nenhum ref é apagado.
+A proteção da main e dos backups deve permanecer; nunca desativar proteções. Não apagar branches divergentes ou backups. Inventário auditado: [mapa do repositório](docs/REPOSITORY.md), [snapshot de branches](docs/historico/branch-inventory-2027-01-02.md). `ensaio/ci` quebra a CI de propósito e nunca deve ser integrada.
 
 ## O que ainda não foi provado
 
@@ -87,9 +88,9 @@ Outras:
 - **Memórias apagadas** continuam nas cópias antigas até 14 cópias novas as substituírem.
 - **`mountMemory`**, em `renderer/observatory.js`, está sem uso.
 
-## Uso diário e identificação
+## Uso diário
 
-Na pasta oficial, verificar sem editar: `git branch --show-current`, `git rev-parse HEAD`, `git status --short`, `node -p "require('./package.json').version"`. Para abrir: `npm start`. Se SHA ou árvore local divergirem, registrar primeiro; não fazer reset, pull, checkout, instalação ou migração por conta própria durante o ensaio. Nunca incluir dados pessoais em relatos públicos.
+Como identificar a cópia e abrir o app: [README](README.md). Configuração local: [docs/USO.md](docs/USO.md). Se o SHA ou a árvore local divergirem, registrar antes de qualquer mudança.
 
 ## Para voltar atrás
 

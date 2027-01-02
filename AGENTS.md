@@ -43,7 +43,7 @@ Uma exceção que ele conceda vale só para aquele caso e não vira regra.
 
 ## Como trabalhar
 
-1. A única linha canônica é `main`. Crie uma branch nova a partir do SHA atual da `main`; não use backups, branches históricas, PRs divergentes ou cópias antigas como base. Exceções exigem justificativa, reconciliação e aprovação. Não mexa na branch da outra IA sem combinar. Durante a semana operacional, mantenha o build de uso separado e não o atualize sem acordo específico.
+1. A única linha canônica é `main`. Crie uma branch nova a partir do SHA atual da `main`; não use backups, branches históricas, PRs divergentes ou cópias antigas como base. Exceções exigem justificativa, reconciliação e aprovação. Não mexa na branch da outra IA sem combinar. Durante o período de uso real, não atualize o build do Leonardo sem acordo específico.
 2. Abra logo um PR em rascunho, com o que vai mudar e os arquivos. Se outro PR aberto toca os mesmos trechos, combine antes.
 3. Durante o trabalho, o único documento de andamento que o PR muda é a própria nota, em [notas/](notas/README.md). Contratos técnicos mudam junto com o código deles.
 4. `HANDOFF.md`, `ROADMAP.md`, `CHANGELOG.md` e o número da versão mudam em um último commit, quando chega a vez daquele PR, já sobre a `main` atual.
@@ -75,6 +75,7 @@ Para entregar uma versão, siga [.claude/skills/entregar-versao/SKILL.md](.claud
 | Documento | Conteúdo |
 | --- | --- |
 | [README.md](README.md) | Entrada, comandos e limites atuais |
+| [docs/USO.md](docs/USO.md) | Configuração local, cópias e recuperação |
 | [HANDOFF.md](HANDOFF.md) | Estado atual, em até 150 linhas |
 | [ROADMAP.md](ROADMAP.md) | Ordem e situação das entregas |
 | [PROJECT.md](PROJECT.md) | Visão e arquitetura |

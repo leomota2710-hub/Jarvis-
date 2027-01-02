@@ -2,29 +2,37 @@ Regras lidas em: f4ee93d89cd82d6c3984a910232309db342d3c81
 
 # Organização da linha canônica — 02/01/2027
 
-**Quem:** ChatGPT. **PR:** 58. **Base:** `f4ee93d89cd82d6c3984a910232309db342d3c81` (main, v0.51.2.4, após PR 56).
+**Quem:** ChatGPT; correções do Claude em 02/01, a pedido do Leonardo. **PR:** 58. **Base:** `f4ee93d89cd82d6c3984a910232309db342d3c81` (main, v0.51.2.4, após PR 56).
 
 ## Escopo e mudanças
 
-- Uma referência canônica, documentação de entrada/estado atual, roadmap de 01–07/01 e mapa dos módulos.
+- Uma referência canônica, documentação de entrada/estado atual, roadmap e mapa dos módulos.
 - Corrigida a divergência dos documentos sobre o PR 56, que já entrou na main; PR 57 permanece isolado.
 - Inventariadas 61 refs antes do PR 58: 38 ancestrais, 11 divergentes, uma de teste, dez backups e a main. As ancestrais saem do fluxo ativo por classificação documental.
 
+## Correções depois da revisão de `69b1d4a` (Claude)
+
+- Documentação de perfil, Gmail e recuperação da memória, que saíra do README, voltou em `docs/USO.md`, conferida no código.
+- Calendário de volta à janela de 30/12 a 03/01 (confirmado pelo Leonardo em 02/01). O ROADMAP parte do texto da `main`.
+- Confirmados por ele: segurança antes das melhorias de uso diário; sem Cedar, a resposta fica só escrita.
+- SHA, PRs e comandos do Mac em um só lugar cada. Mapa completado; `ensaio/ci` marcada como nunca integrar.
+- Quatro registros de entregas passadas saíram da raiz para `docs/historico/`.
+
 ## O que não muda
 
-Nenhum código, versão, dependência, configuração, dados pessoais, proteção, custo, backup ou PR antigo. Nenhum ref preexistente foi apagado ou atualizado. Limites de uso e gates permanecem. A organização física dos módulos não faz parte deste PR; qualquer mudança futura requer justificativa e regressão.
+Nenhum código, teste, versão, dependência, configuração, dado pessoal, proteção, backup ou branch antiga.
 
 ## Arquivos
 
-`README.md`, `AGENTS.md`, `PROJECT.md`, `HANDOFF.md`, `ROADMAP.md`, `docs/REPOSITORY.md`, `docs/historico/branch-inventory-2027-01-02.md`, esta nota.
+`README.md`, `AGENTS.md`, `PROJECT.md`, `HANDOFF.md`, `ROADMAP.md`, `docs/USO.md`, `docs/REPOSITORY.md`, `docs/historico/` (inventário e quatro arquivos movidos), esta nota.
 
 ## Provas e limites
 
-- **Conferido pelo autor:** GitHub: main, merge PR 56, PR 57 aberto, lista dos nove PRs abertos antes do PR 58; comparação Git das 50 branches não protegidas com a main (38 atrás, 11 divergentes, uma à frente), dez backups protegidos.
-- **Só lido:** contratos, notas de trabalho, registros pertinentes do Cortex técnico, package.json, launcher, regras de CI/versionamento. Os testes anteriores pertencem aos SHAs registrados em suas notas.
-- **Não rodou:** suíte local e app no Mac. O checkout local não estava disponível; a tentativa de acesso Git falhou por certificado. Não se alterou validação TLS. A CI do PR e a revisão independente ainda são necessárias.
-- **Só o Mac prova:** SHA real em uso, perfil e voz reais, estabilidade durante a semana.
+- **Histórico:** em `bc9b139`, `npm test` falhou porque cinco arquivos de teste procuram frases no README; `69b1d4a` as devolveu. Os testes continuam presos a esse texto: soltar isso é um PR de código, à parte.
+- **Neste commit:** os resultados vão no PR, com o SHA.
+- **Não testado:** Mac Intel e app no Mac. Mudança só de documentos.
+- **Só o Mac prova:** o SHA em uso, o perfil e a voz reais.
 
 ## Para o revisor
 
-Confirmar diff exclusivamente Markdown, versão e código idênticos à base, links e inventário, ordem e limites do roadmap, nenhuma alegação de certificação operacional. Pedir aprovação explícita do fundador no SHA final. Reverter documentação por PR se necessário; nunca restaurar dados pessoais.
+Quem corrigiu foi o Claude, que também havia revisado: esta correção não tem revisão independente. Conferir que o diff é só Markdown e que `docs/USO.md` bate com o código. Reverter por PR se necessário.

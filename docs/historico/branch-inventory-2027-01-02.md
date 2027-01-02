@@ -74,4 +74,10 @@ Foto tirada antes da criação da branch deste PR, consultando o GitHub. Base de
 | `jarvis-v0.30-agent-core-update` | `daf4154c3c545e21f5ba701aa684174a3483c8ea` | Histórica / ancestral | 0 | 252 | — |
 | `main` | `f4ee93d89cd82d6c3984a910232309db342d3c81` | Canônica | — | — | — |
 
+### As três divergentes sem PR
+
+- `ensaio/ci`: 5 commits que quebram testes e jobs de propósito, para provar a CI. **Nunca integrar.**
+- `chatgpt/cortex-sentinel-design`: a pasta `design/cortex-sentinel` é idêntica à da `main` em `f4ee93d`. Os demais arquivos não foram comparados.
+- `claude/project-thread-2c1qlv`: trabalho das v0.38.0 e v0.38.1. A `main` tem essas versões; a equivalência do conteúdo não foi conferida.
+
 Nenhum ref eliminado, renomeado ou atualizado pelo inventário, nenhuma proteção modificada, nenhum PR antigo fechado. A nova branch de documentação do PR 58 não estava na fotografia; ela é trabalho isolado, não um candidato operacional.

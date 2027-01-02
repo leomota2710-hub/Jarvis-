@@ -36,6 +36,7 @@ A única linha de integração é `main`; a versão efetivamente usada e os limi
 | Cofre Obsidian | `vault-read.js`, `vaultappend.js`, `sync.js` | Leitura, escrita só por acréscimo e sincronização privada |
 | Proteção e provedores | `guard/`, `provider-ops.js`, `main.js`, `preload.js` | Orçamento, reservas, chamadas e fronteira entre processo principal e interface; consultar contratos antes de alterar |
 | Credenciais | `credentials.js`, `credential-migrate.js` | Chaves cifradas pelo sistema operacional e migração |
+| Integrações e apoio | `mail-reader.js`, `spotify.js`, `voice-log.js`, `system-voice.js`, `local-profile.js`, `about-store.js`, `figure-file.js`, `quiet.js`, `single-instance.js`, `slow-start.js`, `diagnostics.js` | Gmail só leitura, Spotify, perfil local e comportamento da janela |
 | Ações no Mac | `hands.js` | Ações restritas, com aprovação |
 | Engenharia | `scripts/`, `test/`, `.github/`, `build/` | Inicialização, versionamento, testes, CI e configuração do build |
 
