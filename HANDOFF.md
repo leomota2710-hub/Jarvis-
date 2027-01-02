@@ -29,7 +29,7 @@ git diff --name-only f4ee93d origin/main -- . ':!*.md'
 
 - **v0.51.2.4** (PRs 52 a 56): orçamento, credenciais e chamadas a provedores no processo principal; limite zero ou inválido bloqueia uso pago; permissões de compartilhamento; ordens futuras ou duvidosas esperam um sim (não há agendador novo); inglês inicial com adaptação ao português do Brasil; busca de memória mais seletiva; Cedar como única voz falada, e sem ela a resposta fica escrita; Talk explica o bloqueio; tetos salvos mesmo com a gravação de memória desligada.
 - **Antes:** v0.51.1 a v0.51.2.2 (memórias, notas fora da janela, decisões só por clique, oito correções). Tabela no [ROADMAP](ROADMAP.md), histórico no [CHANGELOG](CHANGELOG.md).
-- **Documentos:** organização no PR 58.
+- **Documentos:** organização no PR 58; porta de entrada para as IAs no [PR 59](https://github.com/leomota2710-hub/Jarvis-/pull/59), integrado com o OK do Leonardo e sem revisão independente.
 
 **Liberado:** conversa, briefing e Cedar, sob supervisão, nos limites e permissões dele. **Não liberado:** missões autônomas, voz ao vivo paga (pausada) e uso irrestrito.
 
@@ -40,13 +40,12 @@ A lista viva são os PRs abertos; esta é a foto de 02/01.
 | Tarefa | Responsável | Situação |
 | --- | --- | --- |
 | Uso real supervisionado, 30/12 a 03/01 | Leonardo | Relatório em 03/01. Registrar os dias realmente usados |
-| [PR 59](https://github.com/leomota2710-hub/Jarvis-/pull/59): porta de entrada para as IAs | Claude | Aguarda revisão do ChatGPT e OK |
 | [PR 57](https://github.com/leomota2710-hub/Jarvis-/pull/57): testes do app no Mac Intel | Claude | CI verde, sem revisão independente |
 
 ## Próximos passos, em ordem
 
 1. Fechar o uso real e o relatório de 03/01. Não atualizar o Mac sem combinar.
-2. Revisar o PR 59 e o PR 57.
+2. Revisar o PR 57.
 3. Security Foundation, v0.51.3 (3A, 3B e 3C). Não concluída.
 4. Personal Intelligence: memória, briefing e uso diário.
 5. Development Studio.
