@@ -246,6 +246,12 @@ function createAgentCore(db,cleanText,company){
  };
  dispatch.guard={
   meter(fn){measured=fn;},
+  // What one request of a running mission or job really cost, when above its reservation: kept on
+  // the record now, so that it is charged even if the window never reports it or the app dies.
+  overrun(bind,cost,total){return atomic(()=>{
+   if(bind.mission){const m=missions().find(x=>x.id===bind.mission);if(m&&m.status==='running'&&m.runToken===bind.token&&cost>(m.inFlight||0)){m.inFlight=cost;put('core_missions',m);}}
+   else{const j=jobs().find(x=>x.id===bind.job);if(j&&j.status==='running'&&j.runToken===bind.token&&total>(j.reserve||0)){j.reserve=total;put('core_jobs',j);}}
+  });},
   inFlight(){let n=0;for(const j of jobs())if(j.status==='running'&&money(j.reserve))n+=j.reserve;for(const m of missions())if(m.status==='running'&&money(m.inFlight))n+=m.inFlight;return n;},
   mission:id=>missions().find(m=>m.id===id)||null,job:id=>jobs().find(j=>j.id===id)||null,
   missions,lines,agents

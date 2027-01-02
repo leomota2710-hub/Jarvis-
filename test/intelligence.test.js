@@ -129,7 +129,7 @@ assert.match(I.rememberAnswer([], 'zzz', 'en'), /found nothing/);
   });
   assert.strictEqual(r.brain.provider, 'openai');
   assert.strictEqual(r.brain.model, 'gpt-6-luna');
-  assert.strictEqual(r.usage.inputTokens, 2000);
+  assert.strictEqual(r.usage.inputTokens, 2500, 'unreported cache writes are assumed');
   assert.ok(r.costUsd > 0 && r.costUsd < 0.001);
   const body = JSON.parse(seen.opts.body);
   assert.match(body.messages[0].content, /goals recorded in private memory/);

@@ -531,13 +531,15 @@
       ? Math.floor(v) : 0;
     // Cache is counted at or above its price: Anthropic reports it apart from
     // input_tokens (writes up to 2x, reads below 1x); OpenAI includes it in
-    // prompt_tokens and charges a quarter more for what it writes.
+    // prompt_tokens and charges a quarter more for what it writes. When it does not
+    // say how much it wrote, every cacheable token it did not read is counted as written.
     if (provider === 'anthropic')
       return { inputTokens: num(data.usage.input_tokens) + 2 * num(data.usage.cache_creation_input_tokens) + num(data.usage.cache_read_input_tokens),
         outputTokens: num(data.usage.output_tokens) };
-    return { inputTokens: num(data.usage.prompt_tokens != null
-        ? data.usage.prompt_tokens : data.usage.input_tokens)
-        + Math.ceil(num(data.usage.prompt_tokens_details?.cache_write_tokens) / 4),
+    const input = num(data.usage.prompt_tokens != null ? data.usage.prompt_tokens : data.usage.input_tokens);
+    const cache = data.usage.prompt_tokens_details || data.usage.input_tokens_details || {};
+    const written = cache.cache_write_tokens != null ? num(cache.cache_write_tokens) : input >= 1024 ? Math.max(0, input - num(cache.cached_tokens)) : 0;
+    return { inputTokens: input + Math.ceil(written / 4),
       outputTokens: num(data.usage.completion_tokens != null
         ? data.usage.completion_tokens : data.usage.output_tokens) };
   }

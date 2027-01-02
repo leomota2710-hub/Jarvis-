@@ -30,7 +30,7 @@ test('the emergency stop blocks every paid start, survives a restart and pauses 
   // Resuming the agents does not take the stop off.
   app.c('company-settings', { paused: false });
   assert.equal(app.start().error, 'stopped');
-  app.ledger.unstop();
+  app.ledger.unstop(app.ledger.generation());
   assert.equal(app.start().ok, true);
 }));
 
@@ -41,7 +41,7 @@ test('a real cost above the reservation holds new reservations until it is ackno
   app.reopen();
   assert.equal(app.start().error, 'overrun');
   assert.ok(Math.abs(app.c('company-get').overrun - 0.3) < 1e-9);
-  app.ledger.acknowledge();
+  app.ledger.acknowledge(app.ledger.overrunSeq());
   assert.equal(app.start().ok, true);
 }));
 
@@ -52,6 +52,43 @@ test('setting the clock or the time zone back does not open a new day', () => fi
   assert.equal(app.c('company-get').clockBack, true);
   app.clock('2027-03-11T12:00:00Z');
   assert.equal(app.start({ usd: 0.5 }).ok, true);
+}));
+
+test('a yes about an earlier excess does not clear a newer one', () => fixture(app => {
+  const a = app.start(), b = app.start();
+  app.c('company-task-finish', { id: a.id, cost: 0.2 });
+  const asked = app.ledger.overrunSeq();
+  app.c('company-task-finish', { id: b.id, cost: 0.2 });
+  assert.equal(app.ledger.acknowledge(asked).error, 'stale');
+  assert.equal(app.start().error, 'overrun');
+}));
+
+test('spending recorded before the update is not handed out again under Dublin\'s date', () => {
+  // A Mac west of Ireland: 22:00 there is already the next day in Dublin.
+  const { DatabaseSync } = require('node:sqlite'), { createCompany } = require('../company-store');
+  const tz = process.env.TZ; process.env.TZ = 'America/Sao_Paulo';
+  try {
+    const db = new DatabaseSync(':memory:'), at = () => new Date('2027-04-01T01:00:00Z');
+    db.exec('CREATE TABLE company_spend(month TEXT PRIMARY KEY, usd REAL NOT NULL); CREATE TABLE company_day_spend(day TEXT PRIMARY KEY, usd REAL NOT NULL);' +
+      "INSERT INTO company_spend VALUES('2027-03',4); INSERT INTO company_day_spend VALUES('2027-03-31',0.9);");
+    const sources = { allowed: () => true, projects: () => [] }, company = createCompany(db, x => x, sources, at);
+    company.dispatch('company-settings', { ceiling: 5, dailyCeiling: 1 });
+    let card = company.dispatch('company-get');
+    assert.ok(Math.abs(card.dailySpent - 0.9) < 1e-9, String(card.dailySpent));
+    assert.ok(Math.abs(card.spent - 4) < 1e-9, String(card.spent));
+    // Opened again: carried once only.
+    card = createCompany(db, x => x, sources, at).dispatch('company-get');
+    assert.ok(Math.abs(card.dailySpent - 0.9) < 1e-9); assert.ok(Math.abs(card.spent - 4) < 1e-9);
+    db.close();
+  } finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
+});
+
+test('a day already recorded later than today is not left behind, and nothing moves it back', () => fixture(app => {
+  app.clock('2027-03-20T12:00:00Z');
+  assert.equal(app.start({ usd: 0.9 }).ok, true);
+  app.clock('2027-03-10T12:00:00Z'); app.reopen();
+  assert.equal(app.start({ usd: 0.5 }).error, 'ceiling');
+  assert.equal(app.ledger.resetDay, undefined);
 }));
 
 test('the spending day is Dublin\'s, also in summer time', () => fixture(app => {

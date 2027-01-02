@@ -2,19 +2,22 @@
 
 Regras lidas em: `6ae828a`
 
-**Quem:** Claude. **PR:** rascunho (branch `claude/security-e1`). **Base:** `6ae828a`.
+**Quem:** Claude. **PR:** 62, rascunho. **Base:** `6ae828a`.
+
+Segundo envio: atende ao parecer do ChatGPT sobre `2b985f2` (NO-GO). Os detalhes e a resposta ponto a ponto ficam no `jarvis-cortex` (PR 14).
 
 Autorização do Leonardo em 02/01/2027: só a E1, em branch isolada, sem merge e sem atualizar o app dele. Plano e condições no `jarvis-cortex` (PR 13).
 
 ## O que muda e por quê
 
 - **Parada de emergência** (Card, em Agentes): um clique para todo uso pago, cancela o que está em andamento, pausa os agentes e continua depois de reabrir. Desligar pergunta no Mac. Registro ilegível conta como parado.
-- **Excesso:** se um pedido custar mais que a reserva, novas reservas param até um sim no Mac.
-- **Dia e mês** contados no horário de Dublin; atrasar relógio ou fuso não abre um dia novo.
+- **Excesso:** se um pedido custar mais que a reserva, o processo principal registra a diferença assim que a conhece e retém novas reservas até um sim no Mac.
+- **Perguntas do Mac:** um sim só vale para o que estava perguntado; a parada posterior o anula, e pedidos preparados antes dela não saem.
+- **Dia e mês** contados no horário de Dublin e nunca voltam, nem por relógio, fuso ou atualização. O gasto de hoje, gravado antes pela data do Mac, é levado uma vez para a data de Dublin.
 - **Pausa dos agentes** decidida no processo principal: dizer "é conversa" não passa.
 - **Modelo sem preço oficial não é chamado**, nem com um sim. Acaba o preço substituto.
-- **Preços:** faixa acima de 272 mil tokens da OpenAI; cache contado (no preço ou acima); `service_tier: default` nos pedidos à OpenAI; fonte e data junto da tabela.
-- **Transcrição:** a duração é medida no processo principal, pacote por pacote; o que a janela diz não muda o custo.
+- **Preços:** faixa acima de 272 mil tokens da OpenAI; cache contado no preço ou acima. Quando a OpenAI não informa quanto gravou no cache, presume-se gravado todo o texto não lido dele, a 1,25× a entrada (tarifa de 30 min da tabela da E0). É um teto nosso, não uma cobrança confirmada; `service_tier: default` nos pedidos à OpenAI; fonte e data junto da tabela.
+- **Transcrição:** a duração é medida no processo principal; o que a janela diz não muda o custo. Só saem os dois formatos que o app produz (WebM/Opus e WAV PCM); gravação que não pode ser medida não é enviada.
 - **Chaves:** Settings permite apagar a chave salva neste Mac. Não revoga no provedor.
 - **Logs:** o registro da voz mascara os formatos de chave e sequências longas opacas.
 - **Missão interrompida** pela parada, excesso ou pausa diz o motivo, e não "conta sem créditos".
@@ -30,19 +33,20 @@ Memória, personalidade, Cedar como única voz, briefing, Argos, agentes, permis
 
 ## Arquivos
 
-`company-store.js`, `guard/egress.js`, `guard/questions.js`, `renderer/{app,brain,commander,hq,intelligence}.js`, `renderer/index.html`, `voice-log.js`, `evaluation/app.js`, `test/e2e/try-notes.js`, `PERSONAL-NOTES.md`, testes. Nenhum arquivo do PR 57 ou do PR 61.
+`company-store.js`, `agent-core-store.js`, `guard/egress.js`, `guard/questions.js`, `renderer/{app,brain,commander,hq,intelligence}.js`, `renderer/index.html`, `voice-log.js`, `evaluation/app.js`, `test/e2e/try-notes.js`, `PERSONAL-NOTES.md`, testes. Nenhum arquivo do PR 57 ou do PR 61.
 
 ## Provas
 
-- **Executado por mim (Linux, dados inventados, sem custo):** `npm test` 750/750; `xvfb-run -a npm run test:app` 15/15; `node scripts/version.js check`. Os testes novos e alterados, rodados sobre o código da `main`, têm 19 falhas. Num roteiro avulso no app real: parar, ver a recusa, desligar com o sim e apagar uma chave inventada. Medidor de áudio conferido com gravações do Chromium de 3, 4 e 12 s (mediu 3, 3,96 e 12).
+- **Executado por mim (Linux, dados inventados, sem custo):** `npm test` 763/763; `xvfb-run -a npm run test:app` 15/15; `node scripts/version.js check`. Regressões desta rodada rodadas sobre `2b985f2`: falham (a de várias operações no mesmo pedido já passava e fica como guarda contra cobrar duas vezes). Roteiro avulso no app real: parar, desligar com o sim e apagar uma chave inventada. Medidor conferido com gravações do Chromium de 3, 4 e 12 s (aceitas; mediu 3, 3,96 e 12).
 - **Só lido:** os preços da OpenAI e do Google vêm da pesquisa do ChatGPT na E0; as páginas não abrem neste ambiente.
-- **Só o Mac prova:** medida do áudio gravado pelo microfone dele; voz Cedar, falar por cima e transcrição; o botão de parada e a pergunta para desligar; apagar uma chave no Keychain; vídeo no Argos.
+- **Só o Mac prova:** que o áudio do microfone dele é aceito e medido (se não for, a transcrição é recusada com aviso); voz Cedar, falar por cima e transcrição; o botão de parada e a pergunta para desligar; apagar uma chave no Keychain; vídeo no Argos.
 - **Não rodou:** chamadas pagas, contas reais, app do Leonardo.
 
 ## Riscos e como voltar atrás
 
 - A parada não traz de volta um pedido que já saiu: o provedor pode cobrar. Vazamento se resolve revogando a chave no provedor.
-- Áudio que não seja WebM/Opus é cobrado por 1 segundo a cada 750 bytes, acima do real. O app grava WebM/Opus.
+- O medidor recusa o que não reconhece. Uma versão futura do gravador que escreva algo novo no arquivo seria recusada até o medidor aprender.
+- Se o relógio deste Mac esteve adiantado quando houve gasto, o dia fica parado naquela data até o calendário alcançar. Não há botão para voltar; criar uma exceção é decisão do Leonardo.
 - A tolerância do excesso é US$ 0,0005. Se uma estimativa ficar curta no uso real, o app retém o uso pago e pede o sim.
 - Restaurar à mão uma cópia antiga do banco traz o gasto e a parada daquela cópia.
 - O botão fica só no Card.
@@ -52,7 +56,7 @@ Memória, personalidade, Cedar como única voz, briefing, Argos, agentes, permis
 
 ## Para o revisor
 
-1. A parada cobre todo caminho pago? Ver `recheck` em `guard/egress.js` e `why()` em `company-store.js`.
+1. As condições do registro privado foram atendidas? A parada cobre todo caminho pago? Ver `recheck` em `guard/egress.js` e `why()` em `company-store.js`.
 2. A janela consegue, sem o sim do Mac, desligar a parada, liberar o excesso ou zerar o dia?
 3. O medidor de áudio pode contar menos que o provedor cobra?
 4. A perda do Muse e do teste pago de voz está aceitável?

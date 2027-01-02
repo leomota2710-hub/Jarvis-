@@ -38,7 +38,11 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
   const write = data => db.prepare('INSERT INTO company_settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(JSON.stringify(data));
   // The latest day on which money was counted: a clock set back does not open an earlier, empty day.
   const today = () => DUBLIN.format(now());
-  const day = () => { const seen = flag('day'), at = today(); return seen && seen > at ? seen : at; };
+  // It is the latest of: now, the latest day counted and anything already recorded. It never goes back.
+  const day = () => {
+    const last = db.prepare('SELECT max(day) AS d FROM company_day_spend').get()?.d, month = db.prepare('SELECT max(month) AS m FROM company_spend').get()?.m;
+    return [today(), flag('day'), last, month && month + '-01'].filter(Boolean).sort().at(-1);
+  };
   const month = () => day().slice(0, 7);
   const counted = () => { const d = day(); if (flag('day') !== d) setFlag('day', d); };
   const recorded = () => db.prepare('SELECT usd FROM company_spend WHERE month=?').get(month())?.usd || 0;
@@ -62,6 +66,19 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     catch (e) { try { db.exec('ROLLBACK'); } catch {} throw e; }
   };
   const guarded = fn => { try { return fn(); } catch { return fail('unavailable'); } };
+  // Records made before this version used the Mac's own date. Once, what is already spent today
+  // there is counted in Dublin's today too, so that the update does not hand the day out again.
+  if (flag('seeded') === undefined) try { tx(() => {
+    if (flag('seeded') !== undefined) return;
+    const local = dayKey(now()), dublin = today();
+    const add = (table, column, from, to) => {
+      const usd = db.prepare('SELECT usd FROM ' + table + ' WHERE ' + column + '=?').get(from)?.usd;
+      if (usd > 0) db.prepare('INSERT INTO ' + table + ' VALUES(?,?) ON CONFLICT(' + column + ') DO UPDATE SET usd=usd+excluded.usd').run(to, usd);
+    };
+    if (local < dublin) add('company_day_spend', 'day', local, dublin);
+    if (local.slice(0, 7) < dublin.slice(0, 7)) add('company_spend', 'month', local.slice(0, 7), dublin.slice(0, 7));
+    setFlag('seeded', '1');
+  }); } catch { /* another process holds the file: done at the next opening */ }
   const chargeId = id => typeof id === 'string' && /^[A-Za-z0-9._:-]{8,80}$/.test(id) ? id : null;
   function noteReconcile(id, usd, reason) {
     try { db.prepare('INSERT INTO company_reconcile VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING').run(id, usd, reason, now().toISOString()); } catch {}
@@ -78,6 +95,9 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
   };
   // Why nothing paid may start now. Anything that cannot be read counts as stopped.
   let stoppedHere = false; // he pressed stop and the record could not be written
+  let pressed = 0; // each press counts, so that a yes asked before it is worth nothing after it
+  const generation = () => { try { return (Number(flag('stops')) || 0) + ':' + pressed; } catch { return null; } };
+  const overrunSeq = () => { try { return Number(flag('overrunSeq')) || 0; } catch { return null; } };
   const stopped = () => { try { return stoppedHere || flag('stopped') !== undefined; } catch { return true; } };
   const overrun = () => { try { const v = flag('overrun'); return v === undefined ? null : Number(v) || 0; } catch { return 0; } };
   const why = () => {
@@ -86,7 +106,8 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     try { const lim = limits(); return !lim.ok || lim.blocked ? 'blocked' : null; } catch { return 'blocked'; }
   };
   const blocked = () => why() !== null;
-  const noteOverrun = usd => { try { setFlag('overrun', (overrun() || 0) + usd); } catch { stoppedHere = true; } };
+  const recordOverrun = usd => { setFlag('overrun', (overrun() || 0) + usd); setFlag('overrunSeq', (overrunSeq() || 0) + 1); };
+  const noteOverrun = usd => { try { recordOverrun(usd); } catch { stoppedHere = true; } };
   const paused = () => settings().paused === true;
   // Off: the video line runs to the end and he approves once.
   const stepwise = () => settings().stepwise === true;
@@ -263,18 +284,44 @@ function createCompany(db, cleanText, sources, now = () => new Date()) {
     // The emergency stop. It also pauses the agents, so that nothing queued starts by itself later.
     stop() {
       stoppedHere = true;
+      pressed++;
       return guarded(() => tx(() => {
+        setFlag('stops', (Number(flag('stops')) || 0) + 1);
         setFlag('stopped', now().toISOString());
         try { write({ ...settings(), paused: true }); } catch { /* the stop itself holds */ }
         return { ok: true };
       }));
     },
-    // Only after his yes on this Mac (guard/egress.js).
-    unstop() { return guarded(() => { setFlag('stopped', null); stoppedHere = false; return { ok: true }; }); },
+    // Only after his yes on this Mac (guard/egress.js), and only if nothing newer happened since he was asked.
+    unstop(asked) {
+      return guarded(() => tx(() => {
+        if (asked === null || asked !== generation()) return fail('stale');
+        setFlag('stopped', null); stoppedHere = false; return { ok: true };
+      }));
+    },
+    generation,
+    overrunSeq,
     overrun: noteOverrun,
-    acknowledge() { return guarded(() => { setFlag('overrun', null); return { ok: true }; }); },
-    clockBack() { try { return day() > today(); } catch { return false; } },
-    resetDay() { return guarded(() => { setFlag('day', today()); return { ok: true }; }); },
+    // A reply on a direct request cost more than everything reserved for it: recorded now, not when the window finishes.
+    over(id, total) {
+      const h = holds.get(id);
+      if (!h || !(total > h.usd + OVERRUN_ROOM)) return;
+      const more = total - h.usd;
+      try {
+        tx(() => {
+          db.prepare('INSERT INTO company_spend VALUES(?,?) ON CONFLICT(month) DO UPDATE SET usd=usd+excluded.usd').run(h.month, more);
+          db.prepare('INSERT INTO company_day_spend VALUES(?,?) ON CONFLICT(day) DO UPDATE SET usd=usd+excluded.usd').run(h.day, more);
+          recordOverrun(more);
+        });
+        h.usd = total;
+      } catch { stoppedHere = true; }
+    },
+    acknowledge(asked) {
+      return guarded(() => tx(() => {
+        if (asked !== overrunSeq()) return fail('stale');
+        setFlag('overrun', null); return { ok: true };
+      }));
+    },
     hold(id) { const h = holds.get(id); return h ? { usd: h.usd, bind: h.bind, agent: h.agent, over: h.over, ops: Object.keys(h.left || {}) } : null; },
     // The estimate made here is larger than what was reserved: the difference is reserved too, or nothing is sent.
     raise(id, to, overMax = 0) {

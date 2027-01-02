@@ -657,19 +657,42 @@ test('saved headlines do not stop the guard from being built again', () => {
 });
 
 // ---- Security Foundation E1 ----
-const webm = (packets, toc = 0x78) => { // toc 0x78: Opus, one 20 ms packet
-  const el = (id, data) => Buffer.concat([Buffer.from(id, 'hex'), Buffer.from([0x10, (data.length >> 16) & 255, (data.length >> 8) & 255, data.length & 255]), data]);
-  const open = id => Buffer.concat([Buffer.from(id, 'hex'), Buffer.from('01ffffffffffffff', 'hex')]);
-  const block = el('a3', Buffer.concat([Buffer.from([0x81, 0, 0, 0x80, toc]), Buffer.alloc(100)]));
-  return Buffer.concat([el('1a45dfa3', Buffer.from('invented')), open('18538067'), el('1654ae6b', Buffer.from('A_OPUS')), open('1f43b675'), ...Array(packets).fill(block)]);
-};
+const el = (id, data) => Buffer.concat([Buffer.from(id, 'hex'), Buffer.from([0x10, (data.length >> 16) & 255, (data.length >> 8) & 255, data.length & 255]), data]);
+const unsized = id => Buffer.concat([Buffer.from(id, 'hex'), Buffer.from('01ffffffffffffff', 'hex')]);
+// toc 0x78: Opus, one 20 ms packet. `step` is the time written on each block, in ms.
+function webm(packets, { toc = 0x78, codec = 'A_OPUS', tracks = 1, extra = [], step = 0 } = {}) {
+  const track = el('ae', Buffer.concat([el('d7', Buffer.from([1])), el('86', Buffer.from(codec))]));
+  const blocks = Array.from({ length: packets }, (_, i) => {
+    const cluster = Math.floor(i / 500), at = (i % 500) * step, head = Buffer.from([0x81, 0, 0, 0x80, toc]);
+    head.writeInt16BE(at, 1);
+    const block = el('a3', Buffer.concat([head, Buffer.alloc(100)]));
+    return i % 500 ? block : Buffer.concat([unsized('1f43b675'), el('e7', Buffer.from([0, 0, (cluster * 500 * step) >> 8 & 255, (cluster * 500 * step) & 255])), block]);
+  });
+  return Buffer.concat([el('1a45dfa3', Buffer.from('invented')), unsized('18538067'), el('1654ae6b', Buffer.concat(Array(tracks).fill(track))), ...blocks, ...extra]);
+}
 
 test('the length of recorded sound is counted here, packet by packet', () => {
   const a = audioSeconds(webm(500));
-  assert.equal(a.exact, true); assert.ok(Math.abs(a.seconds - 10) < 1e-9, String(a.seconds));
-  assert.equal(audioSeconds(webm(500, 0x79)).seconds, 20, 'two frames in a packet');
-  const cut = webm(500).subarray(0, -7);
-  assert.equal(audioSeconds(cut).exact, false, 'a file that cannot be followed is priced as long speech');
+  assert.equal(a.type, 'audio/webm'); assert.ok(Math.abs(a.seconds - 10) < 1e-9, String(a.seconds));
+  assert.equal(audioSeconds(webm(500, { toc: 0x79 })).seconds, 20, 'two frames in a packet');
+  assert.equal(audioSeconds(webm(100, { step: 60 })).seconds, 5.96, 'the times on the blocks count when longer than the packets');
+  assert.equal(audioSeconds(new Uint8Array(ReadAloud.pcmToWav([new Uint8Array(48000)]))).seconds, 1);
+});
+
+test('a recording whose length cannot be established is not sent at all', async () => {
+  const wav = () => Buffer.from(ReadAloud.pcmToWav([new Uint8Array(48000)]));
+  const lying = wav(); lying.writeUInt32LE(192000 * 2, 28);
+  const short = wav(); short.writeUInt32LE(10, 40);
+  const bad = {
+    'cut file': webm(500).subarray(0, -7), 'not Opus': webm(500, { codec: 'A_VORBIS' }), 'two tracks': webm(500, { tracks: 2 }),
+    'unknown element': webm(5, { extra: [el('1941a469', Buffer.alloc(50000))] }), 'no packets': webm(0),
+    'other container': Buffer.concat([Buffer.from('OggS'), Buffer.alloc(5000)]), 'plain bytes': Buffer.alloc(5000, 7),
+    'byte rate that does not match': lying, 'data size that does not match': short
+  };
+  for (const [name, bytes] of Object.entries(bad)) assert.equal(audioSeconds(bytes), null, name);
+  const w = setup(); await w.allow('audio', 'conversation');
+  const r = await w.call('transcribe', { bytes: new Uint8Array(bad['plain bytes']), type: 'audio/webm', seconds: 2 });
+  assert.equal(r.error, 'invalid'); assert.equal(w.sent.length, 0); assert.equal(w.money().spent, 0);
 });
 
 test('what the window says about the length never lowers the cost', async () => {
@@ -718,4 +741,111 @@ test('saying it is his conversation does not carry agent work past the pause', a
   const r = await w.call('youtube', { url });
   assert.equal(r.error, 'paused', r.detail); assert.equal(w.sent.length, 0);
   assert.equal((await w.chat('Why is the sky blue?')).ok, true, 'his own chat goes on');
+});
+
+const dear = { choices: [{ message: { content: 'An invented answer.' } }], usage: { prompt_tokens: 500000, completion_tokens: 1000, prompt_tokens_details: { cache_write_tokens: 0 } } };
+const claudeDear = { ...claude(), usage: { input_tokens: 500000, output_tokens: 1000 } };
+const ask = (w, id, text = 'Why is the sky blue?') => w.g.run('brain-routed', { holdId: id, text, settings: { mode: 'anthropic' }, maxTokens: 500, history: [{ role: 'user', content: text }] });
+
+test('a direct reply above the reservation is recorded and holds new ones before the window finishes', async () => {
+  const w = setup(); w.raw = claudeDear;
+  const id = await w.hold('brain-routed'), r = await ask(w, id);
+  assert.equal(r.ok, true, r.detail || r.error); assert.ok(r.result.costUsd > 0.2, String(r.result.costUsd));
+  assert.ok(Math.abs(w.money().spent - r.result.costUsd) < 1e-9, 'already charged');
+  assert.ok(Math.abs(w.money().overrun - (r.result.costUsd - 0.2)) < 1e-9);
+  assert.equal((await w.g.dispatch('company-task-start', { use: true, usd: 0.1, ops: ['brain-routed'] })).error, 'overrun');
+  // A late finish charges nothing twice and flags nothing again.
+  const before = w.money().overrun;
+  await w.g.dispatch('company-task-finish', { id });
+  assert.ok(Math.abs(w.money().spent - r.result.costUsd) < 1e-9); assert.equal(w.money().overrun, before);
+});
+
+test('the excess survives a process that dies before any finish', async () => {
+  const w = setup(); w.raw = claudeDear;
+  const r = await ask(w, await w.hold('brain-routed'));
+  w.store.close();
+  const again = createStore(w.dir), card = again.dispatch('company-get');
+  assert.ok(Math.abs(card.spent - r.result.costUsd) < 1e-9); assert.equal(card.why, 'overrun');
+  again.close();
+});
+
+test('one hold with several operations records the excess once, also when they run together', async () => {
+  const w = setup(); w.raw = claudeDear; await w.allow('audio', 'conversation');
+  const id = await w.hold(['brain-routed', 'transcribe']);
+  const [a, b] = await Promise.all([ask(w, id), w.g.run('transcribe', { holdId: id, bytes: new Uint8Array(webm(3000)), type: 'audio/webm' })]);
+  assert.equal(a.ok, true, a.detail || a.error);
+  const total = a.result.costUsd + (b.ok ? 0.0045 : 0);
+  await w.g.dispatch('company-task-finish', { id });
+  assert.ok(Math.abs(w.money().spent - total) < 1e-9, w.money().spent + ' ' + total);
+});
+
+test('a reply above a mission reservation stays charged if the window never reports it', async () => {
+  const w = setup();
+  const made = await w.g.dispatch('core-mission-create', { goal: 'Plan a mountain video', lang: 'en', model: Commander.MODELS[0], budget: 0.5, confirmed: true });
+  assert.equal(made.ok, true, made.error);
+  const m = made.mission;
+  assert.equal(w.store.dispatch('core-mission-save', { mission: { ...m, inFlight: 0.05 } }).ok, true);
+  w.store.work.overrun({ mission: m.id, token: m.runToken }, 0.4, 0.4);
+  w.store.close();
+  const again = createStore(w.dir);
+  assert.ok(Math.abs(again.dispatch('company-get').spent - 0.4) < 1e-9, String(again.dispatch('company-get').spent));
+  again.close();
+});
+
+test('a late report of the same mission reply charges it once', async () => {
+  const w = setup();
+  const m = (await w.g.dispatch('core-mission-create', { goal: 'Plan a mountain video', lang: 'en', model: Commander.MODELS[0], budget: 0.5, confirmed: true })).mission;
+  w.store.dispatch('core-mission-save', { mission: { ...m, inFlight: 0.05 } });
+  w.store.work.overrun({ mission: m.id, token: m.runToken }, 0.4, 0.4);
+  const saved = w.store.dispatch('core-mission-save', { mission: { ...m, spent: 0.4, inFlight: 0 } });
+  assert.equal(saved.ok, true, saved.error);
+  assert.ok(Math.abs(w.money().spent - 0.4) < 1e-9, String(w.money().spent));
+});
+
+test('a yes given before the latest press of the stop lifts nothing and resumes nothing', async () => {
+  let answer, gate = false;
+  const w = setup();
+  const g = createEgress({ store: () => w.store, privacy: w.privacy, confirm: () => gate ? new Promise(r => { answer = r; }) : Promise.resolve(true), secrets: async () => KEYS,
+    makeOps: money => createProviderOps({ loadCredentials: async () => ({ values: KEYS }), ...money }) });
+  await g.dispatch('company-stop'); gate = true;
+  const lift = g.dispatch('company-unstop');
+  await g.dispatch('company-stop'); answer(true);
+  assert.equal((await lift).ok, false);
+  assert.equal(w.money().stopped, true);
+  // Also after a restart, and resuming the agents has the same rule.
+  assert.equal(createStore(w.dir).dispatch('company-get').stopped, true);
+  const resume = g.dispatch('company-settings', { paused: false });
+  await g.dispatch('company-stop'); answer(true);
+  assert.equal((await resume).error, 'declined');
+  assert.equal(w.money().settings.paused, true);
+  const now = g.dispatch('company-unstop'); answer(true);
+  assert.equal((await now).ok, true);
+  assert.equal(w.money().stopped, false); assert.equal(w.money().settings.paused, true);
+});
+
+test('a hold made before a stop stays useless after the stop is lifted', async () => {
+  const w = setup(), id = await w.hold('brain-routed');
+  await w.g.dispatch('company-stop'); w.yes = true;
+  assert.equal((await w.g.dispatch('company-unstop')).ok, true);
+  assert.equal((await ask(w, id)).error, 'cancelled'); assert.equal(w.sent.length, 0);
+});
+
+test('a yes about one excess does not clear another that arrived while the question was open', async () => {
+  let answer;
+  const w = setup();
+  const g = createEgress({ store: () => w.store, privacy: w.privacy, confirm: () => new Promise(r => { answer = r; }), secrets: async () => KEYS,
+    makeOps: money => createProviderOps({ loadCredentials: async () => ({ values: KEYS }), ...money }) });
+  w.store.company.ledger.overrun(0.1);
+  const first = g.dispatch('company-overrun-ack');
+  w.store.company.ledger.overrun(5); answer(true);
+  assert.equal((await first).error, 'stale');
+  assert.equal(w.money().why, 'overrun');
+});
+
+test('OpenAI cache writes are assumed when the provider does not say', () => {
+  const I = require('../renderer/intelligence'), usage = u => I.parseUsage('openai', { usage: { completion_tokens: 1, ...u } }).inputTokens;
+  assert.equal(usage({ prompt_tokens: 2000 }), 2500);
+  assert.equal(usage({ prompt_tokens: 2000, prompt_tokens_details: { cached_tokens: 1000 } }), 2250);
+  assert.equal(usage({ prompt_tokens: 2000, prompt_tokens_details: { cache_write_tokens: 0 } }), 2000);
+  assert.equal(usage({ prompt_tokens: 1000 }), 1000, 'too short to be cached');
 });
