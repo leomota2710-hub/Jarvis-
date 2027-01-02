@@ -471,7 +471,9 @@
   const STRONG = { anthropic: 'claude-sonnet-5-6', openai: 'gpt-6.1-terra', meta: 'muse-wonder-1.0' };
   function routeTask(text, keys, models, mode, taskOverride) {
     const task = taskOverride || classifyTask(text);
-    const have = p => !!(keys && keys[p]);
+    // A brain whose price cannot be checked is not used: another one answers, and says so.
+    const have = p => !!(keys && keys[p]) && priced(CHEAP[p]);
+    const skipped = keys && keys.meta && !priced(CHEAP.meta) ? ' (Muse has no verifiable price)' : '';
     if (mode && mode !== 'auto') {
       if (have(mode)) return { provider: mode,
         model: (models && models[mode]) || CHEAP[mode],
@@ -482,7 +484,7 @@
       if (!fb) return null;
       const strongTask = ['code', 'writing', 'reasoning', 'review'].includes(task);
       return { provider: fb, model: strongTask ? STRONG[fb] : CHEAP[fb], task,
-        reason: 'manual override (fallback: no ' + mode + ' key)' };
+        reason: 'manual override (fallback: no ' + mode + ' key)' + (mode === 'meta' ? skipped : '') };
     }
     let order, tier, why;
     if (task === 'code' || task === 'writing' || task === 'reasoning') {
@@ -505,7 +507,7 @@
     if (saved && /opus/.test(saved) && tier === STRONG) model = STRONG[provider];
     else if (saved && tier === CHEAP && saved === CHEAP[provider]) model = saved;
     return { provider, model, task,
-      reason: why + (provider === order[0] ? '' : ' (fallback: no ' + order[0] + ' key)') };
+      reason: why + (provider === order[0] ? '' : ' (fallback: no ' + order[0] + ' key)') + skipped };
   }
 
   // ---- Usage + cost (estimates, labelled as such) ----
@@ -513,9 +515,9 @@
   // noted in brain.js; Claude list prices; Meta unknown -> null
   // (honest "unknown", never invented).
   const PRICE_TABLE = Object.freeze({
-    'gpt-6-luna': { in: 0.10, out: 0.50 },
-    'gpt-6.1-terra': { in: 1.00, out: 5.00 },
-    'gpt-6.2-sol': { in: 2.00, out: 10.00 },
+    'gpt-6-luna': { in: 0.10, out: 0.50, long: { above: 272000, in: 0.20, out: 0.75 } },
+    'gpt-6.1-terra': { in: 1.00, out: 5.00, long: { above: 272000, in: 2.00, out: 7.50 } },
+    'gpt-6.2-sol': { in: 2.00, out: 10.00, long: { above: 272000, in: 4.00, out: 15.00 } },
     // Haiku 5.5 charges a higher rate once the prompt passes 100K tokens.
     'claude-haiku-5-5': { in: 0.10, out: 0.50, long: { above: 100000, in: 0.50, out: 2.50 } },
     'claude-sonnet-5-6': { in: 2.00, out: 10.00 },
@@ -527,11 +529,15 @@
     if (!data || typeof data !== 'object' || !data.usage) return null;
     const num = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0)
       ? Math.floor(v) : 0;
+    // Cache is counted at or above its price: Anthropic reports it apart from
+    // input_tokens (writes up to 2x, reads below 1x); OpenAI includes it in
+    // prompt_tokens and charges a quarter more for what it writes.
     if (provider === 'anthropic')
-      return { inputTokens: num(data.usage.input_tokens),
+      return { inputTokens: num(data.usage.input_tokens) + 2 * num(data.usage.cache_creation_input_tokens) + num(data.usage.cache_read_input_tokens),
         outputTokens: num(data.usage.output_tokens) };
     return { inputTokens: num(data.usage.prompt_tokens != null
-        ? data.usage.prompt_tokens : data.usage.input_tokens),
+        ? data.usage.prompt_tokens : data.usage.input_tokens)
+        + Math.ceil(num(data.usage.prompt_tokens_details?.cache_write_tokens) / 4),
       outputTokens: num(data.usage.completion_tokens != null
         ? data.usage.completion_tokens : data.usage.output_tokens) };
   }
@@ -541,6 +547,15 @@
     if (p.long && usage.inputTokens > p.long.above) p = p.long;
     return (usage.inputTokens * p.in + usage.outputTokens * p.out) / 1e6;
   }
+  // Where each price came from and when it was read. A model with no official
+  // price here is never called.
+  const PRICE_CHECKED = '2027-01-02';
+  const PRICE_SOURCES = Object.freeze({
+    openai: 'https://developers.openai.com/api/docs/pricing',
+    anthropic: 'https://platform.claude.com/docs/en/about-claude/pricing',
+    google: 'https://ai.google.dev/gemini-api/docs/pricing'
+  });
+  const priced = model => Object.hasOwn(PRICE_TABLE, model);
   function formatCost(usd) {
     if (usd == null || !Number.isFinite(usd) || usd < 0) return 'cost unknown';
     return '~' + (usd * 100).toFixed(usd < 0.001 ? 3 : 2) + '¢ (' + '$' + usd.toFixed(usd < 0.001 ? 5 : 3) + ') est.';
@@ -720,7 +735,7 @@
 
   const api = { STANDING_RULES, fold, tokenize, scoreNote, expandTokens, excerpt, buildContext,
     nowLine, classifyTask, routeTask, CHEAP, STRONG, PRICE_TABLE,
-    parseUsage, costFor, formatCost, estimateMessageCost,
+    parseUsage, costFor, formatCost, estimateMessageCost, priced, PRICE_CHECKED, PRICE_SOURCES,
     trimHistory, summariseTurns, shareableHistory, detectLocalIntent, rememberAnswer,
     profileRecall, recallTerms, recallEligible, recallSelect, recallAssemble, recallExcerpt, recallLookups };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

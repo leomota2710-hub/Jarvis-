@@ -28,8 +28,46 @@ function audioSeconds(bytes) {
     const rate = b.readUInt32LE(24), channels = b.readUInt16LE(22), bits = b.readUInt16LE(34), per = rate * channels * bits / 8;
     if (b.readUInt16LE(20) === 1 && per >= 8000 && rate <= 192000 && channels <= 8) return { seconds: (b.length - 44) / per, exact: true, bytes: b };
   }
-  // Compressed sound: about one second for every 750 bytes is the longest ordinary speech runs.
+  // The recorder's own format is counted packet by packet. Anything else: about one
+  // second for every 750 bytes, which is the longest ordinary speech runs.
+  const counted = opusSeconds(b);
+  if (counted) return { seconds: Math.max(1, counted, b.length / 20000), exact: true, bytes: b };
   return { seconds: Math.max(5, b.length / 750), exact: false, bytes: b };
+}
+
+// WebM with Opus sound: each packet says how long it plays, so the length does not
+// depend on anything the window says. Null when any part cannot be followed.
+function opusSeconds(b) {
+  if (b.length < 8 || b.readUInt32BE(0) !== 0x1a45dfa3 || !b.includes('A_OPUS')) return null;
+  const vint = (at, keep) => {
+    const first = b[at]; let len = 1;
+    while (len <= 8 && !(first & (0x100 >> len))) len++;
+    if (len > 8 || at + len > b.length) return null;
+    let v = keep ? first : first & ((0x100 >> len) - 1), all = !keep && v === (0x100 >> len) - 1;
+    for (let i = 1; i < len; i++) { v = v * 256 + b[at + i]; all = all && b[at + i] === 0xff; }
+    return { v: all ? -1 : v, len };
+  };
+  const OPEN = new Set([0x18538067, 0x1f43b675, 0xa0]); // segment, cluster, block group
+  let ms = 0, track = 0;
+  for (let at = 0; at < b.length;) {
+    const id = vint(at, true); if (!id) return null;
+    const size = vint(at + id.len, false); if (!size) return null;
+    const body = at + id.len + size.len;
+    if (OPEN.has(id.v)) { at = body; continue; }
+    if (size.v < 0 || body + size.v > b.length) return null;
+    if (id.v === 0xa3 || id.v === 0xa1) {
+      const t = vint(body, false); if (!t) return null;
+      const flags = body + t.len + 2, toc = b[flags + 1];
+      if (flags + 1 >= body + size.v || b[flags] & 0x06 || track && t.v !== track) return null;
+      track = t.v;
+      const config = toc >> 3, frame = config < 12 ? [10, 20, 40, 60][config % 4] : config < 16 ? [10, 20][config % 2] : [2.5, 5, 10, 20][config % 4];
+      const frames = (toc & 3) === 0 ? 1 : (toc & 3) < 3 ? 2 : flags + 2 < body + size.v ? b[flags + 2] & 0x3f : 0;
+      if (!frames) return null;
+      ms += frame * frames;
+    }
+    at = body + size.v;
+  }
+  return ms / 1000 || null;
 }
 
 // The real size of a JPEG, so that the price does not depend on what the window says.
@@ -117,12 +155,12 @@ function createEgress({ store, privacy, makeOps, secrets, confirm, userName = ()
   }
   const modelsOf = m => Object.fromEntries(Object.keys(Brain.PROVIDERS).filter(k => typeof obj(m)[k] === 'string').map(k => [k, Brain.normalizeModel(k, m[k])]));
   const answerCap = v => Number.isFinite(v) && v > 0 ? Math.min(6000, Math.max(256, Math.floor(v))) : 4000;
-  // A model with no list price: each request needs his yes here and is charged at a stand-in rate.
-  const STAND_IN = 'claude-opus-5-6', unpriced = m => I.costFor(String(m || ''), { inputTokens: 1, outputTokens: 1 }) === null;
-  const META = Brain.PROVIDERS.meta?.models || [];
+  // A model whose price cannot be checked is never called, not even with a yes.
+  const unpriced = m => !I.priced(String(m || ''));
+  const UNPRICED = 'Not sent: this model has no official price to check, so it is not used. Choose another brain in Settings.';
   function textMost(provider, model, parts, maxTokens, strict) {
     const out = provider === 'anthropic' ? Brain.claudeMaxTokens(maxTokens) : strict ? Math.min(700, maxTokens || 700) : answerCap(maxTokens);
-    return I.costFor(unpriced(model) && META.includes(model) ? STAND_IN : model, { inputTokens: Math.ceil(size(parts) / 2) + 11000, outputTokens: out });
+    return I.costFor(model, { inputTokens: Math.ceil(size(parts) / 2) + 11000, outputTokens: out });
   }
 
   // ---- Work of the agents ----
@@ -320,8 +358,7 @@ function createEgress({ store, privacy, makeOps, secrets, confirm, userName = ()
           plan.payload = { text: routing, settings, history: sent, vaultNotes: notes, maxTokens, capTokens: maxTokens, task, serious };
         }
         plan.most = textMost(provider, model, [sent, notes], maxTokens, plan.payload.strictModel);
-        if (plan.most == null) return fail('unpriced', 'This model has no known price, so it cannot be budgeted. Choose another brain in Settings.');
-        if (unpriced(model) && !hold.unpriced) return fail('spend', 'Not sent: a model with no known price needs its own approval.');
+        if (unpriced(model) || plan.most == null) return fail('unpriced', UNPRICED);
         plan.said = said;
       }
     } else if (op === 'vision') {
@@ -383,7 +420,8 @@ function createEgress({ store, privacy, makeOps, secrets, confirm, userName = ()
       cats.clear(); cats.add('audio');
       const a = audioSeconds(p.bytes);
       plan.seconds = a.seconds; plan.exact = a.exact;
-      plan.heard = !a.exact && Number.isFinite(p.seconds) && p.seconds > 0 ? Math.min(a.seconds, Math.max(p.seconds, n / 20000)) : a.seconds;
+      // Measured here: what the window says about the length changes nothing.
+      plan.heard = a.seconds;
       plan.most = Voice.transcribeCost(Voice.TRANSCRIBE_MODELS[0], a.seconds);
       plan.payload = { bytes: a.bytes, type: str(p.type, 60) || 'audio/webm', timeoutMs: Math.min(180000, Math.max(5000, Number(p.timeoutMs) || 60000)) };
     } else if (op === 'speak') {
@@ -476,15 +514,19 @@ function createEgress({ store, privacy, makeOps, secrets, confirm, userName = ()
   const ops = makeOps({
     holdOpen: id => { const c = calls.get(id); return c ? { ok: true, usd: c.most } : { ok: false }; },
     holdUse: id => { const c = calls.get(id); if (!c || c.used) return { ok: false }; c.used = true; return { ok: true }; },
-    spendRoom: () => { try { return { ok: true, left: S().company.left(), blocked: S().company.blocked() }; } catch { return { ok: false }; } }
+    spendRoom: () => { try { const why = S().company.ledger.why(); return { ok: true, left: S().company.left(), blocked: why !== null }; } catch { return { ok: false }; } }
   });
   const recheck = c => {
     if (c.abort.signal.aborted) return fail('cancelled', 'Cancelled.');
-    if (S().company.blocked()) return fail('blocked', 'Paid use is blocked: a spending limit is zero.', { status: 402 });
+    const why = S().company.ledger.why();
+    if (why) return fail(why, WHY[why], { status: 402 });
     if ((c.agent) && S().company.paused()) return fail('paused', 'Agents are paused.', { status: 400 });
     const off = privacy.missing([...c.cats, ...(c.named ? ['profile'] : [])], c.purpose);
     return off.length ? { ...denied(off), status: 403 } : null;
   };
+  const WHY = { stopped: 'Paid use is stopped: you pressed the emergency stop.',
+    overrun: 'Paid use is held: a request cost more than was reserved. Confirm it on the Card.',
+    blocked: 'Paid use is blocked: a spending limit is zero.' };
   const stop = f => Object.assign(new Error(f.detail || f.error), { status: f.status || 400, guard: f });
 
   async function run(op, payload) {
@@ -528,7 +570,8 @@ function createEgress({ store, privacy, makeOps, secrets, confirm, userName = ()
         }
         ticket.reserved = need;
       }
-      c = Object.assign(plan, { abort: new AbortController(), agent: !!(ticket.bind || ticket.agent), sent: 0, billed: 0, keys });
+      // Agent work is what this process sees it to be: saying "conversation" does not get past the pause.
+      c = Object.assign(plan, { abort: new AbortController(), agent: !!(ticket.bind || ticket.agent) || plan.purpose === 'agents', sent: 0, billed: 0, keys });
       const no = recheck(c); if (no) return (result = no);
       const id = require('node:crypto').randomUUID();
       calls.set(id, c); c.id = id;
@@ -560,7 +603,7 @@ function createEgress({ store, privacy, makeOps, secrets, confirm, userName = ()
         cost = op === 'speak' ? Realtime.costForUsage(out.result.modelUsed, out.result.usage) : op === 'transcribe' ? Voice.transcribeCost(out.result.modelUsed, c.heard) : out.result.costUsd;
         if (!(typeof cost === 'number' && Number.isFinite(cost) && cost >= 0)) cost = c.most;
       } else cost = c.billed || uncertain ? c.most : 0;
-      if (runMeter) { runMeter.live = 0; runMeter.spent += cost; if (out.ok && c.mission) noteSearches(c, runMeter, out.result.data); }
+      if (runMeter) { if (cost > c.most + 0.0005) S().company.ledger.overrun(cost - c.most); runMeter.live = 0; runMeter.spent += cost; if (out.ok && c.mission) noteSearches(c, runMeter, out.result.data); }
       else ticket.cost += cost;
       if (c.op === 'youtube' && !out.ok && c.status) out.why = { 401: 'key', 403: 'key', 429: 'quota' }[c.status] || 'google';
       if (!out.ok) {
@@ -708,15 +751,8 @@ function createEgress({ store, privacy, makeOps, secrets, confirm, userName = ()
       const req = { use: p.use === true, ops: p.ops };
       for (const k of ['usd', 'model', 'inputTokens', 'outputTokens', 'mission', 'job', 'runToken']) if (p[k] !== undefined) req[k] = p[k];
       // Everything that fits a standing limit is approved by that limit.
-      let odd = false;
       if (req.usd === undefined) {
-        if (unpriced(req.model)) {
-          if (!META.includes(req.model)) return { ok: false, error: 'unpriced' };
-          if (S().company.blocked()) return { ok: false, error: 'blocked' };
-          if (p.confirmed !== true) return { ok: false, error: 'approval' };
-          if (!await yes({ kind: 'unpriced' })) return { ok: false, error: 'declined' };
-          odd = true; req.model = STAND_IN;
-        }
+        if (unpriced(req.model)) return { ok: false, error: 'unpriced' };
         if (req.inputTokens > 2000000 || req.outputTokens > 100000) return { ok: false, error: 'invalid' };
       }
       let r = raw(action, { ...req, confirmed: true }), overMax = 0;
@@ -726,8 +762,21 @@ function createEgress({ store, privacy, makeOps, secrets, confirm, userName = ()
         if (!await yes({ kind: 'over', amount: usd(most) })) return { ok: false, error: 'declined' };
         r = raw(action, { ...req, confirmed: true, over: true }); overMax = most;
       }
-      if (r.ok) { const h = S().company.ledger.hold(r.id); holds.set(r.id, { usd: h.usd, bind: h.bind, agent: h.agent, overMax, unpriced: odd, reserved: 0, cost: 0, live: 0, closing: false }); }
+      if (r.ok) { const h = S().company.ledger.hold(r.id); holds.set(r.id, { usd: h.usd, bind: h.bind, agent: h.agent, overMax, reserved: 0, cost: 0, live: 0, closing: false }); }
       return r;
+    }
+    // The emergency stop: pressing it asks nothing. Taking it off asks on this Mac.
+    if (action === 'company-stop') {
+      const r = S().company.ledger.stop();
+      for (const c of calls.values()) c.abort.abort();
+      return r;
+    }
+    if (['company-unstop', 'company-overrun-ack', 'company-day-reset'].includes(action)) {
+      const ledger = S().company.ledger;
+      const q = action === 'company-unstop' ? { kind: 'unstop' } : action === 'company-overrun-ack' ? { kind: 'overrun', amount: usd(S().company.overrun() || 0) } : { kind: 'day-reset' };
+      if (action === 'company-day-reset' && !ledger.clockBack()) return { ok: false, error: 'invalid' };
+      if (!await yes(q)) return { ok: false, error: 'declined' };
+      return action === 'company-unstop' ? ledger.unstop() : action === 'company-overrun-ack' ? ledger.acknowledge() : ledger.resetDay();
     }
     if (action === 'company-settings') {
       const now = raw('company-get'); if (!now.ok) return now;

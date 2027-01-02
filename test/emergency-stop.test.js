@@ -1,0 +1,113 @@
+'use strict';
+// E1 of the Security Foundation: the emergency stop, and the money gaps closed with it.
+const test = require('node:test'), assert = require('node:assert/strict');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const M = require('../mnemonic-store');
+const I = require('../renderer/intelligence'), Brain = require('../renderer/brain'), Voice = require('../renderer/voice');
+
+async function fixture(run) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-stop-'));
+  let at = new Date('2027-03-10T12:00:00Z'), s = M.createStore(dir, () => at);
+  const app = {
+    c: (a, p) => s.dispatch(a, p),
+    get ledger() { return s.company.ledger; },
+    clock: d => { at = new Date(d); },
+    reopen: () => { s.close(); s = M.createStore(dir, () => at); },
+    start: p => s.dispatch('company-task-start', { use: true, usd: 0.1, ...p })
+  };
+  app.c('company-settings', { ceiling: 10, dailyCeiling: 1 });
+  try { await run(app); } finally { s.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+test('the emergency stop blocks every paid start, survives a restart and pauses the agents', () => fixture(app => {
+  assert.equal(app.start().ok, true);
+  assert.equal(app.ledger.stop().ok, true);
+  assert.equal(app.start().error, 'stopped');
+  assert.equal(app.start({ use: false }).error, 'paused');
+  assert.equal(app.c('company-get').stopped, true);
+  app.reopen();
+  assert.equal(app.start().error, 'stopped');
+  // Resuming the agents does not take the stop off.
+  app.c('company-settings', { paused: false });
+  assert.equal(app.start().error, 'stopped');
+  app.ledger.unstop();
+  assert.equal(app.start().ok, true);
+}));
+
+test('a real cost above the reservation holds new reservations until it is acknowledged', () => fixture(app => {
+  const h = app.start();
+  app.c('company-task-finish', { id: h.id, cost: 0.4 });
+  assert.equal(app.start().error, 'overrun');
+  app.reopen();
+  assert.equal(app.start().error, 'overrun');
+  assert.ok(Math.abs(app.c('company-get').overrun - 0.3) < 1e-9);
+  app.ledger.acknowledge();
+  assert.equal(app.start().ok, true);
+}));
+
+test('setting the clock or the time zone back does not open a new day', () => fixture(app => {
+  assert.equal(app.start({ usd: 0.9 }).ok, true);
+  app.clock('2027-03-09T12:00:00Z');
+  assert.equal(app.start({ usd: 0.5 }).error, 'ceiling');
+  assert.equal(app.c('company-get').clockBack, true);
+  app.clock('2027-03-11T12:00:00Z');
+  assert.equal(app.start({ usd: 0.5 }).ok, true);
+}));
+
+test('the spending day is Dublin\'s, also in summer time', () => fixture(app => {
+  app.clock('2027-07-10T22:30:00Z'); // 23:30 in Dublin
+  assert.equal(app.start({ usd: 0.9 }).ok, true);
+  app.clock('2027-07-10T23:30:00Z'); // 00:30 on the 11th in Dublin
+  assert.equal(app.start({ usd: 0.9 }).ok, true);
+}));
+
+test('a model with no verifiable price cannot be reserved, even with a yes', () => fixture(app => {
+  const r = app.c('company-task-start', { use: true, model: 'muse-spark-1.3', inputTokens: 10, outputTokens: 10, confirmed: true });
+  assert.equal(r.error, 'unpriced');
+}));
+
+test('every model the app can be charged for has an official price source', () => {
+  for (const url of Object.values(I.PRICE_SOURCES)) assert.match(url, /^https:\/\//);
+  assert.match(I.PRICE_CHECKED, /^\d{4}-\d{2}-\d{2}$/);
+  for (const p of ['openai', 'anthropic']) for (const m of Brain.PROVIDERS[p].models) assert.ok(I.priced(m), m);
+  for (const m of Brain.PROVIDERS.meta.models) assert.equal(I.priced(m), false, m);
+  assert.ok(Voice.TRANSCRIBE_MODELS.every(m => m === 'gpt-transcribe'));
+});
+
+test('the router leaves a brain without a price aside and says so', () => {
+  const r = I.routeTask('hello', { meta: 'k', openai: 'k' }, {}, 'meta');
+  assert.equal(r.provider, 'openai'); assert.match(r.reason, /no verifiable price/);
+  assert.equal(I.routeTask('hello', { meta: 'k' }, {}, 'auto'), null);
+  const only = Brain.chooseBrain('hello', { keys: { meta: 'invented' } });
+  assert.equal(only.unpriced, true);
+});
+
+test('cached tokens are counted, never dropped', () => {
+  const a = I.parseUsage('anthropic', { usage: { input_tokens: 10, cache_creation_input_tokens: 100, cache_read_input_tokens: 1000, output_tokens: 1 } });
+  assert.equal(a.inputTokens, 1210);
+  const o = I.parseUsage('openai', { usage: { prompt_tokens: 100, completion_tokens: 1, prompt_tokens_details: { cache_write_tokens: 40 } } });
+  assert.equal(o.inputTokens, 110);
+});
+
+test('the voice log masks the key shapes of every provider', () => {
+  const { add, NAME } = require('../voice-log'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-log-'));
+  const secrets = ['sk-invented-openai-000000', 'sk-ant-invented-000000', 'AIzaInvented00000000000', 'invented0garmin0credential0000000'];
+  add(dir, { cause: 'failed', version: '1', detail: 'gpt-realtime-2.1-mini said ' + secrets.join(' and ') });
+  const s = fs.readFileSync(path.join(dir, NAME), 'utf8');
+  fs.rmSync(dir, { recursive: true, force: true });
+  for (const k of secrets) assert.ok(!s.includes(k), k);
+  assert.ok(s.includes('gpt-realtime-2.1-mini'));
+});
+
+test('a saved key can be removed from Settings', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../renderer/app.js'), 'utf8'), html = fs.readFileSync(path.join(__dirname, '../renderer/index.html'), 'utf8');
+  for (const name of ['meta', 'anthropic', 'openai', 'google', 'garmin']) assert.ok(html.includes('id="drop-' + name + '"'), name);
+  assert.match(app, /clear\[name\] = true/);
+});
+
+test('a mission stopped here is not reported as an account without credits', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../renderer/commander.js'), 'utf8');
+  const a = src.indexOf('function reasonOf'), reasonOf = Function(src.slice(a, src.indexOf('class Stop', a)) + 'return reasonOf;')();
+  for (const code of ['stopped', 'overrun', 'paused']) assert.equal(reasonOf({ code, status: 402 }), code);
+  assert.equal(reasonOf({ status: 402 }), 'credit');
+});

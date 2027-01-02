@@ -55,12 +55,14 @@ assert.strictEqual(I.parseUsage('anthropic',
 assert.strictEqual(I.parseUsage('openai',
   { usage: { prompt_tokens: 10, completion_tokens: 5 } }).outputTokens, 5);
 assert.ok(Math.abs(I.costFor('gpt-6-luna',
-  { inputTokens: 1e6, outputTokens: 1e6 }) - 0.6) < 1e-9);
+  { inputTokens: 1e5, outputTokens: 1e5 }) - 0.06) < 1e-9);
 assert.strictEqual(I.costFor('muse-spark-1.3', { inputTokens: 1, outputTokens: 1 }), null,
   'unknown price stays unknown');
 const million = { inputTokens: 1e6, outputTokens: 1e6 };
-assert.strictEqual(I.costFor('gpt-6.1-terra', million), 6);
-assert.strictEqual(I.costFor('gpt-6.2-sol', million), 12);
+assert.strictEqual(I.costFor('gpt-6.1-terra', million), 9.5, 'above 272K the long rate');
+assert.strictEqual(I.costFor('gpt-6.2-sol', million), 19);
+assert.strictEqual(I.costFor('gpt-6-luna', million), 0.95);
+assert.ok(Math.abs(I.costFor('gpt-6.1-terra', { inputTokens: 272000, outputTokens: 0 }) - 0.272) < 1e-9, 'the limit itself is the short rate');
 assert.strictEqual(I.costFor('claude-haiku-5-5', million), 3, 'long-prompt rate');
 assert.ok(Math.abs(I.costFor('claude-haiku-5-5', { inputTokens: 1e5, outputTokens: 1e5 }) - 0.06) < 1e-9);
 assert.match(I.formatCost(0.0042), /est\./);

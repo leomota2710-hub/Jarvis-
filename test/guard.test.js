@@ -4,7 +4,7 @@ const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { execFileSync } = require('node:child_process');
 const { createPrivacy, CATEGORIES, purposesFor, noteCategories } = require('../guard/privacy');
-const { createEgress } = require('../guard/egress');
+const { createEgress, audioSeconds } = require('../guard/egress');
 const { question, privateSources } = require('../guard/questions');
 const { createProviderOps } = require('../provider-ops');
 const { createStore } = require('../mnemonic-store');
@@ -654,4 +654,68 @@ test('saved headlines do not stop the guard from being built again', () => {
   require('../guard/compose').createMaterial(dir).headlines([{ title: 'Invented orchard opens a new gate', link: 'https://example.com/invented-orchard', source: 'Invented' }], Date.now());
   const guard = createEgress({ dir, store: () => null, privacy: null, secrets: async () => ({}), makeOps: () => ({}) });
   assert.equal(guard.mayLoad('https://example.com/not-a-picture'), false);
+});
+
+// ---- Security Foundation E1 ----
+const webm = (packets, toc = 0x78) => { // toc 0x78: Opus, one 20 ms packet
+  const el = (id, data) => Buffer.concat([Buffer.from(id, 'hex'), Buffer.from([0x10, (data.length >> 16) & 255, (data.length >> 8) & 255, data.length & 255]), data]);
+  const open = id => Buffer.concat([Buffer.from(id, 'hex'), Buffer.from('01ffffffffffffff', 'hex')]);
+  const block = el('a3', Buffer.concat([Buffer.from([0x81, 0, 0, 0x80, toc]), Buffer.alloc(100)]));
+  return Buffer.concat([el('1a45dfa3', Buffer.from('invented')), open('18538067'), el('1654ae6b', Buffer.from('A_OPUS')), open('1f43b675'), ...Array(packets).fill(block)]);
+};
+
+test('the length of recorded sound is counted here, packet by packet', () => {
+  const a = audioSeconds(webm(500));
+  assert.equal(a.exact, true); assert.ok(Math.abs(a.seconds - 10) < 1e-9, String(a.seconds));
+  assert.equal(audioSeconds(webm(500, 0x79)).seconds, 20, 'two frames in a packet');
+  const cut = webm(500).subarray(0, -7);
+  assert.equal(audioSeconds(cut).exact, false, 'a file that cannot be followed is priced as long speech');
+});
+
+test('what the window says about the length never lowers the cost', async () => {
+  const w = setup(); await w.allow('audio', 'conversation');
+  const id = await w.hold('transcribe');
+  const r = await w.g.run('transcribe', { holdId: id, bytes: new Uint8Array(webm(3000)), type: 'audio/webm', seconds: 1 });
+  assert.equal(r.ok, true, r.detail || r.error);
+  await w.g.dispatch('company-task-finish', { id });
+  assert.ok(Math.abs(w.money().spent - 0.0045) < 1e-9, String(w.money().spent));
+});
+
+test('the emergency stop cancels what is under way and lets nothing else out; only a yes lifts it', async () => {
+  const w = setup();
+  let arrived; const sent = new Promise(r => { arrived = r; });
+  w.net = (url, init) => new Promise((resolve, reject) => { arrived(); init.signal.addEventListener('abort', () => reject(Error('aborted'))); });
+  const id = await w.hold('brain-routed');
+  const call = w.g.run('brain-routed', { holdId: id, text: 'Why is the sky blue?', settings: { mode: 'anthropic' }, history: [{ role: 'user', content: 'Why is the sky blue?' }] });
+  await sent;
+  assert.equal((await w.g.dispatch('company-stop')).ok, true);
+  assert.equal(w.asked.length, 0, 'stopping asks nothing');
+  assert.equal((await call).ok, false);
+  await w.g.dispatch('company-task-finish', { id });
+  assert.ok(w.money().spent > 0, 'an uncertain request stays charged');
+  w.net = null;
+  for (const op of ['brain-routed', 'transcribe', 'speak', 'youtube', 'claude', 'vision']) assert.equal((await w.g.dispatch('company-task-start', { use: true, usd: 0.01, ops: [op] })).error, 'stopped', op);
+  assert.equal(w.sent.length, 1);
+  assert.equal((await w.g.dispatch('company-unstop')).error, 'declined');
+  assert.equal(w.asked.at(-1).kind, 'unstop'); assert.equal(question(w.asked.at(-1)).defaultId, 0);
+  w.yes = true;
+  assert.equal((await w.g.dispatch('company-unstop')).ok, true);
+  assert.equal((await w.chat('Why is the sky blue?')).ok, true);
+  assert.equal(w.money().settings.paused, true, 'agents stay paused');
+});
+
+test('a hold taken before the stop cannot be used after it', async () => {
+  const w = setup(), id = await w.hold('brain-routed');
+  await w.g.dispatch('company-stop');
+  const r = await w.g.run('brain-routed', { holdId: id, text: 'x', settings: { mode: 'anthropic' }, history: [{ role: 'user', content: 'x' }] });
+  assert.equal(r.ok, false); assert.equal(w.sent.length, 0);
+});
+
+test('saying it is his conversation does not carry agent work past the pause', async () => {
+  const w = setup({ keys: { ...KEYS, google: 'invented-google-credential' } }), url = 'https://www.youtube.com/watch?v=abcdefghijk';
+  w.g.video(url, 60);
+  w.store.dispatch('company-settings', { paused: true });
+  const r = await w.call('youtube', { url });
+  assert.equal(r.error, 'paused', r.detail); assert.equal(w.sent.length, 0);
+  assert.equal((await w.chat('Why is the sky blue?')).ok, true, 'his own chat goes on');
 });
