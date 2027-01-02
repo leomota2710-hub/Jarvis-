@@ -60,3 +60,13 @@ Tests use synthetic data. Paid agent-validation commands and live provider tests
 ## Development
 
 Branch from the verified current main. Open a draft PR, test it, receive an independent review of the exact SHA and request the owner's approval before integration. No experimental feature integration into the supervised test build. The existing history is retained; historical or divergent branches are not an alternative production line.
+
+## Historical compatibility notes
+
+These feature names and constraints are retained for historical traceability; current operational permissions are defined above, not by past release descriptions.
+
+- Projects panel: local goals and milestone planning; illustrative tracking is never a measured readiness score.
+- Clean front end + right rail (v0.15.0): configured weather, news, local schedule and agent roster; unavailable information is labelled.
+- Second brain — Obsidian vault upgrade (v0.10.0): template notes, inbox capture, memory links and approved retrieval; no third-party code, skills or template text is installed or copied by that feature.
+- Hands — computer control (v0.7.0): restricted local actions, explicit approval where required. Background and Drive are NOT AVAILABLE on Intel Macs and are not implemented on other architectures either.
+- Preserve the previous local v0.32 installation if still available as a historical rollback reference, not the current operational baseline. Do not start it during this cycle or restore personal data from it.
